@@ -17,6 +17,11 @@ static func scene(name: String) -> PackedScene:
 	return _cache[name]
 
 
+## Släpp de cachade scenerna (anropas när spelet avslutas, så att inget läcker).
+static func clear_cache() -> void:
+	_cache.clear()
+
+
 static func make(name: String) -> Node3D:
 	return scene(name).instantiate()
 
@@ -60,10 +65,12 @@ static func tower(type: String) -> Node3D:
 	root.add_child(body)
 	var weapon: Node3D
 	if type == "cannon":
-		stack(body, "td/tower-square-bottom-a", 0.0)
-		stack(body, "td/tower-square-middle-a", 0.5)
-		stack(body, "td/tower-square-top-a", 1.0)
-		weapon = stack(body, "td/weapon-cannon", 1.5)
+		# Fyrkantigt stentorn från Castle Kit (TD-kitets fyrkantiga torn är lila).
+		var base := stack(body, "castle/tower-square-base", 0.0)
+		base.scale = Vector3(0.95, 0.8, 0.95)
+		var top := stack(body, "castle/tower-square-top", 0.8)
+		top.scale = Vector3(0.95, 1.0, 0.95)
+		weapon = stack(body, "td/weapon-cannon", 1.1)
 	else:
 		stack(body, "td/tower-round-bottom-a", 0.0)
 		stack(body, "td/tower-round-middle-a", 0.6)

@@ -6,16 +6,16 @@ extends Node3D
 
 ## Utseende per våg: modell, höjd i rutor och gånganimation. Bara visning, inte simulering.
 const LOOKS := [
-	{"model": "GreenBlob", "height": 0.6, "walk": "Walk"},             # Kryp
-	{"model": "Mushnub", "height": 0.65, "walk": "Walk"},              # Löpare
-	{"model": "GreenSpikyBlob", "height": 0.8, "walk": "Walk"},        # Skal
-	{"model": "Armabee", "height": 0.6, "walk": "Fast_Flying", "fly": 0.35},  # Svärm
-	{"model": "Dino", "height": 1.0, "walk": "Walk"},                  # Best
-	{"model": "Orc", "height": 0.95, "walk": "Run"},                   # Jägare
-	{"model": "Yeti", "height": 1.25, "walk": "Walk"},                 # Koloss
-	{"model": "Ghost", "height": 0.95, "walk": "Fast_Flying", "fly": 0.3},    # Spöke
-	{"model": "Demon", "height": 1.45, "walk": "Walk"},                # Titan
-	{"model": "Dragon_Evolved", "height": 1.5, "walk": "Fast_Flying", "fly": 0.4},  # Överherre
+	{"model": "GreenBlob", "height": 0.75, "walk": "Walk"},             # Kryp
+	{"model": "Mushnub", "height": 0.85, "walk": "Walk"},              # Löpare
+	{"model": "GreenSpikyBlob", "height": 1.0, "walk": "Walk"},        # Skal
+	{"model": "Armabee", "height": 1.0, "walk": "Fast_Flying", "fly": 0.4},  # Svärm
+	{"model": "Dino", "height": 1.25, "walk": "Walk"},                  # Best
+	{"model": "Orc", "height": 1.2, "walk": "Run"},                   # Jägare
+	{"model": "Yeti", "height": 1.55, "walk": "Walk"},                 # Koloss
+	{"model": "Ghost", "height": 1.2, "walk": "Fast_Flying", "fly": 0.35},    # Spöke
+	{"model": "Demon", "height": 1.75, "walk": "Walk"},                # Titan
+	{"model": "Dragon_Evolved", "height": 1.8, "walk": "Fast_Flying", "fly": 0.5},  # Överherre
 ]
 const DEATH_SECONDS := 1.4
 

@@ -82,6 +82,8 @@ func _ready() -> void:
 		_overview = true  # utvecklarhjälp: utzoomad kamera för skärmbilder
 	if "--fast-waves" in args:
 		world.wave_gap_ticks = 150  # en ny våg var 5:e sekund
+	if "--monster-gallery" in args:
+		_build_gallery()
 
 	_rig = CameraRig.new()
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
@@ -116,6 +118,20 @@ func _build_demo() -> void:
 		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "cannon"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(13, 23), "recipe": "shell"})
+
+
+## Utvecklarhjälp: alla tio monstertyper stillastående på rad, för att granska utseendet.
+func _build_gallery() -> void:
+	world.prep_ticks = 1 << 30  # inga vågor
+	for i in world.waves.size():
+		var m := SimMonster.new(100000 + i, Vector2i(14 + i * 2 - (i / 5) * 10, 13 + (i / 5) * 4), 0, 100)
+		m.wave = i
+		m.hp = 60  # syns HP-mätare
+		world.monsters.append(m)
+
+
+func _exit_tree() -> void:
+	Models.clear_cache()
 
 
 func _setup_environment() -> void:
