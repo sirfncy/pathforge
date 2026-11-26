@@ -55,11 +55,17 @@ func draw(alpha: float) -> void:
 		per_item[item] = []
 	for b in _world.buildings.values():
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
-			var d := Vector2(SimBuilding.DIRS[b.dir])
+			# Follow the belt's visual path (straight or curved), rotated into world space.
 			var prog := minf(b.progress + alpha * SimBelt.SPEED, SimWorld.UNIT) / SimWorld.UNIT
-			var p := Vector2(b.cell) + Vector2(0.5, 0.5) + d * (prog - 0.5)
-			var basis := Basis(Vector3.UP, GridView.dir_yaw(b.dir)) * Basis(Vector3.FORWARD, PI / 2.0)
-			per_item[b.item].append(Transform3D(basis, Vector3(p.x, 0.2, p.y)))
+			var shape := BeltShapes.shape_of(_world, b)
+			var yaw := GridView.dir_yaw(b.dir)
+			var local := BeltShapes.point(shape, prog)
+			var tg := BeltShapes.tangent(shape, prog)
+			var world_off := Vector3(local.x, 0, local.y).rotated(Vector3.UP, yaw)
+			var heading := atan2(-tg.y, tg.x) + yaw  # yaw that turns local +X into the travel direction
+			var p := Vector3(b.cell.x + 0.5, 0.17, b.cell.y + 0.5) + world_off
+			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
+			per_item[b.item].append(Transform3D(basis, p))
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]
 		var list: Array = per_item[item]

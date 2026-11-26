@@ -28,6 +28,7 @@ var _ghost_arrow: MeshInstance3D
 var _arrow_mesh: PrismMesh
 var _belt_mesh: BoxMesh
 var _rail_mesh: BoxMesh
+var _belt_meshes := {}  ## BeltShapes shape -> ArrayMesh
 var _drill_mesh: CylinderMesh
 var _gear_mesh: TorusMesh
 var _chimney_mesh: CylinderMesh
@@ -129,6 +130,18 @@ func setup(world: SimWorld) -> void:
 
 	_belt_mesh = BoxMesh.new()
 	_belt_mesh.size = Vector3(0.98, 0.08, 0.7)
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://view/shaders/belt.gdshader")
+	surface.set_shader_parameter("speed", SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT))
+	var base := _mat(Color(0.05, 0.05, 0.05), 0.0)
+	base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rail := _mat(Color(0.32, 0.3, 0.28), 0.0)
+	rail.metallic = 0.6
+	rail.roughness = 0.45
+	rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B]:
+		_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, base, rail)
+
 	_rail_mesh = BoxMesh.new()
 	_rail_mesh.size = Vector3(1.0, 0.1, 0.08)
 	_rail_mesh.material = _mat(Color(0.5, 0.35, 0.18), 0.0)
@@ -581,6 +594,8 @@ func sync() -> void:
 				key += ":" + b.recipe
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
+			if b is SimBelt:
+				key += ":%d:%d" % [b.dir, BeltShapes.shape_of(_world, b)]
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
@@ -676,9 +691,11 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				_tower_tops[c] = t.get_meta("weapon")
 			return t
 		SimGrid.Cell.BELT:
-			var belt := _make_simple([[_belt_mesh, 0.04], [_rail_mesh, 0.1], [_rail_mesh, 0.1]], 0.1)
-			belt.get_child(1).position.z = 0.38
-			belt.get_child(2).position.z = -0.38
+			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
+			var belt := Node3D.new()
+			var mi := MeshInstance3D.new()
+			mi.mesh = _belt_meshes[shape]
+			belt.add_child(mi)
 			return belt
 		SimGrid.Cell.MINER:
 			return _make_miner()
