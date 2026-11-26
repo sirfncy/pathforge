@@ -1,0 +1,39 @@
+# TD-Factory
+
+## Koncept
+TD-spel (Element TD / Warcraft 3) kombinerat med Factorio-liknande automation med band.
+Mac först. Single player nu, multiplayer senare.
+
+## Motor och stil
+- Godot 4, GDScript, 3D.
+- Kamera: Orthographic, ca 45° rotation och 55–60° lutning. Ej perspektiv.
+- Modeller: Blender, importeras som .glb.
+- Glöd: WorldEnvironment med glow, partiklar för effekter.
+
+## Speldesign
+- Banan är ett rutnät. Torn, band och staket placeras på rutnätet, var som helst.
+- Resurser samlas från planetens noder med gruvor. Gruvor matar band.
+- Resurser kan kombineras i fabriker via recept. Ett recept per byggnad.
+- Staket blockerar aldrig helt. De förlänger vägen. Monster bryter inte igenom.
+- Monster kommer i vågor. 15 per runda, 10 rundor. Varje våg har nya monstertyper med mer HP.
+- Runda vinns när alla monster är döda, eller när de läckt igenom och spelaren har liv kvar.
+- Förlust när antalet läckta monster når gränsen.
+- Spelet ska vara svårt.
+
+## Arkitektur (viktigt)
+- Simuleringen (vågor, pathing, ekonomi, band, recept, skada) är separat från visningen.
+- Simuleringen körs i fast tick-rate, inte i _process-delta.
+- Visningen läser simuleringens tillstånd och ritar det.
+- Skälet: multiplayer senare blir enklare.
+
+## Arbetssätt
+- Gör små steg. Testa varje steg innan nästa.
+- Git-commit efter varje fungerande milstolpe.
+- Fråga innan större designbeslut.
+
+## Kodstruktur
+- `sim/` – ren simulering. `RefCounted`-klasser, inga noder, ingen rendering, ingen `delta`.
+  Heltalskoordinater på rutnätet. Allt som ändrar spelets tillstånd går genom simuleringen.
+- `view/` – noder som läser `SimWorld` och ritar. Får aldrig ändra simuleringens tillstånd direkt.
+- `game/` – limmet: `main.gd` äger `SimWorld`, driver den i fast tick och skickar spelarens kommandon in.
+- `tests/` – headless-tester av simuleringen: `godot --headless --script res://tests/run_tests.gd`.

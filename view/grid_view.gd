@@ -1,0 +1,95 @@
+class_name GridView
+extends Node3D
+## Ritar rutnätet och det som står på det. Läser bara från SimWorld.
+
+const GROUND_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 base_color : source_color = vec3(0.035, 0.04, 0.06);
+uniform vec3 line_color : source_color = vec3(0.12, 0.22, 0.35);
+varying vec3 world_pos;
+void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 g = abs(fract(world_pos.xz + 0.5) - 0.5) / fwidth(world_pos.xz);
+	float line = 1.0 - min(min(g.x, g.y), 1.0);
+	ALBEDO = mix(base_color, line_color, line);
+}
+"""
+
+var _world: SimWorld
+var _cell_nodes := {}  # Vector2i -> MeshInstance3D
+var _fence_mesh: BoxMesh
+var _hover: MeshInstance3D
+
+
+func setup(world: SimWorld) -> void:
+	_world = world
+	var g := world.grid
+
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(g.width, g.height)
+	ground.mesh = plane
+	ground.position = Vector3(g.width / 2.0, 0, g.height / 2.0)
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = GROUND_SHADER
+	mat.shader = sh
+	ground.material_override = mat
+	add_child(ground)
+
+	_fence_mesh = BoxMesh.new()
+	_fence_mesh.size = Vector3(0.9, 0.5, 0.9)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.15, 0.5, 0.9)
+	fmat.emission_enabled = true
+	fmat.emission = Color(0.2, 0.6, 1.0)
+	fmat.emission_energy_multiplier = 1.6
+	_fence_mesh.material = fmat
+
+	_hover = MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(0.96, 0.96)
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_color = Color(1.0, 0.85, 0.3, 0.35)
+	quad.material = hmat
+	_hover.mesh = quad
+	_hover.visible = false
+	add_child(_hover)
+
+
+static func cell_to_world(c: Vector2i) -> Vector3:
+	return Vector3(c.x + 0.5, 0.0, c.y + 0.5)
+
+
+static func world_to_cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x), floori(p.z))
+
+
+func set_hover(c: Variant) -> void:
+	if c == null or not _world.grid.in_bounds(c):
+		_hover.visible = false
+		return
+	_hover.visible = true
+	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
+
+
+## Synka visningen mot simuleringens tillstånd. Anropas efter ticks.
+func sync() -> void:
+	var g := _world.grid
+	for y in g.height:
+		for x in g.width:
+			var c := Vector2i(x, y)
+			var cell := g.get_cell(c)
+			var node: MeshInstance3D = _cell_nodes.get(c)
+			if cell == SimGrid.Cell.FENCE and node == null:
+				node = MeshInstance3D.new()
+				node.mesh = _fence_mesh
+				node.position = cell_to_world(c) + Vector3(0, 0.25, 0)
+				add_child(node)
+				_cell_nodes[c] = node
+			elif cell == SimGrid.Cell.EMPTY and node != null:
+				node.queue_free()
+				_cell_nodes.erase(c)

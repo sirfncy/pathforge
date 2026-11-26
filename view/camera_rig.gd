@@ -1,0 +1,65 @@
+class_name CameraRig
+extends Node3D
+## Ortografisk kamera, 45° rotation och ~57° lutning.
+## WASD/piltangenter panorerar, mushjulet zoomar.
+
+const YAW_DEG := 45.0
+const PITCH_DEG := 57.5
+const PAN_SPEED := 1.2  # andel av zoom-storleken per sekund
+const ZOOM_MIN := 8.0
+const ZOOM_MAX := 60.0
+const ZOOM_STEP := 1.12
+
+var camera: Camera3D
+var bounds_min := Vector2.ZERO
+var bounds_max := Vector2(40, 30)
+
+
+func _ready() -> void:
+	rotation_degrees = Vector3(-PITCH_DEG, YAW_DEG, 0)
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 28.0
+	camera.near = 0.1
+	camera.far = 300.0
+	camera.position = Vector3(0, 0, 100)
+	add_child(camera)
+	camera.make_current()
+
+
+func _process(delta: float) -> void:
+	var dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): dir.y -= 1
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): dir.y += 1
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
+	if dir == Vector2.ZERO:
+		return
+	var right := global_basis.x
+	right.y = 0
+	right = right.normalized()
+	var fwd := -global_basis.z
+	fwd.y = 0
+	fwd = fwd.normalized()
+	var move := (right * dir.x - fwd * dir.y).normalized() * camera.size * PAN_SPEED * delta
+	position += move
+	position.x = clampf(position.x, bounds_min.x, bounds_max.x)
+	position.z = clampf(position.z, bounds_min.y, bounds_max.y)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera.size = clampf(camera.size / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera.size = clampf(camera.size * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+	elif event is InputEventMagnifyGesture:  # trackpad-nyp på Mac
+		camera.size = clampf(camera.size / event.factor, ZOOM_MIN, ZOOM_MAX)
+
+
+## Var på marken (y=0) muspekaren pekar, eller null.
+func mouse_ground_point() -> Variant:
+	var mp := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mp)
+	var normal := camera.project_ray_normal(mp)
+	return Plane(Vector3.UP, 0.0).intersects_ray(origin, normal)
