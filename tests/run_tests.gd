@@ -50,6 +50,7 @@ func _init() -> void:
 	_test_splash_hits_group()
 	_test_rotate_belt()
 	_test_next_wave_now()
+	_test_belts_never_face_each_other()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -640,3 +641,18 @@ func _test_next_wave_now() -> void:
 	w.queue_command({"type": "next_wave_now"})
 	w.step()
 	_check(w.waves_started() == 2, "the second wave should also be callable early")
+
+
+func _test_belts_never_face_each_other() -> void:
+	var w := _factory_world()
+	_build(w, SimGrid.Cell.BELT, Vector2i(5, 5), E)
+	w.step()
+	_build(w, SimGrid.Cell.BELT, Vector2i(6, 5), W)  # would point back into (5,5)
+	w.step()
+	_check(not w.buildings.has(Vector2i(6, 5)), "a belt facing another belt head-on is rejected")
+	_build(w, SimGrid.Cell.BELT, Vector2i(6, 5), E)  # same cell, same direction is fine
+	w.step()
+	_check(w.buildings.has(Vector2i(6, 5)), "a belt continuing in the same direction is allowed")
+	w.queue_command({"type": "rotate", "cell": Vector2i(6, 5), "dir": W})
+	w.step()
+	_check((w.buildings[Vector2i(6, 5)] as SimBelt).dir == E, "rotating into a head-on pair is rejected")

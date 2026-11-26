@@ -204,8 +204,11 @@ func _apply(cmd: Dictionary) -> void:
 				wave_advance += wave_start_tick(n) - tick
 		"rotate":
 			var rb: SimBuilding = buildings.get(cmd.cell)
+			var new_dir := posmod(cmd.dir, 4)
 			if rb != null and not (rb is SimTower):
-				rb.dir = posmod(cmd.dir, 4)
+				if rb is SimBelt and belt_faces_belt(rb.cell, new_dir):
+					return  # two belts may never point into each other
+				rb.dir = new_dir
 		"set_recipe":
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory:
@@ -226,8 +229,16 @@ func _apply(cmd: Dictionary) -> void:
 			push_warning("Unknown command: %s" % cmd)
 
 
+## Would a belt at c pointing in dir face a belt that points straight back at c?
+func belt_faces_belt(c: Vector2i, dir: int) -> bool:
+	var other: SimBuilding = buildings.get(c + SimBuilding.DIRS[posmod(dir, 4)])
+	return other is SimBelt and other.front() == c
+
+
 func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") -> void:
 	if not can_build(c, kind) or not can_afford(kind, tower_type):
+		return
+	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
 		return
 	_pay(cost_of(kind, tower_type))
 	grid.set_cell(c, kind)

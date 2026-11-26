@@ -28,7 +28,8 @@ var _paused := false
 var _speed_index := 0
 var _dragging := false
 var _drag_last: Variant = null   ## last tile in a drag
-var _drag_start: Variant = null  ## tile where the drag started
+var _drag_head: Variant = null   ## last tile the current belt/fence drag placed
+var _drag_cells := {}             ## tiles placed by the current drag
 
 
 func _ready() -> void:
@@ -329,6 +330,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Not enough resources in your factories."
 	elif not world.can_build(c, e.kind):
 		reason = "That would block the monsters' path."
+	elif e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):
+		reason = "Belts can't point into each other."
 	if reason != "":
 		if not quiet:
 			_hud.show_toast(reason)
@@ -345,29 +348,46 @@ func _demolish(c: Vector2i) -> void:
 		_audio.play("demolish")
 
 
-## Mouse drag: belts and fences are built along the path, belts turn to follow the drag direction.
+## Mouse drag. Demolish: everything the mouse passes is removed. Belts and fences: the line
+## always grows forward from its head – it never steps back onto tiles this drag placed, and it
+## only rotates belts it placed itself, so existing belts are never turned by passing over them.
 func _drag_to(c: Vector2i) -> void:
 	if _drag_last == null or c == _drag_last:
 		return
-	var from: Vector2i = _drag_last
-	# Step tile by tile (straight steps) so nothing is skipped when the mouse moves fast.
-	while from != c:
-		var step := Vector2i(signi(c.x - from.x), 0) if c.x != from.x else Vector2i(0, signi(c.y - from.y))
-		var nxt := from + step
-		if _mode == "demolish":
-			_demolish(nxt)
-		else:
-			var dir := SimBuilding.DIRS.find(step)
-			if _build_id == "belt":
-				# Rotate the previous belt so it points into the new one.
-				# The command is ignored if there is no belt there (e.g. if the build was rejected).
-				if world.grid.get_cell(from) == SimGrid.Cell.BELT or from == _drag_start:
-					world.queue_command({"type": "rotate", "cell": from, "dir": dir})
-				_build_dir = dir
-				_grid_view.set_build_dir(dir)
-			_try_build(nxt, dir, true)
-		from = nxt
+	if _mode == "demolish":
+		var from: Vector2i = _drag_last
+		while from != c:
+			from += _step_toward(from, c)
+			_demolish(from)
+		_drag_last = c
+		return
 	_drag_last = c
+	if _drag_head == null:
+		return
+	var head: Vector2i = _drag_head
+	while head != c:
+		var step := _step_toward(head, c)
+		var nxt := head + step
+		if _drag_cells.has(nxt):
+			break  # never go back over our own line
+		var dir := SimBuilding.DIRS.find(step)
+		if _build_id == "belt":
+			# Turn the head belt (placed by this drag) so it feeds the new one.
+			world.queue_command({"type": "rotate", "cell": head, "dir": dir})
+			_build_dir = dir
+			_grid_view.set_build_dir(dir)
+		if not _try_build(nxt, dir, true):
+			break  # blocked: the line stops here until the mouse finds a free tile
+		_drag_cells[nxt] = true
+		head = nxt
+	_drag_head = head
+
+
+## One straight step from a toward b (x first, then y).
+func _step_toward(a: Vector2i, b: Vector2i) -> Vector2i:
+	if a.x != b.x:
+		return Vector2i(signi(b.x - a.x), 0)
+	return Vector2i(0, signi(b.y - a.y))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -382,6 +402,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_dragging = false
 				_drag_last = null
+				_drag_head = null
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_cancel()
 	elif event is InputEventMouseMotion and _dragging and _hover_cell != null:
@@ -399,10 +420,13 @@ func _on_left_click() -> void:
 				_select(c)  # clicking an existing building shows it
 				_set_mode("none")
 				return
-			_try_build(c, _build_dir)
 			_dragging = true
 			_drag_last = c
-			_drag_start = c
+			_drag_cells = {}
+			_drag_head = null
+			if _try_build(c, _build_dir):
+				_drag_cells[c] = true
+				_drag_head = c
 		"demolish":
 			_demolish(c)
 			_dragging = true
