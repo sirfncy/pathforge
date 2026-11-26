@@ -231,6 +231,9 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
+	if _build_id == "belt" and not _dragging and _hover_cell != null:
+		var auto := _auto_belt_dir(_hover_cell)
+		_grid_view.set_build_dir(auto if auto >= 0 else _build_dir)
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
 	_hud.refresh({
@@ -376,11 +379,39 @@ func _drag_to(c: Vector2i) -> void:
 			world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 			_build_dir = dir
 			_grid_view.set_build_dir(dir)
-		if not _try_build(nxt, dir, true):
+		var place_dir := dir
+		if _build_id == "belt":
+			var into := _auto_belt_dir(nxt, head, false)  # end next to a tower/factory: point into it
+			if into >= 0 and not world.belt_faces_belt(nxt, into):
+				place_dir = into
+		if not _try_build(nxt, place_dir, true):
 			break  # blocked: the line stops here until the mouse finds a free tile
 		_drag_cells[nxt] = true
 		head = nxt
 	_drag_head = head
+
+
+## Automatic belt direction for a belt placed at c.
+## 1. Next to something that outputs into c (mine, factory, belt): continue away from it.
+## 2. Next to something that takes items from c (tower, factory input): point into it.
+## `came_from` is excluded (the previous belt of a drag). Returns -1 when nothing applies.
+func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> int:
+	if sources:
+		for d in 4:
+			var n := c + SimBuilding.DIRS[d]
+			if came_from != null and n == came_from:
+				continue
+			var b: SimBuilding = world.buildings.get(n)
+			if b != null and not (b is SimTower) and b.front() == c and not world.belt_faces_belt(c, b.dir):
+				return b.dir
+	for d in 4:
+		var n := c + SimBuilding.DIRS[d]
+		if came_from != null and n == came_from:
+			continue
+		var b: SimBuilding = world.buildings.get(n)
+		if b is SimTower or (b is SimFactory and b.front() != c):
+			return d
+	return -1
 
 
 ## One straight step from a toward b (x first, then y).
@@ -424,7 +455,12 @@ func _on_left_click() -> void:
 			_drag_last = c
 			_drag_cells = {}
 			_drag_head = null
-			if _try_build(c, _build_dir):
+			var start_dir := _build_dir
+			if _build_id == "belt":
+				var auto := _auto_belt_dir(c)
+				if auto >= 0:
+					start_dir = auto
+			if _try_build(c, start_dir):
 				_drag_cells[c] = true
 				_drag_head = c
 		"demolish":
