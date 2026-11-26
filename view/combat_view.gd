@@ -2,10 +2,10 @@ class_name CombatView
 extends Node3D
 ## Ritar projektiler (interpolerade) och effekter för simuleringens händelser.
 
-const SHOT_HEIGHT := 0.6
+const SHOT_HEIGHT := 1.2
 
 var _world: SimWorld
-var _nodes := {}  # projektil-id -> MeshInstance3D
+var _nodes := {}  # projektil-id -> Node3D (pil eller kanonkula)
 var _shot_mesh: SphereMesh
 var _spark_mesh: SphereMesh
 
@@ -35,15 +35,17 @@ func draw(alpha: float) -> void:
 	var alive := {}
 	for p in _world.projectiles:
 		alive[p.id] = true
-		var node: MeshInstance3D = _nodes.get(p.id)
+		var node: Node3D = _nodes.get(p.id)
 		if node == null:
-			node = MeshInstance3D.new()
-			node.mesh = _shot_mesh
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node = Models.make("td/weapon-ammo-cannonball" if p.splash > 0 else "td/weapon-ammo-arrow")
+			node.scale = Vector3.ONE * (1.2 if p.splash > 0 else 0.8)
 			add_child(node)
 			_nodes[p.id] = node
 		var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
 		node.position = Vector3(v.x, SHOT_HEIGHT, v.y)
+		var vel := Vector2(p.pos - p.prev_pos)
+		if vel.length_squared() > 0.0:
+			node.rotation.y = atan2(vel.x, vel.y)  # pilmodellen pekar längs +Z
 	for id in _nodes.keys():
 		if not alive.has(id):
 			_nodes[id].queue_free()

@@ -7,6 +7,8 @@ const MARGIN := 14  ## terräng utanför spelplanen, så att den inte svävar i 
 
 ## Prismans spets (lokal +Y) pekar mot +X, och den ligger platt på marken.
 const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+## Vapenmodellernas framåtriktning relativt +Z (justeras om de pekar fel).
+const WEAPON_YAW_OFFSET := 0.0
 
 var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
@@ -25,12 +27,23 @@ var _build_dir: int = 0
 var _ghost_arrow: MeshInstance3D
 var _arrow_mesh: PrismMesh
 var _belt_mesh: BoxMesh
+var _rail_mesh: BoxMesh
+var _drill_mesh: CylinderMesh
+var _gear_mesh: TorusMesh
+var _chimney_mesh: CylinderMesh
+var _furnace_mesh: QuadMesh
+var _furnace_mats := {}
+var _smoke_mesh: SphereMesh
+var _smoke_process: ParticleProcessMaterial
+var _spinners: Array[Node3D] = []
 var _miner_mesh: BoxMesh
 var _miner_top_mesh: CylinderMesh
 var _factory_mesh: BoxMesh
 var _factory_top_mesh: BoxMesh
 var _tower_empty_mat: StandardMaterial3D
-var _tower_tops := {}  # Vector2i -> MeshInstance3D, för att visa tomt ammo
+var _tower_tops := {}  # Vector2i -> vapnets Node3D, för siktning och tomt ammo
+var _ore_nodes := {}  # Vector2i -> Node3D, döljs när en gruva står på noden
+var _decor := {}      # Vector2i -> Node3D, småsaker som döljs när rutan bebyggs
 var _hover: MeshInstance3D
 var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
@@ -96,20 +109,25 @@ func setup(world: SimWorld) -> void:
 	_cannon_top_mesh.height = 0.4
 	_cannon_top_mesh.material = _mat(Color(0.18, 0.17, 0.17), 0.0)
 
-	_tower_empty_mat = StandardMaterial3D.new()
-	_tower_empty_mat.albedo_color = Color(0.25, 0.2, 0.2)
+	_tower_empty_mat = StandardMaterial3D.new()  # överlägg på vapnet när ammot är slut
+	_tower_empty_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tower_empty_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tower_empty_mat.albedo_color = Color(0.6, 0.0, 0.0, 0.45)
 
 	# Pil som visar riktning på band, gruvor och fabriker. Pekar längs +X.
 	_arrow_mesh = PrismMesh.new()
-	_arrow_mesh.size = Vector3(0.35, 0.35, 0.04)
+	_arrow_mesh.size = Vector3(0.26, 0.26, 0.03)
 	var amat := StandardMaterial3D.new()
 	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	amat.albedo_color = Color(1.0, 0.92, 0.6)
+	amat.albedo_color = Color(0.95, 0.8, 0.45)
 	_arrow_mesh.material = amat
 
 	_belt_mesh = BoxMesh.new()
-	_belt_mesh.size = Vector3(0.96, 0.08, 0.7)
-	_belt_mesh.material = _mat(Color(0.35, 0.24, 0.14), 0.0)
+	_belt_mesh.size = Vector3(0.98, 0.08, 0.7)
+	_rail_mesh = BoxMesh.new()
+	_rail_mesh.size = Vector3(1.0, 0.1, 0.08)
+	_rail_mesh.material = _mat(Color(0.5, 0.35, 0.18), 0.0)
+	_belt_mesh.material = _mat(Color(0.2, 0.15, 0.11), 0.0)
 
 	_miner_mesh = BoxMesh.new()
 	_miner_mesh.size = Vector3(0.85, 0.45, 0.85)
@@ -119,6 +137,60 @@ func setup(world: SimWorld) -> void:
 	_miner_top_mesh.bottom_radius = 0.28
 	_miner_top_mesh.height = 0.3
 	_miner_top_mesh.material = _mat(Color(0.75, 0.55, 0.25), 0.3)
+
+	_drill_mesh = CylinderMesh.new()
+	_drill_mesh.top_radius = 0.16
+	_drill_mesh.bottom_radius = 0.02
+	_drill_mesh.height = 0.45
+	_drill_mesh.radial_segments = 6
+	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
+	steel.metallic = 0.7
+	steel.roughness = 0.4
+	_drill_mesh.material = steel
+	_gear_mesh = TorusMesh.new()
+	_gear_mesh.inner_radius = 0.12
+	_gear_mesh.outer_radius = 0.2
+	_gear_mesh.ring_segments = 8
+	_gear_mesh.rings = 8
+	_gear_mesh.material = _mat(Color(0.75, 0.55, 0.25), 0.0)
+	_chimney_mesh = CylinderMesh.new()
+	_chimney_mesh.top_radius = 0.09
+	_chimney_mesh.bottom_radius = 0.12
+	_chimney_mesh.height = 0.6
+	_chimney_mesh.material = _mat(Color(0.25, 0.22, 0.2), 0.0)
+	_furnace_mesh = QuadMesh.new()
+	_furnace_mesh.size = Vector2(0.3, 0.22)
+	_furnace_mats = {"ammo": _mat(Color(1.0, 0.6, 0.2), 3.0), "shell": _mat(Color(1.0, 0.2, 0.1), 3.0)}
+	_smoke_mesh = SphereMesh.new()
+	_smoke_mesh.radius = 0.1
+	_smoke_mesh.height = 0.2
+	_smoke_mesh.radial_segments = 6
+	_smoke_mesh.rings = 3
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.vertex_color_use_as_albedo = true
+	_smoke_mesh.material = smat
+	_smoke_process = ParticleProcessMaterial.new()
+	_smoke_process.direction = Vector3.UP
+	_smoke_process.spread = 12.0
+	_smoke_process.initial_velocity_min = 0.25
+	_smoke_process.initial_velocity_max = 0.4
+	_smoke_process.gravity = Vector3(0.08, 0.05, 0.04)
+	_smoke_process.scale_min = 0.8
+	_smoke_process.scale_max = 1.2
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.6))
+	grow.add_point(Vector2(1, 2.4))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	_smoke_process.scale_curve = grow_tex
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.6, 0.6, 0.6, 0.55))
+	fade.set_color(1, Color(0.7, 0.7, 0.7, 0.0))
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	_smoke_process.color_ramp = fade_tex
 
 	_factory_mesh = BoxMesh.new()
 	_factory_mesh.size = Vector3(0.92, 0.7, 0.92)
@@ -133,6 +205,7 @@ func setup(world: SimWorld) -> void:
 	add_child(_ghost_arrow)
 
 	_add_ore_crystals()
+	_add_scenery()
 
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -189,43 +262,84 @@ func _mat(color: Color, glow: float) -> StandardMaterial3D:
 	return m
 
 
-## Mineralnoder ritas som små kristaller. Positionerna är fasta per ruta (inte slump),
-## så det ser likadant ut varje gång.
+## Noderna: kristaller (mineral) och rostiga klippor (metall). Placering per ruta kommer
+## från en hash, inte slump, så banan ser likadan ut varje gång.
 func _add_ore_crystals() -> void:
-	var looks := {
-		SimGrid.Ore.MINERAL: [Color(0.25, 0.85, 1.0), Color(0.05, 0.18, 0.25)],
-		SimGrid.Ore.METAL: [Color(0.95, 0.55, 0.25), Color(0.22, 0.12, 0.06)],
-	}
-	var crystals := {}
-	var grounds := {}
-	for ore in looks:
-		var crystal := PrismMesh.new()
-		crystal.size = Vector3(0.16, 0.4, 0.16) if ore == SimGrid.Ore.MINERAL else Vector3(0.28, 0.22, 0.28)
-		crystal.material = _mat(looks[ore][0], 0.6)
-		crystals[ore] = crystal
-		var ground := PlaneMesh.new()
-		ground.size = Vector2(1.0, 1.0)
-		var gmat := StandardMaterial3D.new()
-		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		gmat.albedo_color = looks[ore][1]
-		ground.material = gmat
-		grounds[ore] = ground
 	var g := _world.grid
 	for y in g.height:
 		for x in g.width:
 			var c := Vector2i(x, y)
 			var ore := g.get_resource(c)
-			if not crystals.has(ore):
+			if ore == SimGrid.Ore.NONE:
 				continue
-			var crystal: Mesh = crystals[ore]
-			for k in 3:
-				var h := hash(Vector3i(x, y, k))
-				var m := MeshInstance3D.new()
-				m.mesh = crystal
-				m.position = cell_to_world(c) + Vector3(((h & 255) / 255.0 - 0.5) * 0.6, 0.2, (((h >> 8) & 255) / 255.0 - 0.5) * 0.6)
-				m.rotation = Vector3(0.0, (h >> 16 & 255) / 40.0, ((h >> 24 & 255) / 255.0 - 0.5) * 0.5)
-				m.scale = Vector3.ONE * (0.7 + ((h >> 4) & 7) / 14.0)
-				add_child(m)
+			var h := hash(Vector3i(x, y, 7))
+			var n: Node3D
+			if ore == SimGrid.Ore.MINERAL:
+				n = Models.make("td/detail-crystal-large" if h & 1 else "td/detail-crystal")
+				Models.tint(n, Color(0.45, 0.95, 1.0), 0.5)
+			else:
+				n = Models.make("nature/rock_largeC" if h & 1 else "nature/rock_largeE")
+				Models.tint(n, Color(0.8, 0.6, 0.5))
+				var nugget := Models.make("td/detail-crystal")
+				Models.tint(nugget, Color(1.0, 0.6, 0.2), 0.6)
+				nugget.scale = Vector3.ONE * 0.7
+				nugget.position = Vector3(0.15, 0.15, -0.1)
+				n.add_child(nugget)
+			n.position = cell_to_world(c)
+			n.rotation.y = (h >> 4 & 255) / 40.0
+			n.scale *= 0.9 + ((h >> 12) & 7) / 30.0
+			_ore_nodes[c] = n
+			add_child(n)
+
+
+## Skog och stenar runt banan, och små detaljer (gräs, blommor) på tomma rutor inne på banan.
+func _add_scenery() -> void:
+	var g := _world.grid
+	var trees := ["nature/tree_oak", "nature/tree_oak_dark", "nature/tree_detailed", "nature/tree_default",
+		"nature/tree_default_dark", "nature/tree_fat", "nature/tree_pineRoundA", "nature/tree_pineRoundC",
+		"nature/tree_pineTallA_detailed", "nature/tree_pineTallB_detailed", "nature/tree_detailed_dark"]
+	var rocks := ["nature/rock_tallA", "nature/rock_tallC", "nature/stone_tallB", "nature/rock_largeA",
+		"nature/stump_old", "nature/log_stack", "nature/plant_bushDetailed"]
+	var small := ["nature/grass_large", "nature/plant_bush", "nature/plant_bushSmall", "nature/rock_smallA",
+		"nature/grass_large", "nature/mushroom_redGroup"]
+	for y in range(-MARGIN, g.height + MARGIN):
+		for x in range(-MARGIN, g.width + MARGIN):
+			var c := Vector2i(x, y)
+			var h := hash(Vector3i(x, y, 3))
+			var jitter := Vector3(((h & 255) / 255.0 - 0.5) * 0.7, 0, (((h >> 8) & 255) / 255.0 - 0.5) * 0.7)
+			if g.in_bounds(c):
+				# Inne på banan: glest med småsaker, gömda när något byggs på rutan.
+				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
+					continue
+				var d := Models.make(small[(h >> 20) % small.size()])
+				Models.tint(d, Color(0.6, 0.75, 0.5))
+				d.position = cell_to_world(c) + jitter
+				d.rotation.y = (h >> 4 & 255) / 40.0
+				d.scale = Vector3.ONE * 1.2
+				add_child(d)
+				_decor[c] = d
+				continue
+			# Utanför: tätare ju längre ut, med en glänta närmast kanten.
+			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
+			var chance := clampi((dist - 1) * 22, 0, 85)
+			if (h >> 16) % 100 >= chance:
+				if (h >> 24) % 100 < 18:
+					var bush := Models.make(small[(h >> 20) % small.size()])
+					bush.position = cell_to_world(c) + jitter
+					bush.scale = Vector3.ONE * 1.4
+					add_child(bush)
+				continue
+			var is_rock := (h >> 24) % 100 < 12
+			var list: Array = rocks if is_rock else trees
+			var t := Models.make(list[(h >> 20) % list.size()])
+			if not is_rock:
+				# Kenneys träd är ljust mintgröna; tona mot den mörkare, målade terrängen.
+				var shade := 0.75 + ((h >> 28) & 3) * 0.06
+				Models.tint(t, Color(0.55 * shade, 0.78 * shade, 0.45 * shade))
+			t.position = cell_to_world(c) + jitter
+			t.rotation.y = (h >> 4 & 255) / 40.0
+			t.scale = Vector3.ONE * ((1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0)
+			add_child(t)
 
 
 func _add_marker(c: Vector2i, color: Color) -> void:
@@ -313,6 +427,12 @@ func sync() -> void:
 			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else "")
 			if b is SimFactory:
 				key += ":" + b.recipe
+			if cell == SimGrid.Cell.FENCE:
+				key += ":%d" % _fence_mask(c)
+			if _decor.has(c):
+				_decor[c].visible = cell == SimGrid.Cell.EMPTY
+			if _ore_nodes.has(c):
+				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER
 			var node: Node3D = _cell_nodes.get(c)
 			if node != null and node.get_meta("key") != key:
 				node.queue_free()
@@ -323,7 +443,7 @@ func sync() -> void:
 				node = _make_building(cell, c, b)
 				node.set_meta("key", key)
 				node.position = cell_to_world(c)
-				if b != null:
+				if b != null and not (b is SimTower):
 					node.rotation.y = dir_yaw(b.dir)
 				add_child(node)
 				_cell_nodes[c] = node
@@ -331,31 +451,116 @@ func sync() -> void:
 
 ## Uppdateras varje bildruta: saker som ändras utan att byggnaden byts ut.
 func draw() -> void:
-	for c in _tower_tops:
+	for i in range(_spinners.size() - 1, -1, -1):
+		if not is_instance_valid(_spinners[i]):
+			_spinners.remove_at(i)
+		else:
+			_spinners[i].rotate_y(0.12)
+	for c in _tower_tops.keys():
 		var t: SimTower = _world.buildings.get(c)
-		var top: MeshInstance3D = _tower_tops[c]
-		var empty := t != null and t.ammo <= 0 and not _world.infinite_ammo
-		top.material_override = _tower_empty_mat if empty else null
+		var weapon: Node3D = _tower_tops[c]
+		if t == null or not is_instance_valid(weapon):
+			_tower_tops.erase(c)
+			continue
+		var empty := t.ammo <= 0 and not _world.infinite_ammo
+		if weapon.get_meta("empty", false) != empty:
+			weapon.set_meta("empty", empty)
+			Models.overlay(weapon, _tower_empty_mat if empty else null)
+		# Vapnet vrids mot monstret närmast utgången inom räckvidd (bara visning).
+		var origin := SimWorld.cell_center(c)
+		var best: SimMonster = null
+		var best_rem := 0
+		for m in _world.monsters:
+			var d := m.pos - origin
+			if d.x * d.x + d.y * d.y > t.range_units * t.range_units:
+				continue
+			var rem := _world.remaining_distance(m)
+			if best == null or rem < best_rem:
+				best = m
+				best_rem = rem
+		if best != null:
+			var dir := Vector2(best.pos - origin)
+			var target_yaw := atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET
+			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 0.25)
+
+
+func _fence_mask(c: Vector2i) -> int:
+	var g := _world.grid
+	var mask := 0
+	for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
+		if g.in_bounds(c + d) and g.get_cell(c + d) == SimGrid.Cell.FENCE:
+			mask |= 1
+	for d in [Vector2i(0, 1), Vector2i(0, -1)]:
+		if g.in_bounds(c + d) and g.get_cell(c + d) == SimGrid.Cell.FENCE:
+			mask |= 2
+	return mask
 
 
 func _make_building(kind: int, c: Vector2i, b: SimBuilding) -> Node3D:
 	match kind:
 		SimGrid.Cell.FENCE:
-			return _make_fence()
+			return Models.fence(_fence_mask(c))
 		SimGrid.Cell.TOWER:
-			var t := _make_tower(b.type if b is SimTower else "gun")
-			_tower_tops[c] = t.get_child(1)
+			var t := Models.tower(b.type if b is SimTower else "gun")
+			_tower_tops[c] = t.get_meta("weapon")
 			return t
 		SimGrid.Cell.BELT:
-			return _make_simple([[_belt_mesh, 0.04]], 0.1)
+			var belt := _make_simple([[_belt_mesh, 0.04], [_rail_mesh, 0.1], [_rail_mesh, 0.1]], 0.1)
+			belt.get_child(1).position.z = 0.38
+			belt.get_child(2).position.z = -0.38
+			return belt
 		SimGrid.Cell.MINER:
-			return _make_simple([[_miner_mesh, 0.225], [_miner_top_mesh, 0.6]], 0.47)
+			return _make_miner()
 		SimGrid.Cell.FACTORY:
-			var f := _make_simple([[_factory_mesh, 0.35], [_factory_top_mesh, 0.76]], 0.72)
-			if b is SimFactory and b.recipe == "shell":
-				(f.get_child(1) as MeshInstance3D).material_override = _mat(Color(0.9, 0.25, 0.15), 0.8)
-			return f
+			return _make_factory(b.recipe if b is SimFactory else "ammo")
 	return Node3D.new()
+
+
+## Goblin-gruva: träställning över noden med en borr som snurrar.
+func _make_miner() -> Node3D:
+	var root := _make_simple([], 0.62)
+	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
+	frame.scale = Vector3(0.85, 0.6, 0.85)
+	var drill := MeshInstance3D.new()
+	drill.mesh = _drill_mesh
+	drill.position.y = 0.3
+	root.add_child(drill)
+	var wheel := MeshInstance3D.new()
+	wheel.mesh = _gear_mesh
+	wheel.position = Vector3(0, 0.66, 0)
+	root.add_child(wheel)
+	_spinners.append(drill)
+	_spinners.append(wheel)
+	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.7)
+	logs.position += Vector3(-0.3, 0, 0.32)
+	return root
+
+
+## Goblin-fabrik: stenhus med rykande skorsten och en ugnslucka som lyser i receptets färg.
+func _make_factory(recipe: String) -> Node3D:
+	var root := _make_simple([], 0.95)
+	var house := Models.stack(root, "castle/tower-square-base", 0.0)
+	house.scale = Vector3(0.85, 0.72, 0.85)
+	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.72)
+	roof.scale = Vector3(0.9, 0.45, 0.9)
+	var chimney := MeshInstance3D.new()
+	chimney.mesh = _chimney_mesh
+	chimney.position = Vector3(-0.25, 1.05, -0.25)
+	root.add_child(chimney)
+	var furnace := MeshInstance3D.new()
+	furnace.mesh = _furnace_mesh
+	furnace.material_override = _furnace_mats.get(recipe, _furnace_mats.ammo)
+	furnace.position = Vector3(0.44, 0.22, 0)
+	furnace.rotation.y = PI / 2.0
+	root.add_child(furnace)
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 10
+	smoke.lifetime = 2.2
+	smoke.draw_pass_1 = _smoke_mesh
+	smoke.process_material = _smoke_process
+	smoke.position = Vector3(-0.25, 1.35, -0.25)
+	root.add_child(smoke)
+	return root
 
 
 ## Bygger en nod av [mesh, höjd]-par plus en riktningspil på höjden arrow_y.

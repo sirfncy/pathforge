@@ -18,6 +18,7 @@ var _hover_cell: Variant = null
 var _build_kind: int = SimGrid.Cell.EMPTY  ## EMPTY = inget valt (rutnätet dolt)
 var _build_tower: String = "gun"
 var _build_dir: int = 0
+var _overview := false
 
 ## Tangent -> [byggtyp, torntyp]
 const BUILD_KEYS := {
@@ -77,6 +78,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--demo-maze" in args:
 		_build_demo()
+	if "--overview" in args:
+		_overview = true  # utvecklarhjälp: utzoomad kamera för skärmbilder
 	if "--fast-waves" in args:
 		world.wave_gap_ticks = 150  # en ny våg var 5:e sekund
 
@@ -84,6 +87,8 @@ func _ready() -> void:
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
+	if _overview:
+		_rig.camera.size = 36.0
 
 
 ## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).

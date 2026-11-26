@@ -1,0 +1,93 @@
+class_name Models
+extends RefCounted
+## Bygger visningsnoder av Kenneys modellpaket (CC0): Tower Defense Kit, Nature Kit och
+## Castle Kit under assets/. Namn anges som "paket/modell", t.ex. "td/tower-round-base".
+## TD-modellerna är 1x1 ruta med botten i y=0 och mitten i origo.
+
+const DIRS := {"td": "res://assets/kenney_td/", "nature": "res://assets/kenney_nature/",
+	"castle": "res://assets/kenney_castle/"}
+
+static var _cache := {}
+
+
+static func scene(name: String) -> PackedScene:
+	if not _cache.has(name):
+		var parts := name.split("/")
+		_cache[name] = load(DIRS[parts[0]] + parts[1] + ".glb")
+	return _cache[name]
+
+
+static func make(name: String) -> Node3D:
+	return scene(name).instantiate()
+
+
+## Lägg en modell som barn på given höjd. Returnerar den.
+static func stack(parent: Node3D, name: String, y: float, scale: float = 1.0) -> Node3D:
+	var n := make(name)
+	n.position.y = y
+	n.scale = Vector3.ONE * scale
+	parent.add_child(n)
+	return n
+
+
+## Färga om en modell (multiplicerar texturen) genom att byta material på alla ytor.
+static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			if src is StandardMaterial3D:
+				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_color = color
+				if glow > 0.0:
+					mat.emission_enabled = true
+					mat.emission = color
+					mat.emission_energy_multiplier = glow
+				m.set_surface_override_material(i, mat)
+
+
+## Lägg ett överlägg (t.ex. mörk ton) över alla ytor, eller ta bort det med null.
+static func overlay(node: Node, mat: Material) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		(mi as GeometryInstance3D).material_overlay = mat
+
+
+## Torn: stapel av tornbitar med ett vapen överst. Vapnet sparas i meta "weapon".
+static func tower(type: String) -> Node3D:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	body.scale = Vector3.ONE * 1.0
+	root.add_child(body)
+	var weapon: Node3D
+	if type == "cannon":
+		stack(body, "td/tower-square-bottom-a", 0.0)
+		stack(body, "td/tower-square-middle-a", 0.5)
+		stack(body, "td/tower-square-top-a", 1.0)
+		weapon = stack(body, "td/weapon-cannon", 1.5)
+	else:
+		stack(body, "td/tower-round-bottom-a", 0.0)
+		stack(body, "td/tower-round-middle-a", 0.6)
+		stack(body, "td/tower-round-top-a", 1.2)
+		weapon = stack(body, "td/weapon-ballista", 1.7)
+	var flag := stack(body, "castle/flag-pennant", 1.55, 0.7)
+	flag.position += Vector3(0.36, 0, 0.36)
+	root.set_meta("weapon", weapon)
+	return root
+
+
+## Staket: träpaneler längs de axlar där det finns grannstaket.
+## mask: bit 0 = granne i x-led, bit 1 = granne i z-led.
+static func fence(mask: int) -> Node3D:
+	var root := Node3D.new()
+	var along_x := mask & 1 != 0 or mask == 0
+	var along_z := mask & 2 != 0
+	if along_x:
+		var p := stack(root, "td/wood-structure-part", 0.0)
+		p.scale = Vector3(1.0, 1.5, 2.5)
+		tint(p, Color(0.75, 0.6, 0.5))
+	if along_z:
+		var p := stack(root, "td/wood-structure-part", 0.0)
+		p.scale = Vector3(1.0, 1.5, 2.5)
+		p.rotation.y = PI / 2.0
+		tint(p, Color(0.75, 0.6, 0.5))
+	return root

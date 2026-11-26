@@ -63,3 +63,7 @@ Mac först. Single player nu, multiplayer senare.
   (1 mineral + 1 metall -> 2 granater) och gör områdesskada. Receptet byts genom att klicka på
   fabriken; råvaror ligger kvar, färdiga produkter av gammal sort försvinner. Kanontorn kostar
   15 mineraler + 10 metall. Recept i `sim/sim_recipes.gd`, torntyper i `sim/sim_tower_types.gd`.
+- **Grafik (2026-11-26):** Warcraft 3-inspirerat, fantasy med goblin-teknik. Målad terräng i shader
+  (`view/shaders/terrain.gdshader`), varmt ljus, skog runt banan, rutnät bara när man bygger.
+  Modeller från Kenneys Tower Defense Kit, Nature Kit och Castle Kit (CC0, licensfiler i
+  `assets/kenney_*`). `view/models.gd` sätter ihop torn och staket av delarna.
