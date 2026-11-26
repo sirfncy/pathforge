@@ -231,9 +231,8 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
-	if _build_id == "belt" and not _dragging and _hover_cell != null:
-		var auto := _auto_belt_dir(_hover_cell)
-		_grid_view.set_build_dir(auto if auto >= 0 else _build_dir)
+	if _build_id in ["belt", "miner", "factory"] and not _dragging and _hover_cell != null:
+		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
 	_hud.refresh({
@@ -414,6 +413,38 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 	return -1
 
 
+## Automatic direction for a mine or factory placed at c: face something that can take
+## its output. Prefers a belt leading away (pointing the same way), then any belt that
+## does not point back into c, then a factory (for mines) or a tower (for factories).
+## Returns -1 when nothing applies.
+func _auto_output_dir(c: Vector2i, kind: int) -> int:
+	var best := -1
+	var best_score := 0
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		var score := 0
+		if b is SimBelt and b.front() != c:
+			score = 3 if b.dir == d else 2
+		elif kind == SimGrid.Cell.MINER and b is SimFactory and b.front() != c:
+			score = 1
+		elif kind == SimGrid.Cell.FACTORY and b is SimTower:
+			score = 1
+		if score > best_score:
+			best = d
+			best_score = score
+	return best
+
+
+## Direction to use when placing the current building at c (automatic where it helps).
+func _place_dir(c: Vector2i) -> int:
+	var auto := -1
+	match _build_id:
+		"belt": auto = _auto_belt_dir(c)
+		"miner": auto = _auto_output_dir(c, SimGrid.Cell.MINER)
+		"factory": auto = _auto_output_dir(c, SimGrid.Cell.FACTORY)
+	return auto if auto >= 0 else _build_dir
+
+
 ## One straight step from a toward b (x first, then y).
 func _step_toward(a: Vector2i, b: Vector2i) -> Vector2i:
 	if a.x != b.x:
@@ -455,12 +486,7 @@ func _on_left_click() -> void:
 			_drag_last = c
 			_drag_cells = {}
 			_drag_head = null
-			var start_dir := _build_dir
-			if _build_id == "belt":
-				var auto := _auto_belt_dir(c)
-				if auto >= 0:
-					start_dir = auto
-			if _try_build(c, start_dir):
+			if _try_build(c, _place_dir(c)):
 				_drag_cells[c] = true
 				_drag_head = c
 		"demolish":
