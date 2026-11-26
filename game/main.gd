@@ -82,9 +82,9 @@ func _process(delta: float) -> void:
 	if ticks > 0:
 		_grid_view.sync()
 	_monster_view.draw(clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0))
-	_hud.text = "Monster: %d/%d   Läckta: %d/%d   Väglängd: %d%s" % [
+	_hud.text = "Monster: %d/%d   Läckta: %d/%d   Väglängd: %.1f%s" % [
 		world.spawned, SimWorld.DEBUG_SPAWN_COUNT, world.leaked, SimWorld.LEAK_LIMIT,
-		world.flow.distance(world.spawn_cell), "   FÖRLUST" if world.game_over else ""]
+		world.flow.distance(world.spawn_cell) / 10.0, "   FÖRLUST" if world.game_over else ""]
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null else null

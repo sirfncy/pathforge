@@ -39,6 +39,7 @@ Mac först. Single player nu, multiplayer senare.
 - `tests/` – headless-tester av simuleringen: `godot --headless --script res://tests/run_tests.gd`.
 
 ## Beslut
-- **Pathing (2026-11-26):** fri bana med fast ingång och utgång. Ett gemensamt BFS-flödesfält
-  från utgången, 4-grannar. Ett staket får bara läggas om ingången och alla monster på banan
+- **Pathing (2026-11-26):** fri bana med fast ingång och utgång. Ett gemensamt flödesfält
+  (Dijkstra) från utgången, 8 riktningar: raka steg kostar 10, diagonala 14. Diagonaler får inte
+  skära hörn, så två staket snett mot varandra går inte att smita mellan. Ett staket får bara läggas om ingången och alla monster på banan
   fortfarande når utgången. Monsterpositioner är fixpunkt-heltal (1000 enheter per ruta).

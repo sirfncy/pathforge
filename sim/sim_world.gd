@@ -65,7 +65,7 @@ func can_place_fence(c: Vector2i) -> bool:
 	if c == spawn_cell or c == exit_cell:
 		return false
 	for m in monsters:
-		if m.cell() == c or m.target == c:
+		if c in m.blocked_cells():
 			return false
 	grid.set_cell(c, SimGrid.Cell.FENCE)
 	var test := SimFlowField.new()
@@ -111,25 +111,20 @@ func _move_monsters() -> void:
 	var survivors: Array[SimMonster] = []
 	for m in monsters:
 		m.prev_pos = m.pos
-		var budget := m.speed
+		m.progress += m.speed
 		var done := false
-		while budget > 0:
-			var goal := cell_center(m.target)
-			var delta := goal - m.pos
-			var dist := absi(delta.x) + absi(delta.y)  # rörelsen är alltid längs en axel
-			if dist > budget:
-				m.pos += delta.sign() * budget
-				budget = 0
-			else:
-				m.pos = goal
-				budget -= dist
-				if m.target == exit_cell:
-					done = true
-					break
-				var nxt := flow.next_cell(m.target)
-				if nxt == m.target:
-					break  # ska inte hända: staketregeln garanterar en väg
-				m.target = nxt
+		while m.progress >= m.segment_length():
+			m.progress -= m.segment_length()
+			m.from_cell = m.target
+			if m.target == exit_cell:
+				done = true
+				break
+			var nxt := flow.next_cell(m.target)
+			if nxt == m.target:
+				m.progress = 0
+				break  # ska inte hända: staketregeln garanterar en väg
+			m.target = nxt
+		m.update_pos()
 		if done:
 			leaked += 1
 			if leaked >= LEAK_LIMIT:
@@ -142,5 +137,5 @@ func _move_monsters() -> void:
 func checksum() -> int:
 	var parts: Array = [tick, grid.checksum(), leaked, spawned]
 	for m in monsters:
-		parts.append([m.id, m.pos, m.target])
+		parts.append([m.id, m.from_cell, m.target, m.progress])
 	return hash(parts)

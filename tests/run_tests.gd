@@ -15,6 +15,9 @@ func _init() -> void:
 	_test_cannot_fence_spawn_exit_or_monster()
 	_test_monsters_leak()
 	_test_monsters_follow_maze()
+	_test_diagonal_cost()
+	_test_no_corner_cutting()
+	_test_cannot_fence_diagonal_corner()
 	if _failures == 0:
 		print("ALLA TESTER OK")
 	else:
@@ -126,3 +129,31 @@ func _test_monsters_follow_maze() -> void:
 			if not w.grid.is_walkable(m.cell()):
 				ok = false
 	_check(ok, "monster ska aldrig hamna på ett staket")
+
+
+func _test_diagonal_cost() -> void:
+	var g := SimGrid.new(5, 5)
+	var f := SimFlowField.new()
+	f.compute(g, Vector2i(4, 4))
+	_check(f.distance(Vector2i(0, 0)) == 56, "4 diagonala steg = 56, var %d" % f.distance(Vector2i(0, 0)))
+	_check(f.path_from(Vector2i(0, 0)).size() == 5, "diagonal väg ska vara 5 rutor")
+
+
+func _test_no_corner_cutting() -> void:
+	var g := SimGrid.new(3, 3)
+	g.set_cell(Vector2i(1, 2), SimGrid.Cell.FENCE)
+	var f := SimFlowField.new()
+	f.compute(g, Vector2i(2, 2))
+	_check(f.distance(Vector2i(1, 1)) == 20, "ett staket i hörnet ska tvinga två raka steg")
+	g.set_cell(Vector2i(2, 1), SimGrid.Cell.FENCE)
+	f.compute(g, Vector2i(2, 2))
+	_check(not f.reachable(Vector2i(1, 1)), "två staket snett ska inte gå att smita mellan")
+
+
+func _test_cannot_fence_diagonal_corner() -> void:
+	var w := SimWorld.new(10, 10)
+	var m := SimMonster.new(99, Vector2i(2, 2), 10)
+	m.target = Vector2i(3, 3)
+	w.monsters.append(m)
+	_check(not w.can_place_fence(Vector2i(3, 2)), "inte på hörnrutan medan ett monster går diagonalt")
+	_check(not w.can_place_fence(Vector2i(2, 3)), "inte på den andra hörnrutan heller")
