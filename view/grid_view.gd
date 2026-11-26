@@ -20,6 +20,9 @@ var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
 var _fence_mesh: BoxMesh
 var _hover: MeshInstance3D
+var _hover_mat: StandardMaterial3D
+var _path_mm: MultiMeshInstance3D
+var _path_version := -1
 
 
 func setup(world: SimWorld) -> void:
@@ -50,14 +53,44 @@ func setup(world: SimWorld) -> void:
 	_hover = MeshInstance3D.new()
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(0.96, 0.96)
-	var hmat := StandardMaterial3D.new()
-	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hmat.albedo_color = Color(1.0, 0.85, 0.3, 0.35)
-	quad.material = hmat
+	_hover_mat = StandardMaterial3D.new()
+	_hover_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hover_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad.material = _hover_mat
 	_hover.mesh = quad
 	_hover.visible = false
 	add_child(_hover)
+
+	_add_marker(world.spawn_cell, Color(1.0, 0.3, 0.2))
+	_add_marker(world.exit_cell, Color(0.3, 1.0, 0.5))
+
+	# Vägen monstren tar, som små lysande prickar.
+	var dot := PlaneMesh.new()
+	dot.size = Vector2(0.18, 0.18)
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_color = Color(1.0, 0.75, 0.3) * 1.8
+	dot.material = dmat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = dot
+	_path_mm = MultiMeshInstance3D.new()
+	_path_mm.multimesh = mm
+	add_child(_path_mm)
+
+
+func _add_marker(c: Vector2i, color: Color) -> void:
+	var m := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.32
+	ring.outer_radius = 0.45
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color * 2.5
+	ring.material = mat
+	m.mesh = ring
+	m.position = cell_to_world(c) + Vector3(0, 0.05, 0)
+	add_child(m)
 
 
 static func cell_to_world(c: Vector2i) -> Vector3:
@@ -74,11 +107,16 @@ func set_hover(c: Variant) -> void:
 		return
 	_hover.visible = true
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
+	var ok := _world.grid.get_cell(c) != SimGrid.Cell.EMPTY or _world.can_place_fence(c)
+	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
 ## Synka visningen mot simuleringens tillstånd. Anropas efter ticks.
 func sync() -> void:
 	var g := _world.grid
+	if _path_version != _world.path_version:
+		_path_version = _world.path_version
+		_rebuild_path()
 	for y in g.height:
 		for x in g.width:
 			var c := Vector2i(x, y)
@@ -93,3 +131,11 @@ func sync() -> void:
 			elif cell == SimGrid.Cell.EMPTY and node != null:
 				node.queue_free()
 				_cell_nodes.erase(c)
+
+
+func _rebuild_path() -> void:
+	var path := _world.flow.path_from(_world.spawn_cell)
+	var mm := _path_mm.multimesh
+	mm.instance_count = path.size()
+	for i in path.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), cell_to_world(path[i]) + Vector3(0, 0.02, 0)))

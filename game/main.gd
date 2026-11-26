@@ -8,6 +8,8 @@ var world: SimWorld
 var _accum := 0.0
 var _rig: CameraRig
 var _grid_view: GridView
+var _monster_view: MonsterView
+var _hud: Label
 var _hover_cell: Variant = null
 
 
@@ -18,6 +20,26 @@ func _ready() -> void:
 	_grid_view = GridView.new()
 	add_child(_grid_view)
 	_grid_view.setup(world)
+	_grid_view.sync()
+
+	_monster_view = MonsterView.new()
+	add_child(_monster_view)
+	_monster_view.setup(world)
+
+	var layer := CanvasLayer.new()
+	_hud = Label.new()
+	_hud.position = Vector2(16, 12)
+	_hud.add_theme_font_size_override("font_size", 20)
+	layer.add_child(_hud)
+	add_child(layer)
+
+	# Utvecklarhjälp: `godot --path . -- --demo-maze` bygger en testlabyrint.
+	if "--demo-maze" in OS.get_cmdline_user_args():
+		for x in [10, 20, 30]:
+			var gap_top: bool = x == 20
+			for y in range(2, 28):
+				if (gap_top and y > 4) or (not gap_top and y < 25):
+					world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
 
 	_rig = CameraRig.new()
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
@@ -59,6 +81,10 @@ func _process(delta: float) -> void:
 		_accum = 0.0
 	if ticks > 0:
 		_grid_view.sync()
+	_monster_view.draw(clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0))
+	_hud.text = "Monster: %d/%d   Läckta: %d/%d   Väglängd: %d%s" % [
+		world.spawned, SimWorld.DEBUG_SPAWN_COUNT, world.leaked, SimWorld.LEAK_LIMIT,
+		world.flow.distance(world.spawn_cell), "   FÖRLUST" if world.game_over else ""]
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null else null

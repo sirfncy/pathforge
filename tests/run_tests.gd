@@ -9,6 +9,12 @@ func _init() -> void:
 	_test_commands_apply_on_next_tick()
 	_test_out_of_bounds_ignored()
 	_test_determinism()
+	_test_open_field_path()
+	_test_fence_lengthens_path()
+	_test_cannot_fully_block()
+	_test_cannot_fence_spawn_exit_or_monster()
+	_test_monsters_leak()
+	_test_monsters_follow_maze()
 	if _failures == 0:
 		print("ALLA TESTER OK")
 	else:
@@ -57,3 +63,66 @@ func _test_determinism() -> void:
 				w.queue_command({"type": "place_fence", "cell": Vector2i(i % 40, i % 30)})
 			w.step()
 	_check(a.checksum() == b.checksum(), "samma kommandon ska ge samma tillstånd")
+
+
+func _test_open_field_path() -> void:
+	var w := SimWorld.new(40, 30)
+	var path := w.flow.path_from(w.spawn_cell)
+	_check(path.size() == 40, "rak väg över tom bana ska vara 40 rutor, var %d" % path.size())
+	_check(path[-1] == w.exit_cell, "vägen ska sluta vid utgången")
+
+
+func _test_fence_lengthens_path() -> void:
+	var w := SimWorld.new(40, 30)
+	var before := w.flow.distance(w.spawn_cell)
+	for y in range(5, 25):
+		w.queue_command({"type": "place_fence", "cell": Vector2i(20, y)})
+	w.step()
+	var after := w.flow.distance(w.spawn_cell)
+	_check(after > before, "en vägg ska förlänga vägen (%d -> %d)" % [before, after])
+
+
+func _test_cannot_fully_block() -> void:
+	var w := SimWorld.new(10, 10)
+	for y in 9:
+		w.queue_command({"type": "place_fence", "cell": Vector2i(5, y)})
+	w.step()
+	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "nästan hel vägg ska gå att bygga")
+	_check(not w.can_place_fence(Vector2i(5, 9)), "sista luckan ska inte gå att stänga")
+	w.queue_command({"type": "place_fence", "cell": Vector2i(5, 9)})
+	w.step()
+	_check(w.grid.get_cell(Vector2i(5, 9)) == SimGrid.Cell.EMPTY, "kommandot ska ignoreras")
+	_check(w.flow.reachable(w.spawn_cell), "vägen ska finnas kvar")
+
+
+func _test_cannot_fence_spawn_exit_or_monster() -> void:
+	var w := SimWorld.new(10, 10)
+	_check(not w.can_place_fence(w.spawn_cell), "inte på ingången")
+	_check(not w.can_place_fence(w.exit_cell), "inte på utgången")
+	w.step()  # första monstret spawnar
+	var m: SimMonster = w.monsters[0]
+	_check(not w.can_place_fence(m.target), "inte där ett monster är på väg")
+
+
+func _test_monsters_leak() -> void:
+	var w := SimWorld.new(40, 30)
+	for i in 2000:
+		w.step()
+	_check(w.spawned == SimWorld.DEBUG_SPAWN_COUNT, "alla testmonster ska ha spawnat")
+	_check(w.monsters.size() == SimWorld.DEBUG_SPAWN_COUNT - SimWorld.LEAK_LIMIT, "resten ska stå kvar när spelet är förlorat")
+	_check(w.leaked == SimWorld.LEAK_LIMIT, "läckage ska stanna vid gränsen")
+	_check(w.game_over, "spelet ska vara förlorat")
+
+
+func _test_monsters_follow_maze() -> void:
+	# Ett monster ska aldrig stå på ett staket, även när vi bygger medan de går.
+	var w := SimWorld.new(20, 12)
+	var ok := true
+	for i in 1200:
+		if i % 40 == 5:
+			w.queue_command({"type": "place_fence", "cell": Vector2i(4 + (i / 40) % 12, (i * 7) % 12)})
+		w.step()
+		for m in w.monsters:
+			if not w.grid.is_walkable(m.cell()):
+				ok = false
+	_check(ok, "monster ska aldrig hamna på ett staket")

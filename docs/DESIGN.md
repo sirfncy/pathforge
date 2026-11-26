@@ -37,3 +37,8 @@ Mac först. Single player nu, multiplayer senare.
 - `view/` – noder som läser `SimWorld` och ritar. Får aldrig ändra simuleringens tillstånd direkt.
 - `game/` – limmet: `main.gd` äger `SimWorld`, driver den i fast tick och skickar spelarens kommandon in.
 - `tests/` – headless-tester av simuleringen: `godot --headless --script res://tests/run_tests.gd`.
+
+## Beslut
+- **Pathing (2026-11-26):** fri bana med fast ingång och utgång. Ett gemensamt BFS-flödesfält
+  från utgången, 4-grannar. Ett staket får bara läggas om ingången och alla monster på banan
+  fortfarande når utgången. Monsterpositioner är fixpunkt-heltal (1000 enheter per ruta).

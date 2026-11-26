@@ -30,6 +30,10 @@ func set_cell(c: Vector2i, value: int) -> void:
 	_cells[c.y * width + c.x] = value
 
 
+func is_walkable(c: Vector2i) -> bool:
+	return get_cell(c) == Cell.EMPTY
+
+
 ## Enkel checksumma, användbar för att jämföra tillstånd (tester, senare multiplayer-desync).
 func checksum() -> int:
 	return hash(_cells)
