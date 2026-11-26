@@ -78,3 +78,6 @@ Mac först. Single player nu, multiplayer senare.
   11 liv kvar, medel förlorar i våg 8, svag i våg 6. Sen svårighet kommer främst av att vågorna
   överlappar på långa labyrinter och att gruvorna begränsar ammot. Ammoreceptet höjt till 1 -> 4.
   Kör: `godot --headless --path . --script res://tests/balance.gd`.
+- **Ammo på band (2026-11-26):** torn skickar aldrig ammo vidare. Ammot köas på bandet framför
+  tornet och tas in i takt med att tornet skjuter (bandet står still när tornets magasin är fullt).
+  Varje torn behöver alltså sin egen matning.
