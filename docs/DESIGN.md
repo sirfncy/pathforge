@@ -72,3 +72,9 @@ Mac först. Single player nu, multiplayer senare.
   kommandopanel med byggmeny, infopanel där fabriken visar in -> ut som i Satisfactory).
   Ljudeffekter från Kenneys RPG Audio, Impact Sounds och Interface Sounds (CC0) i
   `assets/audio/sfx`; musik från RandomMind på OpenGameArt (CC0) i `assets/audio/music`.
+- **Balans (2026-11-26):** `tests/balance.gd` spelar alla vågor med tre spelstilar (förenklad
+  logistik: gruvornas takt går direkt till en kassa). Mål: stark spelare vinner med några liv
+  förlorade, medel förlorar runt våg 7–8, svag runt våg 5–6. Utfall vid beslutet: stark vinner med
+  11 liv kvar, medel förlorar i våg 8, svag i våg 6. Sen svårighet kommer främst av att vågorna
+  överlappar på långa labyrinter och att gruvorna begränsar ammot. Ammoreceptet höjt till 1 -> 4.
+  Kör: `godot --headless --path . --script res://tests/balance.gd`.
