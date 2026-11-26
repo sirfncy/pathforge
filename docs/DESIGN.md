@@ -80,4 +80,6 @@ Mac först. Single player nu, multiplayer senare.
   Kör: `godot --headless --path . --script res://tests/balance.gd`.
 - **Ammo på band (2026-11-26):** torn skickar aldrig ammo vidare. Ammot köas på bandet framför
   tornet och tas in i takt med att tornet skjuter (bandet står still när tornets magasin är fullt).
-  Varje torn behöver alltså sin egen matning.
+  Varje torn behöver alltså sin egen matning. Tornets eget magasin rymmer 10 skott och fylls på
+  automatiskt från bandet. Balansbotten räknar med en kö på 5 skott på bandet; stark spelstil
+  vinner då med 6 liv kvar.

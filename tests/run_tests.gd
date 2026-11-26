@@ -429,8 +429,13 @@ func _test_full_chain_feeds_tower() -> void:
 	var factory: SimFactory = w.buildings[Vector2i(5, 2)]
 	var tower: SimTower = w.buildings[Vector2i(7, 3)]
 	_check(tower.ammo > 0, "tornet ska ha fått ammo, hade %d" % tower.ammo)
-	# 20 s / 1,5 s per mineral ≈ 13 mineraler ≈ 39 ammo, men tornet rymmer bara 20.
+	# 20 s / 1,5 s per mineral ≈ 13 mineraler ≈ 52 ammo, men tornets magasin rymmer bara 10.
 	_check(tower.ammo == SimTower.AMMO_MAX, "tornet ska vara fullt efter 20 s, hade %d" % tower.ammo)
+	# Resten köar på bandet framför tornet.
+	var last_belt: SimBelt = w.buildings[Vector2i(7, 2)]
+	var prev_belt: SimBelt = w.buildings[Vector2i(6, 2)]
+	_check(last_belt.item == SimBuilding.Item.AMMO and last_belt.progress >= SimWorld.UNIT, "ammo ska vänta längst fram på bandet")
+	_check(prev_belt.item == SimBuilding.Item.AMMO, "kön ska fortsätta bakåt på bandet")
 	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "överskottet ska ligga kvar i fabriken")
 
 

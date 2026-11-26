@@ -4,7 +4,7 @@ extends SimBuilding
 ## på alla sidor och skjuter en projektil per ammo mot monstret närmast utgången.
 ## Utan ammo skjuter det inte.
 
-const AMMO_MAX := 20
+const AMMO_MAX := 10  ## tornets eget magasin; resten köar på bandet
 
 var type: String = "gun"
 var ammo_item: int

@@ -14,6 +14,17 @@ const STRATEGIES := [
 ]
 
 
+## Ammo som får plats på bandet framför ett torn (ungefär ett kort band).
+const BELT_QUEUE := 5
+
+
+## Lägg ammo i magasinet först, resten i bandkön.
+func _deliver(t: SimTower, amount: int, belt_queue: Dictionary) -> void:
+	var into_mag := mini(amount, SimTower.AMMO_MAX - t.ammo)
+	t.ammo += into_mag
+	belt_queue[t.id] = mini(BELT_QUEUE, belt_queue.get(t.id, 0) + amount - into_mag)
+
+
 func _init() -> void:
 	for s in STRATEGIES:
 		_run(s)
@@ -34,6 +45,7 @@ func _run(s: Dictionary) -> void:
 	var leaked_by_wave := {}
 	var last_leaked := 0
 	var towers_at_wave := {}
+	var belt_queue := {}  # torn-id -> ammo som köar på bandet framför tornet
 	var starved := {}   # våg -> max antal torn utan ammo
 	var starved_c := {} # våg -> max antal kanontorn utan granater
 	var ammo_per_mineral: int = SimRecipes.RECIPES.ammo.out_count
@@ -48,19 +60,25 @@ func _run(s: Dictionary) -> void:
 			miners = maxi(miners - metal_miners, 1)
 		minerals += miners * mine_rate
 		metal += metal_miners * mine_rate
-		# Fyll på ammo: torn med lägst ammo först.
+		# Bandkön framför varje torn fyller på magasinet i takt med att tornet skjuter.
 		for t in w.towers:
-			var need := SimTower.AMMO_MAX - t.ammo
+			var q: int = belt_queue.get(t.id, 0)
+			var take := mini(q, SimTower.AMMO_MAX - t.ammo)
+			t.ammo += take
+			belt_queue[t.id] = q - take
+		# Fyll på ammo (magasin + bandkö) från kassan.
+		for t in w.towers:
+			var need: int = SimTower.AMMO_MAX - t.ammo + BELT_QUEUE - belt_queue.get(t.id, 0)
 			if need <= 0:
 				continue
 			if t.type == "cannon":
 				var sets := mini(ceili(need / float(shells_per_set)), mini(int(minerals), int(metal)))
-				t.ammo = mini(SimTower.AMMO_MAX, t.ammo + sets * shells_per_set)
+				_deliver(t, sets * shells_per_set, belt_queue)
 				minerals -= sets
 				metal -= sets
 			else:
 				var mins := mini(ceili(need / float(ammo_per_mineral)), int(minerals))
-				t.ammo = mini(SimTower.AMMO_MAX, t.ammo + mins * ammo_per_mineral)
+				_deliver(t, mins * ammo_per_mineral, belt_queue)
 				minerals -= mins
 		# Köp torn när kassan räcker (behåll en buffert till ammo).
 		var low_ammo := 0
