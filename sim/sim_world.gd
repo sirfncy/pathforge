@@ -10,6 +10,7 @@ const TICK_SECONDS := 1.0 / TICK_RATE
 const UNIT := 1000  # positionsenheter per ruta (fixpunkt, inga flyttal i simuleringen)
 
 const START_LIVES := 20
+const TOWER_COST := 10  ## mineraler, tas från fabrikernas lager
 
 enum Result { PLAYING, WON, LOST }
 
@@ -25,6 +26,8 @@ var towers: Array[SimTower] = []
 var buildings := {}
 ## Sandlåda/tester: torn skjuter utan ammo.
 var infinite_ammo := false
+## Sandlåda/tester: torn kostar inget.
+var free_towers := false
 var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
@@ -54,6 +57,36 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 
 
 ## Mineralnoder: några 2x2-fält spridda över banan, bort från in- och utgången.
+## Spelarens kassa: alla mineraler som ligger i fabrikernas lager.
+func minerals() -> int:
+	var n := 0
+	for b in buildings.values():
+		if b is SimFactory:
+			n += b.input
+	return n
+
+
+func cost_of(kind: int) -> int:
+	if kind == SimGrid.Cell.TOWER and not free_towers:
+		return TOWER_COST
+	return 0
+
+
+func can_afford(kind: int) -> bool:
+	return minerals() >= cost_of(kind)
+
+
+## Dra mineraler från fabrikerna i byggordning.
+func _pay(amount: int) -> void:
+	for b in buildings.values():
+		if amount <= 0:
+			return
+		if b is SimFactory:
+			var take := mini(b.input, amount)
+			b.input -= take
+			amount -= take
+
+
 func _place_default_nodes() -> void:
 	var w := grid.width
 	var h := grid.height
@@ -165,8 +198,9 @@ func _apply(cmd: Dictionary) -> void:
 
 
 func _build(c: Vector2i, kind: int, dir: int = 0) -> void:
-	if not can_build(c, kind):
+	if not can_build(c, kind) or not can_afford(kind):
 		return
+	_pay(cost_of(kind))
 	grid.set_cell(c, kind)
 	var b: SimBuilding = null
 	match kind:
@@ -327,7 +361,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, minerals()]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

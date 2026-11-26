@@ -262,7 +262,7 @@ func set_hover(c: Variant) -> void:
 	_ghost_arrow.visible = empty and is_directional(_build_kind)
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
-	var ok := not empty or _world.can_build(c, _build_kind)
+	var ok := not empty or (_world.can_build(c, _build_kind) and _world.can_afford(_build_kind))
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 

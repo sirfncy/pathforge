@@ -83,6 +83,7 @@ func _ready() -> void:
 ## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
 func _build_demo() -> void:
 	world.prep_ticks = 60  # kort byggtid
+	world.free_towers = true  # demons torn byggs direkt, innan det finns mineraler
 	for x in [11, 21, 33]:
 		var gap_top: bool = x == 21
 		for y in range(2, 28):
@@ -157,8 +158,10 @@ func _update_hud() -> void:
 	var build_txt: String = KIND_NAMES[_build_kind]
 	if GridView.is_directional(_build_kind):
 		build_txt += " mot " + DIR_NAMES[_build_dir]
-	_hud.text = "%s   |   %s\nLiv: %d/%d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 torn  2 staket  3 band  4 gruva  5 fabrik   R vrid   högerklick ta bort\n%s" % [
-		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.killed, world.leaked,
+	var cost := world.cost_of(_build_kind)
+	build_txt += "  (%d mineraler)" % cost if cost > 0 else "  (gratis)"
+	_hud.text = "%s   |   %s\nLiv: %d/%d   Mineraler: %d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 torn  2 staket  3 band  4 gruva  5 fabrik   R vrid   högerklick ta bort\n%s" % [
+		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.minerals(), world.killed, world.leaked,
 		world.flow.distance(world.spawn_cell) / 10.0, build_txt, _hover_info()]
 	match world.result:
 		SimWorld.Result.WON:

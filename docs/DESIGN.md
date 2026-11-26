@@ -55,4 +55,6 @@ Mac först. Single player nu, multiplayer senare.
   -> band -> torn. Gruvor får bara stå på noder och annat får inte byggas på noder. Fabriken har
   ett recept (1 mineral -> 3 ammo) och lagrar in- och utdata. Torn skjuter en projektil per ammo
   och skjuter inte utan. Alla byggnader blockerar monstrens väg. Band bär ett föremål per ruta.
-  Bygget är gratis tills vidare; byggkostnad är ett öppet beslut.
+- **Byggkostnad (2026-11-26):** torn kostar mineraler (10 st). Gruvor, band, fabriker och staket
+  är gratis. Spelarens kassa är mineralerna i fabrikernas lager, så torn och ammo konkurrerar om
+  samma mineraler. Inget startkapital och inga pengar tillbaka när man river.

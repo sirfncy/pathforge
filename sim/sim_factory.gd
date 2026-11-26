@@ -3,8 +3,9 @@ extends SimBuilding
 ## Fabrik med ett recept. Tar emot mineraler från alla sidor, lagrar dem,
 ## gör om dem till ammo och lämnar ammo till rutan framför sig.
 ## Recept just nu: 1 mineral -> 3 ammo på 20 ticks.
+## Mineralerna i fabrikernas lager är också spelarens kassa: torn betalas därifrån.
 
-const INPUT_MAX := 20
+const INPUT_MAX := 100
 const OUTPUT_MAX := 30
 const CRAFT_TICKS := 20
 const AMMO_PER_MINERAL := 3

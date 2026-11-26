@@ -38,6 +38,9 @@ func _init() -> void:
 	_test_tower_needs_ammo()
 	_test_belts_block_path()
 	_test_determinism_with_factory()
+	_test_tower_costs_minerals()
+	_test_logistics_are_free()
+	_test_payment_spans_factories()
 	if _failures == 0:
 		print("ALLA TESTER OK")
 	else:
@@ -52,6 +55,7 @@ func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> Sim
 	var world := SimWorld.new(w, h, waves)
 	world.prep_ticks = 0
 	world.infinite_ammo = true
+	world.free_towers = true
 	for y in h:  # inga noder i testvärldar om testet inte lägger dit dem själv
 		for x in w:
 			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
@@ -458,3 +462,47 @@ func _test_determinism_with_factory() -> void:
 		for i in 700:
 			w.step()
 	_check(a.checksum() == b.checksum(), "produktionskedjan ska vara deterministisk")
+
+
+func _test_tower_costs_minerals() -> void:
+	var w := _factory_world()
+	w.free_towers = false
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
+	w.step()
+	_check(w.minerals() == 0, "ny värld ska ha 0 mineraler")
+	_check(not w.buildings.has(Vector2i(6, 6)), "torn ska inte gå att bygga utan mineraler")
+	var f: SimFactory = w.buildings[Vector2i(2, 2)]
+	f.input = SimWorld.TOWER_COST + 3
+	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
+	w.step()
+	_check(w.buildings.has(Vector2i(6, 6)), "torn ska byggas när kassan räcker")
+	# Fabriken gör samtidigt om mineraler till ammo, så kassan kan ha minskat med mer än priset.
+	_check(w.minerals() <= 3, "priset ska ha dragits, kassan var %d" % w.minerals())
+
+
+func _test_logistics_are_free() -> void:
+	var w := _factory_world()
+	w.free_towers = false
+	w.grid.set_resource(Vector2i(2, 5), SimGrid.Ore.MINERAL)
+	_build(w, SimGrid.Cell.MINER, Vector2i(2, 5))
+	_build(w, SimGrid.Cell.BELT, Vector2i(3, 5))
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(4, 5))
+	_build(w, SimGrid.Cell.FENCE, Vector2i(5, 8))
+	w.step()
+	_check(w.buildings.size() == 3, "gruva, band och fabrik ska vara gratis")
+	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "staket ska vara gratis")
+
+
+func _test_payment_spans_factories() -> void:
+	var w := _factory_world()
+	w.free_towers = false
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 6))
+	w.step()
+	var a: SimFactory = w.buildings[Vector2i(2, 2)]
+	var b: SimFactory = w.buildings[Vector2i(2, 6)]
+	a.input = 4
+	b.input = 8
+	w._pay(SimWorld.TOWER_COST)
+	_check(a.input == 0 and b.input == 2, "betalningen ska tas från flera fabriker (%d, %d)" % [a.input, b.input])
