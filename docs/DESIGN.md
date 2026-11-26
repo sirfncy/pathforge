@@ -66,4 +66,5 @@ Mac först. Single player nu, multiplayer senare.
 - **Grafik (2026-11-26):** Warcraft 3-inspirerat, fantasy med goblin-teknik. Målad terräng i shader
   (`view/shaders/terrain.gdshader`), varmt ljus, skog runt banan, rutnät bara när man bygger.
   Modeller från Kenneys Tower Defense Kit, Nature Kit och Castle Kit (CC0, licensfiler i
-  `assets/kenney_*`). `view/models.gd` sätter ihop torn och staket av delarna.
+  `assets/kenney_*`). `view/models.gd` sätter ihop torn och staket av delarna. Monster från
+  Quaternius Ultimate Monsters (CC0, `assets/monsters`), en modell per våg i `view/monster_view.gd`.

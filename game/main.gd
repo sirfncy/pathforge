@@ -158,6 +158,7 @@ func _process(delta: float) -> void:
 	while _accum >= SimWorld.TICK_SECONDS and ticks < MAX_TICKS_PER_FRAME:
 		world.step()
 		_combat_view.play_events(world.events)
+		_monster_view.note_events(world.events)
 		_accum -= SimWorld.TICK_SECONDS
 		ticks += 1
 	if ticks == MAX_TICKS_PER_FRAME:

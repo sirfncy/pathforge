@@ -37,7 +37,7 @@ var spawned: int = 0
 var leaked: int = 0
 var killed: int = 0
 ## Händelser från senaste step() (för effekter i visningen). Töms i början av varje tick.
-## Varje händelse: {"type": "kill"/"hit"/"leak", "pos": Vector2i}
+## Varje händelse: {"type": "kill"/"hit"/"splash"/"leak", "pos": Vector2i, ...}; kill/leak har "id".
 var events: Array[Dictionary] = []
 ## Ökar varje gång vägen ändras, så visningen vet när den ska rita om.
 var path_version: int = 0
@@ -296,7 +296,7 @@ func _move_monsters() -> void:
 		if done:
 			leaked += 1
 			lives = maxi(lives - 1, 0)
-			events.append({"type": "leak", "pos": m.pos})
+			events.append({"type": "leak", "pos": m.pos, "id": m.id})
 		else:
 			survivors.append(m)
 	monsters = survivors
@@ -374,7 +374,7 @@ func _remove_dead() -> void:
 			alive.append(m)
 		else:
 			killed += 1
-			events.append({"type": "kill", "pos": m.pos})
+			events.append({"type": "kill", "pos": m.pos, "id": m.id})
 	monsters = alive
 
 
