@@ -1,0 +1,119 @@
+class_name GameAudio
+extends Node
+## Ljud och musik. Läser filer från assets/audio/sfx/<namn>[_1.._n].(ogg|wav|mp3) och
+## assets/audio/music/<build|wave>.(ogg|wav|mp3). Saknas en fil är det bara tyst,
+## så spelet fungerar även utan ljudpaketen.
+
+const SFX_DIR := "res://assets/audio/sfx/"
+const MUSIC_DIR := "res://assets/audio/music/"
+const VOICES := 12           ## samtidiga ljudeffekter
+const MIN_GAP := {"shot_gun": 0.06, "shot_cannon": 0.12, "hit": 0.05, "death": 0.05}
+const VOLUME := {"shot_gun": -10.0, "shot_cannon": -6.0, "hit": -12.0, "explosion": -5.0,
+	"death": -8.0, "leak": -2.0, "build": -6.0, "demolish": -6.0, "click": -8.0, "error": -6.0,
+	"wave": -2.0}
+
+var muted := false
+var _sounds := {}     # namn -> Array[AudioStream]
+var _players: Array[AudioStreamPlayer] = []
+var _next := 0
+var _last_played := {}
+var _music_a: AudioStreamPlayer
+var _music_state := ""
+var _music := {}      # "build"/"wave" -> AudioStream
+
+
+func _ready() -> void:
+	for i in VOICES:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
+	_music_a = AudioStreamPlayer.new()
+	_music_a.volume_db = -14.0
+	add_child(_music_a)
+	_load_all()
+
+
+func _load_all() -> void:
+	var dir := DirAccess.open(SFX_DIR)
+	if dir != null:
+		for f in dir.get_files():
+			if f.ends_with(".import"):
+				continue
+			var base := f.get_basename()
+			# "hit_2" och "hit" hamnar båda under "hit" så att ljuden varieras.
+			var parts := base.rsplit("_", true, 1)
+			var key := parts[0] if parts.size() == 2 and parts[1].is_valid_int() else base
+			var stream := load(SFX_DIR + f) as AudioStream
+			if stream != null:
+				if not _sounds.has(key):
+					_sounds[key] = []
+				_sounds[key].append(stream)
+	for state in ["build", "wave"]:
+		for ext in ["ogg", "mp3", "wav"]:
+			var path := "%s%s.%s" % [MUSIC_DIR, state, ext]
+			if ResourceLoader.exists(path):
+				var m := load(path) as AudioStream
+				if m is AudioStreamOggVorbis or m is AudioStreamMP3:
+					m.set("loop", true)
+				elif m is AudioStreamWAV:
+					(m as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+				_music[state] = m
+				break
+
+
+func has_sounds() -> bool:
+	return not _sounds.is_empty()
+
+
+func play(name: String) -> void:
+	if muted or not _sounds.has(name):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_played.get(name, -10.0) < MIN_GAP.get(name, 0.03):
+		return
+	_last_played[name] = now
+	var list: Array = _sounds[name]
+	var p := _players[_next]
+	_next = (_next + 1) % _players.size()
+	p.stream = list[randi() % list.size()]
+	p.volume_db = VOLUME.get(name, -6.0)
+	p.pitch_scale = randf_range(0.93, 1.07)
+	p.play()
+
+
+func play_events(events: Array[Dictionary]) -> void:
+	for e in events:
+		match e.type:
+			"shot": play("shot_" + str(e.get("tower", "gun")))
+			"hit": play("hit")
+			"splash": play("explosion")
+			"kill": play("death")
+			"leak": play("leak")
+
+
+func play_music(state: String) -> void:
+	set_music_state(state)
+
+
+## Byter musik mellan byggtid och våg (bara när låten faktiskt skiljer sig).
+func set_music_state(state: String) -> void:
+	if state == _music_state:
+		return
+	var prev := _music_state
+	_music_state = state
+	if state == "wave" and prev == "build":
+		play("wave")
+	var m: AudioStream = _music.get(state, _music.get("build"))
+	if m == null or (_music_a.stream == m and _music_a.playing):
+		return
+	_music_a.stream = m
+	if not muted:
+		_music_a.play()
+
+
+func toggle_mute() -> void:
+	muted = not muted
+	if muted:
+		_music_a.stop()
+	elif _music_a.stream != null:
+		_music_a.play()

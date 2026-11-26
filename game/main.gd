@@ -1,8 +1,10 @@
 extends Node3D
 ## Äger simuleringen, stegar den i fast tick-rate och skickar spelarens
-## handlingar in som kommandon. Visningen läser sedan tillståndet.
+## handlingar in som kommandon. Visningen och gränssnittet läser sedan tillståndet.
 
-const MAX_TICKS_PER_FRAME := 5  # skydd mot "spiral of death" vid lagg
+const MAX_TICKS_PER_FRAME := 15  # skydd mot "spiral of death" vid lagg (räcker till 3× fart)
+const SPEEDS := [1, 2, 3]
+const DIR_NAMES := ["öst", "syd", "väst", "norr"]
 
 var world: SimWorld
 var _accum := 0.0
@@ -11,30 +13,22 @@ var _grid_view: GridView
 var _monster_view: MonsterView
 var _combat_view: CombatView
 var _item_view: ItemView
-var _hud: Label        ## övre panelen: våg och resurser
-var _hud_bottom: Label ## nedre panelen: bygge och info under musen
-var _banner: Label
+var _thumbs: Thumbnails
+var _hud: GameHud
+var _audio: GameAudio
 var _hover_cell: Variant = null
-var _build_kind: int = SimGrid.Cell.EMPTY  ## EMPTY = inget valt (rutnätet dolt)
-var _build_tower: String = "gun"
-var _build_dir: int = 0
 var _overview := false
 
-## Tangent -> [byggtyp, torntyp]
-const BUILD_KEYS := {
-	KEY_1: [SimGrid.Cell.TOWER, "gun"], KEY_2: [SimGrid.Cell.TOWER, "cannon"],
-	KEY_3: [SimGrid.Cell.FENCE, ""], KEY_4: [SimGrid.Cell.BELT, ""],
-	KEY_5: [SimGrid.Cell.MINER, ""], KEY_6: [SimGrid.Cell.FACTORY, ""],
-}
-const ITEM_NAMES := {
-	SimBuilding.Item.MINERAL: "mineraler", SimBuilding.Item.METAL: "metall",
-	SimBuilding.Item.AMMO: "ammo", SimBuilding.Item.SHELL: "granater",
-}
-const KIND_NAMES := {
-	SimGrid.Cell.TOWER: "Torn", SimGrid.Cell.FENCE: "Staket", SimGrid.Cell.BELT: "Band",
-	SimGrid.Cell.MINER: "Gruva", SimGrid.Cell.FACTORY: "Fabrik",
-}
-const DIR_NAMES := ["öst", "syd", "väst", "norr"]
+# Spelarens läge: "none", "build" eller "demolish".
+var _mode := "none"
+var _build_id := ""
+var _build_dir: int = 0
+var _selected: Variant = null
+var _paused := false
+var _speed_index := 0
+var _dragging := false
+var _drag_last: Variant = null   ## senaste ruta i ett drag
+var _drag_start: Variant = null  ## rutan där draget började
 
 
 func _ready() -> void:
@@ -57,33 +51,37 @@ func _ready() -> void:
 	_item_view = ItemView.new()
 	add_child(_item_view)
 	_item_view.setup(world)
-	_grid_view.set_build_kind(_build_kind)
+	_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
 
+	_audio = GameAudio.new()
+	add_child(_audio)
+
+	_thumbs = Thumbnails.new()
+	add_child(_thumbs)
 	var layer := CanvasLayer.new()
-	_hud = _make_panel(layer, true)
-	_hud_bottom = _make_panel(layer, false)
-	_banner = Label.new()
-	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.add_theme_font_size_override("font_size", 64)
-	_banner.add_theme_constant_override("outline_size", 12)
-	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
-	_banner.visible = false
-	layer.add_child(_banner)
 	add_child(layer)
+	_hud = GameHud.new()
+	layer.add_child(_hud)
+	_hud.setup(world, _thumbs)
+	_connect_hud()
+	_thumbs.generate(_grid_view)
 
-	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves]`
+	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves] [--overview] [--monster-gallery]`
 	var args := OS.get_cmdline_user_args()
 	if "--demo-maze" in args:
 		_build_demo()
 	if "--overview" in args:
-		_overview = true  # utvecklarhjälp: utzoomad kamera för skärmbilder
+		_overview = true
 	if "--fast-waves" in args:
 		world.wave_gap_ticks = 150  # en ny våg var 5:e sekund
 	if "--monster-gallery" in args:
 		_build_gallery()
+	if "--open-build" in args:
+		_hud.open_build_menu(true)
+	for arg in args:
+		if arg.begins_with("--select="):  # t.ex. --select=13,23 visar byggnaden på den rutan
+			var xy := arg.trim_prefix("--select=").split(",")
+			_select(Vector2i(int(xy[0]), int(xy[1])))
 
 	_rig = CameraRig.new()
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
@@ -91,6 +89,26 @@ func _ready() -> void:
 	add_child(_rig)
 	if _overview:
 		_rig.camera.size = 36.0
+	_audio.play_music("build")
+
+
+func _connect_hud() -> void:
+	_hud.build_chosen.connect(_choose_build)
+	_hud.demolish_toggled.connect(func(): _set_mode("none" if _mode == "demolish" else "demolish"))
+	_hud.rotate_pressed.connect(func(): _rotate(1))
+	_hud.cancel_pressed.connect(_cancel)
+	_hud.pause_toggled.connect(_toggle_pause)
+	_hud.speed_cycled.connect(func(): _cycle_speed(1))
+	_hud.mute_toggled.connect(func(): _audio.toggle_mute())
+	_hud.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
+		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
+		_audio.play("click"))
+	_hud.demolish_selected.connect(func():
+		if _selected != null:
+			_demolish(_selected)
+			_select(null))
+	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
+	_hud.quit_pressed.connect(func(): get_tree().quit())
 
 
 ## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
@@ -169,12 +187,15 @@ func _setup_environment() -> void:
 
 
 func _process(delta: float) -> void:
-	_accum += delta
+	var speed: int = SPEEDS[_speed_index]
+	if not _paused and not _hud.is_menu_open():
+		_accum += delta * speed
 	var ticks := 0
 	while _accum >= SimWorld.TICK_SECONDS and ticks < MAX_TICKS_PER_FRAME:
 		world.step()
 		_combat_view.play_events(world.events)
 		_monster_view.note_events(world.events)
+		_audio.play_events(world.events)
 		_accum -= SimWorld.TICK_SECONDS
 		ticks += 1
 	if ticks == MAX_TICKS_PER_FRAME:
@@ -186,141 +207,220 @@ func _process(delta: float) -> void:
 	_combat_view.draw(alpha)
 	_item_view.draw(alpha)
 	_grid_view.draw()
-	_update_hud()
+	_audio.set_music_state("wave" if world.waves_started() > 0 and not world.monsters.is_empty() else "build")
 
 	var p = _rig.mouse_ground_point()
-	_hover_cell = GridView.world_to_cell(p) if p != null else null
+	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
 	_grid_view.set_hover(_hover_cell)
+	_grid_view.set_selected(_selected)
+	_hud.refresh({
+		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode,
+		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
+		"hover_text": _hover_info(),
+	}, delta)
 
 
-## Panel i WC3-stil: mörkt, halvgenomskinligt trä med guldkant.
-func _make_panel(layer: CanvasLayer, top: bool) -> Label:
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.07, 0.05, 0.86)
-	sb.border_color = Color(0.78, 0.62, 0.3)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 6
-	panel.add_theme_stylebox_override("panel", sb)
-	if top:
-		panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
-	else:
-		panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
-		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", 19)
-	label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 2)
-	panel.add_child(label)
-	layer.add_child(panel)
-	return label
-
-
-func _update_hud() -> void:
-	var started := world.waves_started()
-	var wave_txt := "Byggtid"
-	if started > 0:
-		wave_txt = "Våg %d/%d: %s" % [started, world.waves.size(), world.waves[started - 1].name]
-	var next := world.ticks_to_next_wave()
-	var next_txt := "Sista vågen"
-	if next >= 0:
-		next_txt = "Nästa våg (%s) om %d s" % [world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
-	var build_txt: String = KIND_NAMES.get(_build_kind, "inget valt")
-	if _build_kind == SimGrid.Cell.TOWER:
-		build_txt = SimTowerTypes.TYPES[_build_tower].name
-	if GridView.is_directional(_build_kind):
-		build_txt += " mot " + DIR_NAMES[_build_dir]
-	if _build_kind != SimGrid.Cell.EMPTY:
-		build_txt += "  (%s)" % _cost_text(world.cost_of(_build_kind, _build_tower))
-	_hud.text = "%s     %s          Liv %d/%d     Mineraler %d     Metall %d     Dödade %d     Väglängd %.1f" % [
-		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.stock(SimBuilding.Item.MINERAL),
-		world.stock(SimBuilding.Item.METAL), world.killed, world.flow.distance(world.spawn_cell) / 10.0]
-	var info := _hover_info()
-	_hud_bottom.text = "Bygg: %s\n1 gevär   2 kanon   3 staket   4 band   5 gruva   6 fabrik      R vrid   Esc avmarkera   klick på fabrik byter recept   högerklick riv%s" % [
-		build_txt, ("\n" + info) if info != "" else ""]
-	match world.result:
-		SimWorld.Result.WON:
-			_banner.text = "SEGER\n[R] spela igen"
-			_banner.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5))
-			_banner.visible = true
-		SimWorld.Result.LOST:
-			_banner.text = "FÖRLUST\n[R] spela igen"
-			_banner.add_theme_color_override("font_color", Color(1.0, 0.3, 0.25))
-			_banner.visible = true
-		_:
-			_banner.visible = false
-
-
-## Text om det som står under muspekaren.
+## Kort text om rutan under musen, när inget är valt.
 func _hover_info() -> String:
 	if _hover_cell == null or not world.grid.in_bounds(_hover_cell):
 		return ""
 	var c: Vector2i = _hover_cell
-	var b: SimBuilding = world.buildings.get(c)
-	if b is SimTower:
-		return "%s: %s %d/%d" % [SimTowerTypes.TYPES[b.type].name, ITEM_NAMES[b.ammo_item], b.ammo, SimTower.AMMO_MAX]
-	if b is SimMiner:
-		return "Gruva: %d %s i lager, %d/min" % [b.buffer, ITEM_NAMES[b.item], 60 * SimWorld.TICK_RATE / SimMiner.INTERVAL]
-	if b is SimFactory:
-		var r: Dictionary = b.get_recipe()
-		var parts := []
-		for item in r.inputs:
-			parts.append("%d %s" % [r.inputs[item], ITEM_NAMES[item]])
-		return "Fabrik, recept %s: %s -> %d %s   |   lager: %d mineraler, %d metall, %d klara" % [
-			r.name, " + ".join(parts), r.out_count, ITEM_NAMES[r.out],
-			b.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.METAL), b.output]
-	if b is SimBelt:
-		return "Band mot %s" % DIR_NAMES[b.dir]
-	if world.grid.get_resource(c) == SimGrid.Ore.MINERAL:
-		return "Mineralnod (bygg en gruva här)"
-	if world.grid.get_resource(c) == SimGrid.Ore.METAL:
-		return "Metallnod (bygg en gruva här)"
+	var id := BuildCatalog.id_for(world, c)
+	if id != "":
+		return "%s – klicka för att se mer." % BuildCatalog.by_id(id).name
+	match world.grid.get_resource(c):
+		SimGrid.Ore.MINERAL: return "Mineralnod – bygg en gruva här."
+		SimGrid.Ore.METAL: return "Metallnod – bygg en gruva här."
 	return ""
 
 
-func _cost_text(cost: Dictionary) -> String:
-	if cost.is_empty():
-		return "gratis"
-	var parts := []
-	for item in cost:
-		parts.append("%d %s" % [cost[item], ITEM_NAMES[item]])
-	return ", ".join(parts)
+# ------------------------------------------------------------------ lägen
+
+func _set_mode(mode: String) -> void:
+	_mode = mode
+	if mode != "build":
+		_build_id = ""
+		_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
+	if mode == "demolish":
+		_select(null)
+
+
+func _choose_build(id: String) -> void:
+	var e := BuildCatalog.by_id(id)
+	if e.is_empty():
+		return
+	_mode = "build"
+	_build_id = id
+	_select(null)
+	_grid_view.set_build_kind(e.kind, e.tower if e.tower != "" else "gun")
+	_grid_view.set_build_dir(_build_dir)
+	_hud.open_build_menu(true)
+	_audio.play("click")
+
+
+func _cancel() -> void:
+	if _mode != "none":
+		_set_mode("none")
+	elif _selected != null:
+		_select(null)
+	else:
+		_hud.open_build_menu(false)
+
+
+func _select(c: Variant) -> void:
+	_selected = c
+
+
+func _rotate(step: int) -> void:
+	_build_dir = posmod(_build_dir + step, 4)
+	_grid_view.set_build_dir(_build_dir)
+
+
+func _toggle_pause() -> void:
+	_paused = not _paused
+	_hud.show_toast("Pausat" if _paused else "Fortsätter", false)
+
+
+func _cycle_speed(step: int) -> void:
+	_speed_index = posmod(_speed_index + step, SPEEDS.size())
+	_hud.show_toast("Hastighet %d×" % SPEEDS[_speed_index], false)
+
+
+# ------------------------------------------------------------------ bygga
+
+## Försök bygga på rutan. Förklarar varför det inte går, så att spelaren inte blir förvirrad.
+func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
+	var e := BuildCatalog.by_id(_build_id)
+	if e.is_empty() or not world.grid.in_bounds(c):
+		return false
+	if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+		return false
+	var reason := ""
+	var on_node := world.grid.get_resource(c) != SimGrid.Ore.NONE
+	if e.kind == SimGrid.Cell.MINER and not on_node:
+		reason = "Gruvor måste stå på en nod."
+	elif e.kind != SimGrid.Cell.MINER and on_node:
+		reason = "Noder är bara till för gruvor."
+	elif not world.can_afford(e.kind, e.tower):
+		reason = "Inte tillräckligt med råvaror i fabrikerna."
+	elif not world.can_build(c, e.kind):
+		reason = "Det skulle stänga vägen för monstren."
+	if reason != "":
+		if not quiet:
+			_hud.show_toast(reason)
+			_audio.play("error")
+		return false
+	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
+	_audio.play("build")
+	return true
+
+
+func _demolish(c: Vector2i) -> void:
+	if world.grid.in_bounds(c) and world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+		world.queue_command({"type": "remove", "cell": c})
+		_audio.play("demolish")
+
+
+## Drag med musen: band och staket byggs längs vägen, band vänds efter dragriktningen.
+func _drag_to(c: Vector2i) -> void:
+	if _drag_last == null or c == _drag_last:
+		return
+	var from: Vector2i = _drag_last
+	# Gå ruta för ruta (raka steg) så att inget hoppas över när musen rör sig snabbt.
+	while from != c:
+		var step := Vector2i(signi(c.x - from.x), 0) if c.x != from.x else Vector2i(0, signi(c.y - from.y))
+		var nxt := from + step
+		if _mode == "demolish":
+			_demolish(nxt)
+		else:
+			var dir := SimBuilding.DIRS.find(step)
+			if _build_id == "belt":
+				# Vrid föregående band så att det pekar in i det nya.
+				# Kommandot ignoreras om det inte står ett band där (t.ex. om bygget nekades).
+				if world.grid.get_cell(from) == SimGrid.Cell.BELT or from == _drag_start:
+					world.queue_command({"type": "rotate", "cell": from, "dir": dir})
+				_build_dir = dir
+				_grid_view.set_build_dir(dir)
+			_try_build(nxt, dir, true)
+		from = nxt
+	_drag_last = c
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R:
-			if world.result != SimWorld.Result.PLAYING:
-				get_tree().reload_current_scene()
-				return
-			_build_dir = (_build_dir + (3 if event.shift_pressed else 1)) % 4
-			_grid_view.set_build_dir(_build_dir)
-		elif event.keycode == KEY_ESCAPE:
-			_build_kind = SimGrid.Cell.EMPTY
-			_grid_view.set_build_kind(_build_kind)
-		elif BUILD_KEYS.has(event.keycode):
-			_build_kind = BUILD_KEYS[event.keycode][0]
-			if _build_kind == SimGrid.Cell.TOWER:
-				_build_tower = BUILD_KEYS[event.keycode][1]
-			_grid_view.set_build_kind(_build_kind, _build_tower)
+		_handle_key(event)
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_on_left_click()
+			else:
+				_dragging = false
+				_drag_last = null
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			_cancel()
+	elif event is InputEventMouseMotion and _dragging and _hover_cell != null:
+		if _mode == "demolish" or _build_id in ["belt", "fence"]:
+			_drag_to(_hover_cell)
+
+
+func _on_left_click() -> void:
 	if _hover_cell == null:
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			var existing: SimBuilding = world.buildings.get(_hover_cell)
-			if existing is SimFactory:
-				world.queue_command({"type": "set_recipe", "cell": _hover_cell,
-					"recipe": SimRecipes.next_recipe(existing.recipe)})
-			elif _build_kind != SimGrid.Cell.EMPTY:
-				world.queue_command({"type": "build", "kind": _build_kind, "cell": _hover_cell,
-					"dir": _build_dir, "tower": _build_tower})
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			world.queue_command({"type": "remove", "cell": _hover_cell})
+	var c: Vector2i = _hover_cell
+	match _mode:
+		"build":
+			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+				_select(c)  # klick på befintlig byggnad visar den
+				_set_mode("none")
+				return
+			_try_build(c, _build_dir)
+			_dragging = true
+			_drag_last = c
+			_drag_start = c
+		"demolish":
+			_demolish(c)
+			_dragging = true
+			_drag_last = c
+		_:
+			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+				_select(c)
+				_audio.play("click")
+			else:
+				_select(null)
+
+
+func _handle_key(event: InputEventKey) -> void:
+	if world.result != SimWorld.Result.PLAYING and event.keycode == KEY_R:
+		get_tree().reload_current_scene()
+		return
+	match event.keycode:
+		KEY_ESCAPE:
+			_cancel()
+		KEY_B:
+			_hud.open_build_menu(true)
+		KEY_X:
+			_set_mode("none" if _mode == "demolish" else "demolish")
+		KEY_R:
+			_rotate(-1 if event.shift_pressed else 1)
+		KEY_DELETE, KEY_BACKSPACE:
+			if _selected != null:
+				_demolish(_selected)
+				_select(null)
+		KEY_SPACE, KEY_P:
+			_toggle_pause()
+		KEY_PLUS, KEY_KP_ADD, KEY_EQUAL:
+			_cycle_speed(1)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_cycle_speed(-1)
+		KEY_M:
+			_audio.toggle_mute()
+		KEY_H, KEY_F1:
+			_hud.toggle_help()
+		KEY_F10:
+			_hud.toggle_menu()
+		_:
+			var e := BuildCatalog.by_key(event.keycode)
+			if not e.is_empty():
+				_choose_build(e.id)

@@ -48,6 +48,7 @@ func _init() -> void:
 	_test_cannon_needs_shells_not_ammo()
 	_test_cannon_costs_metal()
 	_test_splash_hits_group()
+	_test_rotate_belt()
 	if _checks == 0:
 		_failures += 1
 		print("FEL: inga kontroller kördes (kompileringsfel?)")
@@ -610,3 +611,12 @@ func _test_splash_hits_group() -> void:
 	w._move_projectiles()
 	_check(a.hp == 70 and b.hp == 70, "monster nära träffen ska skadas (%d, %d)" % [a.hp, b.hp])
 	_check(c.hp == 100, "monster långt bort ska inte skadas")
+
+
+func _test_rotate_belt() -> void:
+	var w := _factory_world()
+	_build(w, SimGrid.Cell.BELT, Vector2i(3, 3), E)
+	w.step()
+	w.queue_command({"type": "rotate", "cell": Vector2i(3, 3), "dir": S})
+	w.step()
+	_check((w.buildings[Vector2i(3, 3)] as SimBelt).dir == S, "bandet ska kunna vridas")

@@ -52,6 +52,11 @@ var _terrain_mat: ShaderMaterial
 var _mask_img: Image
 var _mask_tex: ImageTexture
 var _building := false  ## har spelaren valt något att bygga? Styr rutnät och vägprickar.
+var _ghost: Node3D        ## halvgenomskinlig modell av det man ska bygga
+var _ghost_key := ""
+var _ghost_bad_mat: StandardMaterial3D
+var _selection: Node3D    ## ring runt vald byggnad
+var _selected: Variant = null
 
 
 func setup(world: SimWorld) -> void:
@@ -206,6 +211,15 @@ func setup(world: SimWorld) -> void:
 
 	_add_ore_crystals()
 	_add_scenery()
+
+	_ghost_bad_mat = StandardMaterial3D.new()
+	_ghost_bad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost_bad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_bad_mat.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
+	_selection = Models.make("td/selection-a")
+	Models.tint(_selection, Color(1.0, 0.85, 0.35), 1.2)
+	_selection.visible = false
+	add_child(_selection)
 
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -376,6 +390,53 @@ func set_build_dir(dir: int) -> void:
 	_build_dir = dir
 
 
+## Markera en byggnad (eller null för ingen).
+func set_selected(c: Variant) -> void:
+	_selected = c
+
+
+func _update_selection() -> void:
+	var c: Variant = _selected
+	if c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+		_selection.visible = true
+		_selection.position = cell_to_world(c) + Vector3(0, 0.03, 0)
+		var pulse := 1.0 + 0.04 * sin(Time.get_ticks_msec() / 160.0)
+		_selection.scale = Vector3(pulse, 1, pulse)
+	else:
+		_selection.visible = false
+
+
+func _update_ghost(c: Variant, ok: bool) -> void:
+	var id := ""
+	if _building and c != null:
+		id = BuildCatalog.by_id(_build_tower).get("id", "") if _build_kind == SimGrid.Cell.TOWER else ""
+		if id == "":
+			for e in BuildCatalog.ENTRIES:
+				if e.kind == _build_kind and e.kind != SimGrid.Cell.TOWER:
+					id = e.id
+	var key := "%s:%d" % [id, _build_dir]
+	if key != _ghost_key:
+		_ghost_key = key
+		if _ghost != null:
+			_ghost.queue_free()
+			_ghost = null
+		if id != "":
+			_ghost = make_preview(id, _build_dir)
+			for gi in _ghost.find_children("*", "GeometryInstance3D", true, false):
+				(gi as GeometryInstance3D).transparency = 0.45
+				(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_ghost)
+	if _ghost == null:
+		return
+	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
+	_ghost.visible = empty
+	if empty:
+		_ghost.position = cell_to_world(c)
+		if _ghost.get_meta("bad", null) != (not ok):
+			_ghost.set_meta("bad", not ok)
+			Models.overlay(_ghost, null if ok else _ghost_bad_mat)
+
+
 static func dir_yaw(dir: int) -> float:
 	return -dir * PI / 2.0  # 0 = +X (öst), 1 = +Z (syd), ...
 
@@ -389,11 +450,16 @@ func set_hover(c: Variant) -> void:
 		_hover.visible = false
 		_range_ring.visible = false
 		_ghost_arrow.visible = false
+		_update_ghost(null, true)
 		return
 	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
 	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	var existing: SimBuilding = _world.buildings.get(c)
+	var rc: Vector2i = c  # var räckviddsringen ritas
+	if not _building and not (existing is SimTower) and _selected != null and _world.buildings.get(_selected) is SimTower:
+		existing = _world.buildings.get(_selected)
+		rc = _selected
 	var range_type := ""
 	if existing is SimTower:
 		range_type = existing.type
@@ -402,12 +468,13 @@ func set_hover(c: Variant) -> void:
 	_range_ring.visible = range_type != ""
 	if range_type != "":
 		_range_ring.scale = Vector3.ONE * (SimTowerTypes.TYPES[range_type].range / float(SimWorld.UNIT)) / _gun_range
-	_range_ring.position = cell_to_world(c) + Vector3(0, 0.03, 0)
+	_range_ring.position = cell_to_world(rc) + Vector3(0, 0.03, 0)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	_ghost_arrow.visible = empty and is_directional(_build_kind)
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
 	var ok := not empty or (_world.can_build(c, _build_kind) and _world.can_afford(_build_kind, _build_tower))
+	_update_ghost(c, ok)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
@@ -451,6 +518,7 @@ func sync() -> void:
 
 ## Uppdateras varje bildruta: saker som ändras utan att byggnaden byts ut.
 func draw() -> void:
+	_update_selection()
 	for i in range(_spinners.size() - 1, -1, -1):
 		if not is_instance_valid(_spinners[i]):
 			_spinners.remove_at(i)
@@ -496,13 +564,31 @@ func _fence_mask(c: Vector2i) -> int:
 	return mask
 
 
-func _make_building(kind: int, c: Vector2i, b: SimBuilding) -> Node3D:
+## Fristående modell av en katalogpost (för ikoner och spökmodellen när man bygger).
+func make_preview(id: String, dir: int = 0) -> Node3D:
+	var e := BuildCatalog.by_id(id)
+	if e.is_empty():
+		return Node3D.new()
+	var fake: SimBuilding = null
+	match e.kind:
+		SimGrid.Cell.TOWER:
+			fake = SimTower.new(0, Vector2i.ZERO, 0, e.tower)
+		SimGrid.Cell.FACTORY:
+			fake = SimFactory.new(0, Vector2i.ZERO, dir)
+	var n := _make_building(e.kind, Vector2i(-1000, -1000), fake, true)
+	if e.kind != SimGrid.Cell.TOWER:
+		n.rotation.y = dir_yaw(dir)
+	return n
+
+
+func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) -> Node3D:
 	match kind:
 		SimGrid.Cell.FENCE:
-			return Models.fence(_fence_mask(c))
+			return Models.fence(0 if preview else _fence_mask(c))
 		SimGrid.Cell.TOWER:
 			var t := Models.tower(b.type if b is SimTower else "gun")
-			_tower_tops[c] = t.get_meta("weapon")
+			if not preview:
+				_tower_tops[c] = t.get_meta("weapon")
 			return t
 		SimGrid.Cell.BELT:
 			var belt := _make_simple([[_belt_mesh, 0.04], [_rail_mesh, 0.1], [_rail_mesh, 0.1]], 0.1)

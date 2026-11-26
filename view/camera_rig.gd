@@ -27,8 +27,22 @@ func _ready() -> void:
 	camera.make_current()
 
 
+const EDGE := 6  ## pixlar från fönsterkanten där kameran börjar glida
+
+var _drag_from: Variant = null  ## mittenknappens startpunkt på marken
+
+
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
+	# Musen mot fönsterkanten flyttar kameran, som i Warcraft 3.
+	var vp := get_viewport()
+	var mp := vp.get_mouse_position()
+	var vs := vp.get_visible_rect().size
+	if DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, vs).has_point(mp):
+		if mp.x < EDGE: dir.x -= 1
+		if mp.x > vs.x - EDGE: dir.x += 1
+		if mp.y < EDGE: dir.y -= 1
+		if mp.y > vs.y - EDGE: dir.y += 1
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): dir.y -= 1
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): dir.y += 1
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
@@ -48,6 +62,17 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Mittenknappen drar kartan.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		_drag_from = mouse_ground_point() if event.pressed else null
+		return
+	if event is InputEventMouseMotion and _drag_from != null:
+		var now = mouse_ground_point()
+		if now != null:
+			var d: Vector3 = _drag_from - now
+			position.x = clampf(position.x + d.x, bounds_min.x, bounds_max.x)
+			position.z = clampf(position.z + d.z, bounds_min.y, bounds_max.y)
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			camera.size = clampf(camera.size / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)

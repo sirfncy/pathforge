@@ -195,6 +195,10 @@ func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
+		"rotate":
+			var rb: SimBuilding = buildings.get(cmd.cell)
+			if rb != null and not (rb is SimTower):
+				rb.dir = posmod(cmd.dir, 4)
 		"set_recipe":
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory:
@@ -360,6 +364,7 @@ func _fire_towers() -> void:
 				best_rem = rem
 		if best != null:
 			var shot := SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed)
+			events.append({"type": "shot", "pos": origin, "tower": t.type})
 			shot.splash = t.splash
 			projectiles.append(shot)
 			t.cooldown = t.cooldown_ticks
