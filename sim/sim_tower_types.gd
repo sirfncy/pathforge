@@ -1,7 +1,7 @@
 class_name SimTowerTypes
 extends RefCounted
-## Torntyper. Varje typ har egen kostnad, egna värden och kräver sin egen ammo.
-## range/splash i enheter (SimWorld.UNIT per ruta), cooldown i ticks.
+## Tower types. Each type has its own cost, its own stats and requires its own ammo.
+## range/splash in units (SimWorld.UNIT per cell), cooldown in ticks.
 
 const ORDER: Array[String] = ["gun", "cannon"]
 

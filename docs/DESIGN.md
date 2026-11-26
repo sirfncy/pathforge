@@ -1,85 +1,85 @@
 # TD-Factory
 
-## Koncept
-TD-spel (Element TD / Warcraft 3) kombinerat med Factorio-liknande automation med band.
-Mac först. Single player nu, multiplayer senare.
+## Concept
+A TD game (Element TD / Warcraft 3) combined with Factorio-like automation using belts.
+Mac first. Single player now, multiplayer later.
 
-## Motor och stil
+## Engine and style
 - Godot 4, GDScript, 3D.
-- Kamera: Orthographic, ca 45° rotation och 55–60° lutning. Ej perspektiv.
-- Modeller: Blender, importeras som .glb.
-- Glöd: WorldEnvironment med glow, partiklar för effekter.
+- Camera: orthographic, about 45° rotation and 55–60° tilt. No perspective.
+- Models: Blender, imported as .glb.
+- Glow: WorldEnvironment with glow, particles for effects.
 
-## Speldesign
-- Banan är ett rutnät. Torn, band och staket placeras på rutnätet, var som helst.
-- Resurser samlas från planetens noder med gruvor. Gruvor matar band.
-- Resurser kan kombineras i fabriker via recept. Ett recept per byggnad.
-- Staket blockerar aldrig helt. De förlänger vägen. Monster bryter inte igenom.
-- Monster kommer i vågor. 15 per runda, 10 rundor. Varje våg har nya monstertyper med mer HP.
-- Runda vinns när alla monster är döda, eller när de läckt igenom och spelaren har liv kvar.
-- Förlust när antalet läckta monster når gränsen.
-- Spelet ska vara svårt.
+## Game design
+- The map is a grid. Towers, belts and fences are placed on the grid, anywhere.
+- Resources are gathered from the planet's nodes with mines. Mines feed belts.
+- Resources can be combined in factories via recipes. One recipe per building.
+- Fences never block completely. They lengthen the path. Monsters do not break through.
+- Monsters come in waves. 15 per round, 10 rounds. Each wave has new monster types with more HP.
+- A round is won when all monsters are dead, or when they have leaked through and the player has lives left.
+- Loss when the number of leaked monsters reaches the limit.
+- The game should be hard.
 
-## Arkitektur (viktigt)
-- Simuleringen (vågor, pathing, ekonomi, band, recept, skada) är separat från visningen.
-- Simuleringen körs i fast tick-rate, inte i _process-delta.
-- Visningen läser simuleringens tillstånd och ritar det.
-- Skälet: multiplayer senare blir enklare.
+## Architecture (important)
+- The simulation (waves, pathing, economy, belts, recipes, damage) is separate from the view.
+- The simulation runs at a fixed tick rate, not on the _process delta.
+- The view reads the simulation's state and draws it.
+- The reason: multiplayer later becomes easier.
 
-## Arbetssätt
-- Gör små steg. Testa varje steg innan nästa.
-- Git-commit efter varje fungerande milstolpe.
-- Fråga innan större designbeslut.
+## Way of working
+- Take small steps. Test each step before the next.
+- Git commit after every working milestone.
+- Ask before larger design decisions.
 
-## Kodstruktur
-- `sim/` – ren simulering. `RefCounted`-klasser, inga noder, ingen rendering, ingen `delta`.
-  Heltalskoordinater på rutnätet. Allt som ändrar spelets tillstånd går genom simuleringen.
-- `view/` – noder som läser `SimWorld` och ritar. Får aldrig ändra simuleringens tillstånd direkt.
-- `game/` – limmet: `main.gd` äger `SimWorld`, driver den i fast tick och skickar spelarens kommandon in.
-- `tests/` – headless-tester av simuleringen: `./tests/run.sh` (misslyckas även vid skriptfel).
+## Code structure
+- `sim/` – pure simulation. `RefCounted` classes, no nodes, no rendering, no `delta`.
+  Integer coordinates on the grid. Everything that changes the game state goes through the simulation.
+- `view/` – nodes that read `SimWorld` and draw. Must never change the simulation's state directly.
+- `game/` – the glue: `main.gd` owns `SimWorld`, drives it at a fixed tick and sends the player's commands in.
+- `tests/` – headless tests of the simulation: `./tests/run.sh` (also fails on script errors).
 
-## Beslut
-- **Pathing (2026-11-26):** fri bana med fast ingång och utgång. Ett gemensamt flödesfält
-  (Dijkstra) från utgången, 8 riktningar: raka steg kostar 10, diagonala 14. Diagonaler får inte
-  skära hörn, så två staket snett mot varandra går inte att smita mellan. Ett staket får bara läggas om ingången och alla monster på banan
-  fortfarande når utgången. Monsterpositioner är fixpunkt-heltal (1000 enheter per ruta).
-- **Torn (2026-11-26):** torn blockerar vägen precis som staket och följer samma regel (vägen får
-  aldrig stängas). Skotten är projektiler i simuleringen som söker sitt mål och försvinner om målet
-  dör. Tornen siktar på monstret med kortast väg kvar till utgången. Avstånd räknas med exakt
-  heltalsrot (`SimWorld.isqrt`).
-- **Vågor (2026-11-26):** vågorna kommer på tid oavsett vad spelaren gör (30 s byggtid, sedan en ny
-  våg var 35:e sekund, så de kan överlappa). Spelaren har 20 liv för hela spelet, ett läckt monster
-  drar ett liv. Vinst när alla 10 vågor är klara med liv kvar. Monstertyperna skiljer sig i HP, fart
-  och storlek/form. Vågdata finns i `sim/sim_waves.gd`, utseendet i `view/monster_view.gd`.
-- **Ekonomi, steg 1 (2026-11-26):** en resurs, mineraler. Kedjan är nod -> gruva -> band -> fabrik
-  -> band -> torn. Gruvor får bara stå på noder och annat får inte byggas på noder. Fabriken har
-  ett recept (1 mineral -> 3 ammo) och lagrar in- och utdata. Torn skjuter en projektil per ammo
-  och skjuter inte utan. Alla byggnader blockerar monstrens väg. Band bär ett föremål per ruta.
-- **Byggkostnad (2026-11-26):** torn kostar mineraler (10 st). Gruvor, band, fabriker och staket
-  är gratis. Spelarens kassa är mineralerna i fabrikernas lager, så torn och ammo konkurrerar om
-  samma mineraler. Inget startkapital och inga pengar tillbaka när man river.
-- **Recept och torntyper (2026-11-26):** andra resursen är metall (egna noder). Produkterna är
-  ammo för olika torntyper: gevärstorn tar ammo (1 mineral -> 3 ammo), kanontorn tar granater
-  (1 mineral + 1 metall -> 2 granater) och gör områdesskada. Receptet byts genom att klicka på
-  fabriken; råvaror ligger kvar, färdiga produkter av gammal sort försvinner. Kanontorn kostar
-  15 mineraler + 10 metall. Recept i `sim/sim_recipes.gd`, torntyper i `sim/sim_tower_types.gd`.
-- **Grafik (2026-11-26):** Warcraft 3-inspirerat, fantasy med goblin-teknik. Målad terräng i shader
-  (`view/shaders/terrain.gdshader`), varmt ljus, skog runt banan, rutnät bara när man bygger.
-  Modeller från Kenneys Tower Defense Kit, Nature Kit och Castle Kit (CC0, licensfiler i
-  `assets/kenney_*`). `view/models.gd` sätter ihop torn och staket av delarna. Monster från
-  Quaternius Ultimate Monsters (CC0, `assets/monsters`), en modell per våg i `view/monster_view.gd`.
-- **Gränssnitt och ljud (2026-11-26):** WC3-inspirerat gränssnitt i `game/ui/` (resursfält,
-  kommandopanel med byggmeny, infopanel där fabriken visar in -> ut som i Satisfactory).
-  Ljudeffekter från Kenneys RPG Audio, Impact Sounds och Interface Sounds (CC0) i
-  `assets/audio/sfx`; musik från RandomMind på OpenGameArt (CC0) i `assets/audio/music`.
-- **Balans (2026-11-26):** `tests/balance.gd` spelar alla vågor med tre spelstilar (förenklad
-  logistik: gruvornas takt går direkt till en kassa). Mål: stark spelare vinner med några liv
-  förlorade, medel förlorar runt våg 7–8, svag runt våg 5–6. Utfall vid beslutet: stark vinner med
-  11 liv kvar, medel förlorar i våg 8, svag i våg 6. Sen svårighet kommer främst av att vågorna
-  överlappar på långa labyrinter och att gruvorna begränsar ammot. Ammoreceptet höjt till 1 -> 4.
-  Kör: `godot --headless --path . --script res://tests/balance.gd`.
-- **Ammo på band (2026-11-26):** torn skickar aldrig ammo vidare. Ammot köas på bandet framför
-  tornet och tas in i takt med att tornet skjuter (bandet står still när tornets magasin är fullt).
-  Varje torn behöver alltså sin egen matning. Tornets eget magasin rymmer 10 skott och fylls på
-  automatiskt från bandet. Balansbotten räknar med en kö på 5 skott på bandet; stark spelstil
-  vinner då med 6 liv kvar.
+## Decisions
+- **Pathing (2026-11-26):** open map with a fixed entrance and exit. One shared flow field
+  (Dijkstra) from the exit, 8 directions: straight steps cost 10, diagonal 14. Diagonals may not
+  cut corners, so monsters cannot slip between two fences placed diagonally to each other. A fence may only be placed if the entrance and all monsters on the map
+  can still reach the exit. Monster positions are fixed-point integers (1000 units per tile).
+- **Towers (2026-11-26):** towers block the path just like fences and follow the same rule (the path may
+  never be closed). Shots are projectiles in the simulation that home in on their target and disappear if the target
+  dies. Towers aim at the monster with the shortest remaining path to the exit. Distances are computed with an exact
+  integer square root (`SimWorld.isqrt`).
+- **Waves (2026-11-26):** waves arrive on a timer regardless of what the player does (30 s build time, then a new
+  wave every 35 seconds, so they can overlap). The player has 20 lives for the whole game; a leaked monster
+  costs one life. Victory when all 10 waves are done with lives left. Monster types differ in HP, speed
+  and size/shape. Wave data lives in `sim/sim_waves.gd`, the looks in `view/monster_view.gd`.
+- **Economy, step 1 (2026-11-26):** one resource, minerals. The chain is node -> mine -> belt -> factory
+  -> belt -> tower. Mines may only stand on nodes and nothing else may be built on nodes. The factory has
+  one recipe (1 mineral -> 3 ammo) and stores its input and output. Towers fire one projectile per ammo
+  and do not fire without it. All buildings block the monsters' path. Belts carry one item per tile.
+- **Build cost (2026-11-26):** towers cost minerals (10). Mines, belts, factories and fences
+  are free. The player's funds are the minerals in the factories' storage, so towers and ammo compete for
+  the same minerals. No starting capital and no refunds when demolishing.
+- **Recipes and tower types (2026-11-26):** the second resource is metal (its own nodes). The products are
+  ammo for different tower types: rifle towers take ammo (1 mineral -> 3 ammo), cannon towers take shells
+  (1 mineral + 1 metal -> 2 shells) and deal area damage. The recipe is changed by clicking the
+  factory; inputs stay, finished products of the old kind disappear. Cannon towers cost
+  15 minerals + 10 metal. Recipes in `sim/sim_recipes.gd`, tower types in `sim/sim_tower_types.gd`.
+- **Graphics (2026-11-26):** Warcraft 3-inspired, fantasy with goblin tech. Painted terrain in a shader
+  (`view/shaders/terrain.gdshader`), warm light, forest around the map, grid only while building.
+  Models from Kenney's Tower Defense Kit, Nature Kit and Castle Kit (CC0, license files in
+  `assets/kenney_*`). `view/models.gd` assembles towers and fences from the parts. Monsters from
+  Quaternius Ultimate Monsters (CC0, `assets/monsters`), one model per wave in `view/monster_view.gd`.
+- **UI and sound (2026-11-26):** WC3-inspired UI in `game/ui/` (resource bar,
+  command panel with build menu, info panel where the factory shows in -> out like Satisfactory).
+  Sound effects from Kenney's RPG Audio, Impact Sounds and Interface Sounds (CC0) in
+  `assets/audio/sfx`; music by RandomMind on OpenGameArt (CC0) in `assets/audio/music`.
+- **Balance (2026-11-26):** `tests/balance.gd` plays all waves with three play styles (simplified
+  logistics: the mines' output goes straight into a cash pool). Goal: a strong player wins with a few lives
+  lost, an average one loses around wave 7–8, a weak one around wave 5–6. Outcome at the time of the decision: strong wins with
+  11 lives left, average loses in wave 8, weak in wave 6. Late difficulty comes mainly from waves
+  overlapping on long mazes and from mines limiting ammo. Ammo recipe raised to 1 -> 4.
+  Run: `godot --headless --path . --script res://tests/balance.gd`.
+- **Ammo on belts (2026-11-26):** towers never pass ammo on. Ammo queues on the belt in front of
+  the tower and is taken in as the tower fires (the belt stands still when the tower's magazine is full).
+  So every tower needs its own feed. The tower's own magazine holds 10 shots and is refilled
+  automatically from the belt. The balance bot assumes a queue of 5 shots on the belt; the strong play style
+  then wins with 6 lives left.

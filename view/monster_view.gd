@@ -1,29 +1,29 @@
 class_name MonsterView
 extends Node3D
-## Ritar monstren som animerade modeller (Quaternius Ultimate Monsters, CC0) med HP-mätare.
-## Interpolerar mellan förra och nuvarande tick så att rörelsen ser mjuk ut fast
-## simuleringen bara går i 30 Hz. Dödade monster spelar sin dödsanimation innan de försvinner.
+## Draws the monsters as animated models (Quaternius Ultimate Monsters, CC0) with HP bars.
+## Interpolates between the previous and current tick so motion looks smooth even though
+## the simulation only runs at 30 Hz. Killed monsters play their death animation before disappearing.
 
-## Utseende per våg: modell, höjd i rutor och gånganimation. Bara visning, inte simulering.
+## Appearance per wave: model, height in cells and walk animation. Display only, not simulation.
 const LOOKS := [
-	{"model": "GreenBlob", "height": 0.75, "walk": "Walk"},             # Kryp
-	{"model": "Mushnub", "height": 0.85, "walk": "Walk"},              # Löpare
-	{"model": "GreenSpikyBlob", "height": 1.0, "walk": "Walk"},        # Skal
-	{"model": "Armabee", "height": 1.0, "walk": "Fast_Flying", "fly": 0.4},  # Svärm
-	{"model": "Dino", "height": 1.25, "walk": "Walk"},                  # Best
-	{"model": "Orc", "height": 1.2, "walk": "Run"},                   # Jägare
-	{"model": "Yeti", "height": 1.55, "walk": "Walk"},                 # Koloss
-	{"model": "Ghost", "height": 1.2, "walk": "Fast_Flying", "fly": 0.35},    # Spöke
+	{"model": "GreenBlob", "height": 0.75, "walk": "Walk"},             # Crawler
+	{"model": "Mushnub", "height": 0.85, "walk": "Walk"},              # Runner
+	{"model": "GreenSpikyBlob", "height": 1.0, "walk": "Walk"},        # Shell
+	{"model": "Armabee", "height": 1.0, "walk": "Fast_Flying", "fly": 0.4},  # Swarm
+	{"model": "Dino", "height": 1.25, "walk": "Walk"},                  # Beast
+	{"model": "Orc", "height": 1.2, "walk": "Run"},                   # Hunter
+	{"model": "Yeti", "height": 1.55, "walk": "Walk"},                 # Colossus
+	{"model": "Ghost", "height": 1.2, "walk": "Fast_Flying", "fly": 0.35},    # Wraith
 	{"model": "Demon", "height": 1.75, "walk": "Walk"},                # Titan
-	{"model": "Dragon_Evolved", "height": 1.8, "walk": "Fast_Flying", "fly": 0.5},  # Överherre
+	{"model": "Dragon_Evolved", "height": 1.8, "walk": "Fast_Flying", "fly": 0.5},  # Overlord
 ]
 const DEATH_SECONDS := 1.4
 
 var _world: SimWorld
-var _nodes := {}     # monster-id -> Node3D (barn 0: modell, 1: hp_bg, 2: hp_fg)
-var _killed := {}    # monster-id -> true, från händelser; avgör dödsanimation eller inte
-var _scenes := {}    # modellnamn -> PackedScene
-var _heights := {}   # modellnamn -> modellens höjd i egna enheter
+var _nodes := {}     # monster id -> Node3D (child 0: model, 1: hp_bg, 2: hp_fg)
+var _killed := {}    # monster id -> true, from events; decides whether to play the death animation
+var _scenes := {}    # model name -> PackedScene
+var _heights := {}   # model name -> the model's height in its own units
 var _bar_bg: QuadMesh
 var _bar_fg: QuadMesh
 
@@ -57,8 +57,8 @@ func _scene(model: String) -> PackedScene:
 	return _scenes[model]
 
 
-## Quaternius-atlasen är mörk mot vår målade terräng; ljusa upp grundfärgen.
-## Ändrar de delade materialen en gång per modell.
+## The Quaternius atlas is dark against our painted terrain; brighten the base color.
+## Modifies the shared materials once per model.
 func _brighten(scene: PackedScene) -> void:
 	var inst := scene.instantiate()
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
@@ -67,11 +67,11 @@ func _brighten(scene: PackedScene) -> void:
 			var mat := mesh.surface_get_material(i) as StandardMaterial3D
 			if mat != null and not mat.has_meta("brightened"):
 				mat.set_meta("brightened", true)
-				mat.albedo_color = Color(1.7, 1.7, 1.7)  # >1 ljusar upp den mörka atlasen
+				mat.albedo_color = Color(1.7, 1.7, 1.7)  # >1 brightens the dark atlas
 	inst.free()
 
 
-## Modellens höjd i stående pose (mäts en gång per modell).
+## The model's height in standing pose (measured once per model).
 func _model_height(model: String, inst: Node3D) -> float:
 	if not _heights.has(model):
 		var top := 0.0
@@ -101,7 +101,7 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	if ap != null and ap.has_animation(look.walk):
 		ap.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
 		ap.play(look.walk)
-		# Snabba monster tar snabbare steg; 60 enheter/tick ≈ normal takt.
+		# Fast monsters take faster steps; 60 units/tick ≈ normal pace.
 		ap.speed_scale = clampf(speed / 60.0, 0.6, 2.0)
 	return root
 
@@ -111,14 +111,14 @@ func _anim_player(model: Node) -> AnimationPlayer:
 	return list[0] if not list.is_empty() else null
 
 
-## Anropas med händelserna från varje tick.
+## Called with the events from each tick.
 func note_events(events: Array[Dictionary]) -> void:
 	for e in events:
 		if e.type == "kill":
 			_killed[e.id] = true
 
 
-## alpha = hur långt vi kommit mot nästa tick (0..1).
+## alpha = how far we've progressed toward the next tick (0..1).
 func draw(alpha: float) -> void:
 	var alive := {}
 	for m in _world.monsters:
@@ -133,7 +133,7 @@ func draw(alpha: float) -> void:
 		var vel := Vector2(m.pos - m.prev_pos)
 		if vel.length_squared() > 0.0:
 			var model: Node3D = node.get_child(0)
-			model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.y), 0.3)  # modellerna tittar mot +Z
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.y), 0.3)  # the models face +Z
 		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		var bg: Node3D = node.get_child(1)
 		var fg: Node3D = node.get_child(2)
@@ -149,7 +149,7 @@ func draw(alpha: float) -> void:
 			_killed.erase(id)
 			_play_death(node)
 		else:
-			node.queue_free()  # läckte ut genom utgången
+			node.queue_free()  # leaked out through the exit
 
 
 func _play_death(node: Node3D) -> void:

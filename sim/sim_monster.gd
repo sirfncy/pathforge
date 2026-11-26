@@ -1,21 +1,21 @@
 class_name SimMonster
 extends RefCounted
-## Ett monster. Går rutmitt till rutmitt, rakt eller diagonalt.
-## Allt är heltal (SimWorld.UNIT per ruta) så att simuleringen blir
-## exakt likadan på alla maskiner.
+## A monster. Walks cell center to cell center, straight or diagonally.
+## Everything is integers (SimWorld.UNIT per cell) so the simulation is
+## exactly the same on every machine.
 
-const DIAGONAL_LEN := 1414  # UNIT · √2, avrundat
+const DIAGONAL_LEN := 1414  # UNIT · √2, rounded
 
 var id: int
-var from_cell: Vector2i  ## rutan monstret går ifrån
-var target: Vector2i     ## rutan monstret är på väg mot
-var progress: int = 0    ## hur långt in på sträckan from_cell -> target, i enheter
-var speed: int           ## enheter per tick
-var wave: int = 0         ## vilken våg monstret kom i (bestämmer typ/utseende)
+var from_cell: Vector2i  ## the cell the monster is leaving
+var target: Vector2i     ## the cell the monster is heading to
+var progress: int = 0    ## how far along the segment from_cell -> target, in units
+var speed: int           ## units per tick
+var wave: int = 0         ## which wave the monster came in (determines type/look)
 var hp: int
 var max_hp: int
-var pos: Vector2i        ## nuvarande position, i enheter
-var prev_pos: Vector2i   ## position förra ticken, för mjuk visning
+var pos: Vector2i        ## current position, in units
+var prev_pos: Vector2i   ## position last tick, for smooth rendering
 
 
 func _init(p_id: int, cell: Vector2i, p_speed: int, p_hp: int = 100) -> void:
@@ -51,13 +51,13 @@ func update_pos() -> void:
 	pos = a + (b - a) * progress / len
 
 
-## Rutan monstret står i just nu.
+## The cell the monster is in right now.
 func cell() -> Vector2i:
-	return Vector2i(pos.x / SimWorld.UNIT, pos.y / SimWorld.UNIT)  # pos är aldrig negativ
+	return Vector2i(pos.x / SimWorld.UNIT, pos.y / SimWorld.UNIT)  # pos is never negative
 
 
-## Rutor som inte får byggas på medan monstret går här.
-## Vid diagonal räknas även de två hörnrutorna, annars skulle det skära ett hörn.
+## Cells that may not be built on while the monster walks here.
+## On a diagonal the two corner cells count too, otherwise it would cut a corner.
 func blocked_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = [from_cell, target]
 	if is_diagonal():

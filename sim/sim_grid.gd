@@ -1,7 +1,7 @@
 class_name SimGrid
 extends RefCounted
-## Spelplanens rutnät. Ren data, inga noder.
-## Koordinater är heltal (Vector2i). Cell (0,0) är i hörnet.
+## The game board grid. Pure data, no nodes.
+## Coordinates are integers (Vector2i). Cell (0,0) is in the corner.
 
 enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5 }
 enum Ore { NONE = 0, MINERAL = 1, METAL = 2 }
@@ -9,7 +9,7 @@ enum Ore { NONE = 0, MINERAL = 1, METAL = 2 }
 var width: int
 var height: int
 var _cells: PackedByteArray
-var _resources: PackedByteArray  ## noder på marken, under byggnaderna
+var _resources: PackedByteArray  ## nodes on the ground, beneath the buildings
 
 
 func _init(w: int, h: int) -> void:
@@ -47,6 +47,6 @@ func is_walkable(c: Vector2i) -> bool:
 	return get_cell(c) == Cell.EMPTY
 
 
-## Enkel checksumma, användbar för att jämföra tillstånd (tester, senare multiplayer-desync).
+## Simple checksum, useful for comparing state (tests, later multiplayer desync).
 func checksum() -> int:
 	return hash([_cells, _resources])

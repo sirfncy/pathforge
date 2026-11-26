@@ -1,5 +1,5 @@
 extends SceneTree
-## Kör: godot --headless --path . --script res://tests/run_tests.gd
+## Run: godot --headless --path . --script res://tests/run_tests.gd
 
 var _failures := 0
 var _checks := 0
@@ -52,15 +52,15 @@ func _init() -> void:
 	_test_next_wave_now()
 	if _checks == 0:
 		_failures += 1
-		print("FEL: inga kontroller kördes (kompileringsfel?)")
+		print("FAIL: no checks were run (compile error?)")
 	if _failures == 0:
-		print("ALLA TESTER OK (%d kontroller)" % _checks)
+		print("ALL TESTS OK (%d checks)" % _checks)
 	else:
-		print("%d TEST(ER) MISSLYCKADES" % _failures)
+		print("%d TEST(S) FAILED" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 
-## Testvärld: en enda våg som börjar direkt (15 monster, 100 HP, 1 per sekund).
+## Test world: a single wave that starts immediately (15 monsters, 100 HP, 1 per second).
 const TEST_WAVE := {"name": "Test", "hp": 100, "speed": 60, "count": 15, "interval": 30}
 
 func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> SimWorld:
@@ -68,13 +68,13 @@ func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> Sim
 	world.prep_ticks = 0
 	world.infinite_ammo = true
 	world.free_towers = true
-	for y in h:  # inga noder i testvärldar om testet inte lägger dit dem själv
+	for y in h:  # no nodes in test worlds unless the test places them itself
 		for x in w:
 			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
 	return world
 
 
-## Värld utan monster, för att testa produktionskedjan.
+## World without monsters, for testing the production chain.
 func _factory_world() -> SimWorld:
 	var no_waves: Array[Dictionary] = []
 	var w := _w(20, 11, no_waves)
@@ -86,33 +86,33 @@ func _check(cond: bool, msg: String) -> void:
 	_checks += 1
 	if not cond:
 		_failures += 1
-		print("FEL: ", msg)
+		print("FAIL: ", msg)
 
 
 func _test_tick_advances() -> void:
 	var w := _w()
 	for i in 10:
 		w.step()
-	_check(w.tick == 10, "tick ska vara 10 efter 10 steg")
+	_check(w.tick == 10, "tick should be 10 after 10 steps")
 
 
 func _test_commands_apply_on_next_tick() -> void:
 	var w := _w()
 	var c := Vector2i(3, 4)
 	w.queue_command({"type": "place_fence", "cell": c})
-	_check(w.grid.get_cell(c) == SimGrid.Cell.EMPTY, "kommando ska inte verkställas före step()")
+	_check(w.grid.get_cell(c) == SimGrid.Cell.EMPTY, "command should not be applied before step()")
 	w.step()
-	_check(w.grid.get_cell(c) == SimGrid.Cell.FENCE, "staket ska finnas efter step()")
+	_check(w.grid.get_cell(c) == SimGrid.Cell.FENCE, "fence should exist after step()")
 	w.queue_command({"type": "remove", "cell": c})
 	w.step()
-	_check(w.grid.get_cell(c) == SimGrid.Cell.EMPTY, "staket ska vara borta efter remove")
+	_check(w.grid.get_cell(c) == SimGrid.Cell.EMPTY, "fence should be gone after remove")
 
 
 func _test_out_of_bounds_ignored() -> void:
 	var w := _w(5, 5)
 	w.queue_command({"type": "place_fence", "cell": Vector2i(10, 10)})
 	w.step()
-	_check(w.tick == 1, "kommando utanför banan ska ignoreras utan krasch")
+	_check(w.tick == 1, "out-of-bounds command should be ignored without crashing")
 
 
 func _test_determinism() -> void:
@@ -123,14 +123,14 @@ func _test_determinism() -> void:
 			if i % 7 == 0:
 				w.queue_command({"type": "place_fence", "cell": Vector2i(i % 40, i % 30)})
 			w.step()
-	_check(a.checksum() == b.checksum(), "samma kommandon ska ge samma tillstånd")
+	_check(a.checksum() == b.checksum(), "same commands should give the same state")
 
 
 func _test_open_field_path() -> void:
 	var w := _w(40, 30)
 	var path := w.flow.path_from(w.spawn_cell)
-	_check(path.size() == 40, "rak väg över tom bana ska vara 40 rutor, var %d" % path.size())
-	_check(path[-1] == w.exit_cell, "vägen ska sluta vid utgången")
+	_check(path.size() == 40, "straight path across empty map should be 40 cells, was %d" % path.size())
+	_check(path[-1] == w.exit_cell, "path should end at the exit")
 
 
 func _test_fence_lengthens_path() -> void:
@@ -140,7 +140,7 @@ func _test_fence_lengthens_path() -> void:
 		w.queue_command({"type": "place_fence", "cell": Vector2i(20, y)})
 	w.step()
 	var after := w.flow.distance(w.spawn_cell)
-	_check(after > before, "en vägg ska förlänga vägen (%d -> %d)" % [before, after])
+	_check(after > before, "a wall should lengthen the path (%d -> %d)" % [before, after])
 
 
 func _test_cannot_fully_block() -> void:
@@ -148,34 +148,34 @@ func _test_cannot_fully_block() -> void:
 	for y in 9:
 		w.queue_command({"type": "place_fence", "cell": Vector2i(5, y)})
 	w.step()
-	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "nästan hel vägg ska gå att bygga")
-	_check(not w.can_build(Vector2i(5, 9)), "sista luckan ska inte gå att stänga")
+	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "an almost complete wall should be buildable")
+	_check(not w.can_build(Vector2i(5, 9)), "the last gap should not be closable")
 	w.queue_command({"type": "place_fence", "cell": Vector2i(5, 9)})
 	w.step()
-	_check(w.grid.get_cell(Vector2i(5, 9)) == SimGrid.Cell.EMPTY, "kommandot ska ignoreras")
-	_check(w.flow.reachable(w.spawn_cell), "vägen ska finnas kvar")
+	_check(w.grid.get_cell(Vector2i(5, 9)) == SimGrid.Cell.EMPTY, "the command should be ignored")
+	_check(w.flow.reachable(w.spawn_cell), "the path should still exist")
 
 
 func _test_cannot_fence_spawn_exit_or_monster() -> void:
 	var w := _w(10, 10)
-	_check(not w.can_build(w.spawn_cell), "inte på ingången")
-	_check(not w.can_build(w.exit_cell), "inte på utgången")
-	w.step()  # första monstret spawnar
+	_check(not w.can_build(w.spawn_cell), "not on the entrance")
+	_check(not w.can_build(w.exit_cell), "not on the exit")
+	w.step()  # first monster spawns
 	var m: SimMonster = w.monsters[0]
-	_check(not w.can_build(m.target), "inte där ett monster är på väg")
+	_check(not w.can_build(m.target), "not where a monster is heading")
 
 
 func _test_monsters_leak() -> void:
 	var w := _w(40, 30)
 	for i in 2000:
 		w.step()
-	_check(w.spawned == 15, "alla testmonster ska ha spawnat")
-	_check(w.leaked == 15 and w.lives == SimWorld.START_LIVES - 15, "alla ska läcka och dra liv")
-	_check(w.result == SimWorld.Result.WON, "runda med liv kvar ska räknas som vunnen")
+	_check(w.spawned == 15, "all test monsters should have spawned")
+	_check(w.leaked == 15 and w.lives == SimWorld.START_LIVES - 15, "all should leak and cost lives")
+	_check(w.result == SimWorld.Result.WON, "a round with lives left should count as won")
 
 
 func _test_monsters_follow_maze() -> void:
-	# Ett monster ska aldrig stå på ett staket, även när vi bygger medan de går.
+	# A monster should never stand on a fence, even when we build while they walk.
 	var w := _w(20, 12)
 	var ok := true
 	for i in 1200:
@@ -185,15 +185,15 @@ func _test_monsters_follow_maze() -> void:
 		for m in w.monsters:
 			if not w.grid.is_walkable(m.cell()):
 				ok = false
-	_check(ok, "monster ska aldrig hamna på ett staket")
+	_check(ok, "monsters should never end up on a fence")
 
 
 func _test_diagonal_cost() -> void:
 	var g := SimGrid.new(5, 5)
 	var f := SimFlowField.new()
 	f.compute(g, Vector2i(4, 4))
-	_check(f.distance(Vector2i(0, 0)) == 56, "4 diagonala steg = 56, var %d" % f.distance(Vector2i(0, 0)))
-	_check(f.path_from(Vector2i(0, 0)).size() == 5, "diagonal väg ska vara 5 rutor")
+	_check(f.distance(Vector2i(0, 0)) == 56, "4 diagonal steps = 56, was %d" % f.distance(Vector2i(0, 0)))
+	_check(f.path_from(Vector2i(0, 0)).size() == 5, "diagonal path should be 5 cells")
 
 
 func _test_no_corner_cutting() -> void:
@@ -201,10 +201,10 @@ func _test_no_corner_cutting() -> void:
 	g.set_cell(Vector2i(1, 2), SimGrid.Cell.FENCE)
 	var f := SimFlowField.new()
 	f.compute(g, Vector2i(2, 2))
-	_check(f.distance(Vector2i(1, 1)) == 20, "ett staket i hörnet ska tvinga två raka steg")
+	_check(f.distance(Vector2i(1, 1)) == 20, "a fence in the corner should force two straight steps")
 	g.set_cell(Vector2i(2, 1), SimGrid.Cell.FENCE)
 	f.compute(g, Vector2i(2, 2))
-	_check(not f.reachable(Vector2i(1, 1)), "två staket snett ska inte gå att smita mellan")
+	_check(not f.reachable(Vector2i(1, 1)), "two diagonal fences should not be slippable between")
 
 
 func _test_cannot_fence_diagonal_corner() -> void:
@@ -212,8 +212,8 @@ func _test_cannot_fence_diagonal_corner() -> void:
 	var m := SimMonster.new(99, Vector2i(2, 2), 10)
 	m.target = Vector2i(3, 3)
 	w.monsters.append(m)
-	_check(not w.can_build(Vector2i(3, 2)), "inte på hörnrutan medan ett monster går diagonalt")
-	_check(not w.can_build(Vector2i(2, 3)), "inte på den andra hörnrutan heller")
+	_check(not w.can_build(Vector2i(3, 2)), "not on the corner cell while a monster walks diagonally")
+	_check(not w.can_build(Vector2i(2, 3)), "not on the other corner cell either")
 
 
 func _test_isqrt() -> void:
@@ -222,7 +222,7 @@ func _test_isqrt() -> void:
 		var r := SimWorld.isqrt(n)
 		if not (r * r <= n and (r + 1) * (r + 1) > n):
 			ok = false
-	_check(ok, "isqrt ska vara exakt")
+	_check(ok, "isqrt should be exact")
 
 
 func _test_tower_blocks_path() -> void:
@@ -230,25 +230,25 @@ func _test_tower_blocks_path() -> void:
 	var before := w.flow.distance(w.spawn_cell)
 	w.queue_command({"type": "place_tower", "cell": Vector2i(4, 5)})
 	w.step()
-	_check(w.towers.size() == 1, "tornet ska finnas")
-	_check(w.flow.distance(w.spawn_cell) > before, "tornet ska blockera vägen")
+	_check(w.towers.size() == 1, "the tower should exist")
+	_check(w.flow.distance(w.spawn_cell) > before, "the tower should block the path")
 	for y in 10:
 		if y != 5:
 			w.queue_command({"type": "place_tower", "cell": Vector2i(6, y)})
 	w.step()
-	_check(w.towers.size() == 9 or w.towers.size() == 10, "nästan hel tornvägg ska gå att bygga")
-	_check(w.flow.reachable(w.spawn_cell), "torn ska inte kunna stänga vägen")
+	_check(w.towers.size() == 9 or w.towers.size() == 10, "an almost complete tower wall should be buildable")
+	_check(w.flow.reachable(w.spawn_cell), "towers should not be able to close the path")
 
 
 func _test_tower_kills_monster() -> void:
 	var w := _w(40, 30)
-	# Tre torn längs vägen. 100 HP / 25 skada = 4 träffar per monster.
+	# Towers along the path. 100 HP / 25 damage = 4 hits per monster.
 	for x in [6, 14, 22, 30]:
 		w.queue_command({"type": "place_tower", "cell": Vector2i(x, 14)})
 	for i in 2000:
 		w.step()
-	_check(w.killed > 0, "tornen ska döda monster, dödade %d" % w.killed)
-	_check(w.killed + w.leaked == 15, "varje monster ska antingen dö eller läcka (%d+%d)" % [w.killed, w.leaked])
+	_check(w.killed > 0, "the towers should kill monsters, killed %d" % w.killed)
+	_check(w.killed + w.leaked == 15, "every monster should either die or leak (%d+%d)" % [w.killed, w.leaked])
 
 
 func _test_tower_targets_closest_to_exit() -> void:
@@ -260,15 +260,15 @@ func _test_tower_targets_closest_to_exit() -> void:
 	w.monsters = [far, near]
 	w.towers[0].cooldown = 0
 	w._fire_towers()
-	_check(w.projectiles.size() == 1, "ett skott ska avfyras")
-	_check(w.projectiles[0].target_id == 501, "tornet ska sikta på monstret närmast utgången")
+	_check(w.projectiles.size() == 1, "one shot should be fired")
+	_check(w.projectiles[0].target_id == 501, "the tower should target the monster closest to the exit")
 
 
 func _test_projectile_fizzles_without_target() -> void:
 	var w := _w(20, 11)
 	w.projectiles.append(SimProjectile.new(900, Vector2i(500, 500), 12345, 10, 100))
 	w._move_projectiles()
-	_check(w.projectiles.is_empty(), "skott utan mål ska försvinna")
+	_check(w.projectiles.is_empty(), "shots without a target should disappear")
 
 
 func _test_remove_tower() -> void:
@@ -277,8 +277,8 @@ func _test_remove_tower() -> void:
 	w.step()
 	w.queue_command({"type": "remove", "cell": Vector2i(3, 3)})
 	w.step()
-	_check(w.towers.is_empty(), "tornet ska tas bort")
-	_check(w.grid.get_cell(Vector2i(3, 3)) == SimGrid.Cell.EMPTY, "rutan ska vara tom")
+	_check(w.towers.is_empty(), "the tower should be removed")
+	_check(w.grid.get_cell(Vector2i(3, 3)) == SimGrid.Cell.EMPTY, "the cell should be empty")
 
 
 func _test_determinism_with_towers() -> void:
@@ -289,33 +289,33 @@ func _test_determinism_with_towers() -> void:
 			if i % 23 == 0:
 				w.queue_command({"type": "place_tower", "cell": Vector2i(3 + (i * 3) % 34, (i * 5) % 30)})
 			w.step()
-	_check(a.killed > 0 or a.leaked > 0, "något ska ha hänt")
-	_check(a.checksum() == b.checksum(), "samma kommandon med torn ska ge samma tillstånd")
+	_check(a.killed > 0 or a.leaked > 0, "something should have happened")
+	_check(a.checksum() == b.checksum(), "same commands with towers should give the same state")
 
 
 func _test_wave_schedule() -> void:
-	var w := SimWorld.new(40, 30)  # riktiga vågor och riktig byggtid
-	_check(w.waves.size() == 10, "10 vågor")
-	_check(w.total_monsters() == 150, "15 monster per våg")
+	var w := SimWorld.new(40, 30)  # real waves and real build time
+	_check(w.waves.size() == 10, "10 waves")
+	_check(w.total_monsters() == 150, "15 monsters per wave")
 	for i in SimWaves.PREP_TICKS:
 		w.step()
-	_check(w.spawned == 0, "inga monster under byggtiden")
-	_check(w.waves_started() == 0 or w.waves_started() == 1, "första vågen precis på väg")
+	_check(w.spawned == 0, "no monsters during build time")
+	_check(w.waves_started() == 0 or w.waves_started() == 1, "first wave just about to start")
 	w.step()
-	_check(w.spawned == 1 and w.waves_started() == 1, "första monstret när byggtiden är slut")
-	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "nedräkning till våg 2")
+	_check(w.spawned == 1 and w.waves_started() == 1, "first monster when build time is over")
+	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "countdown to wave 2")
 
 
 func _test_waves_overlap_on_timer() -> void:
-	# Två långsamma vågor med kort mellanrum: våg 2 ska komma även om våg 1 lever.
+	# Two slow waves with a short gap: wave 2 should arrive even if wave 1 is alive.
 	var slow := {"name": "S", "hp": 100000, "speed": 5, "count": 3, "interval": 10}
 	var w := _w(40, 30, [slow, slow])
 	w.wave_gap_ticks = 60
 	for i in 61:
 		w.step()
-	_check(w.waves_started() == 2, "våg 2 ska ha startat på tid")
-	_check(w.monsters.size() == 4, "monster från båda vågorna ska vara på banan, var %d" % w.monsters.size())
-	_check(w.monsters[-1].wave == 1, "nyaste monstret ska tillhöra våg 2")
+	_check(w.waves_started() == 2, "wave 2 should have started on time")
+	_check(w.monsters.size() == 4, "monsters from both waves should be on the map, was %d" % w.monsters.size())
+	_check(w.monsters[-1].wave == 1, "the newest monster should belong to wave 2")
 
 
 func _test_lose_when_lives_run_out() -> void:
@@ -323,13 +323,13 @@ func _test_lose_when_lives_run_out() -> void:
 	var w := _w(20, 10, [many])
 	for i in 600:
 		w.step()
-	_check(w.result == SimWorld.Result.LOST, "förlust när liven är slut")
-	_check(w.lives == 0, "liv ska inte bli negativa")
+	_check(w.result == SimWorld.Result.LOST, "loss when lives run out")
+	_check(w.lives == 0, "lives should not go negative")
 	var before := w.monsters.size()
 	for i in 100:
 		w.step()
-	_check(w.monsters.size() == before, "simuleringen står still efter förlust")
-	_check(w.leaked == SimWorld.START_LIVES, "inga fler läckor efter förlust")
+	_check(w.monsters.size() == before, "the simulation stands still after a loss")
+	_check(w.leaked == SimWorld.START_LIVES, "no more leaks after a loss")
 
 
 func _test_win_when_all_killed() -> void:
@@ -339,8 +339,8 @@ func _test_win_when_all_killed() -> void:
 		w.queue_command({"type": "place_tower", "cell": Vector2i(x, 4)})
 	for i in 1500:
 		w.step()
-	_check(w.killed == 5 and w.leaked == 0, "alla ska dödas (%d dödade, %d läckta)" % [w.killed, w.leaked])
-	_check(w.result == SimWorld.Result.WON, "vinst när alla vågor är klara")
+	_check(w.killed == 5 and w.leaked == 0, "all should be killed (%d killed, %d leaked)" % [w.killed, w.leaked])
+	_check(w.result == SimWorld.Result.WON, "win when all waves are done")
 
 
 func _test_default_waves_get_harder() -> void:
@@ -349,14 +349,14 @@ func _test_default_waves_get_harder() -> void:
 	for i in range(1, ws.size()):
 		if ws[i].hp <= ws[i - 1].hp and ws[i].speed <= ws[i - 1].speed:
 			ok = false
-	_check(ok, "varje våg ska ha mer HP eller högre fart än föregående")
+	_check(ok, "each wave should have more HP or higher speed than the previous")
 	var names := {}
 	for w in ws:
 		names[w.name] = true
-	_check(names.size() == ws.size(), "varje våg ska ha en ny monstertyp")
+	_check(names.size() == ws.size(), "each wave should have a new monster type")
 
 
-const E := 0  # riktningar: öst, syd, väst, norr
+const E := 0  # directions: east, south, west, north
 const S := 1
 const W := 2
 const N := 3
@@ -373,16 +373,16 @@ func _test_default_map_has_nodes() -> void:
 		for x in 40:
 			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
 				n += 1
-	_check(n == 24, "standardbanan ska ha 6 noder à 2x2, hade %d rutor" % n)
+	_check(n == 24, "the default map should have 6 nodes of 2x2, had %d cells" % n)
 
 
 func _test_miner_only_on_nodes() -> void:
 	var w := _factory_world()
 	w.grid.set_resource(Vector2i(3, 3), SimGrid.Ore.MINERAL)
-	_check(w.can_build(Vector2i(3, 3), SimGrid.Cell.MINER), "gruva på nod")
-	_check(not w.can_build(Vector2i(4, 3), SimGrid.Cell.MINER), "ingen gruva utanför nod")
-	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.BELT), "inget band på nod")
-	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.TOWER), "inget torn på nod")
+	_check(w.can_build(Vector2i(3, 3), SimGrid.Cell.MINER), "miner on node")
+	_check(not w.can_build(Vector2i(4, 3), SimGrid.Cell.MINER), "no miner off a node")
+	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.BELT), "no belt on a node")
+	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.TOWER), "no tower on a node")
 
 
 func _test_belt_carries_item() -> void:
@@ -395,18 +395,18 @@ func _test_belt_carries_item() -> void:
 	for i in 3 * 16:
 		w.step()
 	var last: SimBelt = w.buildings[Vector2i(5, 2)]
-	_check(first.item == SimBuilding.Item.NONE, "föremålet ska ha lämnat första bandet")
-	_check(last.item == SimBuilding.Item.MINERAL, "föremålet ska ha nått sista bandet")
+	_check(first.item == SimBuilding.Item.NONE, "the item should have left the first belt")
+	_check(last.item == SimBuilding.Item.MINERAL, "the item should have reached the last belt")
 
 
 func _test_belt_rejects_from_front() -> void:
 	var b := SimBelt.new(1, Vector2i(5, 5), E)
-	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(6, 5)), "band tar inte emot från sin utgång")
-	_check(b.accept(SimBuilding.Item.MINERAL, Vector2i(5, 4)), "band tar emot från sidan")
-	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(4, 5)), "fullt band tar inte emot")
+	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(6, 5)), "a belt does not accept from its output")
+	_check(b.accept(SimBuilding.Item.MINERAL, Vector2i(5, 4)), "a belt accepts from the side")
+	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(4, 5)), "a full belt does not accept")
 
 
-## Nod -> gruva -> band -> fabrik -> band -> torn.
+## Node -> miner -> belt -> factory -> belt -> tower.
 func _make_chain(w: SimWorld) -> void:
 	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.MINERAL)
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2), E)
@@ -422,21 +422,21 @@ func _make_chain(w: SimWorld) -> void:
 func _test_full_chain_feeds_tower() -> void:
 	var w := _factory_world()
 	_make_chain(w)
-	_check(w.buildings.size() == 7, "alla 7 byggnader ska finnas, fanns %d" % w.buildings.size())
-	for i in 30 * 20:  # 20 sekunder
+	_check(w.buildings.size() == 7, "all 7 buildings should exist, found %d" % w.buildings.size())
+	for i in 30 * 20:  # 20 seconds
 		w.step()
 	var miner: SimMiner = w.buildings[Vector2i(2, 2)]
 	var factory: SimFactory = w.buildings[Vector2i(5, 2)]
 	var tower: SimTower = w.buildings[Vector2i(7, 3)]
-	_check(tower.ammo > 0, "tornet ska ha fått ammo, hade %d" % tower.ammo)
-	# 20 s / 1,5 s per mineral ≈ 13 mineraler ≈ 52 ammo, men tornets magasin rymmer bara 10.
-	_check(tower.ammo == SimTower.AMMO_MAX, "tornet ska vara fullt efter 20 s, hade %d" % tower.ammo)
-	# Resten köar på bandet framför tornet.
+	_check(tower.ammo > 0, "the tower should have received ammo, had %d" % tower.ammo)
+	# 20 s / 1.5 s per mineral ≈ 13 minerals ≈ 52 ammo, but the tower's magazine only holds 10.
+	_check(tower.ammo == SimTower.AMMO_MAX, "the tower should be full after 20 s, had %d" % tower.ammo)
+	# The rest queues on the belt in front of the tower.
 	var last_belt: SimBelt = w.buildings[Vector2i(7, 2)]
 	var prev_belt: SimBelt = w.buildings[Vector2i(6, 2)]
-	_check(last_belt.item == SimBuilding.Item.AMMO and last_belt.progress >= SimWorld.UNIT, "ammo ska vänta längst fram på bandet")
-	_check(prev_belt.item == SimBuilding.Item.AMMO, "kön ska fortsätta bakåt på bandet")
-	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "överskottet ska ligga kvar i fabriken")
+	_check(last_belt.item == SimBuilding.Item.AMMO and last_belt.progress >= SimWorld.UNIT, "ammo should wait at the very front of the belt")
+	_check(prev_belt.item == SimBuilding.Item.AMMO, "the queue should continue back along the belt")
+	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "the surplus should remain in the factory")
 
 
 func _test_tower_needs_ammo() -> void:
@@ -447,7 +447,7 @@ func _test_tower_needs_ammo() -> void:
 	_build(w, SimGrid.Cell.TOWER, Vector2i(4, 4))
 	for i in 900:
 		w.step()
-	_check(w.killed == 0 and w.leaked == 3, "torn utan ammo ska inte skjuta")
+	_check(w.killed == 0 and w.leaked == 3, "a tower without ammo should not fire")
 	var w2 := _w(20, 11, waves)
 	w2.infinite_ammo = false
 	_build(w2, SimGrid.Cell.TOWER, Vector2i(4, 4))
@@ -455,8 +455,8 @@ func _test_tower_needs_ammo() -> void:
 	(w2.buildings[Vector2i(4, 4)] as SimTower).ammo = 2
 	for i in 900:
 		w2.step()
-	_check(w2.killed == 2, "två ammo ska räcka till två dödade, var %d" % w2.killed)
-	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "ammot ska vara slut")
+	_check(w2.killed == 2, "two ammo should be enough for two kills, was %d" % w2.killed)
+	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "the ammo should be used up")
 
 
 func _test_belts_block_path() -> void:
@@ -465,11 +465,11 @@ func _test_belts_block_path() -> void:
 	for y in range(1, 10):
 		_build(w, SimGrid.Cell.BELT, Vector2i(10, y), S)
 	w.step()
-	_check(w.flow.distance(w.spawn_cell) > before, "band ska blockera vägen")
+	_check(w.flow.distance(w.spawn_cell) > before, "belts should block the path")
 	_build(w, SimGrid.Cell.BELT, Vector2i(10, 0), S)
 	_build(w, SimGrid.Cell.BELT, Vector2i(10, 10), S)
 	w.step()
-	_check(w.flow.reachable(w.spawn_cell), "band ska inte kunna stänga vägen helt")
+	_check(w.flow.reachable(w.spawn_cell), "belts should not be able to close the path completely")
 
 
 func _test_determinism_with_factory() -> void:
@@ -479,7 +479,7 @@ func _test_determinism_with_factory() -> void:
 		_make_chain(w)
 		for i in 700:
 			w.step()
-	_check(a.checksum() == b.checksum(), "produktionskedjan ska vara deterministisk")
+	_check(a.checksum() == b.checksum(), "the production chain should be deterministic")
 
 
 func _test_tower_costs_minerals() -> void:
@@ -488,15 +488,15 @@ func _test_tower_costs_minerals() -> void:
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
 	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
 	w.step()
-	_check(w.minerals() == 0, "ny värld ska ha 0 mineraler")
-	_check(not w.buildings.has(Vector2i(6, 6)), "torn ska inte gå att bygga utan mineraler")
+	_check(w.minerals() == 0, "a new world should have 0 minerals")
+	_check(not w.buildings.has(Vector2i(6, 6)), "towers should not be buildable without minerals")
 	var f: SimFactory = w.buildings[Vector2i(2, 2)]
 	f.inputs[SimBuilding.Item.MINERAL] = 13
 	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
 	w.step()
-	_check(w.buildings.has(Vector2i(6, 6)), "torn ska byggas när kassan räcker")
-	# Fabriken gör samtidigt om mineraler till ammo, så kassan kan ha minskat med mer än priset.
-	_check(w.minerals() <= 3, "priset ska ha dragits, kassan var %d" % w.minerals())
+	_check(w.buildings.has(Vector2i(6, 6)), "a tower should be built when funds suffice")
+	# The factory is converting minerals to ammo at the same time, so funds may have dropped by more than the price.
+	_check(w.minerals() <= 3, "the price should have been deducted, funds were %d" % w.minerals())
 
 
 func _test_logistics_are_free() -> void:
@@ -508,8 +508,8 @@ func _test_logistics_are_free() -> void:
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(4, 5))
 	_build(w, SimGrid.Cell.FENCE, Vector2i(5, 8))
 	w.step()
-	_check(w.buildings.size() == 3, "gruva, band och fabrik ska vara gratis")
-	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "staket ska vara gratis")
+	_check(w.buildings.size() == 3, "miner, belt and factory should be free")
+	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "fences should be free")
 
 
 func _test_payment_spans_factories() -> void:
@@ -523,7 +523,7 @@ func _test_payment_spans_factories() -> void:
 	a.inputs[SimBuilding.Item.MINERAL] = 4
 	b.inputs[SimBuilding.Item.MINERAL] = 8
 	w._pay({SimBuilding.Item.MINERAL: 10})
-	_check(a.stock(SimBuilding.Item.MINERAL) == 0 and b.stock(SimBuilding.Item.MINERAL) == 2, "betalningen ska tas från flera fabriker (%d, %d)" % [a.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.MINERAL)])
+	_check(a.stock(SimBuilding.Item.MINERAL) == 0 and b.stock(SimBuilding.Item.MINERAL) == 2, "payment should be taken from several factories (%d, %d)" % [a.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.MINERAL)])
 
 
 const MIN := SimBuilding.Item.MINERAL
@@ -537,22 +537,22 @@ func _test_metal_nodes_and_miner() -> void:
 		for x in 40:
 			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.METAL:
 				metal += 1
-	_check(metal == 12, "standardbanan ska ha 3 metallnoder à 2x2, hade %d rutor" % metal)
+	_check(metal == 12, "the default map should have 3 metal nodes of 2x2, had %d cells" % metal)
 	var fw := _factory_world()
 	fw.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.METAL)
 	_build(fw, SimGrid.Cell.MINER, Vector2i(2, 2))
 	fw.step()
-	_check((fw.buildings[Vector2i(2, 2)] as SimMiner).item == MET, "gruva på metallnod ska ge metall")
+	_check((fw.buildings[Vector2i(2, 2)] as SimMiner).item == MET, "a miner on a metal node should yield metal")
 
 
 func _test_shell_recipe_needs_both() -> void:
 	var f := SimFactory.new(1, Vector2i(5, 5))
 	f.set_recipe("shell")
-	_check(f.accept(MET, Vector2i(4, 5)), "granatfabrik tar emot metall")
-	_check(f.accept(MIN, Vector2i(4, 5)), "granatfabrik tar emot mineraler")
-	_check(not f.accept(SimBuilding.Item.AMMO, Vector2i(4, 5)), "men inte ammo")
+	_check(f.accept(MET, Vector2i(4, 5)), "a shell factory accepts metal")
+	_check(f.accept(MIN, Vector2i(4, 5)), "a shell factory accepts minerals")
+	_check(not f.accept(SimBuilding.Item.AMMO, Vector2i(4, 5)), "but not ammo")
 	var g := SimFactory.new(2, Vector2i(5, 5))
-	_check(not g.accept(MET, Vector2i(4, 5)), "ammofabrik tar inte emot metall")
+	_check(not g.accept(MET, Vector2i(4, 5)), "an ammo factory does not accept metal")
 	var w := _factory_world()
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 5))
 	w.step()
@@ -562,11 +562,11 @@ func _test_shell_recipe_needs_both() -> void:
 	wf.inputs[MIN] = 5
 	for i in 100:
 		w.step()
-	_check(wf.output == 0, "granater kräver metall också")
+	_check(wf.output == 0, "shells require metal too")
 	wf.inputs[MET] = 1
 	for i in 50:
 		w.step()
-	_check(wf.output == 2 and wf.stock(MIN) == 4 and wf.stock(MET) == 0, "1 mineral + 1 metall = 2 granater")
+	_check(wf.output == 2 and wf.stock(MIN) == 4 and wf.stock(MET) == 0, "1 mineral + 1 metal = 2 shells")
 
 
 func _test_switch_recipe_keeps_inputs() -> void:
@@ -574,17 +574,17 @@ func _test_switch_recipe_keeps_inputs() -> void:
 	f.inputs[MIN] = 7
 	f.output = 5
 	f.set_recipe("shell")
-	_check(f.stock(MIN) == 7, "råvaror ska ligga kvar vid receptbyte")
-	_check(f.output == 0, "gamla produkter ska försvinna")
-	_check(SimRecipes.next_recipe("ammo") == "shell" and SimRecipes.next_recipe("shell") == "ammo", "klick bläddrar runt bland recepten")
+	_check(f.stock(MIN) == 7, "raw materials should remain on recipe switch")
+	_check(f.output == 0, "old products should be discarded")
+	_check(SimRecipes.next_recipe("ammo") == "shell" and SimRecipes.next_recipe("shell") == "ammo", "clicking cycles through the recipes")
 
 
 func _test_cannon_needs_shells_not_ammo() -> void:
 	var t := SimTower.new(1, Vector2i(3, 3), 0, "cannon")
-	_check(not t.accept(SimBuilding.Item.AMMO, Vector2i(2, 3)), "kanon tar inte vanlig ammo")
-	_check(t.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "kanon tar granater")
+	_check(not t.accept(SimBuilding.Item.AMMO, Vector2i(2, 3)), "a cannon does not take regular ammo")
+	_check(t.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "a cannon takes shells")
 	var g := SimTower.new(2, Vector2i(3, 3))
-	_check(not g.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "gevär tar inte granater")
+	_check(not g.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "a gun does not take shells")
 
 
 func _test_cannon_costs_metal() -> void:
@@ -593,16 +593,16 @@ func _test_cannon_costs_metal() -> void:
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
 	w.step()
 	var f: SimFactory = w.buildings[Vector2i(2, 2)]
-	f.set_recipe("shell")  # så att fabriken inte äter mineraler till ammo
+	f.set_recipe("shell")  # so the factory does not consume minerals for ammo
 	f.inputs[MIN] = 40
-	_check(not w.can_afford(SimGrid.Cell.TOWER, "cannon"), "kanon kräver metall")
-	_check(w.can_afford(SimGrid.Cell.TOWER, "gun"), "gevär kräver bara mineraler")
+	_check(not w.can_afford(SimGrid.Cell.TOWER, "cannon"), "a cannon requires metal")
+	_check(w.can_afford(SimGrid.Cell.TOWER, "gun"), "a gun only requires minerals")
 	f.inputs[MET] = 10
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 8), "tower": "cannon"})
 	w.step()
 	var t: SimTower = w.buildings.get(Vector2i(8, 8))
-	_check(t != null and t.type == "cannon", "kanontornet ska byggas")
-	_check(f.stock(MET) <= 0 and f.stock(MIN) <= 25, "kostnaden ska dras i båda råvarorna")
+	_check(t != null and t.type == "cannon", "the cannon tower should be built")
+	_check(f.stock(MET) <= 0 and f.stock(MIN) <= 25, "the cost should be deducted in both raw materials")
 
 
 func _test_splash_hits_group() -> void:
@@ -615,8 +615,8 @@ func _test_splash_hits_group() -> void:
 	p.splash = 1300
 	w.projectiles.append(p)
 	w._move_projectiles()
-	_check(a.hp == 70 and b.hp == 70, "monster nära träffen ska skadas (%d, %d)" % [a.hp, b.hp])
-	_check(c.hp == 100, "monster långt bort ska inte skadas")
+	_check(a.hp == 70 and b.hp == 70, "monsters near the impact should be damaged (%d, %d)" % [a.hp, b.hp])
+	_check(c.hp == 100, "monsters far away should not be damaged")
 
 
 func _test_rotate_belt() -> void:
@@ -625,18 +625,18 @@ func _test_rotate_belt() -> void:
 	w.step()
 	w.queue_command({"type": "rotate", "cell": Vector2i(3, 3), "dir": S})
 	w.step()
-	_check((w.buildings[Vector2i(3, 3)] as SimBelt).dir == S, "bandet ska kunna vridas")
+	_check((w.buildings[Vector2i(3, 3)] as SimBelt).dir == S, "the belt should be rotatable")
 
 
 func _test_next_wave_now() -> void:
 	var w := SimWorld.new(40, 30)
 	for i in 100:
 		w.step()
-	_check(w.waves_started() == 0, "fortfarande byggtid")
+	_check(w.waves_started() == 0, "still build time")
 	w.queue_command({"type": "next_wave_now"})
 	w.step()
-	_check(w.waves_started() == 1 and w.spawned == 1, "första vågen ska starta direkt")
-	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "nästa våg kommer ett helt mellanrum senare")
+	_check(w.waves_started() == 1 and w.spawned == 1, "the first wave should start immediately")
+	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "the next wave comes a full gap later")
 	w.queue_command({"type": "next_wave_now"})
 	w.step()
-	_check(w.waves_started() == 2, "andra vågen ska också kunna kallas in")
+	_check(w.waves_started() == 2, "the second wave should also be callable early")

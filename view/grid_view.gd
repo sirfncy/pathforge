@@ -1,13 +1,13 @@
 class_name GridView
 extends Node3D
-## Ritar rutnätet och det som står på det. Läser bara från SimWorld.
+## Draws the grid and what stands on it. Only reads from SimWorld.
 
 const TERRAIN_SHADER := preload("res://view/shaders/terrain.gdshader")
-const MARGIN := 14  ## terräng utanför spelplanen, så att den inte svävar i tomma intet
+const MARGIN := 14  ## terrain outside the playfield, so it doesn't float in empty space
 
-## Prismans spets (lokal +Y) pekar mot +X, och den ligger platt på marken.
+## The prism's tip (local +Y) points toward +X, and it lies flat on the ground.
 const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
-## Vapenmodellernas framåtriktning relativt +Z (justeras om de pekar fel).
+## Forward direction of the weapon models relative to +Z (adjust if they point the wrong way).
 const WEAPON_YAW_OFFSET := 0.0
 
 var _world: SimWorld
@@ -41,9 +41,9 @@ var _miner_top_mesh: CylinderMesh
 var _factory_mesh: BoxMesh
 var _factory_top_mesh: BoxMesh
 var _tower_empty_mat: StandardMaterial3D
-var _tower_tops := {}  # Vector2i -> vapnets Node3D, för siktning och tomt ammo
-var _ore_nodes := {}  # Vector2i -> Node3D, döljs när en gruva står på noden
-var _decor := {}      # Vector2i -> Node3D, småsaker som döljs när rutan bebyggs
+var _tower_tops := {}  # Vector2i -> the weapon's Node3D, for aiming and empty ammo
+var _ore_nodes := {}  # Vector2i -> Node3D, hidden when a mine stands on the node
+var _decor := {}      # Vector2i -> Node3D, small props hidden when the cell is built on
 var _hover: MeshInstance3D
 var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
@@ -51,11 +51,11 @@ var _path_version := -1
 var _terrain_mat: ShaderMaterial
 var _mask_img: Image
 var _mask_tex: ImageTexture
-var _building := false  ## har spelaren valt något att bygga? Styr rutnät och vägprickar.
-var _ghost: Node3D        ## halvgenomskinlig modell av det man ska bygga
+var _building := false  ## has the player chosen something to build? Controls the grid and path dots.
+var _ghost: Node3D        ## semi-transparent model of what is about to be built
 var _ghost_key := ""
 var _ghost_bad_mat: StandardMaterial3D
-var _selection: Node3D    ## ring runt vald byggnad
+var _selection: Node3D    ## ring around the selected building
 var _selected: Variant = null
 
 
@@ -99,7 +99,7 @@ func setup(world: SimWorld) -> void:
 	bmat.albedo_color = Color(0.58, 0.55, 0.5)
 	bmat.roughness = 0.95
 	_tower_base_mesh.material = bmat
-	_tower_top_mesh = CylinderMesh.new()  # spetsigt tak i "lagfärg"
+	_tower_top_mesh = CylinderMesh.new()  # pointed roof in "team color"
 	_tower_top_mesh.top_radius = 0.0
 	_tower_top_mesh.bottom_radius = 0.4
 	_tower_top_mesh.height = 0.45
@@ -114,12 +114,12 @@ func setup(world: SimWorld) -> void:
 	_cannon_top_mesh.height = 0.4
 	_cannon_top_mesh.material = _mat(Color(0.18, 0.17, 0.17), 0.0)
 
-	_tower_empty_mat = StandardMaterial3D.new()  # överlägg på vapnet när ammot är slut
+	_tower_empty_mat = StandardMaterial3D.new()  # overlay on the weapon when ammo runs out
 	_tower_empty_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tower_empty_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_tower_empty_mat.albedo_color = Color(0.6, 0.0, 0.0, 0.45)
 
-	# Pil som visar riktning på band, gruvor och fabriker. Pekar längs +X.
+	# Arrow showing the direction of belts, mines and factories. Points along +X.
 	_arrow_mesh = PrismMesh.new()
 	_arrow_mesh.size = Vector3(0.26, 0.26, 0.03)
 	var amat := StandardMaterial3D.new()
@@ -250,7 +250,7 @@ func setup(world: SimWorld) -> void:
 	_add_marker(world.spawn_cell, Color(1.0, 0.3, 0.2))
 	_add_marker(world.exit_cell, Color(0.3, 1.0, 0.5))
 
-	# Vägen monstren tar, som små lysande prickar.
+	# The path the monsters take, as small glowing dots.
 	var dot := PlaneMesh.new()
 	dot.size = Vector2(0.18, 0.18)
 	var dmat := StandardMaterial3D.new()
@@ -276,9 +276,9 @@ func _mat(color: Color, glow: float) -> StandardMaterial3D:
 	return m
 
 
-## Noderna. Mineral: gråblå stenklump med lysande cyanfärgade kristallskärvor.
-## Metall: mörk klippformation med glödande kopparmalm. Variationen per ruta kommer från en
-## hash, inte slump, så banan ser likadan ut varje gång.
+## The nodes. Mineral: grey-blue rock lump with glowing cyan crystal shards.
+## Metal: dark rock formation with glowing copper ore. The per-cell variation comes from a
+## hash, not randomness, so the map looks the same every time.
 func _add_ore_crystals() -> void:
 	var g := _world.grid
 	for y in g.height:
@@ -295,7 +295,7 @@ func _add_ore_crystals() -> void:
 			add_child(n)
 
 
-## Förhandsmodeller för ikonerna i gränssnittet.
+## Preview models for the UI icons.
 func mineral_preview() -> Node3D:
 	return _mineral_node(7)
 
@@ -310,7 +310,7 @@ func _mineral_node(h: int) -> Node3D:
 	Models.tint(base, Color(0.45, 0.47, 0.52))
 	base.scale = Vector3.ONE * (0.75 if h & 1 else 0.95)
 	root.add_child(base)
-	# 3–5 kristallskärvor som sticker upp, lutade åt olika håll.
+	# 3–5 crystal shards sticking up, tilted in different directions.
 	var count := 3 + (h >> 8) % 3
 	for i in count:
 		var k := hash(Vector2i(h, i))
@@ -331,7 +331,7 @@ func _metal_node(h: int) -> Node3D:
 	Models.tint(rock, Color(0.36, 0.3, 0.28))
 	rock.scale = Vector3.ONE * (0.85 if h & 1 else 1.0)
 	root.add_child(rock)
-	# Glödande kopparmalm insprängd i klippan.
+	# Glowing copper ore embedded in the rock.
 	for i in 3 + (h >> 8) % 2:
 		var k := hash(Vector2i(h, i + 11))
 		var ore := Models.make("td/detail-crystal")
@@ -344,7 +344,7 @@ func _metal_node(h: int) -> Node3D:
 	return root
 
 
-## Skog och stenar runt banan, och små detaljer (gräs, blommor) på tomma rutor inne på banan.
+## Forest and rocks around the map, and small details (grass, flowers) on empty cells inside the map.
 func _add_scenery() -> void:
 	var g := _world.grid
 	var trees := ["nature/tree_oak", "nature/tree_oak_dark", "nature/tree_detailed", "nature/tree_default",
@@ -360,7 +360,7 @@ func _add_scenery() -> void:
 			var h := hash(Vector3i(x, y, 3))
 			var jitter := Vector3(((h & 255) / 255.0 - 0.5) * 0.7, 0, (((h >> 8) & 255) / 255.0 - 0.5) * 0.7)
 			if g.in_bounds(c):
-				# Inne på banan: glest med småsaker, gömda när något byggs på rutan.
+				# Inside the map: sparse small props, hidden when something is built on the cell.
 				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
 					continue
 				var d := Models.make(small[(h >> 20) % small.size()])
@@ -371,7 +371,7 @@ func _add_scenery() -> void:
 				add_child(d)
 				_decor[c] = d
 				continue
-			# Utanför: tätare ju längre ut, med en glänta närmast kanten.
+			# Outside: denser further out, with a clearing nearest the edge.
 			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
 			var chance := clampi((dist - 1) * 22, 0, 85)
 			if (h >> 16) % 100 >= chance:
@@ -385,8 +385,8 @@ func _add_scenery() -> void:
 			var list: Array = rocks if is_rock else trees
 			var t := Models.make(list[(h >> 20) % list.size()])
 			if not is_rock:
-				# Kenneys träd är ljust mintgröna; tona mot den mörkare, målade terrängen.
-				# Mörka, gråa, nästan döda träd.
+				# Kenney's trees are light mint green; tint them toward the darker, painted terrain.
+				# Dark, grey, almost dead trees.
 				var shade := 0.55 + ((h >> 28) & 3) * 0.05
 				Models.tint(t, Color(0.48 * shade, 0.55 * shade, 0.42 * shade))
 			t.position = cell_to_world(c) + jitter
@@ -395,7 +395,7 @@ func _add_scenery() -> void:
 			add_child(t)
 
 
-## Portal vid in- och utgången: en stenplatta med en glödande ring och gnistor som stiger.
+## Portal at the entrance and exit: a stone pad with a glowing ring and rising sparks.
 func _add_marker(c: Vector2i, color: Color) -> void:
 	var root := Node3D.new()
 	root.position = cell_to_world(c)
@@ -470,7 +470,7 @@ func set_build_dir(dir: int) -> void:
 	_build_dir = dir
 
 
-## Markera en byggnad (eller null för ingen).
+## Select a building (or null for none).
 func set_selected(c: Variant) -> void:
 	_selected = c
 
@@ -518,7 +518,7 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 
 
 static func dir_yaw(dir: int) -> float:
-	return -dir * PI / 2.0  # 0 = +X (öst), 1 = +Z (syd), ...
+	return -dir * PI / 2.0  # 0 = +X (east), 1 = +Z (south), ...
 
 
 static func is_directional(kind: int) -> bool:
@@ -530,7 +530,7 @@ func set_hover(c: Variant) -> void:
 		_hover.visible = false
 		_ghost_arrow.visible = false
 		_update_ghost(null, true)
-		# Visa ändå räckvidden för ett valt torn.
+		# Still show the range of a selected tower.
 		var sel: SimBuilding = _world.buildings.get(_selected) if _selected != null else null
 		_range_ring.visible = sel is SimTower
 		if sel is SimTower:
@@ -541,7 +541,7 @@ func set_hover(c: Variant) -> void:
 	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	var existing: SimBuilding = _world.buildings.get(c)
-	var rc: Vector2i = c  # var räckviddsringen ritas
+	var rc: Vector2i = c  # where the range ring is drawn
 	if not _building and not (existing is SimTower) and _selected != null and _world.buildings.get(_selected) is SimTower:
 		existing = _world.buildings.get(_selected)
 		rc = _selected
@@ -563,7 +563,7 @@ func set_hover(c: Variant) -> void:
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
-## Synka visningen mot simuleringens tillstånd. Anropas efter ticks.
+## Sync the view with the simulation state. Called after ticks.
 func sync() -> void:
 	var g := _world.grid
 	if _path_version != _world.path_version:
@@ -574,8 +574,8 @@ func sync() -> void:
 			var c := Vector2i(x, y)
 			var cell := g.get_cell(c)
 			var b: SimBuilding = _world.buildings.get(c)
-			# Nyckel: byggnadens id (nytt id = ny byggnad, även om typen är samma).
-			# Fabriker byggs om när receptet byts, så att färgen följer med.
+			# Key: the building's id (new id = new building, even if the type is the same).
+			# Factories are rebuilt when the recipe changes, so the color follows.
 			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else "")
 			if b is SimFactory:
 				key += ":" + b.recipe
@@ -601,7 +601,7 @@ func sync() -> void:
 				_cell_nodes[c] = node
 
 
-## Uppdateras varje bildruta: saker som ändras utan att byggnaden byts ut.
+## Updated every frame: things that change without the building being replaced.
 func draw() -> void:
 	_update_selection()
 	for i in range(_spinners.size() - 1, -1, -1):
@@ -619,7 +619,7 @@ func draw() -> void:
 		if weapon.get_meta("empty", false) != empty:
 			weapon.set_meta("empty", empty)
 			Models.overlay(weapon, _tower_empty_mat if empty else null)
-		# Vapnet vrids mot monstret närmast utgången inom räckvidd (bara visning).
+		# The weapon turns toward the monster closest to the exit within range (display only).
 		var origin := SimWorld.cell_center(c)
 		var best: SimMonster = null
 		var best_rem := 0
@@ -649,7 +649,7 @@ func _fence_mask(c: Vector2i) -> int:
 	return mask
 
 
-## Fristående modell av en katalogpost (för ikoner och spökmodellen när man bygger).
+## Standalone model of a catalog entry (for icons and the ghost model while building).
 func make_preview(id: String, dir: int = 0) -> Node3D:
 	var e := BuildCatalog.by_id(id)
 	if e.is_empty():
@@ -687,7 +687,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 	return Node3D.new()
 
 
-## Goblin-gruva: träställning över noden med en borr som snurrar.
+## Goblin mine: wooden scaffold over the node with a spinning drill.
 func _make_miner() -> Node3D:
 	var root := _make_simple([], 0.62)
 	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
@@ -707,7 +707,7 @@ func _make_miner() -> Node3D:
 	return root
 
 
-## Goblin-fabrik: stenhus med rykande skorsten och en ugnslucka som lyser i receptets färg.
+## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.
 func _make_factory(recipe: String) -> Node3D:
 	var root := _make_simple([], 0.95)
 	var house := Models.stack(root, "castle/tower-square-base", 0.0)
@@ -734,7 +734,7 @@ func _make_factory(recipe: String) -> Node3D:
 	return root
 
 
-## Bygger en nod av [mesh, höjd]-par plus en riktningspil på höjden arrow_y.
+## Builds a node from [mesh, height] pairs plus a direction arrow at height arrow_y.
 func _make_simple(parts: Array, arrow_y: float) -> Node3D:
 	var root := Node3D.new()
 	for p in parts:
@@ -750,7 +750,7 @@ func _make_simple(parts: Array, arrow_y: float) -> Node3D:
 	return root
 
 
-## Palissad av tre spetsade stockar.
+## Palisade of three pointed logs.
 func _make_fence() -> Node3D:
 	var root := Node3D.new()
 	for i in 3:
@@ -789,7 +789,7 @@ func _rebuild_path() -> void:
 		mm.set_instance_transform(i, Transform3D(Basis(), cell_to_world(path[i]) + Vector3(0, 0.02, 0)))
 
 
-## Terrängmasken: väg i röd kanal, mineral i grön, metall i blå.
+## The terrain mask: path in the red channel, mineral in green, metal in blue.
 func _update_mask(path: Array[Vector2i]) -> void:
 	var g := _world.grid
 	_mask_img.fill(Color(0, 0, 0, 1))

@@ -1,19 +1,19 @@
 class_name SimBuilding
 extends RefCounted
-## Bas för byggnader som deltar i produktionskedjan (band, gruva, fabrik, torn).
-## Staket är bara en ruta i rutnätet och har inget objekt.
+## Base for buildings that take part in the production chain (belt, miner, factory, tower).
+## Fences are just a grid cell and have no object.
 ##
-## Föremål flyttas mellan byggnader med accept(): en byggnad "erbjuder" ett föremål
-## till rutan framför sig, och mottagaren svarar om den tar emot det.
+## Items move between buildings via accept(): a building "offers" an item
+## to the cell in front of it, and the receiver answers whether it takes it.
 
 enum Item { NONE = 0, MINERAL = 1, AMMO = 2, METAL = 3, SHELL = 4 }
 
-## Riktningar i samma ordning som rotationsindex 0..3: öst, syd, väst, norr.
+## Directions in the same order as rotation index 0..3: east, south, west, north.
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 
 var id: int
 var cell: Vector2i
-var dir: int = 0  ## 0..3, index i DIRS
+var dir: int = 0  ## 0..3, index into DIRS
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
@@ -26,7 +26,7 @@ func front() -> Vector2i:
 	return cell + DIRS[dir]
 
 
-## Tar byggnaden emot föremålet från rutan from_cell? Returnerar true om den tog det.
+## Does the building accept the item from cell from_cell? Returns true if it took it.
 func accept(_item: int, _from_cell: Vector2i) -> bool:
 	return false
 
@@ -35,12 +35,12 @@ func tick(_world: SimWorld) -> void:
 	pass
 
 
-## Lämna ett föremål till byggnaden framför. Returnerar true om det gick.
+## Hand an item to the building in front. Returns true if it succeeded.
 func push_front(world: SimWorld, item: int) -> bool:
 	var target: SimBuilding = world.buildings.get(front())
 	return target != null and target.accept(item, cell)
 
 
-## Tillstånd för checksumman.
+## State for the checksum.
 func state() -> Array:
 	return [id, cell, dir]

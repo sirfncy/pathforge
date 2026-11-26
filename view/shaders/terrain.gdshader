@@ -1,9 +1,9 @@
-// Målad terräng i Warcraft 3-anda: gräs med färgvariation, en jordväg där monstren
-// går och klippmark på noderna. Rutnätet syns bara nära muspekaren när man bygger.
+// Painted terrain in the spirit of Warcraft 3: grass with color variation, a dirt path where the monsters
+// walk, and rocky ground on the nodes. The grid is only visible near the mouse pointer while building.
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
-uniform sampler2D mask : filter_linear, repeat_disable; // r = väg, g = mineral, b = metall
+uniform sampler2D mask : filter_linear, repeat_disable; // r = path, g = mineral, b = metal
 uniform vec2 map_size = vec2(40.0, 30.0);
 uniform vec2 cursor = vec2(-100.0);
 uniform float grid_alpha = 0.0;
@@ -39,7 +39,7 @@ void fragment() {
 	float mid = fbm(p * 0.9 + 13.0);
 	float fine = fbm(p * 5.0 + 31.0);
 
-	// Gräs: två gröna toner, torra fläckar och fin "penselstruktur".
+	// Grass: two green tones, dry patches and a fine "brush texture".
 	vec3 grass_dark = vec3(0.09, 0.11, 0.05);
 	vec3 grass_light = vec3(0.2, 0.22, 0.1);
 	vec3 grass_dry = vec3(0.27, 0.23, 0.13);
@@ -52,24 +52,24 @@ void fragment() {
 	vec4 m = inside ? texture(mask, uv) : vec4(0.0);
 	float ragged = (mid - 0.5) * 0.6 + (fine - 0.5) * 0.25;
 
-	// Jordväg med fransig kant.
+	// Dirt path with a frayed edge.
 	vec3 dirt = mix(vec3(0.26, 0.21, 0.16), vec3(0.4, 0.33, 0.25), fine);
 	col = mix(col, dirt, smoothstep(0.38, 0.6, m.r + ragged));
 
-	// Klippmark på noderna.
+	// Rocky ground on the nodes.
 	vec3 min_rock = mix(vec3(0.2, 0.24, 0.28), vec3(0.36, 0.45, 0.52), fine);
 	col = mix(col, min_rock, smoothstep(0.3, 0.55, m.g + ragged));
 	vec3 met_rock = mix(vec3(0.22, 0.13, 0.08), vec3(0.45, 0.26, 0.13), fine);
 	col = mix(col, met_rock, smoothstep(0.3, 0.55, m.b + ragged));
 
-	// Utanför spelplanen: mörkare, tätare mark så att planen syns tydligt.
+	// Outside the playfield: darker, denser ground so the field stands out clearly.
 	if (!inside) {
 		vec2 out_d = max(max(-uv, uv - 1.0), vec2(0.0)) * map_size;
 		float d = max(out_d.x, out_d.y);
 		col = mix(col * 0.55, vec3(0.03, 0.035, 0.03), smoothstep(0.0, 6.0, d) * 0.85);
 	}
 
-	// Rutnät nära muspekaren när man bygger.
+	// Grid near the mouse pointer while building.
 	vec2 g = abs(fract(p + 0.5) - 0.5) / fwidth(p);
 	float line = 1.0 - min(min(g.x, g.y), 1.0);
 	float fade = grid_alpha * (1.0 - smoothstep(1.5, 5.5, distance(p, cursor))) * (inside ? 1.0 : 0.0);

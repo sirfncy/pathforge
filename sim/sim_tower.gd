@@ -1,10 +1,10 @@
 class_name SimTower
 extends SimBuilding
-## Ett torn av en viss typ (se SimTowerTypes). Tar emot sin egen sorts ammo från band
-## på alla sidor och skjuter en projektil per ammo mot monstret närmast utgången.
-## Utan ammo skjuter det inte.
+## A tower of a given type (see SimTowerTypes). Accepts its own kind of ammo from belts
+## on all sides and fires one projectile per ammo at the monster closest to the exit.
+## Without ammo it does not fire.
 
-const AMMO_MAX := 10  ## tornets eget magasin; resten köar på bandet
+const AMMO_MAX := 10  ## the tower's own magazine; the rest queues on the belt
 
 var type: String = "gun"
 var ammo_item: int
@@ -12,8 +12,8 @@ var range_units: int
 var damage: int
 var cooldown_ticks: int
 var projectile_speed: int
-var splash: int          ## radie för områdesskada, 0 = bara målet
-var cooldown: int = 0    ## ticks kvar tills nästa skott
+var splash: int          ## radius of area damage, 0 = target only
+var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 
 

@@ -1,8 +1,8 @@
 class_name Models
 extends RefCounted
-## Bygger visningsnoder av Kenneys modellpaket (CC0): Tower Defense Kit, Nature Kit och
-## Castle Kit under assets/. Namn anges som "paket/modell", t.ex. "td/tower-round-base".
-## TD-modellerna är 1x1 ruta med botten i y=0 och mitten i origo.
+## Builds view nodes from Kenney's model packs (CC0): Tower Defense Kit, Nature Kit and
+## Castle Kit under assets/. Names are given as "pack/model", e.g. "td/tower-round-base".
+## The TD models are 1x1 cell with the bottom at y=0 and the center at the origin.
 
 const DIRS := {"td": "res://assets/kenney_td/", "nature": "res://assets/kenney_nature/",
 	"castle": "res://assets/kenney_castle/"}
@@ -17,7 +17,7 @@ static func scene(name: String) -> PackedScene:
 	return _cache[name]
 
 
-## Släpp de cachade scenerna (anropas när spelet avslutas, så att inget läcker).
+## Release the cached scenes (called when the game exits, so nothing leaks).
 static func clear_cache() -> void:
 	_cache.clear()
 
@@ -26,7 +26,7 @@ static func make(name: String) -> Node3D:
 	return scene(name).instantiate()
 
 
-## Lägg en modell som barn på given höjd. Returnerar den.
+## Add a model as a child at the given height. Returns it.
 static func stack(parent: Node3D, name: String, y: float, scale: float = 1.0) -> Node3D:
 	var n := make(name)
 	n.position.y = y
@@ -35,7 +35,7 @@ static func stack(parent: Node3D, name: String, y: float, scale: float = 1.0) ->
 	return n
 
 
-## Färga om en modell (multiplicerar texturen) genom att byta material på alla ytor.
+## Recolor a model (multiplies the texture) by swapping the material on all surfaces.
 static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -51,13 +51,13 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 				m.set_surface_override_material(i, mat)
 
 
-## Lägg ett överlägg (t.ex. mörk ton) över alla ytor, eller ta bort det med null.
+## Apply an overlay (e.g. a dark tint) over all surfaces, or remove it with null.
 static func overlay(node: Node, mat: Material) -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).material_overlay = mat
 
 
-## Torn: stapel av tornbitar med ett vapen överst. Vapnet sparas i meta "weapon".
+## Tower: stack of tower pieces with a weapon on top. The weapon is stored in meta "weapon".
 static func tower(type: String) -> Node3D:
 	var root := Node3D.new()
 	var body := Node3D.new()
@@ -65,7 +65,7 @@ static func tower(type: String) -> Node3D:
 	root.add_child(body)
 	var weapon: Node3D
 	if type == "cannon":
-		# Fyrkantigt stentorn från Castle Kit (TD-kitets fyrkantiga torn är lila).
+		# Square stone tower from Castle Kit (the TD kit's square tower is purple).
 		var base := stack(body, "castle/tower-square-base", 0.0)
 		base.scale = Vector3(0.95, 0.8, 0.95)
 		var top := stack(body, "castle/tower-square-top", 0.8)
@@ -82,8 +82,8 @@ static func tower(type: String) -> Node3D:
 	return root
 
 
-## Staket: träpaneler längs de axlar där det finns grannstaket.
-## mask: bit 0 = granne i x-led, bit 1 = granne i z-led.
+## Fence: wooden panels along the axes that have neighboring fences.
+## mask: bit 0 = neighbor along x, bit 1 = neighbor along z.
 static func fence(mask: int) -> Node3D:
 	var root := Node3D.new()
 	var along_x := mask & 1 != 0 or mask == 0

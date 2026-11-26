@@ -1,11 +1,11 @@
 class_name CameraRig
 extends Node3D
-## Ortografisk kamera, 45° rotation och ~57° lutning.
-## WASD/piltangenter panorerar, mushjulet zoomar.
+## Orthographic camera, 45° rotation and ~57° tilt.
+## WASD/arrow keys pan, the mouse wheel zooms.
 
 const YAW_DEG := 45.0
 const PITCH_DEG := 57.5
-const PAN_SPEED := 1.2  # andel av zoom-storleken per sekund
+const PAN_SPEED := 1.2  # fraction of the zoom size per second
 const ZOOM_MIN := 8.0
 const ZOOM_MAX := 60.0
 const ZOOM_STEP := 1.12
@@ -22,20 +22,20 @@ func _ready() -> void:
 	camera.size = 26.0
 	camera.near = 0.1
 	camera.far = 90.0
-	# Nära kameran ger skuggkartan högre upplösning (skuggavståndet räknas från kameran).
+	# Keeping the camera close gives the shadow map higher resolution (shadow distance is measured from the camera).
 	camera.position = Vector3(0, 0, 40)
 	add_child(camera)
 	camera.make_current()
 
 
-const EDGE := 6  ## pixlar från fönsterkanten där kameran börjar glida
+const EDGE := 6  ## pixels from the window edge where the camera starts sliding
 
-var _drag_from: Variant = null  ## mittenknappens startpunkt på marken
+var _drag_from: Variant = null  ## middle button's start point on the ground
 
 
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
-	# Musen mot fönsterkanten flyttar kameran, som i Warcraft 3.
+	# Moving the mouse to the window edge moves the camera, like in Warcraft 3.
 	var vp := get_viewport()
 	var mp := vp.get_mouse_position()
 	var vs := vp.get_visible_rect().size
@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Mittenknappen drar kartan.
+	# The middle button drags the map.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
 		_drag_from = mouse_ground_point() if event.pressed else null
 		return
@@ -79,11 +79,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera.size = clampf(camera.size / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			camera.size = clampf(camera.size * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
-	elif event is InputEventMagnifyGesture:  # trackpad-nyp på Mac
+	elif event is InputEventMagnifyGesture:  # trackpad pinch on Mac
 		camera.size = clampf(camera.size / event.factor, ZOOM_MIN, ZOOM_MAX)
 
 
-## Var på marken (y=0) muspekaren pekar, eller null.
+## Where on the ground (y=0) the mouse pointer points, or null.
 func mouse_ground_point() -> Variant:
 	var mp := get_viewport().get_mouse_position()
 	var origin := camera.project_ray_origin(mp)
@@ -91,7 +91,7 @@ func mouse_ground_point() -> Variant:
 	return Plane(Vector3.UP, 0.0).intersects_ray(origin, normal)
 
 
-## Kamerans synfält: var fönstrets fyra hörn träffar marken (x, z).
+## The camera's view: where the window's four corners hit the ground (x, z).
 func ground_quad() -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var vs := get_viewport().get_visible_rect().size

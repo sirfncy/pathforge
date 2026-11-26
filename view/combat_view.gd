@@ -1,11 +1,11 @@
 class_name CombatView
 extends Node3D
-## Ritar projektiler (interpolerade) och effekter för simuleringens händelser.
+## Draws projectiles (interpolated) and effects for simulation events.
 
 const SHOT_HEIGHT := 1.2
 
 var _world: SimWorld
-var _nodes := {}  # projektil-id -> Node3D (pil eller kanonkula)
+var _nodes := {}  # projectile id -> Node3D (arrow or cannonball)
 var _shot_mesh: SphereMesh
 var _spark_mesh: SphereMesh
 
@@ -45,14 +45,14 @@ func draw(alpha: float) -> void:
 		node.position = Vector3(v.x, SHOT_HEIGHT, v.y)
 		var vel := Vector2(p.pos - p.prev_pos)
 		if vel.length_squared() > 0.0:
-			node.rotation.y = atan2(vel.x, vel.y)  # pilmodellen pekar längs +Z
+			node.rotation.y = atan2(vel.x, vel.y)  # the arrow model points along +Z
 	for id in _nodes.keys():
 		if not alive.has(id):
 			_nodes[id].queue_free()
 			_nodes.erase(id)
 
 
-## Anropas med händelserna från varje tick.
+## Called with the events from each tick.
 func play_events(events: Array[Dictionary]) -> void:
 	for e in events:
 		var p: Vector2 = Vector2(e.pos) / SimWorld.UNIT
@@ -99,7 +99,7 @@ func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
 	ps.finished.connect(ps.queue_free)
 
 
-## Text som stiger och tonar bort, t.ex. när ett monster läcker ut.
+## Text that rises and fades out, e.g. when a monster leaks through.
 func _float_text(at: Vector3, text: String, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = text

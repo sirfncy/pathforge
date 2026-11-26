@@ -1,14 +1,14 @@
 class_name Thumbnails
 extends Node
-## Renderar ikoner för byggmenyn och resurserna genom att fotografera modellerna
-## i en egen liten 3D-värld (SubViewport). Klart när signalen `ready_all` skickas;
-## innan dess returnerar get_icon() null och gränssnittet visar text i stället.
+## Renders icons for the build menu and resources by photographing the models
+## in a small 3D world of its own (SubViewport). Done when the `ready_all` signal is emitted;
+## before that, get_icon() returns null and the UI shows text instead.
 
 signal ready_all
 
 const SIZE := 128
 
-var _icons := {}   # nyckel -> Texture2D
+var _icons := {}   # key -> Texture2D
 var _viewport: SubViewport
 var _stage: Node3D
 var _camera: Camera3D
@@ -22,7 +22,7 @@ func is_ready() -> bool:
 	return not _icons.is_empty()
 
 
-## grid_view behövs för att bygga byggnadsmodellerna på samma sätt som i spelet.
+## grid_view is needed to build the building models the same way as in the game.
 func generate(grid_view: GridView) -> void:
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(SIZE, SIZE)
@@ -53,7 +53,7 @@ func generate(grid_view: GridView) -> void:
 	_viewport.add_child(_stage)
 
 	if DisplayServer.get_name() == "headless":
-		ready_all.emit()  # ingen rendering utan grafik
+		ready_all.emit()  # no rendering without graphics
 		return
 
 	var jobs := []
@@ -84,7 +84,7 @@ func _item(model: String, tint: Color) -> Node3D:
 	return n
 
 
-## Placera kameran snett ovanifrån så att modellen fyller bilden.
+## Place the camera at an angle from above so the model fills the image.
 func _frame(node: Node3D) -> void:
 	var box := AABB()
 	var first := true

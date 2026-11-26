@@ -1,13 +1,13 @@
 class_name SimMiner
 extends SimBuilding
-## Gruva på en nod. Bryter nodens råvara (mineral eller metall) med jämna
-## mellanrum och lämnar den till bandet (eller byggnaden) framför sig.
+## Miner on a node. Extracts the node's raw material (mineral or metal) at regular
+## intervals and hands it to the belt (or building) in front of it.
 
-const INTERVAL := 45   ## ticks per mineral = 40 per minut
+const INTERVAL := 45   ## ticks per mineral = 40 per minute
 const BUFFER_MAX := 5
 
 var buffer: int = 0
-var item: int = Item.MINERAL  ## sätts från noden när gruvan byggs
+var item: int = Item.MINERAL  ## set from the node when the miner is built
 var timer: int = 0
 
 

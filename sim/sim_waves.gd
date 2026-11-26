@@ -1,14 +1,14 @@
 class_name SimWaves
 extends RefCounted
-## Vågornas data och tidsschema. Vågorna kommer på tid oavsett vad spelaren gör:
-## våg i startar vid PREP_TICKS + i * WAVE_GAP_TICKS, och kan alltså överlappa
-## föregående våg om den inte är avklarad.
+## Wave data and schedule. Waves arrive on a timer regardless of what the player does:
+## wave i starts at PREP_TICKS + i * WAVE_GAP_TICKS, and can therefore overlap
+## the previous wave if it has not been cleared.
 ##
-## Varje våg: {name, hp, speed (enheter/tick), count, interval (ticks mellan monster)}.
-## Utseendet (färg/storlek) bestäms i visningen utifrån vågens index.
+## Each wave: {name, hp, speed (units/tick), count, interval (ticks between monsters)}.
+## The look (color/size) is decided in the view based on the wave's index.
 
-const PREP_TICKS := 30 * 30      ## byggtid före första vågen (30 s vid 30 ticks/s)
-const WAVE_GAP_TICKS := 35 * 30  ## tid mellan vågstarter (35 s)
+const PREP_TICKS := 30 * 30      ## build time before the first wave (30 s at 30 ticks/s)
+const WAVE_GAP_TICKS := 35 * 30  ## time between wave starts (35 s)
 
 
 static func default_waves() -> Array[Dictionary]:

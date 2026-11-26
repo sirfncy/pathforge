@@ -1,13 +1,13 @@
 class_name SimWorld
 extends RefCounted
-## Hela spelsimuleringen. Stegas fram en tick i taget med step().
-## Spelarens handlingar kommer in som kommandon (Dictionary) via queue_command()
-## och verkställs i början av nästa tick. Det gör simuleringen deterministisk
-## och förberedd för lockstep-multiplayer senare.
+## The entire game simulation. Advanced one tick at a time with step().
+## Player actions come in as commands (Dictionary) via queue_command()
+## and are applied at the start of the next tick. This makes the simulation deterministic
+## and ready for lockstep multiplayer later.
 
-const TICK_RATE := 30  # ticks per sekund
+const TICK_RATE := 30  # ticks per second
 const TICK_SECONDS := 1.0 / TICK_RATE
-const UNIT := 1000  # positionsenheter per ruta (fixpunkt, inga flyttal i simuleringen)
+const UNIT := 1000  # position units per cell (fixed point, no floats in the simulation)
 
 const START_LIVES := 20
 
@@ -20,28 +20,28 @@ var spawn_cell: Vector2i
 var exit_cell: Vector2i
 var monsters: Array[SimMonster] = []
 var towers: Array[SimTower] = []
-## Alla byggnader med eget tillstånd (band, gruvor, fabriker, torn), per ruta.
-## Dictionary behåller insättningsordning, så uppdateringsordningen är deterministisk.
+## All buildings with their own state (belts, miners, factories, towers), per cell.
+## Dictionary keeps insertion order, so the update order is deterministic.
 var buildings := {}
-## Sandlåda/tester: torn skjuter utan ammo.
+## Sandbox/tests: towers fire without ammo.
 var infinite_ammo := false
-## Sandlåda/tester: torn kostar inget.
+## Sandbox/tests: towers cost nothing.
 var free_towers := false
 var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
 var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
-## Hur många ticks spelaren har tidigarelagt vågschemat med "Nästa våg nu".
+## How many ticks the player has moved the wave schedule forward with "Next wave now".
 var wave_advance: int = 0
 var lives: int = START_LIVES
 var result: Result = Result.PLAYING
 var spawned: int = 0
 var leaked: int = 0
 var killed: int = 0
-## Händelser från senaste step() (för effekter i visningen). Töms i början av varje tick.
-## Varje händelse: {"type": "kill"/"hit"/"splash"/"leak", "pos": Vector2i, ...}; kill/leak har "id".
+## Events from the latest step() (for effects in the view). Cleared at the start of each tick.
+## Each event: {"type": "kill"/"hit"/"splash"/"leak", "pos": Vector2i, ...}; kill/leak have "id".
 var events: Array[Dictionary] = []
-## Ökar varje gång vägen ändras, så visningen vet när den ska rita om.
+## Increases every time the path changes, so the view knows when to redraw.
 var path_version: int = 0
 
 var _next_id: int = 1
@@ -57,7 +57,7 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	_recompute_flow()
 
 
-## Noder: 2x2-fält spridda över banan. Sex med mineraler, tre med metall.
+## Nodes: 2x2 patches spread over the map. Six with minerals, three with metal.
 func _place_default_nodes() -> void:
 	for frac in [Vector2(0.15, 0.2), Vector2(0.15, 0.75), Vector2(0.45, 0.1),
 			Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.75, 0.7)]:
@@ -75,7 +75,7 @@ func _place_node(frac: Vector2, ore: int) -> void:
 				grid.set_resource(c, ore)
 
 
-## Spelarens kassa av en råvara: allt som ligger i fabrikernas lager.
+## The player's funds of a raw material: everything in the factories' storage.
 func stock(item: int) -> int:
 	var n := 0
 	for b in buildings.values():
@@ -88,7 +88,7 @@ func minerals() -> int:
 	return stock(SimBuilding.Item.MINERAL)
 
 
-## Kostnad som {föremål: antal}. Bara torn kostar.
+## Cost as {item: count}. Only towers cost anything.
 func cost_of(kind: int, tower_type: String = "gun") -> Dictionary:
 	if kind == SimGrid.Cell.TOWER and not free_towers:
 		return SimTowerTypes.TYPES.get(tower_type, SimTowerTypes.TYPES.gun).cost
@@ -103,7 +103,7 @@ func can_afford(kind: int, tower_type: String = "gun") -> bool:
 	return true
 
 
-## Dra råvaror från fabrikerna i byggordning.
+## Deduct raw materials from the factories in build order.
 func _pay(cost: Dictionary) -> void:
 	for item in cost:
 		var amount: int = cost[item]
@@ -145,14 +145,14 @@ func wave_start_tick(i: int) -> int:
 	return prep_ticks + i * wave_gap_ticks - wave_advance
 
 
-## Antal vågor som har startat (0 under byggtiden före första vågen).
+## Number of waves that have started (0 during the build time before the first wave).
 func waves_started() -> int:
 	if tick < prep_ticks - wave_advance:
 		return 0
 	return mini(waves.size(), (tick - prep_ticks + wave_advance) / wave_gap_ticks + 1)
 
 
-## Ticks kvar tills nästa våg startar, eller -1 om alla har startat.
+## Ticks left until the next wave starts, or -1 if all have started.
 func ticks_to_next_wave() -> int:
 	var n := waves_started()
 	if n >= waves.size():
@@ -167,9 +167,9 @@ func total_monsters() -> int:
 	return n
 
 
-## Går det att bygga här? Alla byggnader blockerar och får aldrig stänga vägen helt,
-## varken från ingången eller för något monster som redan är på banan.
-## Gruvor måste stå på en mineralnod; annat får inte byggas på noder.
+## Can one build here? All buildings block and may never close the path completely,
+## neither from the entrance nor for any monster already on the map.
+## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
@@ -198,7 +198,7 @@ func _apply(cmd: Dictionary) -> void:
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
 		"next_wave_now":
-			# Nästa våg startar den här ticken; alla senare vågor flyttas lika mycket.
+			# The next wave starts this tick; all later waves move by the same amount.
 			var n := waves_started()
 			if n < waves.size():
 				wave_advance += wave_start_tick(n) - tick
@@ -223,7 +223,7 @@ func _apply(cmd: Dictionary) -> void:
 				grid.set_cell(c, SimGrid.Cell.EMPTY)
 				_recompute_flow()
 		_:
-			push_warning("Okänt kommando: %s" % cmd)
+			push_warning("Unknown command: %s" % cmd)
 
 
 func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") -> void:
@@ -266,7 +266,7 @@ func _recompute_flow() -> void:
 
 
 func _spawn_waves() -> void:
-	# Schemat är en ren funktion av tick, så inget extra tillstånd behövs.
+	# The schedule is a pure function of tick, so no extra state is needed.
 	for i in waves.size():
 		var t := tick - wave_start_tick(i)
 		if t < 0:
@@ -301,7 +301,7 @@ func _move_monsters() -> void:
 			var nxt := flow.next_cell(m.target)
 			if nxt == m.target:
 				m.progress = 0
-				break  # ska inte hända: staketregeln garanterar en väg
+				break  # should not happen: the fence rule guarantees a path
 			m.target = nxt
 		m.update_pos()
 		if done:
@@ -313,7 +313,7 @@ func _move_monsters() -> void:
 	monsters = survivors
 
 
-## Hur långt monstret har kvar till utgången, i enheter. Används för att sikta.
+## How far the monster has left to the exit, in units. Used for targeting.
 func remaining_distance(m: SimMonster) -> int:
 	return flow.distance(m.target) * (UNIT / SimFlowField.COST_STRAIGHT) + m.segment_length() - m.progress
 
@@ -327,7 +327,7 @@ func _move_projectiles() -> void:
 		p.prev_pos = p.pos
 		var target: SimMonster = by_id.get(p.target_id)
 		if target == null or target.hp <= 0:
-			continue  # målet är borta, skottet försvinner
+			continue  # the target is gone, the shot disappears
 		var delta := target.pos - p.pos
 		var dist := isqrt(delta.x * delta.x + delta.y * delta.y)
 		if dist <= p.speed:
@@ -390,7 +390,7 @@ func _remove_dead() -> void:
 	monsters = alive
 
 
-## Heltalsroten, exakt (inga avrundningsskillnader mellan maskiner).
+## Integer square root, exact (no rounding differences between machines).
 static func isqrt(n: int) -> int:
 	if n <= 0:
 		return 0

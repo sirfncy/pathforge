@@ -1,32 +1,32 @@
 class_name SimFlowField
 extends RefCounted
-## Avståndsfält (Dijkstra) från utgången över rutnätet, 8 riktningar.
-## Raka steg kostar 10, diagonala 14 (heltal, ≈ 10·√2).
-## Diagonala steg får inte skära hörn: båda raka grannrutorna måste vara fria.
-## Ett gemensamt fält räcker för alla monster eftersom de har samma mål.
+## Distance field (Dijkstra) from the exit across the grid, 8 directions.
+## Straight steps cost 10, diagonal 14 (integers, ≈ 10·√2).
+## Diagonal steps may not cut corners: both adjacent straight cells must be free.
+## One shared field is enough for all monsters since they have the same goal.
 
 const UNREACHABLE := -1
 const COST_STRAIGHT := 10
 const COST_DIAGONAL := 14
-## Fast grannordning gör vägvalet deterministiskt vid lika kostnad.
+## A fixed neighbor order makes path choice deterministic on equal cost.
 const DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1),
 ]
-const _KEY := 1 << 20  # heap-nyckel = avstånd * _KEY + index
+const _KEY := 1 << 20  # heap key = distance * _KEY + index
 
 var width: int
 var height: int
 var _dist: PackedInt32Array
 var _grid: SimGrid
-var _heap := PackedInt64Array()  # medlem, inte parameter: packade arrayer kopieras vid skrivning
+var _heap := PackedInt64Array()  # member, not parameter: packed arrays are copied on write
 
 
 static func step_cost(dir: Vector2i) -> int:
 	return COST_DIAGONAL if dir.x != 0 and dir.y != 0 else COST_STRAIGHT
 
 
-## Får man gå från c i riktning dir? (Kollar bara rörelsen, inte målrutan.)
+## May one step from c in direction dir? (Checks only the move, not the target cell.)
 static func can_step(grid: SimGrid, c: Vector2i, dir: Vector2i) -> bool:
 	var n := c + dir
 	if not grid.in_bounds(n) or not grid.is_walkable(n):
@@ -54,10 +54,10 @@ func compute(grid: SimGrid, goal: Vector2i) -> void:
 		var i := key % _KEY
 		var d := key / _KEY
 		if d != _dist[i]:
-			continue  # inaktuell post
+			continue  # stale entry
 		var c := Vector2i(i % width, i / width)
 		for dir in DIRS:
-			# Rörelser är symmetriska, så "kan gå c -> n" = "kan gå n -> c".
+			# Moves are symmetric, so "can go c -> n" = "can go n -> c".
 			if not can_step(grid, c, dir):
 				continue
 			var n := c + dir
@@ -78,7 +78,7 @@ func reachable(c: Vector2i) -> bool:
 	return distance(c) != UNREACHABLE
 
 
-## Nästa ruta mot målet. Returnerar c själv om c är målet eller inte når fram.
+## Next cell toward the goal. Returns c itself if c is the goal or cannot reach it.
 func next_cell(c: Vector2i) -> Vector2i:
 	var d := distance(c)
 	if d <= 0:
@@ -96,7 +96,7 @@ func next_cell(c: Vector2i) -> Vector2i:
 	return best
 
 
-## Hela vägen från c till målet (inklusive båda ändar). Tom om ingen väg finns.
+## The whole path from c to the goal (including both ends). Empty if no path exists.
 func path_from(c: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not reachable(c):
@@ -108,7 +108,7 @@ func path_from(c: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-# --- Minimal binär heap av heltal (lägsta först) ---
+# --- Minimal binary heap of integers (lowest first) ---
 
 func _heap_push(index: int, dist: int = 0) -> void:
 	_heap.append(dist * _KEY + index)

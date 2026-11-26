@@ -1,7 +1,7 @@
 class_name SimRecipes
 extends RefCounted
-## Fabriksrecept. Ett recept per fabrik; spelaren byter genom att klicka på fabriken.
-## inputs: föremål -> antal per tillverkning. out/out_count: vad som kommer ut.
+## Factory recipes. One recipe per factory; the player switches by clicking the factory.
+## inputs: item -> count per production. out/out_count: what comes out.
 
 const ORDER: Array[String] = ["ammo", "shell"]
 

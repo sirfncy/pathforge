@@ -1,15 +1,15 @@
 class_name SimFactory
 extends SimBuilding
-## Fabrik med ett recept (se SimRecipes). Tar emot de föremål receptet behöver
-## från alla sidor utom framsidan, lagrar dem, tillverkar och lämnar produkten framåt.
-## Råvarorna i fabrikernas lager är också spelarens kassa: torn betalas därifrån.
+## Factory with a recipe (see SimRecipes). Accepts the items the recipe needs
+## from every side except the front, stores them, produces and passes the product forward.
+## The raw materials in the factories' storage are also the player's funds: towers are paid from there.
 
-const INPUT_MAX := 100   ## per föremålstyp
+const INPUT_MAX := 100   ## per item type
 const OUTPUT_MAX := 30
 
 var recipe: String = "ammo"
-var inputs := {Item.MINERAL: 0, Item.METAL: 0}  ## lager per råvara
-var output: int = 0      ## färdiga produkter som väntar på att lämnas ut
+var inputs := {Item.MINERAL: 0, Item.METAL: 0}  ## stock per raw material
+var output: int = 0      ## finished products waiting to be handed out
 var progress: int = 0
 
 
@@ -17,7 +17,7 @@ func get_recipe() -> Dictionary:
 	return SimRecipes.RECIPES[recipe]
 
 
-## Byter recept. Råvaror ligger kvar i lagret; färdiga produkter av den gamla sorten försvinner.
+## Switches recipe. Raw materials stay in storage; finished products of the old kind are discarded.
 func set_recipe(name: String) -> void:
 	if not SimRecipes.RECIPES.has(name) or name == recipe:
 		return

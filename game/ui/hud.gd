@@ -1,10 +1,10 @@
 class_name GameHud
 extends Control
-## Spelets gränssnitt, i stil med Warcraft 3:
-## - resursfält upptill (våg, nedräkning, resurser, liv) med knappar för paus, hastighet, ljud och meny
-## - informationspanel nere till vänster för det som är valt (fabriken visar in -> ut som i Satisfactory)
-## - kommandopanel nere till höger: Bygg öppnar byggmenyn med bild, namn och pris
-## Gränssnittet ändrar aldrig simuleringen själv; det skickar signaler som main.gd gör om till kommandon.
+## The game's UI, in the style of Warcraft 3:
+## - resource bar at the top (wave, countdown, resources, lives) with buttons for pause, speed, sound and menu
+## - info panel at the bottom left for the current selection (the factory shows in -> out like Satisfactory)
+## - command panel at the bottom right: Build opens the build menu with image, name and price
+## The UI never changes the simulation itself; it emits signals that main.gd turns into commands.
 
 signal build_chosen(id: String)
 signal demolish_toggled
@@ -22,20 +22,20 @@ signal next_wave_pressed
 var _world: SimWorld
 var _thumbs: Thumbnails
 
-# Övre fältet
+# Top bar
 var _wave_label: Label
 var _next_label: Label
-var _res := {}   # nyckel -> {"icon": TextureRect, "label": Label}
+var _res := {}   # key -> {"icon": TextureRect, "label": Label}
 var _pause_btn: Button
 var _speed_btn: Button
 var _mute_btn: Button
 var _next_wave_btn: Button
 
-# Nedre delen
+# Bottom section
 var _info_panel: PanelContainer
 var _info_box: VBoxContainer
-var _info_key := ""            # vad infopanelen visar just nu; byggs om när det ändras
-var _info_refresh: Callable    # uppdaterar siffrorna i den byggda panelen
+var _info_key := ""            # what the info panel currently shows; rebuilt when it changes
+var _info_refresh: Callable    # updates the numbers in the built panel
 var _card_panel: PanelContainer
 var _card_grid: GridContainer
 var _card_title: Label
@@ -43,7 +43,7 @@ var _build_menu_open := false
 var _build_cards := {}         # id -> Button
 var _mode_label: Label
 
-# Överlägg
+# Overlays
 var _toast: Label
 var _toast_time := 0.0
 var _wave_banner: Label
@@ -68,7 +68,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	thumbs.ready_all.connect(_on_icons_ready)
 
 
-## Ligger musen över gränssnittet? Då ska klick inte gå till spelplanen.
+## Is the mouse over the UI? Then clicks should not reach the game board.
 func is_mouse_over_ui() -> bool:
 	var hovered := get_viewport().gui_get_hovered_control()
 	return hovered != null and hovered != self
@@ -97,9 +97,9 @@ func open_build_menu(open: bool) -> void:
 	_fill_command_card()
 
 
-# ---------------------------------------------------------------- övre fältet
+# ---------------------------------------------------------------- top bar
 
-## Kompakt resursfält uppe i högra hörnet: våg, resurser och små knappar på en rad.
+## Compact resource bar in the top right corner: wave, resources and small buttons in one row.
 func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
 	var sb := UiTheme.panel_box()
@@ -153,7 +153,7 @@ func _resource_chip(key: String) -> Control:
 	icon.custom_minimum_size = Vector2(18, 18)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var symbol := Label.new()  # används tills ikonerna finns, och för liv/dödade
+	var symbol := Label.new()  # used until the icons exist, and for lives/kills
 	symbol.add_theme_font_size_override("font_size", 14)
 	match key:
 		"lives":
@@ -189,7 +189,7 @@ func _small_button(text: String, tip: String, cb: Callable) -> Button:
 	return b
 
 
-# ------------------------------------------------------------ informationspanel
+# ------------------------------------------------------------ info panel
 
 func _build_info_panel() -> void:
 	_info_panel = PanelContainer.new()
@@ -238,7 +238,7 @@ func _small(text: String, color := UiTheme.TEXT_DIM) -> Label:
 	return l
 
 
-## Bygger om infopanelen för det valda (eller det som pekas på).
+## Rebuilds the info panel for the selection (or whatever is hovered).
 func _update_info(selected: Variant, hover_text: String) -> void:
 	var key := "none"
 	if selected != null and _world.grid.in_bounds(selected) and _world.grid.get_cell(selected) != SimGrid.Cell.EMPTY:
@@ -322,7 +322,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 				l.text = "Carrying: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "nothing") if belt.item != SimBuilding.Item.NONE else "nothing")
 
 
-## Fabriken som i Satisfactory: receptval överst, råvaror till vänster, produkt till höger.
+## Factory like in Satisfactory: recipe choice on top, inputs on the left, product on the right.
 func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	var recipes := HBoxContainer.new()
 	recipes.add_theme_constant_override("separation", 6)
@@ -474,7 +474,7 @@ func _fill_miner(m: SimMiner) -> void:
 		warn.text = "Storage full – nothing accepts items in front of the mine." if mn.buffer >= SimMiner.BUFFER_MAX else ""
 
 
-# -------------------------------------------------------------- kommandopanel
+# -------------------------------------------------------------- command panel
 
 func _build_command_card() -> void:
 	_card_panel = PanelContainer.new()
@@ -539,7 +539,7 @@ func _command_button(text: String, key: String, tip: String, cb: Callable) -> Bu
 	return b
 
 
-## Kort i byggmenyn: bild, namn, pris och snabbtangent.
+## Build menu card: image, name, price and hotkey.
 func _build_card(e: Dictionary) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(118, 118)
@@ -587,7 +587,7 @@ func _build_card(e: Dictionary) -> Button:
 	return b
 
 
-# ------------------------------------------------------------------ överlägg
+# ------------------------------------------------------------------ overlays
 
 func _build_overlays() -> void:
 	_toast = Label.new()
@@ -686,11 +686,11 @@ func _on_icons_ready() -> void:
 		if t != null:
 			_res[key].icon.texture = t
 			_res[key].symbol.visible = false
-	_info_key = ""   # bygg om panelerna med ikoner
+	_info_key = ""   # rebuild the panels with icons
 	_fill_command_card()
 
 
-# -------------------------------------------------------------- uppdatering
+# -------------------------------------------------------------- update
 
 ## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
 func refresh(state: Dictionary, delta: float) -> void:
@@ -722,7 +722,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_:
 			_mode_label.text = ""
 
-	# Byggkort: markera valt och gråa pris man inte har råd med.
+	# Build cards: highlight the selected one and grey out prices you can't afford.
 	for id in _build_cards:
 		var card: Button = _build_cards[id]
 		var e := BuildCatalog.by_id(id)
@@ -740,7 +740,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 
 	_update_info(state.selected, state.hover_text)
 
-	# Toast och vågbanner tonar ut.
+	# Toast and wave banner fade out.
 	_toast_time = maxf(_toast_time - delta, 0.0)
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
 	if started > _last_wave:

@@ -1,12 +1,12 @@
 class_name SimProjectile
 extends RefCounted
-## Ett skott som söker sitt mål. Försvinner om målet dör innan träff.
+## A homing shot. Disappears if the target dies before impact.
 
 var id: int
 var target_id: int
 var damage: int
-var speed: int          ## enheter per tick
-var splash: int = 0     ## radie för områdesskada vid träff
+var speed: int          ## units per tick
+var splash: int = 0     ## radius of area damage on impact
 var pos: Vector2i
 var prev_pos: Vector2i
 

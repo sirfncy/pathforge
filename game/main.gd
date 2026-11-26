@@ -1,8 +1,8 @@
 extends Node3D
-## Äger simuleringen, stegar den i fast tick-rate och skickar spelarens
-## handlingar in som kommandon. Visningen och gränssnittet läser sedan tillståndet.
+## Owns the simulation, steps it at a fixed tick rate and sends the player's
+## actions in as commands. The view and the UI then read the state.
 
-const MAX_TICKS_PER_FRAME := 15  # skydd mot "spiral of death" vid lagg (räcker till 3× fart)
+const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging (enough for 3x speed)
 const SPEEDS := [1, 2, 3]
 const DIR_NAMES := ["east", "south", "west", "north"]
 
@@ -19,7 +19,7 @@ var _audio: GameAudio
 var _hover_cell: Variant = null
 var _overview := false
 
-# Spelarens läge: "none", "build" eller "demolish".
+# Player mode: "none", "build" or "demolish".
 var _mode := "none"
 var _build_id := ""
 var _build_dir: int = 0
@@ -27,8 +27,8 @@ var _selected: Variant = null
 var _paused := false
 var _speed_index := 0
 var _dragging := false
-var _drag_last: Variant = null   ## senaste ruta i ett drag
-var _drag_start: Variant = null  ## rutan där draget började
+var _drag_last: Variant = null   ## last tile in a drag
+var _drag_start: Variant = null  ## tile where the drag started
 
 
 func _ready() -> void:
@@ -66,20 +66,20 @@ func _ready() -> void:
 	_connect_hud()
 	_thumbs.generate(_grid_view)
 
-	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves] [--overview] [--monster-gallery]`
+	# Developer aids: `godot --path . -- --demo-maze [--fast-waves] [--overview] [--monster-gallery]`
 	var args := OS.get_cmdline_user_args()
 	if "--demo-maze" in args:
 		_build_demo()
 	if "--overview" in args:
 		_overview = true
 	if "--fast-waves" in args:
-		world.wave_gap_ticks = 150  # en ny våg var 5:e sekund
+		world.wave_gap_ticks = 150  # a new wave every 5 seconds
 	if "--monster-gallery" in args:
 		_build_gallery()
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	for arg in args:
-		if arg.begins_with("--select="):  # t.ex. --select=13,23 visar byggnaden på den rutan
+		if arg.begins_with("--select="):  # e.g. --select=13,23 shows the building on that tile
 			var xy := arg.trim_prefix("--select=").split(",")
 			_select(Vector2i(int(xy[0]), int(xy[1])))
 
@@ -112,10 +112,10 @@ func _connect_hud() -> void:
 	_hud.next_wave_pressed.connect(_call_next_wave)
 
 
-## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
+## Test maze with two ready-made production chains (node -> mine -> belt -> factory -> belt -> tower).
 func _build_demo() -> void:
-	world.prep_ticks = 60  # kort byggtid
-	world.free_towers = true  # demons torn byggs direkt, innan det finns mineraler
+	world.prep_ticks = 60  # short build time
+	world.free_towers = true  # the demo's towers are built immediately, before there are minerals
 	for x in [11, 21, 33]:
 		var gap_top: bool = x == 21
 		for y in range(2, 28):
@@ -127,7 +127,7 @@ func _build_demo() -> void:
 		[C.BELT, Vector2i(9, 21), 3], [C.TOWER, Vector2i(9, 20), 0],
 		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
 		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1], [C.TOWER, Vector2i(8, 10), 0],
-		# Kanonkedja: metall + mineraler -> granatfabrik -> kanontorn.
+		# Cannon chain: metal + minerals -> shell factory -> cannon tower.
 		[C.MINER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
 		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
 		[C.MINER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
@@ -139,13 +139,13 @@ func _build_demo() -> void:
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(13, 23), "recipe": "shell"})
 
 
-## Utvecklarhjälp: alla tio monstertyper stillastående på rad, för att granska utseendet.
+## Developer aid: all ten monster types standing still in a row, for reviewing their looks.
 func _build_gallery() -> void:
-	world.prep_ticks = 1 << 30  # inga vågor
+	world.prep_ticks = 1 << 30  # no waves
 	for i in world.waves.size():
 		var m := SimMonster.new(100000 + i, Vector2i(14 + i * 2 - (i / 5) * 10, 13 + (i / 5) * 4), 0, 100)
 		m.wave = i
-		m.hp = 60  # syns HP-mätare
+		m.hp = 60  # shows the HP bar
 		world.monsters.append(m)
 
 
@@ -154,13 +154,13 @@ func _exit_tree() -> void:
 
 
 func _setup_environment() -> void:
-	# Dystopiskt: mulet, kallt ljus, låg mättnad och ett tunt grått dis över banan.
+	# Dystopian: overcast, cold light, low saturation and a thin grey haze over the map.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.05, 0.055, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.5, 0.54, 0.6)
-	env.ambient_light_energy = 0.22  # svagt fyllnadsljus så att skuggorna syns
+	env.ambient_light_energy = 0.22  # faint fill light so the shadows are visible
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.8
 	env.ssao_enabled = true
@@ -182,7 +182,7 @@ func _setup_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-	# Låg, kall sol ger långa, tydliga skuggor. Skuggkartan täcker bara det kameran ser.
+	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, 30, 0)
 	sun.light_color = Color(0.85, 0.86, 0.9)
@@ -236,7 +236,7 @@ func _process(delta: float) -> void:
 	}, delta)
 
 
-## Kort text om rutan under musen, när inget är valt.
+## Short text about the tile under the mouse, when nothing is selected.
 func _hover_info() -> String:
 	if _hover_cell == null or not world.grid.in_bounds(_hover_cell):
 		return ""
@@ -250,7 +250,7 @@ func _hover_info() -> String:
 	return ""
 
 
-# ------------------------------------------------------------------ lägen
+# ------------------------------------------------------------------ modes
 
 func _set_mode(mode: String) -> void:
 	_mode = mode
@@ -307,9 +307,9 @@ func _cycle_speed(step: int) -> void:
 	_hud.show_toast("Speed %d×" % SPEEDS[_speed_index], false)
 
 
-# ------------------------------------------------------------------ bygga
+# ------------------------------------------------------------------ building
 
-## Försök bygga på rutan. Förklarar varför det inte går, så att spelaren inte blir förvirrad.
+## Try to build on the tile. Explains why it fails, so the player isn't confused.
 func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	var e := BuildCatalog.by_id(_build_id)
 	if e.is_empty() or not world.grid.in_bounds(c):
@@ -342,12 +342,12 @@ func _demolish(c: Vector2i) -> void:
 		_audio.play("demolish")
 
 
-## Drag med musen: band och staket byggs längs vägen, band vänds efter dragriktningen.
+## Mouse drag: belts and fences are built along the path, belts turn to follow the drag direction.
 func _drag_to(c: Vector2i) -> void:
 	if _drag_last == null or c == _drag_last:
 		return
 	var from: Vector2i = _drag_last
-	# Gå ruta för ruta (raka steg) så att inget hoppas över när musen rör sig snabbt.
+	# Step tile by tile (straight steps) so nothing is skipped when the mouse moves fast.
 	while from != c:
 		var step := Vector2i(signi(c.x - from.x), 0) if c.x != from.x else Vector2i(0, signi(c.y - from.y))
 		var nxt := from + step
@@ -356,8 +356,8 @@ func _drag_to(c: Vector2i) -> void:
 		else:
 			var dir := SimBuilding.DIRS.find(step)
 			if _build_id == "belt":
-				# Vrid föregående band så att det pekar in i det nya.
-				# Kommandot ignoreras om det inte står ett band där (t.ex. om bygget nekades).
+				# Rotate the previous belt so it points into the new one.
+				# The command is ignored if there is no belt there (e.g. if the build was rejected).
 				if world.grid.get_cell(from) == SimGrid.Cell.BELT or from == _drag_start:
 					world.queue_command({"type": "rotate", "cell": from, "dir": dir})
 				_build_dir = dir
@@ -393,7 +393,7 @@ func _on_left_click() -> void:
 	match _mode:
 		"build":
 			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
-				_select(c)  # klick på befintlig byggnad visar den
+				_select(c)  # clicking an existing building shows it
 				_set_mode("none")
 				return
 			_try_build(c, _build_dir)

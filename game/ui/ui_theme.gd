@@ -1,6 +1,6 @@
 class_name UiTheme
 extends RefCounted
-## Gränssnittets tema i Warcraft 3-anda: mörkt trä, guldkanter och en serif-typsnitt.
+## UI theme in the spirit of Warcraft 3: dark wood, gold borders and a serif font.
 
 const GOLD := Color(0.86, 0.7, 0.36)
 const GOLD_DIM := Color(0.55, 0.44, 0.22)

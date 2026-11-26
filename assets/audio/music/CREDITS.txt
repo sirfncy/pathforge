@@ -2,4 +2,4 @@ build.wav: "Medieval: The Old Tower Inn" (loop) by RandomMind, CC0
   https://opengameart.org/content/medieval-the-old-tower-inn
 wave.wav: "The Bard's Tale" (loop) by RandomMind, CC0
   https://opengameart.org/node/80558
-Nedsamplade till 22 kHz för mindre filer.
+Downsampled to 22 kHz for smaller files.

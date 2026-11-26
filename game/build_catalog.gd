@@ -1,7 +1,7 @@
 class_name BuildCatalog
 extends RefCounted
-## Allt spelaren kan bygga, i den ordning det visas i byggmenyn.
-## id används för ikoner och val; kind/tower skickas till simuleringen.
+## Everything the player can build, in the order shown in the build menu.
+## id is used for icons and selection; kind/tower are passed to the simulation.
 
 const ENTRIES: Array[Dictionary] = [
 	{"id": "gun", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "gun", "key": KEY_1,
@@ -22,7 +22,7 @@ const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.METAL: "Metal",
 	SimBuilding.Item.AMMO: "Ammo", SimBuilding.Item.SHELL: "Shells",
 }
-## Nyckel för ikonen till ett föremål.
+## Icon key for an item.
 const ITEM_ICON := {
 	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.METAL: "item_metal",
 	SimBuilding.Item.AMMO: "item_ammo", SimBuilding.Item.SHELL: "item_shell",
@@ -43,7 +43,7 @@ static func by_key(keycode: int) -> Dictionary:
 	return {}
 
 
-## Vilken katalogpost motsvarar en byggnad som står på banan?
+## Which catalog entry matches a building placed on the map?
 static func id_for(world: SimWorld, cell: Vector2i) -> String:
 	var b: SimBuilding = world.buildings.get(cell)
 	if b is SimTower:

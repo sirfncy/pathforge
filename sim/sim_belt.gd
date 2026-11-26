@@ -1,17 +1,17 @@
 class_name SimBelt
 extends SimBuilding
-## Ett band som bär ett föremål i taget från ena kanten till den andra
-## och lämnar det till rutan i bandets riktning.
+## A belt that carries one item at a time from one edge to the other
+## and hands it to the cell in the belt's direction.
 
-const SPEED := 67  ## enheter per tick, ca 2 rutor/s
+const SPEED := 67  ## units per tick, about 2 cells/s
 
 var item: int = Item.NONE
-var progress: int = 0  ## 0 = precis inkommet, UNIT = vid utgången
+var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
 	if item != Item.NONE or from_cell == front():
-		return false  # upptaget, eller försök att mata in bakvägen
+		return false  # occupied, or an attempt to feed in from the back
 	item = p_item
 	progress = 0
 	return true

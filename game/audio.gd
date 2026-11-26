@@ -1,19 +1,19 @@
 class_name GameAudio
 extends Node
-## Ljud och musik. Läser filer från assets/audio/sfx/<namn>[_1.._n].(ogg|wav|mp3) och
-## assets/audio/music/<build|wave>.(ogg|wav|mp3). Saknas en fil är det bara tyst,
-## så spelet fungerar även utan ljudpaketen.
+## Sound and music. Loads files from assets/audio/sfx/<name>[_1.._n].(ogg|wav|mp3) and
+## assets/audio/music/<build|wave>.(ogg|wav|mp3). A missing file just means silence,
+## so the game also works without the sound packs.
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC_DIR := "res://assets/audio/music/"
-const VOICES := 12           ## samtidiga ljudeffekter
+const VOICES := 12           ## simultaneous sound effects
 const MIN_GAP := {"shot_gun": 0.06, "shot_cannon": 0.12, "hit": 0.05, "death": 0.05}
 const VOLUME := {"shot_gun": -10.0, "shot_cannon": -6.0, "hit": -12.0, "explosion": -5.0,
 	"death": -8.0, "leak": -2.0, "build": -6.0, "demolish": -6.0, "click": -8.0, "error": -6.0,
 	"wave": -2.0}
 
 var muted := false
-var _sounds := {}     # namn -> Array[AudioStream]
+var _sounds := {}     # name -> Array[AudioStream]
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last_played := {}
@@ -40,7 +40,7 @@ func _load_all() -> void:
 			if not (f.ends_with(".ogg") or f.ends_with(".wav") or f.ends_with(".mp3")):
 				continue
 			var base := f.get_basename()
-			# "hit_2" och "hit" hamnar båda under "hit" så att ljuden varieras.
+			# "hit_2" and "hit" both end up under "hit" so the sounds vary.
 			var parts := base.rsplit("_", true, 1)
 			var key := parts[0] if parts.size() == 2 and parts[1].is_valid_int() else base
 			var stream := load(SFX_DIR + f) as AudioStream
@@ -55,7 +55,7 @@ func _load_all() -> void:
 				var m := load(path) as AudioStream
 				if m is AudioStreamOggVorbis or m is AudioStreamMP3:
 					m.set("loop", true)
-				# WAV-musiken loopas via importinställningen (edit/loop_mode=2 i .import-filen).
+				# WAV music loops via the import setting (edit/loop_mode=2 in the .import file).
 				_music[state] = m
 				break
 
@@ -94,7 +94,7 @@ func play_music(state: String) -> void:
 	set_music_state(state)
 
 
-## Byter musik mellan byggtid och våg (bara när låten faktiskt skiljer sig).
+## Switches music between build time and wave (only when the track actually differs).
 func set_music_state(state: String) -> void:
 	if state == _music_state:
 		return

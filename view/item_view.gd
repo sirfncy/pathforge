@@ -1,6 +1,6 @@
 class_name ItemView
 extends Node3D
-## Ritar föremål som ligger på band. En MultiMesh per föremålstyp.
+## Draws items lying on belts. One MultiMesh per item type.
 
 var _world: SimWorld
 var _mm := {}  # SimBuilding.Item -> MultiMesh
@@ -48,7 +48,7 @@ func _add(item: int, mesh: Mesh) -> void:
 	_mm[item] = mm
 
 
-## alpha = hur långt vi kommit mot nästa tick (0..1), för mjuk rörelse.
+## alpha = how far we've progressed toward the next tick (0..1), for smooth motion.
 func draw(alpha: float) -> void:
 	var per_item := {}
 	for item in _mm:
