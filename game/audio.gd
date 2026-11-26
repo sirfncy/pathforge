@@ -37,7 +37,7 @@ func _load_all() -> void:
 	var dir := DirAccess.open(SFX_DIR)
 	if dir != null:
 		for f in dir.get_files():
-			if f.ends_with(".import"):
+			if not (f.ends_with(".ogg") or f.ends_with(".wav") or f.ends_with(".mp3")):
 				continue
 			var base := f.get_basename()
 			# "hit_2" och "hit" hamnar båda under "hit" så att ljuden varieras.
@@ -55,8 +55,7 @@ func _load_all() -> void:
 				var m := load(path) as AudioStream
 				if m is AudioStreamOggVorbis or m is AudioStreamMP3:
 					m.set("loop", true)
-				elif m is AudioStreamWAV:
-					(m as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+				# WAV-musiken loopas via importinställningen (edit/loop_mode=2 i .import-filen).
 				_music[state] = m
 				break
 

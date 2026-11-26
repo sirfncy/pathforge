@@ -68,3 +68,7 @@ Mac först. Single player nu, multiplayer senare.
   Modeller från Kenneys Tower Defense Kit, Nature Kit och Castle Kit (CC0, licensfiler i
   `assets/kenney_*`). `view/models.gd` sätter ihop torn och staket av delarna. Monster från
   Quaternius Ultimate Monsters (CC0, `assets/monsters`), en modell per våg i `view/monster_view.gd`.
+- **Gränssnitt och ljud (2026-11-26):** WC3-inspirerat gränssnitt i `game/ui/` (resursfält,
+  kommandopanel med byggmeny, infopanel där fabriken visar in -> ut som i Satisfactory).
+  Ljudeffekter från Kenneys RPG Audio, Impact Sounds och Interface Sounds (CC0) i
+  `assets/audio/sfx`; musik från RandomMind på OpenGameArt (CC0) i `assets/audio/music`.
