@@ -67,6 +67,7 @@ func play_events(events: Array[Dictionary]) -> void:
 				_burst(at, Color(1.0, 0.8, 0.4) * 3.0, 6, 1.5)
 			"leak":
 				_burst(at, Color(1.0, 0.1, 0.1) * 5.0, 30, 2.0)
+				_float_text(at + Vector3(0, 0.8, 0), "−1 ♥", Color(1.0, 0.3, 0.25))
 
 
 func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
@@ -96,3 +97,22 @@ func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
 	add_child(ps)
 	ps.emitting = true
 	ps.finished.connect(ps.queue_free)
+
+
+## Text som stiger och tonar bort, t.ex. när ett monster läcker ut.
+func _float_text(at: Vector3, text: String, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 64
+	l.outline_size = 14
+	l.modulate = color
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.008
+	l.position = at
+	add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", at.y + 1.2, 1.4)
+	tw.tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.4)
+	tw.chain().tween_callback(l.queue_free)

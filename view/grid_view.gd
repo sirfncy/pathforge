@@ -356,18 +356,59 @@ func _add_scenery() -> void:
 			add_child(t)
 
 
+## Portal vid in- och utgången: en stenplatta med en glödande ring och gnistor som stiger.
 func _add_marker(c: Vector2i, color: Color) -> void:
-	var m := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.32
-	ring.outer_radius = 0.45
+	var root := Node3D.new()
+	root.position = cell_to_world(c)
+	add_child(root)
+	var pad := Models.make("td/spawn-round")
+	pad.scale = Vector3.ONE * 1.3
+	root.add_child(pad)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.36
+	torus.outer_radius = 0.44
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color * 2.5
-	ring.material = mat
-	m.mesh = ring
-	m.position = cell_to_world(c) + Vector3(0, 0.05, 0)
-	add_child(m)
+	mat.albedo_color = color * 2.2
+	torus.material = mat
+	ring.mesh = torus
+	ring.position.y = 0.16
+	root.add_child(ring)
+	_spinners.append(ring)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 1.6
+	light.omni_range = 2.5
+	light.position.y = 0.6
+	root.add_child(light)
+	var sparks := GPUParticles3D.new()
+	sparks.amount = 24
+	sparks.lifetime = 1.6
+	var dot := SphereMesh.new()
+	dot.radius = 0.035
+	dot.height = 0.07
+	dot.radial_segments = 4
+	dot.rings = 2
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_color = color * 3.0
+	dot.material = dmat
+	sparks.draw_pass_1 = dot
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 0.4
+	pm.emission_ring_inner_radius = 0.3
+	pm.emission_ring_height = 0.02
+	pm.direction = Vector3.UP
+	pm.spread = 5.0
+	pm.initial_velocity_min = 0.4
+	pm.initial_velocity_max = 0.9
+	pm.gravity = Vector3.ZERO
+	sparks.process_material = pm
+	sparks.position.y = 0.15
+	root.add_child(sparks)
 
 
 static func cell_to_world(c: Vector2i) -> Vector3:
@@ -448,9 +489,14 @@ static func is_directional(kind: int) -> bool:
 func set_hover(c: Variant) -> void:
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
-		_range_ring.visible = false
 		_ghost_arrow.visible = false
 		_update_ghost(null, true)
+		# Visa ändå räckvidden för ett valt torn.
+		var sel: SimBuilding = _world.buildings.get(_selected) if _selected != null else null
+		_range_ring.visible = sel is SimTower
+		if sel is SimTower:
+			_range_ring.scale = Vector3.ONE * (sel.range_units / float(SimWorld.UNIT)) / _gun_range
+			_range_ring.position = cell_to_world(_selected) + Vector3(0, 0.03, 0)
 		return
 	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
 	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY

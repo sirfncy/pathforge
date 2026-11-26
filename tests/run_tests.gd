@@ -49,6 +49,7 @@ func _init() -> void:
 	_test_cannon_costs_metal()
 	_test_splash_hits_group()
 	_test_rotate_belt()
+	_test_next_wave_now()
 	if _checks == 0:
 		_failures += 1
 		print("FEL: inga kontroller kördes (kompileringsfel?)")
@@ -620,3 +621,17 @@ func _test_rotate_belt() -> void:
 	w.queue_command({"type": "rotate", "cell": Vector2i(3, 3), "dir": S})
 	w.step()
 	_check((w.buildings[Vector2i(3, 3)] as SimBelt).dir == S, "bandet ska kunna vridas")
+
+
+func _test_next_wave_now() -> void:
+	var w := SimWorld.new(40, 30)
+	for i in 100:
+		w.step()
+	_check(w.waves_started() == 0, "fortfarande byggtid")
+	w.queue_command({"type": "next_wave_now"})
+	w.step()
+	_check(w.waves_started() == 1 and w.spawned == 1, "första vågen ska starta direkt")
+	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "nästa våg kommer ett helt mellanrum senare")
+	w.queue_command({"type": "next_wave_now"})
+	w.step()
+	_check(w.waves_started() == 2, "andra vågen ska också kunna kallas in")

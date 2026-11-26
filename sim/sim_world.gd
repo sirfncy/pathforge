@@ -31,6 +31,8 @@ var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
 var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
+## Hur många ticks spelaren har tidigarelagt vågschemat med "Nästa våg nu".
+var wave_advance: int = 0
 var lives: int = START_LIVES
 var result: Result = Result.PLAYING
 var spawned: int = 0
@@ -140,14 +142,14 @@ func step() -> void:
 
 
 func wave_start_tick(i: int) -> int:
-	return prep_ticks + i * wave_gap_ticks
+	return prep_ticks + i * wave_gap_ticks - wave_advance
 
 
 ## Antal vågor som har startat (0 under byggtiden före första vågen).
 func waves_started() -> int:
-	if tick < prep_ticks:
+	if tick < prep_ticks - wave_advance:
 		return 0
-	return mini(waves.size(), (tick - prep_ticks) / wave_gap_ticks + 1)
+	return mini(waves.size(), (tick - prep_ticks + wave_advance) / wave_gap_ticks + 1)
 
 
 ## Ticks kvar tills nästa våg startar, eller -1 om alla har startat.
@@ -195,6 +197,11 @@ func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
+		"next_wave_now":
+			# Nästa våg startar den här ticken; alla senare vågor flyttas lika mycket.
+			var n := waves_started()
+			if n < waves.size():
+				wave_advance += wave_start_tick(n) - tick
 		"rotate":
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			if rb != null and not (rb is SimTower):
@@ -396,7 +403,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

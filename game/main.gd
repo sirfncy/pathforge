@@ -109,6 +109,10 @@ func _connect_hud() -> void:
 			_select(null))
 	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
 	_hud.quit_pressed.connect(func(): get_tree().quit())
+	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.minimap_jump.connect(func(p: Vector2):
+		_rig.position.x = clampf(p.x, _rig.bounds_min.x, _rig.bounds_max.x)
+		_rig.position.z = clampf(p.y, _rig.bounds_min.y, _rig.bounds_max.y))
 
 
 ## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
@@ -213,6 +217,7 @@ func _process(delta: float) -> void:
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
+	_hud.minimap.set_camera_quad(_rig.ground_quad())
 	_hud.refresh({
 		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode,
 		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
@@ -274,6 +279,11 @@ func _select(c: Variant) -> void:
 func _rotate(step: int) -> void:
 	_build_dir = posmod(_build_dir + step, 4)
 	_grid_view.set_build_dir(_build_dir)
+
+
+func _call_next_wave() -> void:
+	if world.ticks_to_next_wave() >= 0:
+		world.queue_command({"type": "next_wave_now"})
 
 
 func _toggle_pause() -> void:
@@ -416,6 +426,8 @@ func _handle_key(event: InputEventKey) -> void:
 			_cycle_speed(-1)
 		KEY_M:
 			_audio.toggle_mute()
+		KEY_N:
+			_call_next_wave()
 		KEY_H, KEY_F1:
 			_hud.toggle_help()
 		KEY_F10:

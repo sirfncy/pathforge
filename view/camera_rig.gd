@@ -88,3 +88,17 @@ func mouse_ground_point() -> Variant:
 	var origin := camera.project_ray_origin(mp)
 	var normal := camera.project_ray_normal(mp)
 	return Plane(Vector3.UP, 0.0).intersects_ray(origin, normal)
+
+
+## Kamerans synfält: var fönstrets fyra hörn träffar marken (x, z).
+func ground_quad() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var vs := get_viewport().get_visible_rect().size
+	for corner in [Vector2.ZERO, Vector2(vs.x, 0), vs, Vector2(0, vs.y)]:
+		var o := camera.project_ray_origin(corner)
+		var n := camera.project_ray_normal(corner)
+		var hit = Plane(Vector3.UP, 0.0).intersects_ray(o, n)
+		if hit == null:
+			return PackedVector2Array()
+		out.append(Vector2(hit.x, hit.z))
+	return out

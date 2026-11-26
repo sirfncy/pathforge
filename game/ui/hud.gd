@@ -17,6 +17,8 @@ signal recipe_chosen(cell: Vector2i, recipe: String)
 signal demolish_selected
 signal restart_pressed
 signal quit_pressed
+signal next_wave_pressed
+signal minimap_jump(world_xz: Vector2)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -28,6 +30,8 @@ var _res := {}   # nyckel -> {"icon": TextureRect, "label": Label}
 var _pause_btn: Button
 var _speed_btn: Button
 var _mute_btn: Button
+var _next_wave_btn: Button
+var minimap: Minimap
 
 # Nedre delen
 var _info_panel: PanelContainer
@@ -60,6 +64,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top_bar()
+	_build_minimap()
 	_build_info_panel()
 	_build_command_card()
 	_build_overlays()
@@ -118,6 +123,9 @@ func _build_top_bar() -> void:
 	waves.add_child(_next_label)
 	waves.custom_minimum_size.x = 300
 	row.add_child(waves)
+	_next_wave_btn = _small_button("Nästa våg nu", "Kalla in nästa våg direkt [N]", func(): next_wave_pressed.emit())
+	_next_wave_btn.custom_minimum_size = Vector2(130, 36)
+	row.add_child(_next_wave_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -181,11 +189,29 @@ func _small_button(text: String, tip: String, cb: Callable) -> Button:
 
 # ------------------------------------------------------------ informationspanel
 
+func _build_minimap() -> void:
+	var panel := PanelContainer.new()
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 10
+	panel.offset_bottom = -10
+	panel.offset_top = -10
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(6)
+	panel.add_theme_stylebox_override("panel", sb)
+	add_child(panel)
+	minimap = Minimap.new()
+	minimap.setup(_world)
+	minimap.jump.connect(func(p: Vector2): minimap_jump.emit(p))
+	panel.add_child(minimap)
+
+
 func _build_info_panel() -> void:
 	_info_panel = PanelContainer.new()
 	_info_panel.anchor_top = 1.0
 	_info_panel.anchor_bottom = 1.0
-	_info_panel.offset_left = 10
+	_info_panel.offset_left = 10 + _world.grid.width * Minimap.CELL + 12 + 10
 	_info_panel.offset_bottom = -10
 	_info_panel.offset_top = -10
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -632,7 +658,7 @@ func _build_overlays() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_child(_title("Kortkommandon"))
 	var txt := Label.new()
-	txt.text = """B  byggmeny        1–6  välj byggnad direkt
+	txt.text = """B  byggmeny        1–6  välj byggnad direkt        N  nästa våg nu
 R  vrid  (Shift+R åt andra hållet)
 Dra med vänster musknapp  bygg band/staket i en rad
 X  rivläge        Delete  riv vald byggnad
@@ -695,6 +721,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_res.kills.label.text = str(_world.killed)
 
 	_pause_btn.text = "Spela" if state.paused else "Paus"
+	_next_wave_btn.disabled = next < 0 or _world.result != SimWorld.Result.PLAYING
 	_speed_btn.text = "%d×" % state.speed
 	_mute_btn.text = "Tyst" if state.muted else "Ljud"
 
