@@ -38,10 +38,10 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var g := _world.grid
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.13, 0.24, 0.09))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.14, 0.16, 0.1))
 	var path := _world.flow.path_from(_world.spawn_cell)
 	for c in path:
-		draw_rect(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), Color(0.42, 0.3, 0.17))
+		draw_rect(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), Color(0.36, 0.3, 0.23))
 	for y in g.height:
 		for x in g.width:
 			var c := Vector2i(x, y)
@@ -49,8 +49,8 @@ func _draw() -> void:
 			var col: Variant = COLORS.get(cell)
 			if col == null:
 				match g.get_resource(c):
-					SimGrid.Ore.MINERAL: col = Color(0.4, 0.85, 1.0, 0.8)
-					SimGrid.Ore.METAL: col = Color(0.85, 0.5, 0.25, 0.8)
+					SimGrid.Ore.MINERAL: col = Color(0.4, 0.65, 0.8, 0.8)
+					SimGrid.Ore.METAL: col = Color(0.75, 0.42, 0.22, 0.8)
 			if col != null:
 				draw_rect(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), col)
 	draw_circle((Vector2(_world.spawn_cell) + Vector2(0.5, 0.5)) * CELL, CELL * 0.9, Color(1, 0.3, 0.2))

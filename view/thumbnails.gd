@@ -59,8 +59,8 @@ func generate(grid_view: GridView) -> void:
 	var jobs := []
 	for e in BuildCatalog.ENTRIES:
 		jobs.append([e.id, grid_view.make_preview(e.id, 1)])
-	jobs.append(["item_mineral", _item("td/detail-crystal-large", Color(0.45, 0.95, 1.0))])
-	jobs.append(["item_metal", _item("nature/rock_largeC", Color(0.85, 0.55, 0.35))])
+	jobs.append(["item_mineral", grid_view.mineral_preview()])
+	jobs.append(["item_metal", grid_view.metal_preview()])
 	jobs.append(["item_ammo", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
 	jobs.append(["item_shell", _item("td/weapon-ammo-cannonball", Color(1, 1, 1))])
 

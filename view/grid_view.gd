@@ -276,8 +276,9 @@ func _mat(color: Color, glow: float) -> StandardMaterial3D:
 	return m
 
 
-## Noderna: kristaller (mineral) och rostiga klippor (metall). Placering per ruta kommer
-## från en hash, inte slump, så banan ser likadan ut varje gång.
+## Noderna. Mineral: gråblå stenklump med lysande cyanfärgade kristallskärvor.
+## Metall: mörk klippformation med glödande kopparmalm. Variationen per ruta kommer från en
+## hash, inte slump, så banan ser likadan ut varje gång.
 func _add_ore_crystals() -> void:
 	var g := _world.grid
 	for y in g.height:
@@ -287,23 +288,60 @@ func _add_ore_crystals() -> void:
 			if ore == SimGrid.Ore.NONE:
 				continue
 			var h := hash(Vector3i(x, y, 7))
-			var n: Node3D
-			if ore == SimGrid.Ore.MINERAL:
-				n = Models.make("td/detail-crystal-large" if h & 1 else "td/detail-crystal")
-				Models.tint(n, Color(0.45, 0.95, 1.0), 0.5)
-			else:
-				n = Models.make("nature/rock_largeC" if h & 1 else "nature/rock_largeE")
-				Models.tint(n, Color(0.8, 0.6, 0.5))
-				var nugget := Models.make("td/detail-crystal")
-				Models.tint(nugget, Color(1.0, 0.6, 0.2), 0.6)
-				nugget.scale = Vector3.ONE * 0.7
-				nugget.position = Vector3(0.15, 0.15, -0.1)
-				n.add_child(nugget)
+			var n := _mineral_node(h) if ore == SimGrid.Ore.MINERAL else _metal_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
-			n.scale *= 0.9 + ((h >> 12) & 7) / 30.0
 			_ore_nodes[c] = n
 			add_child(n)
+
+
+## Förhandsmodeller för ikonerna i gränssnittet.
+func mineral_preview() -> Node3D:
+	return _mineral_node(7)
+
+
+func metal_preview() -> Node3D:
+	return _metal_node(4)
+
+
+func _mineral_node(h: int) -> Node3D:
+	var root := Node3D.new()
+	var base := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
+	Models.tint(base, Color(0.45, 0.47, 0.52))
+	base.scale = Vector3.ONE * (0.75 if h & 1 else 0.95)
+	root.add_child(base)
+	# 3–5 kristallskärvor som sticker upp, lutade åt olika håll.
+	var count := 3 + (h >> 8) % 3
+	for i in count:
+		var k := hash(Vector2i(h, i))
+		var shard := Models.make("td/detail-crystal")
+		Models.tint(shard, Color(0.3, 0.8, 0.95), 0.35)
+		var ang := i * TAU / count + (k & 63) / 40.0
+		var r := 0.12 + ((k >> 6) & 15) / 80.0
+		shard.position = Vector3(cos(ang) * r, 0.12 + ((k >> 10) & 7) / 60.0, sin(ang) * r)
+		shard.rotation = Vector3(((k >> 13) & 31) / 60.0 - 0.25, ang, ((k >> 18) & 31) / 60.0 - 0.25)
+		shard.scale = Vector3.ONE * (0.75 + ((k >> 23) & 15) / 30.0)
+		root.add_child(shard)
+	return root
+
+
+func _metal_node(h: int) -> Node3D:
+	var root := Node3D.new()
+	var rock := Models.make("nature/stone_tallA" if h & 1 else "nature/stone_tallC")
+	Models.tint(rock, Color(0.36, 0.3, 0.28))
+	rock.scale = Vector3.ONE * (0.85 if h & 1 else 1.0)
+	root.add_child(rock)
+	# Glödande kopparmalm insprängd i klippan.
+	for i in 3 + (h >> 8) % 2:
+		var k := hash(Vector2i(h, i + 11))
+		var ore := Models.make("td/detail-crystal")
+		Models.tint(ore, Color(0.95, 0.45, 0.12), 0.55)
+		var ang := i * 2.1 + (k & 63) / 40.0
+		ore.position = Vector3(cos(ang) * 0.24, 0.05 + ((k >> 6) & 15) / 40.0, sin(ang) * 0.24)
+		ore.rotation = Vector3(((k >> 12) & 31) / 30.0, ang, ((k >> 17) & 31) / 30.0)
+		ore.scale = Vector3.ONE * (0.6 + ((k >> 22) & 7) / 14.0)
+		root.add_child(ore)
+	return root
 
 
 ## Skog och stenar runt banan, och små detaljer (gräs, blommor) på tomma rutor inne på banan.
@@ -326,7 +364,7 @@ func _add_scenery() -> void:
 				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
 					continue
 				var d := Models.make(small[(h >> 20) % small.size()])
-				Models.tint(d, Color(0.6, 0.75, 0.5))
+				Models.tint(d, Color(0.45, 0.48, 0.38))
 				d.position = cell_to_world(c) + jitter
 				d.rotation.y = (h >> 4 & 255) / 40.0
 				d.scale = Vector3.ONE * 1.2
@@ -348,8 +386,9 @@ func _add_scenery() -> void:
 			var t := Models.make(list[(h >> 20) % list.size()])
 			if not is_rock:
 				# Kenneys träd är ljust mintgröna; tona mot den mörkare, målade terrängen.
-				var shade := 0.75 + ((h >> 28) & 3) * 0.06
-				Models.tint(t, Color(0.55 * shade, 0.78 * shade, 0.45 * shade))
+				# Mörka, gråa, nästan döda träd.
+				var shade := 0.55 + ((h >> 28) & 3) * 0.05
+				Models.tint(t, Color(0.48 * shade, 0.55 * shade, 0.42 * shade))
 			t.position = cell_to_world(c) + jitter
 			t.rotation.y = (h >> 4 & 255) / 40.0
 			t.scale = Vector3.ONE * ((1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0)

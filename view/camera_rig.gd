@@ -21,8 +21,9 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 26.0
 	camera.near = 0.1
-	camera.far = 300.0
-	camera.position = Vector3(0, 0, 100)
+	camera.far = 90.0
+	# Nära kameran ger skuggkartan högre upplösning (skuggavståndet räknas från kameran).
+	camera.position = Vector3(0, 0, 40)
 	add_child(camera)
 	camera.make_current()
 

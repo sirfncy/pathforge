@@ -157,36 +157,51 @@ func _exit_tree() -> void:
 
 
 func _setup_environment() -> void:
-	# Varmt, klart dagsljus som i Warcraft 3: stark sol, blåaktigt fyllnadsljus, mjuka skuggor.
+	# Dystopiskt: mulet, kallt ljus, låg mättnad och ett tunt grått dis över banan.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.06, 0.04)
+	env.background_color = Color(0.05, 0.055, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.62, 0.78)
-	env.ambient_light_energy = 0.32
+	env.ambient_light_color = Color(0.5, 0.54, 0.6)
+	env.ambient_light_energy = 0.22  # svagt fyllnadsljus så att skuggorna syns
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.85
+	env.tonemap_exposure = 0.8
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
-	env.ssao_intensity = 1.5
+	env.ssao_intensity = 1.8
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
+	env.glow_intensity = 0.35
 	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.42, 0.43, 0.42)
+	env.fog_density = 0.0035
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 0.62
+	env.adjustment_contrast = 1.12
+	env.adjustment_brightness = 0.96
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
+	# Låg, kall sol ger långa, tydliga skuggor. Skuggkartan täcker bara det kameran ser.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 20, 0)
-	sun.light_color = Color(1.0, 0.93, 0.8)
-	sun.light_energy = 1.05
+	sun.rotation_degrees = Vector3(-38, 30, 0)
+	sun.light_color = Color(0.85, 0.86, 0.9)
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 120.0
+	sun.shadow_opacity = 0.92
+	sun.shadow_blur = 0.6
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 0.6
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_max_distance = 75.0
+	sun.directional_shadow_split_1 = 0.45
+	sun.directional_shadow_split_2 = 0.6
+	sun.directional_shadow_split_3 = 0.8
+	sun.light_angular_distance = 0.5
 	add_child(sun)
 
 

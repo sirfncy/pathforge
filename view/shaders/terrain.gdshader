@@ -40,11 +40,11 @@ void fragment() {
 	float fine = fbm(p * 5.0 + 31.0);
 
 	// Gräs: två gröna toner, torra fläckar och fin "penselstruktur".
-	vec3 grass_dark = vec3(0.07, 0.2, 0.04);
-	vec3 grass_light = vec3(0.17, 0.36, 0.07);
-	vec3 grass_dry = vec3(0.33, 0.36, 0.11);
+	vec3 grass_dark = vec3(0.09, 0.11, 0.05);
+	vec3 grass_light = vec3(0.2, 0.22, 0.1);
+	vec3 grass_dry = vec3(0.27, 0.23, 0.13);
 	vec3 col = mix(grass_dark, grass_light, smoothstep(0.3, 0.7, big));
-	col = mix(col, grass_dry, smoothstep(0.62, 0.8, mid) * 0.55);
+	col = mix(col, grass_dry, smoothstep(0.5, 0.75, mid) * 0.75);
 	col *= 0.82 + 0.36 * fine;
 
 	vec2 uv = p / map_size;
@@ -53,7 +53,7 @@ void fragment() {
 	float ragged = (mid - 0.5) * 0.6 + (fine - 0.5) * 0.25;
 
 	// Jordväg med fransig kant.
-	vec3 dirt = mix(vec3(0.25, 0.16, 0.08), vec3(0.4, 0.28, 0.15), fine);
+	vec3 dirt = mix(vec3(0.26, 0.21, 0.16), vec3(0.4, 0.33, 0.25), fine);
 	col = mix(col, dirt, smoothstep(0.38, 0.6, m.r + ragged));
 
 	// Klippmark på noderna.
@@ -66,7 +66,7 @@ void fragment() {
 	if (!inside) {
 		vec2 out_d = max(max(-uv, uv - 1.0), vec2(0.0)) * map_size;
 		float d = max(out_d.x, out_d.y);
-		col = mix(col * 0.6, vec3(0.02, 0.05, 0.02), smoothstep(0.0, 6.0, d) * 0.85);
+		col = mix(col * 0.55, vec3(0.03, 0.035, 0.03), smoothstep(0.0, 6.0, d) * 0.85);
 	}
 
 	// Rutnät nära muspekaren när man bygger.
