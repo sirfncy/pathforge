@@ -47,3 +47,7 @@ Mac först. Single player nu, multiplayer senare.
   aldrig stängas). Skotten är projektiler i simuleringen som söker sitt mål och försvinner om målet
   dör. Tornen siktar på monstret med kortast väg kvar till utgången. Avstånd räknas med exakt
   heltalsrot (`SimWorld.isqrt`).
+- **Vågor (2026-11-26):** vågorna kommer på tid oavsett vad spelaren gör (30 s byggtid, sedan en ny
+  våg var 35:e sekund, så de kan överlappa). Spelaren har 20 liv för hela spelet, ett läckt monster
+  drar ett liv. Vinst när alla 10 vågor är klara med liv kvar. Monstertyperna skiljer sig i HP, fart
+  och storlek/form. Vågdata finns i `sim/sim_waves.gd`, utseendet i `view/monster_view.gd`.

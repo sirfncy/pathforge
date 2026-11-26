@@ -11,6 +11,7 @@ var _grid_view: GridView
 var _monster_view: MonsterView
 var _combat_view: CombatView
 var _hud: Label
+var _banner: Label
 var _hover_cell: Variant = null
 var _build_kind: int = SimGrid.Cell.TOWER
 
@@ -38,10 +39,23 @@ func _ready() -> void:
 	_hud.position = Vector2(16, 12)
 	_hud.add_theme_font_size_override("font_size", 20)
 	layer.add_child(_hud)
+	_banner = Label.new()
+	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_font_size_override("font_size", 64)
+	_banner.add_theme_constant_override("outline_size", 12)
+	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	_banner.visible = false
+	layer.add_child(_banner)
 	add_child(layer)
 
-	# Utvecklarhjälp: `godot --path . -- --demo-maze` bygger en testlabyrint.
+	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves]` bygger en testlabyrint.
 	if "--demo-maze" in OS.get_cmdline_user_args():
+		world.prep_ticks = 60  # kort byggtid i demoläget
+	if "--fast-waves" in OS.get_cmdline_user_args():
+		world.wave_gap_ticks = 150  # utvecklarhjälp: en ny våg var 5:e sekund
 		for x in [10, 20, 30]:
 			var gap_top: bool = x == 20
 			for y in range(2, 28):
@@ -95,18 +109,44 @@ func _process(delta: float) -> void:
 	var alpha := clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0)
 	_monster_view.draw(alpha)
 	_combat_view.draw(alpha)
-	_hud.text = "Monster: %d/%d   Dödade: %d   Läckta: %d/%d   Väglängd: %.1f%s\nBygg: %s   (1 = torn, 2 = staket, högerklick = ta bort)" % [
-		world.spawned, SimWorld.DEBUG_SPAWN_COUNT, world.killed, world.leaked, SimWorld.LEAK_LIMIT,
-		world.flow.distance(world.spawn_cell) / 10.0, "   FÖRLUST" if world.game_over else "",
-		"TORN" if _build_kind == SimGrid.Cell.TOWER else "STAKET"]
+	_update_hud()
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null else null
 	_grid_view.set_hover(_hover_cell)
 
 
+func _update_hud() -> void:
+	var started := world.waves_started()
+	var wave_txt := "Byggtid"
+	if started > 0:
+		wave_txt = "Våg %d/%d: %s" % [started, world.waves.size(), world.waves[started - 1].name]
+	var next := world.ticks_to_next_wave()
+	var next_txt := "Sista vågen"
+	if next >= 0:
+		next_txt = "Nästa våg (%s) om %d s" % [world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
+	_hud.text = "%s   |   %s\nLiv: %d/%d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s   (1 = torn, 2 = staket, högerklick = ta bort)" % [
+		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.killed, world.leaked,
+		world.flow.distance(world.spawn_cell) / 10.0,
+		"TORN" if _build_kind == SimGrid.Cell.TOWER else "STAKET"]
+	match world.result:
+		SimWorld.Result.WON:
+			_banner.text = "SEGER\n[R] spela igen"
+			_banner.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5))
+			_banner.visible = true
+		SimWorld.Result.LOST:
+			_banner.text = "FÖRLUST\n[R] spela igen"
+			_banner.add_theme_color_override("font_color", Color(1.0, 0.3, 0.25))
+			_banner.visible = true
+		_:
+			_banner.visible = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R and world.result != SimWorld.Result.PLAYING:
+			get_tree().reload_current_scene()
+			return
 		if event.keycode == KEY_1:
 			_build_kind = SimGrid.Cell.TOWER
 		elif event.keycode == KEY_2:

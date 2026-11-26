@@ -4,23 +4,37 @@ extends Node3D
 ## så att rörelsen ser mjuk ut fast simuleringen bara går i 30 Hz.
 
 var _world: SimWorld
+## Utseende per våg: färg, storlek (skala) och form. Bara visning, inte simulering.
+const LOOKS := [
+	{"color": Color(1.0, 0.35, 0.2),  "size": 0.75, "shape": "sphere"},   # Kryp
+	{"color": Color(1.0, 0.85, 0.2),  "size": 0.7,  "shape": "prism"},    # Löpare
+	{"color": Color(0.4, 0.9, 0.3),   "size": 0.95, "shape": "box"},      # Skal
+	{"color": Color(1.0, 0.3, 0.8),   "size": 0.6,  "shape": "prism"},    # Svärm
+	{"color": Color(0.9, 0.45, 0.15), "size": 1.15, "shape": "box"},      # Best
+	{"color": Color(0.3, 0.8, 1.0),   "size": 0.9,  "shape": "prism"},    # Jägare
+	{"color": Color(0.7, 0.4, 1.0),   "size": 1.35, "shape": "sphere"},   # Koloss
+	{"color": Color(0.85, 0.95, 1.0), "size": 0.85, "shape": "capsule"},  # Spöke
+	{"color": Color(1.0, 0.2, 0.2),   "size": 1.5,  "shape": "box"},      # Titan
+	{"color": Color(1.0, 0.95, 0.5),  "size": 1.7,  "shape": "capsule"},  # Överherre
+]
+
 var _nodes := {}  # monster-id -> Node3D (barn: kropp, hp_bg, hp_fg)
-var _mesh: SphereMesh
+var _meshes: Array[PrimitiveMesh] = []
 var _bar_bg: QuadMesh
 var _bar_fg: QuadMesh
 
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	_mesh = SphereMesh.new()
-	_mesh.radius = 0.3
-	_mesh.height = 0.6
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.9, 0.2, 0.15)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.25, 0.1)
-	mat.emission_energy_multiplier = 2.0
-	_mesh.material = mat
+	for look in LOOKS:
+		var mesh := _shape_mesh(look.shape)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = look.color
+		mat.emission_enabled = true
+		mat.emission = look.color
+		mat.emission_energy_multiplier = 0.9
+		mesh.material = mat
+		_meshes.append(mesh)
 	_bar_bg = _bar_mesh(Color(0.05, 0.05, 0.05, 0.8), 0)
 	_bar_fg = _bar_mesh(Color(0.3, 1.0, 0.4), 1)
 
@@ -40,15 +54,42 @@ func _bar_mesh(color: Color, priority: int) -> QuadMesh:
 	return q
 
 
-func _make_node() -> Node3D:
+## Alla former är ca 0,6 höga och 0,6 breda innan skalning.
+func _shape_mesh(shape: String) -> PrimitiveMesh:
+	match shape:
+		"box":
+			var b := BoxMesh.new()
+			b.size = Vector3(0.55, 0.55, 0.55)
+			return b
+		"prism":
+			var p := PrismMesh.new()
+			p.size = Vector3(0.6, 0.6, 0.6)
+			return p
+		"capsule":
+			var c := CapsuleMesh.new()
+			c.radius = 0.24
+			c.height = 0.7
+			return c
+		_:
+			var s := SphereMesh.new()
+			s.radius = 0.3
+			s.height = 0.6
+			return s
+
+
+func _make_node(wave: int) -> Node3D:
+	var look: Dictionary = LOOKS[wave % LOOKS.size()]
+	var size: float = look.size
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()
-	body.mesh = _mesh
+	body.mesh = _meshes[wave % _meshes.size()]
+	body.scale = Vector3.ONE * size
+	body.position.y = 0.3 * size
 	root.add_child(body)
 	for q in [_bar_bg, _bar_fg]:
 		var bar := MeshInstance3D.new()
 		bar.mesh = q
-		bar.position.y = 0.65
+		bar.position.y = 0.6 * size + 0.25
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
 	return root
@@ -61,11 +102,11 @@ func draw(alpha: float) -> void:
 		alive[m.id] = true
 		var node: Node3D = _nodes.get(m.id)
 		if node == null:
-			node = _make_node()
+			node = _make_node(m.wave)
 			add_child(node)
 			_nodes[m.id] = node
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
-		node.position = Vector3(p.x, 0.3, p.y)
+		node.position = Vector3(p.x, 0.0, p.y)
 		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		var bg: Node3D = node.get_child(1)
 		var fg: Node3D = node.get_child(2)

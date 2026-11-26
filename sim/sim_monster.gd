@@ -11,6 +11,7 @@ var from_cell: Vector2i  ## rutan monstret går ifrån
 var target: Vector2i     ## rutan monstret är på väg mot
 var progress: int = 0    ## hur långt in på sträckan from_cell -> target, i enheter
 var speed: int           ## enheter per tick
+var wave: int = 0         ## vilken våg monstret kom i (bestämmer typ/utseende)
 var hp: int
 var max_hp: int
 var pos: Vector2i        ## nuvarande position, i enheter

@@ -9,12 +9,9 @@ const TICK_RATE := 30  # ticks per sekund
 const TICK_SECONDS := 1.0 / TICK_RATE
 const UNIT := 1000  # positionsenheter per ruta (fixpunkt, inga flyttal i simuleringen)
 
-# Tillfällig testspawner tills riktiga vågor finns.
-const DEBUG_SPAWN_COUNT := 15
-const DEBUG_SPAWN_INTERVAL := 30  # ticks
-const DEBUG_MONSTER_SPEED := 60   # enheter/tick = 1,8 rutor/s
-const DEBUG_MONSTER_HP := 100
-const LEAK_LIMIT := 10
+const START_LIVES := 20
+
+enum Result { PLAYING, WON, LOST }
 
 var tick: int = 0
 var grid: SimGrid
@@ -24,13 +21,17 @@ var exit_cell: Vector2i
 var monsters: Array[SimMonster] = []
 var towers: Array[SimTower] = []
 var projectiles: Array[SimProjectile] = []
+var waves: Array[Dictionary]
+var prep_ticks: int = SimWaves.PREP_TICKS
+var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
+var lives: int = START_LIVES
+var result: Result = Result.PLAYING
 var spawned: int = 0
 var leaked: int = 0
 var killed: int = 0
 ## Händelser från senaste step() (för effekter i visningen). Töms i början av varje tick.
 ## Varje händelse: {"type": "kill"/"hit"/"leak", "pos": Vector2i}
 var events: Array[Dictionary] = []
-var game_over := false
 ## Ökar varje gång vägen ändras, så visningen vet när den ska rita om.
 var path_version: int = 0
 
@@ -38,7 +39,8 @@ var _next_id: int = 1
 var _pending: Array[Dictionary] = []
 
 
-func _init(grid_width: int = 40, grid_height: int = 30) -> void:
+func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionary] = SimWaves.default_waves()) -> void:
+	waves = p_waves
 	grid = SimGrid.new(grid_width, grid_height)
 	spawn_cell = Vector2i(0, grid_height / 2)
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
@@ -59,13 +61,40 @@ func step() -> void:
 	_pending = []
 	for cmd in cmds:
 		_apply(cmd)
-	if not game_over:
-		_spawn_debug()
+	if result == Result.PLAYING:
+		_spawn_waves()
 		_move_monsters()
 		_move_projectiles()
 		_fire_towers()
 		_remove_dead()
+		_check_result()
 	tick += 1
+
+
+func wave_start_tick(i: int) -> int:
+	return prep_ticks + i * wave_gap_ticks
+
+
+## Antal vågor som har startat (0 under byggtiden före första vågen).
+func waves_started() -> int:
+	if tick < prep_ticks:
+		return 0
+	return mini(waves.size(), (tick - prep_ticks) / wave_gap_ticks + 1)
+
+
+## Ticks kvar tills nästa våg startar, eller -1 om alla har startat.
+func ticks_to_next_wave() -> int:
+	var n := waves_started()
+	if n >= waves.size():
+		return -1
+	return wave_start_tick(n) - tick
+
+
+func total_monsters() -> int:
+	var n := 0
+	for w in waves:
+		n += w.count
+	return n
 
 
 ## Går det att bygga här? Staket och torn får aldrig stänga vägen helt,
@@ -126,10 +155,25 @@ func _recompute_flow() -> void:
 	path_version += 1
 
 
-func _spawn_debug() -> void:
-	if spawned < DEBUG_SPAWN_COUNT and tick % DEBUG_SPAWN_INTERVAL == 0:
-		monsters.append(SimMonster.new(_new_id(), spawn_cell, DEBUG_MONSTER_SPEED, DEBUG_MONSTER_HP))
-		spawned += 1
+func _spawn_waves() -> void:
+	# Schemat är en ren funktion av tick, så inget extra tillstånd behövs.
+	for i in waves.size():
+		var t := tick - wave_start_tick(i)
+		if t < 0:
+			break
+		var w: Dictionary = waves[i]
+		if t % w.interval == 0 and t / w.interval < w.count:
+			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp)
+			m.wave = i
+			monsters.append(m)
+			spawned += 1
+
+
+func _check_result() -> void:
+	if lives <= 0:
+		result = Result.LOST
+	elif spawned == total_monsters() and monsters.is_empty():
+		result = Result.WON
 
 
 func _move_monsters() -> void:
@@ -152,9 +196,8 @@ func _move_monsters() -> void:
 		m.update_pos()
 		if done:
 			leaked += 1
+			lives = maxi(lives - 1, 0)
 			events.append({"type": "leak", "pos": m.pos})
-			if leaked >= LEAK_LIMIT:
-				game_over = true
 		else:
 			survivors.append(m)
 	monsters = survivors
@@ -235,7 +278,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for t in towers:
