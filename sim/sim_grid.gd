@@ -28,6 +28,8 @@ func in_bounds(c: Vector2i) -> bool:
 
 
 func get_cell(c: Vector2i) -> int:
+	if not in_bounds(c):
+		return Cell.EMPTY  # outside the map: nothing is there (callers check in_bounds before building)
 	return _cells[c.y * width + c.x]
 
 
@@ -36,6 +38,8 @@ func set_cell(c: Vector2i, value: int) -> void:
 
 
 func get_resource(c: Vector2i) -> int:
+	if not in_bounds(c):
+		return Ore.NONE
 	return _resources[c.y * width + c.x]
 
 

@@ -1,0 +1,92 @@
+class_name GlyphIcon
+extends Control
+## Small vector icons drawn in code (no image files needed): hammer, pickaxe, rotate,
+## help, back, pause and play. Drawn flat in light grey; an outline can be enabled.
+
+@export var kind := "build"
+var color := Color(0.92, 0.94, 0.97)
+var outline := Color(0, 0, 0, 0)  ## transparent = flat icon without outline
+
+
+func _init(p_kind := "build", p_size := 34.0) -> void:
+	kind = p_kind
+	custom_minimum_size = Vector2(p_size, p_size)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _draw() -> void:
+	var s := minf(size.x, size.y)
+	var o := (size - Vector2(s, s)) / 2.0
+	# Draw everything twice: a thick dark outline first, then the gold shape.
+	for pass_i in 2:
+		if pass_i == 0 and outline.a <= 0.0:
+			continue
+		var w_add := 3.0 if pass_i == 0 else 0.0
+		var c := outline if pass_i == 0 else color
+		match kind:
+			"build": _hammer(o, s, c, w_add)
+			"demolish": _pickaxe(o, s, c, w_add)
+			"rotate": _rotate(o, s, c, w_add)
+			"help": _help(o, s, c, w_add)
+			"back": _back(o, s, c, w_add)
+			"pause": _pause(o, s, c, w_add)
+			"play": _play(o, s, c, w_add)
+
+
+func _p(o: Vector2, s: float, x: float, y: float) -> Vector2:
+	return o + Vector2(x, y) * s
+
+
+func _hammer(o: Vector2, s: float, c: Color, w: float) -> void:
+	# Handle from bottom-left to the head, head as a rotated rectangle.
+	draw_line(_p(o, s, 0.2, 0.85), _p(o, s, 0.58, 0.42), c, s * 0.11 + w, true)
+	var head := PackedVector2Array([_p(o, s, 0.38, 0.3), _p(o, s, 0.62, 0.08), _p(o, s, 0.9, 0.38), _p(o, s, 0.67, 0.6)])
+	if w > 0.0:
+		draw_polyline(head + PackedVector2Array([head[0]]), c, w + 1.0, true)
+	draw_colored_polygon(head, c)
+
+
+func _pickaxe(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_line(_p(o, s, 0.22, 0.88), _p(o, s, 0.62, 0.36), c, s * 0.1 + w, true)
+	# Curved head.
+	var pts := PackedVector2Array()
+	for i in 13:
+		var t := i / 12.0
+		var a := lerpf(PI * 1.05, PI * 1.95, t)
+		pts.append(_p(o, s, 0.58, 0.62) + Vector2(cos(a), sin(a)) * s * 0.42)
+	draw_polyline(pts, c, s * 0.12 + w, true)
+
+
+func _rotate(o: Vector2, s: float, c: Color, w: float) -> void:
+	var center := _p(o, s, 0.5, 0.52)
+	draw_arc(center, s * 0.3, deg_to_rad(-60), deg_to_rad(230), 24, c, s * 0.1 + w, true)
+	var tip := center + Vector2(cos(deg_to_rad(-60)), sin(deg_to_rad(-60))) * s * 0.3
+	var head := PackedVector2Array([tip + Vector2(s * 0.17, s * 0.02), tip + Vector2(-s * 0.08, -s * 0.14), tip + Vector2(-s * 0.02, s * 0.16)])
+	if w > 0.0:
+		draw_polyline(head + PackedVector2Array([head[0]]), c, w + 1.0, true)
+	draw_colored_polygon(head, c)
+
+
+func _help(o: Vector2, s: float, c: Color, w: float) -> void:
+	var center := _p(o, s, 0.5, 0.5)
+	draw_arc(center, s * 0.4, 0, TAU, 32, c, s * 0.07 + w, true)
+	draw_arc(_p(o, s, 0.5, 0.38), s * 0.13, deg_to_rad(200), deg_to_rad(400), 16, c, s * 0.08 + w, true)
+	draw_line(_p(o, s, 0.5, 0.5), _p(o, s, 0.5, 0.6), c, s * 0.08 + w, true)
+	draw_circle(_p(o, s, 0.5, 0.73), s * 0.05 + w * 0.5, c)
+
+
+func _back(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_line(_p(o, s, 0.25, 0.5), _p(o, s, 0.8, 0.5), c, s * 0.1 + w, true)
+	draw_polyline(PackedVector2Array([_p(o, s, 0.5, 0.22), _p(o, s, 0.22, 0.5), _p(o, s, 0.5, 0.78)]), c, s * 0.1 + w, true)
+
+
+func _pause(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_rect(Rect2(_p(o, s, 0.28, 0.2) - Vector2(w, w) / 2, Vector2(s * 0.14 + w, s * 0.6 + w)), c)
+	draw_rect(Rect2(_p(o, s, 0.58, 0.2) - Vector2(w, w) / 2, Vector2(s * 0.14 + w, s * 0.6 + w)), c)
+
+
+func _play(o: Vector2, s: float, c: Color, w: float) -> void:
+	var tri := PackedVector2Array([_p(o, s, 0.3, 0.18), _p(o, s, 0.8, 0.5), _p(o, s, 0.3, 0.82)])
+	if w > 0.0:
+		draw_polyline(tri + PackedVector2Array([tri[0]]), c, w + 1.0, true)
+	draw_colored_polygon(tri, c)

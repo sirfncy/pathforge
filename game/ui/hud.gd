@@ -12,6 +12,7 @@ signal rotate_pressed
 signal cancel_pressed
 signal pause_toggled
 signal speed_cycled
+signal speed_selected(speed: int)
 signal mute_toggled
 signal recipe_chosen(cell: Vector2i, recipe: String)
 signal demolish_selected
@@ -26,8 +27,8 @@ var _thumbs: Thumbnails
 var _wave_label: Label
 var _next_label: Label
 var _res := {}   # key -> {"icon": TextureRect, "label": Label}
-var _pause_btn: Button
-var _speed_btn: Button
+var _pause_glyph: GlyphIcon
+var _speed_btns: Array[Button] = []
 var _mute_btn: Button
 var _next_wave_btn: Button
 
@@ -62,6 +63,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top_bar()
+	_build_time_control()
 	_build_info_panel()
 	_build_command_card()
 	_build_overlays()
@@ -107,7 +109,6 @@ func _build_top_bar() -> void:
 	sb.content_margin_right = 6
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 3
-	sb.shadow_size = 3
 	bar.add_theme_stylebox_override("panel", sb)
 	bar.anchor_left = 1.0
 	bar.anchor_right = 1.0
@@ -137,13 +138,50 @@ func _build_top_bar() -> void:
 	for key in ["item_mineral", "item_metal", "lives", "kills"]:
 		row.add_child(_resource_chip(key))
 	row.add_child(VSeparator.new())
-	_pause_btn = _small_button("II", "Pause/resume [Space]", func(): pause_toggled.emit())
-	_speed_btn = _small_button("1×", "Game speed [+]", func(): speed_cycled.emit())
 	_mute_btn = _small_button("♪", "Sound on/off [M]", func(): mute_toggled.emit())
 	var help := _small_button("?", "Shortcuts [H]", toggle_help)
 	var menu := _small_button("≡", "Menu [F10]", toggle_menu)
-	for b in [_pause_btn, _speed_btn, _mute_btn, help, menu]:
+	for b in [_mute_btn, help, menu]:
 		row.add_child(b)
+
+
+## Time control in the top-left corner: pause/play and 1×/2×/3× speed.
+func _build_time_control() -> void:
+	var panel := PanelContainer.new()
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(4)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.position = Vector2(6, 6)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	panel.add_child(row)
+	var pause := Button.new()
+	pause.custom_minimum_size = Vector2(30, 26)
+	pause.tooltip_text = "Pause / resume  [Space]"
+	pause.focus_mode = Control.FOCUS_NONE
+	pause.pressed.connect(func(): pause_toggled.emit())
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_glyph = GlyphIcon.new("pause", 16)
+	center.add_child(_pause_glyph)
+	pause.add_child(center)
+	row.add_child(pause)
+	var group := ButtonGroup.new()
+	for i in 3:
+		var b := Button.new()
+		b.text = "%d×" % (i + 1)
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(30, 26)
+		b.add_theme_font_size_override("font_size", 13)
+		b.tooltip_text = "Game speed %d×  [+ / −]" % (i + 1)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func(): speed_selected.emit(i + 1))
+		row.add_child(b)
+		_speed_btns.append(b)
 
 
 func _resource_chip(key: String) -> Control:
@@ -225,8 +263,8 @@ func _icon_rect(key: String, size: float) -> TextureRect:
 func _title(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 22)
-	l.add_theme_color_override("font_color", UiTheme.GOLD)
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_color_override("font_color", UiTheme.TEXT)
 	return l
 
 
@@ -413,7 +451,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 
 func _framed(content: Control, caption: String) -> Control:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.panel_box(Color(0.05, 0.04, 0.03, 0.8), UiTheme.GOLD_DIM, 1))
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_box(Color(1, 1, 1, 0.04)))
 	var v := VBoxContainer.new()
 	var cap := _small(caption, UiTheme.GOLD)
 	v.add_child(cap)
@@ -514,29 +552,59 @@ func _fill_command_card() -> void:
 	_build_cards.clear()
 	if _build_menu_open:
 		_card_title.text = "Build"
+		_card_grid.columns = 3
 		for e in BuildCatalog.ENTRIES:
 			var card := _build_card(e)
 			_build_cards[e.id] = card
 			_card_grid.add_child(card)
-		_card_grid.add_child(_command_button("Back", "Esc", "Close the build menu", func(): cancel_pressed.emit()))
+		var back := _command_button("back", "Back", "Esc", "Close the build menu", func(): cancel_pressed.emit())
+		back.custom_minimum_size = Vector2(118, 118)
+		_card_grid.add_child(back)
 	else:
 		_card_title.text = "Commands"
-		_card_grid.add_child(_command_button("Build", "B", "Open the build menu", func(): open_build_menu(true)))
-		_card_grid.add_child(_command_button("Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
-		_card_grid.add_child(_command_button("Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
-		_card_grid.add_child(_command_button("Pause", "Space", "Pause or resume", func(): pause_toggled.emit()))
-		_card_grid.add_child(_command_button("Speed", "+", "Cycle game speed 1× / 2× / 3×", func(): speed_cycled.emit()))
-		_card_grid.add_child(_command_button("Help", "H", "Show shortcuts", toggle_help))
+		_card_grid.columns = 2
+		_card_grid.add_child(_command_button("build", "Build", "B", "Open the build menu", func(): open_build_menu(true)))
+		_card_grid.add_child(_command_button("demolish", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
+		_card_grid.add_child(_command_button("rotate", "Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
+		_card_grid.add_child(_command_button("help", "Help", "H", "Show shortcuts", toggle_help))
 
 
-func _command_button(text: String, key: String, tip: String, cb: Callable) -> Button:
+## Command button: drawn icon, name underneath and a small, dim hotkey in the corner.
+func _command_button(icon: String, text: String, key: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = "%s\n[%s]" % [text, key]
-	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(118, 64)
+	b.tooltip_text = "%s  [%s]\n%s" % [text, key, tip]
+	b.custom_minimum_size = Vector2(96, 76)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var glyph := GlyphIcon.new(icon, 34)
+	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(glyph)
+	var name_l := Label.new()
+	name_l.text = text
+	name_l.add_theme_font_size_override("font_size", 13)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(name_l)
+	b.add_child(v)
+	b.add_child(_hotkey_label(key))
 	return b
+
+
+## Small, discreet hotkey hint in a button's top-left corner.
+func _hotkey_label(key: String) -> Label:
+	var l := Label.new()
+	l.text = key
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.55))
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.position = Vector2(5, 2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
 
 
 ## Build menu card: image, name, price and hotkey.
@@ -579,10 +647,7 @@ func _build_card(e: Dictionary) -> Button:
 		price.add_child(n)
 	v.add_child(price)
 	b.add_child(v)
-	var key := _small(OS.get_keycode_string(e.key), UiTheme.GOLD)
-	key.position = Vector2(8, 4)
-	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(key)
+	b.add_child(_hotkey_label(OS.get_keycode_string(e.key)))
 	b.set_meta("price_box", price)
 	return b
 
@@ -608,8 +673,8 @@ func _build_overlays() -> void:
 	_wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_wave_banner.add_theme_font_size_override("font_size", 48)
 	_wave_banner.add_theme_constant_override("outline_size", 10)
-	_wave_banner.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.0))
-	_wave_banner.add_theme_color_override("font_color", UiTheme.GOLD)
+	_wave_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_wave_banner.add_theme_color_override("font_color", UiTheme.TEXT)
 	_wave_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_banner.modulate.a = 0.0
 	add_child(_wave_banner)
@@ -649,7 +714,7 @@ R  rotate  (Shift+R the other way)
 Drag with left mouse  build belts/fences in a line
 X  demolish mode        Delete  demolish selected building
 Right click / Esc  cancel building or selection
-Space  pause        +  /  −  game speed
+Space  pause        +  /  −  game speed (also top-left)
 WASD / arrows / mouse at screen edge / middle mouse  move camera
 Mouse wheel  zoom        M  sound on/off        F10  menu"""
 	txt.add_theme_font_size_override("font_size", 17)
@@ -708,9 +773,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_res.lives.label.add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	_res.kills.label.text = str(_world.killed)
 
-	_pause_btn.text = "▶" if state.paused else "II"
+	_pause_glyph.kind = "play" if state.paused else "pause"
+	_pause_glyph.queue_redraw()
+	for i in _speed_btns.size():
+		_speed_btns[i].button_pressed = (i + 1) == state.speed
 	_next_wave_btn.disabled = next < 0 or _world.result != SimWorld.Result.PLAYING
-	_speed_btn.text = "%d×" % state.speed
 	_mute_btn.text = "×" if state.muted else "♪"
 
 	match state.mode:
@@ -766,6 +833,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 var _sel_box: StyleBoxFlat
 func _selected_box() -> StyleBoxFlat:
 	if _sel_box == null:
-		_sel_box = UiTheme.panel_box(Color(0.4, 0.3, 0.12, 0.98), Color(1.0, 0.85, 0.4), 3)
+		_sel_box = UiTheme.panel_box(Color(UiTheme.GOLD, 0.22), UiTheme.GOLD, 2)
 		_sel_box.set_content_margin_all(6)
+		_sel_box.set_corner_radius_all(6)
 	return _sel_box

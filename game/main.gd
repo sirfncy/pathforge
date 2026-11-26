@@ -99,6 +99,9 @@ func _connect_hud() -> void:
 	_hud.cancel_pressed.connect(_cancel)
 	_hud.pause_toggled.connect(_toggle_pause)
 	_hud.speed_cycled.connect(func(): _cycle_speed(1))
+	_hud.speed_selected.connect(func(sp: int):
+		_speed_index = SPEEDS.find(sp)
+		_hud.show_toast("Speed %d×" % sp, false))
 	_hud.mute_toggled.connect(func(): _audio.toggle_mute())
 	_hud.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
 		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
