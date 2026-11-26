@@ -13,6 +13,7 @@ const UNIT := 1000  # positionsenheter per ruta (fixpunkt, inga flyttal i simule
 const DEBUG_SPAWN_COUNT := 15
 const DEBUG_SPAWN_INTERVAL := 30  # ticks
 const DEBUG_MONSTER_SPEED := 60   # enheter/tick = 1,8 rutor/s
+const DEBUG_MONSTER_HP := 100
 const LEAK_LIMIT := 10
 
 var tick: int = 0
@@ -21,8 +22,14 @@ var flow := SimFlowField.new()
 var spawn_cell: Vector2i
 var exit_cell: Vector2i
 var monsters: Array[SimMonster] = []
+var towers: Array[SimTower] = []
+var projectiles: Array[SimProjectile] = []
 var spawned: int = 0
 var leaked: int = 0
+var killed: int = 0
+## Händelser från senaste step() (för effekter i visningen). Töms i början av varje tick.
+## Varje händelse: {"type": "kill"/"hit"/"leak", "pos": Vector2i}
+var events: Array[Dictionary] = []
 var game_over := false
 ## Ökar varje gång vägen ändras, så visningen vet när den ska rita om.
 var path_version: int = 0
@@ -47,6 +54,7 @@ func queue_command(cmd: Dictionary) -> void:
 
 
 func step() -> void:
+	events.clear()
 	var cmds := _pending
 	_pending = []
 	for cmd in cmds:
@@ -54,12 +62,15 @@ func step() -> void:
 	if not game_over:
 		_spawn_debug()
 		_move_monsters()
+		_move_projectiles()
+		_fire_towers()
+		_remove_dead()
 	tick += 1
 
 
-## Går det att lägga ett staket här? Staket får aldrig stänga vägen helt,
+## Går det att bygga här? Staket och torn får aldrig stänga vägen helt,
 ## varken från ingången eller för något monster som redan är på banan.
-func can_place_fence(c: Vector2i) -> bool:
+func can_build(c: Vector2i) -> bool:
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	if c == spawn_cell or c == exit_cell:
@@ -82,17 +93,32 @@ func can_place_fence(c: Vector2i) -> bool:
 func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"place_fence":
-			var c: Vector2i = cmd.cell
-			if can_place_fence(c):
-				grid.set_cell(c, SimGrid.Cell.FENCE)
-				_recompute_flow()
+			_build(cmd.cell, SimGrid.Cell.FENCE)
+		"place_tower":
+			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
 			if grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY:
+				if grid.get_cell(c) == SimGrid.Cell.TOWER:
+					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
 				grid.set_cell(c, SimGrid.Cell.EMPTY)
 				_recompute_flow()
 		_:
 			push_warning("Okänt kommando: %s" % cmd)
+
+
+func _build(c: Vector2i, kind: int) -> void:
+	if not can_build(c):
+		return
+	grid.set_cell(c, kind)
+	if kind == SimGrid.Cell.TOWER:
+		towers.append(SimTower.new(_new_id(), c))
+	_recompute_flow()
+
+
+func _new_id() -> int:
+	_next_id += 1
+	return _next_id - 1
 
 
 func _recompute_flow() -> void:
@@ -102,8 +128,7 @@ func _recompute_flow() -> void:
 
 func _spawn_debug() -> void:
 	if spawned < DEBUG_SPAWN_COUNT and tick % DEBUG_SPAWN_INTERVAL == 0:
-		monsters.append(SimMonster.new(_next_id, spawn_cell, DEBUG_MONSTER_SPEED))
-		_next_id += 1
+		monsters.append(SimMonster.new(_new_id(), spawn_cell, DEBUG_MONSTER_SPEED, DEBUG_MONSTER_HP))
 		spawned += 1
 
 
@@ -127,6 +152,7 @@ func _move_monsters() -> void:
 		m.update_pos()
 		if done:
 			leaked += 1
+			events.append({"type": "leak", "pos": m.pos})
 			if leaked >= LEAK_LIMIT:
 				game_over = true
 		else:
@@ -134,8 +160,86 @@ func _move_monsters() -> void:
 	monsters = survivors
 
 
-func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned]
+## Hur långt monstret har kvar till utgången, i enheter. Används för att sikta.
+func remaining_distance(m: SimMonster) -> int:
+	return flow.distance(m.target) * (UNIT / SimFlowField.COST_STRAIGHT) + m.segment_length() - m.progress
+
+
+func _move_projectiles() -> void:
+	var by_id := {}
 	for m in monsters:
-		parts.append([m.id, m.from_cell, m.target, m.progress])
+		by_id[m.id] = m
+	var flying: Array[SimProjectile] = []
+	for p in projectiles:
+		p.prev_pos = p.pos
+		var target: SimMonster = by_id.get(p.target_id)
+		if target == null or target.hp <= 0:
+			continue  # målet är borta, skottet försvinner
+		var delta := target.pos - p.pos
+		var dist := isqrt(delta.x * delta.x + delta.y * delta.y)
+		if dist <= p.speed:
+			p.pos = target.pos
+			target.hp -= p.damage
+			events.append({"type": "hit", "pos": target.pos})
+			continue
+		p.pos += delta * p.speed / dist
+		flying.append(p)
+	projectiles = flying
+
+
+func _fire_towers() -> void:
+	for t in towers:
+		if t.cooldown > 0:
+			t.cooldown -= 1
+			continue
+		var origin := cell_center(t.cell)
+		var best: SimMonster = null
+		var best_rem := 0
+		var r2 := t.range_units * t.range_units
+		for m in monsters:
+			if m.hp <= 0:
+				continue
+			var d := m.pos - origin
+			if d.x * d.x + d.y * d.y > r2:
+				continue
+			var rem := remaining_distance(m)
+			if best == null or rem < best_rem:
+				best = m
+				best_rem = rem
+		if best != null:
+			projectiles.append(SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed))
+			t.cooldown = t.cooldown_ticks
+
+
+func _remove_dead() -> void:
+	var alive: Array[SimMonster] = []
+	for m in monsters:
+		if m.hp > 0:
+			alive.append(m)
+		else:
+			killed += 1
+			events.append({"type": "kill", "pos": m.pos})
+	monsters = alive
+
+
+## Heltalsroten, exakt (inga avrundningsskillnader mellan maskiner).
+static func isqrt(n: int) -> int:
+	if n <= 0:
+		return 0
+	var r := int(sqrt(float(n)))
+	while r * r > n:
+		r -= 1
+	while (r + 1) * (r + 1) <= n:
+		r += 1
+	return r
+
+
+func checksum() -> int:
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed]
+	for m in monsters:
+		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
+	for t in towers:
+		parts.append([t.id, t.cell, t.cooldown])
+	for p in projectiles:
+		parts.append([p.id, p.pos, p.target_id])
 	return hash(parts)

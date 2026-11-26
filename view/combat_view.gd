@@ -1,0 +1,93 @@
+class_name CombatView
+extends Node3D
+## Ritar projektiler (interpolerade) och effekter för simuleringens händelser.
+
+const SHOT_HEIGHT := 0.6
+
+var _world: SimWorld
+var _nodes := {}  # projektil-id -> MeshInstance3D
+var _shot_mesh: SphereMesh
+var _spark_mesh: SphereMesh
+
+
+func setup(world: SimWorld) -> void:
+	_world = world
+	_shot_mesh = SphereMesh.new()
+	_shot_mesh.radius = 0.08
+	_shot_mesh.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.7, 0.3) * 4.0
+	_shot_mesh.material = mat
+
+	_spark_mesh = SphereMesh.new()
+	_spark_mesh.radius = 0.05
+	_spark_mesh.height = 0.1
+	_spark_mesh.radial_segments = 6
+	_spark_mesh.rings = 3
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.vertex_color_use_as_albedo = true
+	_spark_mesh.material = smat
+
+
+func draw(alpha: float) -> void:
+	var alive := {}
+	for p in _world.projectiles:
+		alive[p.id] = true
+		var node: MeshInstance3D = _nodes.get(p.id)
+		if node == null:
+			node = MeshInstance3D.new()
+			node.mesh = _shot_mesh
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(node)
+			_nodes[p.id] = node
+		var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
+		node.position = Vector3(v.x, SHOT_HEIGHT, v.y)
+	for id in _nodes.keys():
+		if not alive.has(id):
+			_nodes[id].queue_free()
+			_nodes.erase(id)
+
+
+## Anropas med händelserna från varje tick.
+func play_events(events: Array[Dictionary]) -> void:
+	for e in events:
+		var p: Vector2 = Vector2(e.pos) / SimWorld.UNIT
+		var at := Vector3(p.x, 0.35, p.y)
+		match e.type:
+			"kill":
+				_burst(at, Color(1.0, 0.35, 0.1) * 4.0, 40, 3.0)
+			"hit":
+				_burst(at, Color(1.0, 0.8, 0.4) * 3.0, 6, 1.5)
+			"leak":
+				_burst(at, Color(1.0, 0.1, 0.1) * 5.0, 30, 2.0)
+
+
+func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
+	var ps := GPUParticles3D.new()
+	ps.one_shot = true
+	ps.explosiveness = 1.0
+	ps.amount = amount
+	ps.lifetime = 0.5
+	ps.draw_pass_1 = _spark_mesh
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 180.0
+	pm.initial_velocity_min = speed * 0.4
+	pm.initial_velocity_max = speed
+	pm.gravity = Vector3(0, -6, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	pm.color = color
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(0, 0, 0, 1))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
+	ps.process_material = pm
+	ps.position = at
+	add_child(ps)
+	ps.emitting = true
+	ps.finished.connect(ps.queue_free)

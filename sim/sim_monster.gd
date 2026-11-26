@@ -11,12 +11,16 @@ var from_cell: Vector2i  ## rutan monstret går ifrån
 var target: Vector2i     ## rutan monstret är på väg mot
 var progress: int = 0    ## hur långt in på sträckan from_cell -> target, i enheter
 var speed: int           ## enheter per tick
+var hp: int
+var max_hp: int
 var pos: Vector2i        ## nuvarande position, i enheter
 var prev_pos: Vector2i   ## position förra ticken, för mjuk visning
 
 
-func _init(p_id: int, cell: Vector2i, p_speed: int) -> void:
+func _init(p_id: int, cell: Vector2i, p_speed: int, p_hp: int = 100) -> void:
 	id = p_id
+	hp = p_hp
+	max_hp = p_hp
 	from_cell = cell
 	target = cell
 	speed = p_speed

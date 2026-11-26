@@ -43,3 +43,7 @@ Mac först. Single player nu, multiplayer senare.
   (Dijkstra) från utgången, 8 riktningar: raka steg kostar 10, diagonala 14. Diagonaler får inte
   skära hörn, så två staket snett mot varandra går inte att smita mellan. Ett staket får bara läggas om ingången och alla monster på banan
   fortfarande når utgången. Monsterpositioner är fixpunkt-heltal (1000 enheter per ruta).
+- **Torn (2026-11-26):** torn blockerar vägen precis som staket och följer samma regel (vägen får
+  aldrig stängas). Skotten är projektiler i simuleringen som söker sitt mål och försvinner om målet
+  dör. Tornen siktar på monstret med kortast väg kvar till utgången. Avstånd räknas med exakt
+  heltalsrot (`SimWorld.isqrt`).

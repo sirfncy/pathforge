@@ -19,6 +19,10 @@ void fragment() {
 var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
 var _fence_mesh: BoxMesh
+var _tower_base_mesh: CylinderMesh
+var _tower_top_mesh: SphereMesh
+var _range_ring: MeshInstance3D
+var _build_kind: int = SimGrid.Cell.FENCE
 var _hover: MeshInstance3D
 var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
@@ -49,6 +53,39 @@ func setup(world: SimWorld) -> void:
 	fmat.emission = Color(0.2, 0.6, 1.0)
 	fmat.emission_energy_multiplier = 1.6
 	_fence_mesh.material = fmat
+
+	_tower_base_mesh = CylinderMesh.new()
+	_tower_base_mesh.top_radius = 0.3
+	_tower_base_mesh.bottom_radius = 0.42
+	_tower_base_mesh.height = 0.7
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.45, 0.5, 0.62)
+	bmat.metallic = 0.6
+	bmat.roughness = 0.4
+	_tower_base_mesh.material = bmat
+	_tower_top_mesh = SphereMesh.new()
+	_tower_top_mesh.radius = 0.2
+	_tower_top_mesh.height = 0.4
+	var tmat := StandardMaterial3D.new()
+	tmat.albedo_color = Color(1.0, 0.6, 0.2)
+	tmat.emission_enabled = true
+	tmat.emission = Color(1.0, 0.55, 0.15)
+	tmat.emission_energy_multiplier = 3.0
+	_tower_top_mesh.material = tmat
+
+	_range_ring = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	var r := SimTower.new(0, Vector2i.ZERO).range_units / float(SimWorld.UNIT)
+	ring.inner_radius = r - 0.04
+	ring.outer_radius = r + 0.04
+	ring.rings = 64
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1.0, 0.6, 0.2) * 1.5
+	ring.material = rmat
+	_range_ring.mesh = ring
+	_range_ring.visible = false
+	add_child(_range_ring)
 
 	_hover = MeshInstance3D.new()
 	var quad := PlaneMesh.new()
@@ -101,13 +138,21 @@ static func world_to_cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.z))
 
 
+func set_build_kind(kind: int) -> void:
+	_build_kind = kind
+
+
 func set_hover(c: Variant) -> void:
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
+		_range_ring.visible = false
 		return
 	_hover.visible = true
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
-	var ok := _world.grid.get_cell(c) != SimGrid.Cell.EMPTY or _world.can_place_fence(c)
+	var show_range: bool = _build_kind == SimGrid.Cell.TOWER or _world.grid.get_cell(c) == SimGrid.Cell.TOWER
+	_range_ring.visible = show_range
+	_range_ring.position = cell_to_world(c) + Vector3(0, 0.03, 0)
+	var ok := _world.grid.get_cell(c) != SimGrid.Cell.EMPTY or _world.can_build(c)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
@@ -121,16 +166,39 @@ func sync() -> void:
 		for x in g.width:
 			var c := Vector2i(x, y)
 			var cell := g.get_cell(c)
-			var node: MeshInstance3D = _cell_nodes.get(c)
-			if cell == SimGrid.Cell.FENCE and node == null:
-				node = MeshInstance3D.new()
-				node.mesh = _fence_mesh
-				node.position = cell_to_world(c) + Vector3(0, 0.25, 0)
-				add_child(node)
-				_cell_nodes[c] = node
-			elif cell == SimGrid.Cell.EMPTY and node != null:
+			var node: Node3D = _cell_nodes.get(c)
+			if node != null and node.get_meta("kind") != cell:
 				node.queue_free()
 				_cell_nodes.erase(c)
+				node = null
+			if node == null and cell != SimGrid.Cell.EMPTY:
+				node = _make_fence() if cell == SimGrid.Cell.FENCE else _make_tower()
+				node.set_meta("kind", cell)
+				node.position = cell_to_world(c)
+				add_child(node)
+				_cell_nodes[c] = node
+
+
+func _make_fence() -> Node3D:
+	var node := MeshInstance3D.new()
+	node.mesh = _fence_mesh
+	var root := Node3D.new()
+	node.position.y = 0.25
+	root.add_child(node)
+	return root
+
+
+func _make_tower() -> Node3D:
+	var root := Node3D.new()
+	var base := MeshInstance3D.new()
+	base.mesh = _tower_base_mesh
+	base.position.y = 0.35
+	root.add_child(base)
+	var top := MeshInstance3D.new()
+	top.mesh = _tower_top_mesh
+	top.position.y = 0.85
+	root.add_child(top)
+	return root
 
 
 func _rebuild_path() -> void:

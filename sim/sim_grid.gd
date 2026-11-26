@@ -3,7 +3,7 @@ extends RefCounted
 ## Spelplanens rutnät. Ren data, inga noder.
 ## Koordinater är heltal (Vector2i). Cell (0,0) är i hörnet.
 
-enum Cell { EMPTY = 0, FENCE = 1 }
+enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2 }
 
 var width: int
 var height: int
