@@ -51,3 +51,8 @@ Mac först. Single player nu, multiplayer senare.
   våg var 35:e sekund, så de kan överlappa). Spelaren har 20 liv för hela spelet, ett läckt monster
   drar ett liv. Vinst när alla 10 vågor är klara med liv kvar. Monstertyperna skiljer sig i HP, fart
   och storlek/form. Vågdata finns i `sim/sim_waves.gd`, utseendet i `view/monster_view.gd`.
+- **Ekonomi, steg 1 (2026-11-26):** en resurs, mineraler. Kedjan är nod -> gruva -> band -> fabrik
+  -> band -> torn. Gruvor får bara stå på noder och annat får inte byggas på noder. Fabriken har
+  ett recept (1 mineral -> 3 ammo) och lagrar in- och utdata. Torn skjuter en projektil per ammo
+  och skjuter inte utan. Alla byggnader blockerar monstrens väg. Band bär ett föremål per ruta.
+  Bygget är gratis tills vidare; byggkostnad är ett öppet beslut.

@@ -10,10 +10,22 @@ var _rig: CameraRig
 var _grid_view: GridView
 var _monster_view: MonsterView
 var _combat_view: CombatView
+var _item_view: ItemView
 var _hud: Label
 var _banner: Label
 var _hover_cell: Variant = null
 var _build_kind: int = SimGrid.Cell.TOWER
+var _build_dir: int = 0
+
+const BUILD_KEYS := {
+	KEY_1: SimGrid.Cell.TOWER, KEY_2: SimGrid.Cell.FENCE, KEY_3: SimGrid.Cell.BELT,
+	KEY_4: SimGrid.Cell.MINER, KEY_5: SimGrid.Cell.FACTORY,
+}
+const KIND_NAMES := {
+	SimGrid.Cell.TOWER: "Torn", SimGrid.Cell.FENCE: "Staket", SimGrid.Cell.BELT: "Band",
+	SimGrid.Cell.MINER: "Gruva", SimGrid.Cell.FACTORY: "Fabrik",
+}
+const DIR_NAMES := ["öst", "syd", "väst", "norr"]
 
 
 func _ready() -> void:
@@ -32,6 +44,10 @@ func _ready() -> void:
 	_combat_view = CombatView.new()
 	add_child(_combat_view)
 	_combat_view.setup(world)
+
+	_item_view = ItemView.new()
+	add_child(_item_view)
+	_item_view.setup(world)
 	_grid_view.set_build_kind(_build_kind)
 
 	var layer := CanvasLayer.new()
@@ -51,24 +67,35 @@ func _ready() -> void:
 	layer.add_child(_banner)
 	add_child(layer)
 
-	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves]` bygger en testlabyrint.
-	if "--demo-maze" in OS.get_cmdline_user_args():
-		world.prep_ticks = 60  # kort byggtid i demoläget
-	if "--fast-waves" in OS.get_cmdline_user_args():
-		world.wave_gap_ticks = 150  # utvecklarhjälp: en ny våg var 5:e sekund
-		for x in [10, 20, 30]:
-			var gap_top: bool = x == 20
-			for y in range(2, 28):
-				if (gap_top and y > 4) or (not gap_top and y < 25):
-					world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
-		for c in [Vector2i(8, 18), Vector2i(8, 24), Vector2i(12, 26), Vector2i(19, 24),
-				Vector2i(21, 27), Vector2i(29, 22), Vector2i(31, 26)]:
-			world.queue_command({"type": "place_tower", "cell": c})
+	# Utvecklarhjälp: `godot --path . -- --demo-maze [--fast-waves]`
+	var args := OS.get_cmdline_user_args()
+	if "--demo-maze" in args:
+		_build_demo()
+	if "--fast-waves" in args:
+		world.wave_gap_ticks = 150  # en ny våg var 5:e sekund
 
 	_rig = CameraRig.new()
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
+
+
+## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
+func _build_demo() -> void:
+	world.prep_ticks = 60  # kort byggtid
+	for x in [11, 21, 33]:
+		var gap_top: bool = x == 21
+		for y in range(2, 28):
+			if (gap_top and y > 4) or (not gap_top and y < 25):
+				world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
+	var C := SimGrid.Cell
+	for b in [
+		[C.MINER, Vector2i(7, 22), 0], [C.BELT, Vector2i(8, 22), 0], [C.FACTORY, Vector2i(9, 22), 3],
+		[C.BELT, Vector2i(9, 21), 3], [C.TOWER, Vector2i(9, 20), 0],
+		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
+		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1], [C.TOWER, Vector2i(8, 10), 0],
+	]:
+		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
 
 
 func _setup_environment() -> void:
@@ -109,6 +136,8 @@ func _process(delta: float) -> void:
 	var alpha := clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0)
 	_monster_view.draw(alpha)
 	_combat_view.draw(alpha)
+	_item_view.draw(alpha)
+	_grid_view.draw()
 	_update_hud()
 
 	var p = _rig.mouse_ground_point()
@@ -125,10 +154,12 @@ func _update_hud() -> void:
 	var next_txt := "Sista vågen"
 	if next >= 0:
 		next_txt = "Nästa våg (%s) om %d s" % [world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
-	_hud.text = "%s   |   %s\nLiv: %d/%d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s   (1 = torn, 2 = staket, högerklick = ta bort)" % [
+	var build_txt: String = KIND_NAMES[_build_kind]
+	if GridView.is_directional(_build_kind):
+		build_txt += " mot " + DIR_NAMES[_build_dir]
+	_hud.text = "%s   |   %s\nLiv: %d/%d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 torn  2 staket  3 band  4 gruva  5 fabrik   R vrid   högerklick ta bort\n%s" % [
 		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.killed, world.leaked,
-		world.flow.distance(world.spawn_cell) / 10.0,
-		"TORN" if _build_kind == SimGrid.Cell.TOWER else "STAKET"]
+		world.flow.distance(world.spawn_cell) / 10.0, build_txt, _hover_info()]
 	match world.result:
 		SimWorld.Result.WON:
 			_banner.text = "SEGER\n[R] spela igen"
@@ -142,21 +173,40 @@ func _update_hud() -> void:
 			_banner.visible = false
 
 
+## Text om det som står under muspekaren.
+func _hover_info() -> String:
+	if _hover_cell == null or not world.grid.in_bounds(_hover_cell):
+		return ""
+	var c: Vector2i = _hover_cell
+	var b: SimBuilding = world.buildings.get(c)
+	if b is SimTower:
+		return "Torn: ammo %d/%d" % [b.ammo, SimTower.AMMO_MAX]
+	if b is SimMiner:
+		return "Gruva: %d mineraler i lager, %d/min" % [b.buffer, 60 * SimWorld.TICK_RATE / SimMiner.INTERVAL]
+	if b is SimFactory:
+		return "Fabrik (1 mineral -> %d ammo): %d mineraler in, %d ammo ut" % [SimFactory.AMMO_PER_MINERAL, b.input, b.output]
+	if b is SimBelt:
+		return "Band mot %s" % DIR_NAMES[b.dir]
+	if world.grid.get_resource(c) == SimGrid.Ore.MINERAL:
+		return "Mineralnod (bygg en gruva här)"
+	return ""
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R and world.result != SimWorld.Result.PLAYING:
-			get_tree().reload_current_scene()
-			return
-		if event.keycode == KEY_1:
-			_build_kind = SimGrid.Cell.TOWER
-		elif event.keycode == KEY_2:
-			_build_kind = SimGrid.Cell.FENCE
-		_grid_view.set_build_kind(_build_kind)
+		if event.keycode == KEY_R:
+			if world.result != SimWorld.Result.PLAYING:
+				get_tree().reload_current_scene()
+				return
+			_build_dir = (_build_dir + (3 if event.shift_pressed else 1)) % 4
+			_grid_view.set_build_dir(_build_dir)
+		elif BUILD_KEYS.has(event.keycode):
+			_build_kind = BUILD_KEYS[event.keycode]
+			_grid_view.set_build_kind(_build_kind)
 	if _hover_cell == null:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var kind := "place_tower" if _build_kind == SimGrid.Cell.TOWER else "place_fence"
-			world.queue_command({"type": kind, "cell": _hover_cell})
+			world.queue_command({"type": "build", "kind": _build_kind, "cell": _hover_cell, "dir": _build_dir})
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			world.queue_command({"type": "remove", "cell": _hover_cell})

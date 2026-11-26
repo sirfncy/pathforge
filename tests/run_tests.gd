@@ -30,6 +30,14 @@ func _init() -> void:
 	_test_lose_when_lives_run_out()
 	_test_win_when_all_killed()
 	_test_default_waves_get_harder()
+	_test_default_map_has_nodes()
+	_test_miner_only_on_nodes()
+	_test_belt_carries_item()
+	_test_belt_rejects_from_front()
+	_test_full_chain_feeds_tower()
+	_test_tower_needs_ammo()
+	_test_belts_block_path()
+	_test_determinism_with_factory()
 	if _failures == 0:
 		print("ALLA TESTER OK")
 	else:
@@ -43,7 +51,19 @@ const TEST_WAVE := {"name": "Test", "hp": 100, "speed": 60, "count": 15, "interv
 func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> SimWorld:
 	var world := SimWorld.new(w, h, waves)
 	world.prep_ticks = 0
+	world.infinite_ammo = true
+	for y in h:  # inga noder i testvärldar om testet inte lägger dit dem själv
+		for x in w:
+			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
 	return world
+
+
+## Värld utan monster, för att testa produktionskedjan.
+func _factory_world() -> SimWorld:
+	var no_waves: Array[Dictionary] = []
+	var w := _w(20, 11, no_waves)
+	w.infinite_ammo = false
+	return w
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -317,3 +337,124 @@ func _test_default_waves_get_harder() -> void:
 	for w in ws:
 		names[w.name] = true
 	_check(names.size() == ws.size(), "varje våg ska ha en ny monstertyp")
+
+
+const E := 0  # riktningar: öst, syd, väst, norr
+const S := 1
+const W := 2
+const N := 3
+
+
+func _build(w: SimWorld, kind: int, c: Vector2i, dir: int = E) -> void:
+	w.queue_command({"type": "build", "kind": kind, "cell": c, "dir": dir})
+
+
+func _test_default_map_has_nodes() -> void:
+	var w := SimWorld.new(40, 30)
+	var n := 0
+	for y in 30:
+		for x in 40:
+			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
+				n += 1
+	_check(n == 24, "standardbanan ska ha 6 noder à 2x2, hade %d rutor" % n)
+
+
+func _test_miner_only_on_nodes() -> void:
+	var w := _factory_world()
+	w.grid.set_resource(Vector2i(3, 3), SimGrid.Ore.MINERAL)
+	_check(w.can_build(Vector2i(3, 3), SimGrid.Cell.MINER), "gruva på nod")
+	_check(not w.can_build(Vector2i(4, 3), SimGrid.Cell.MINER), "ingen gruva utanför nod")
+	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.BELT), "inget band på nod")
+	_check(not w.can_build(Vector2i(3, 3), SimGrid.Cell.TOWER), "inget torn på nod")
+
+
+func _test_belt_carries_item() -> void:
+	var w := _factory_world()
+	for x in range(2, 6):
+		_build(w, SimGrid.Cell.BELT, Vector2i(x, 2), E)
+	w.step()
+	var first: SimBelt = w.buildings[Vector2i(2, 2)]
+	first.accept(SimBuilding.Item.MINERAL, Vector2i(1, 2))
+	for i in 3 * 16:
+		w.step()
+	var last: SimBelt = w.buildings[Vector2i(5, 2)]
+	_check(first.item == SimBuilding.Item.NONE, "föremålet ska ha lämnat första bandet")
+	_check(last.item == SimBuilding.Item.MINERAL, "föremålet ska ha nått sista bandet")
+
+
+func _test_belt_rejects_from_front() -> void:
+	var b := SimBelt.new(1, Vector2i(5, 5), E)
+	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(6, 5)), "band tar inte emot från sin utgång")
+	_check(b.accept(SimBuilding.Item.MINERAL, Vector2i(5, 4)), "band tar emot från sidan")
+	_check(not b.accept(SimBuilding.Item.MINERAL, Vector2i(4, 5)), "fullt band tar inte emot")
+
+
+## Nod -> gruva -> band -> fabrik -> band -> torn.
+func _make_chain(w: SimWorld) -> void:
+	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.MINERAL)
+	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(3, 2), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(4, 2), E)
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 2), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(6, 2), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(7, 2), S)
+	_build(w, SimGrid.Cell.TOWER, Vector2i(7, 3))
+	w.step()
+
+
+func _test_full_chain_feeds_tower() -> void:
+	var w := _factory_world()
+	_make_chain(w)
+	_check(w.buildings.size() == 7, "alla 7 byggnader ska finnas, fanns %d" % w.buildings.size())
+	for i in 30 * 20:  # 20 sekunder
+		w.step()
+	var miner: SimMiner = w.buildings[Vector2i(2, 2)]
+	var factory: SimFactory = w.buildings[Vector2i(5, 2)]
+	var tower: SimTower = w.buildings[Vector2i(7, 3)]
+	_check(tower.ammo > 0, "tornet ska ha fått ammo, hade %d" % tower.ammo)
+	# 20 s / 1,5 s per mineral ≈ 13 mineraler ≈ 39 ammo, men tornet rymmer bara 20.
+	_check(tower.ammo == SimTower.AMMO_MAX, "tornet ska vara fullt efter 20 s, hade %d" % tower.ammo)
+	_check(factory.output > 0 or factory.input > 0, "överskottet ska ligga kvar i fabriken")
+
+
+func _test_tower_needs_ammo() -> void:
+	var weak := {"name": "W", "hp": 10, "speed": 30, "count": 3, "interval": 30}
+	var waves: Array[Dictionary] = [weak]
+	var w := _w(20, 11, waves)
+	w.infinite_ammo = false
+	_build(w, SimGrid.Cell.TOWER, Vector2i(4, 4))
+	for i in 900:
+		w.step()
+	_check(w.killed == 0 and w.leaked == 3, "torn utan ammo ska inte skjuta")
+	var w2 := _w(20, 11, waves)
+	w2.infinite_ammo = false
+	_build(w2, SimGrid.Cell.TOWER, Vector2i(4, 4))
+	w2.step()
+	(w2.buildings[Vector2i(4, 4)] as SimTower).ammo = 2
+	for i in 900:
+		w2.step()
+	_check(w2.killed == 2, "två ammo ska räcka till två dödade, var %d" % w2.killed)
+	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "ammot ska vara slut")
+
+
+func _test_belts_block_path() -> void:
+	var w := _factory_world()
+	var before := w.flow.distance(w.spawn_cell)
+	for y in range(1, 10):
+		_build(w, SimGrid.Cell.BELT, Vector2i(10, y), S)
+	w.step()
+	_check(w.flow.distance(w.spawn_cell) > before, "band ska blockera vägen")
+	_build(w, SimGrid.Cell.BELT, Vector2i(10, 0), S)
+	_build(w, SimGrid.Cell.BELT, Vector2i(10, 10), S)
+	w.step()
+	_check(w.flow.reachable(w.spawn_cell), "band ska inte kunna stänga vägen helt")
+
+
+func _test_determinism_with_factory() -> void:
+	var a := _factory_world()
+	var b := _factory_world()
+	for w in [a, b]:
+		_make_chain(w)
+		for i in 700:
+			w.step()
+	_check(a.checksum() == b.checksum(), "produktionskedjan ska vara deterministisk")

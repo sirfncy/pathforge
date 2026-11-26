@@ -16,6 +16,9 @@ void fragment() {
 }
 """
 
+## Prismans spets (lokal +Y) pekar mot +X, och den ligger platt på marken.
+const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+
 var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
 var _fence_mesh: BoxMesh
@@ -23,6 +26,16 @@ var _tower_base_mesh: CylinderMesh
 var _tower_top_mesh: SphereMesh
 var _range_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
+var _build_dir: int = 0
+var _ghost_arrow: MeshInstance3D
+var _arrow_mesh: PrismMesh
+var _belt_mesh: BoxMesh
+var _miner_mesh: BoxMesh
+var _miner_top_mesh: CylinderMesh
+var _factory_mesh: BoxMesh
+var _factory_top_mesh: BoxMesh
+var _tower_empty_mat: StandardMaterial3D
+var _tower_tops := {}  # Vector2i -> MeshInstance3D, för att visa tomt ammo
 var _hover: MeshInstance3D
 var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
@@ -73,6 +86,44 @@ func setup(world: SimWorld) -> void:
 	tmat.emission_energy_multiplier = 3.0
 	_tower_top_mesh.material = tmat
 
+	_tower_empty_mat = StandardMaterial3D.new()
+	_tower_empty_mat.albedo_color = Color(0.25, 0.2, 0.2)
+
+	# Pil som visar riktning på band, gruvor och fabriker. Pekar längs +X.
+	_arrow_mesh = PrismMesh.new()
+	_arrow_mesh.size = Vector3(0.35, 0.35, 0.04)
+	var amat := StandardMaterial3D.new()
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	amat.albedo_color = Color(1.0, 0.9, 0.5) * 1.6
+	_arrow_mesh.material = amat
+
+	_belt_mesh = BoxMesh.new()
+	_belt_mesh.size = Vector3(0.96, 0.08, 0.7)
+	_belt_mesh.material = _mat(Color(0.22, 0.24, 0.3), 0.0)
+
+	_miner_mesh = BoxMesh.new()
+	_miner_mesh.size = Vector3(0.85, 0.45, 0.85)
+	_miner_mesh.material = _mat(Color(0.35, 0.37, 0.42), 0.0)
+	_miner_top_mesh = CylinderMesh.new()
+	_miner_top_mesh.top_radius = 0.18
+	_miner_top_mesh.bottom_radius = 0.28
+	_miner_top_mesh.height = 0.3
+	_miner_top_mesh.material = _mat(Color(0.3, 0.95, 1.0), 2.0)
+
+	_factory_mesh = BoxMesh.new()
+	_factory_mesh.size = Vector3(0.92, 0.7, 0.92)
+	_factory_mesh.material = _mat(Color(0.3, 0.27, 0.38), 0.0)
+	_factory_top_mesh = BoxMesh.new()
+	_factory_top_mesh.size = Vector3(0.5, 0.12, 0.5)
+	_factory_top_mesh.material = _mat(Color(0.8, 0.4, 1.0), 2.5)
+
+	_ghost_arrow = MeshInstance3D.new()
+	_ghost_arrow.mesh = _arrow_mesh
+	_ghost_arrow.visible = false
+	add_child(_ghost_arrow)
+
+	_add_ore_crystals()
+
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
 	var r := SimTower.new(0, Vector2i.ZERO).range_units / float(SimWorld.UNIT)
@@ -116,6 +167,48 @@ func setup(world: SimWorld) -> void:
 	add_child(_path_mm)
 
 
+func _mat(color: Color, glow: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = glow
+	return m
+
+
+## Mineralnoder ritas som små kristaller. Positionerna är fasta per ruta (inte slump),
+## så det ser likadant ut varje gång.
+func _add_ore_crystals() -> void:
+	var crystal := PrismMesh.new()
+	crystal.size = Vector3(0.16, 0.4, 0.16)
+	crystal.material = _mat(Color(0.25, 0.85, 1.0), 1.4)
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(1.0, 1.0)
+	var gmat := StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.albedo_color = Color(0.05, 0.18, 0.25)
+	ground.material = gmat
+	var g := _world.grid
+	for y in g.height:
+		for x in g.width:
+			var c := Vector2i(x, y)
+			if g.get_resource(c) != SimGrid.Ore.MINERAL:
+				continue
+			var patch := MeshInstance3D.new()
+			patch.mesh = ground
+			patch.position = cell_to_world(c) + Vector3(0, 0.005, 0)
+			add_child(patch)
+			for k in 3:
+				var h := hash(Vector3i(x, y, k))
+				var m := MeshInstance3D.new()
+				m.mesh = crystal
+				m.position = cell_to_world(c) + Vector3(((h & 255) / 255.0 - 0.5) * 0.6, 0.2, (((h >> 8) & 255) / 255.0 - 0.5) * 0.6)
+				m.rotation = Vector3(0.0, (h >> 16 & 255) / 40.0, ((h >> 24 & 255) / 255.0 - 0.5) * 0.5)
+				m.scale = Vector3.ONE * (0.7 + ((h >> 4) & 7) / 14.0)
+				add_child(m)
+
+
 func _add_marker(c: Vector2i, color: Color) -> void:
 	var m := MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -142,17 +235,34 @@ func set_build_kind(kind: int) -> void:
 	_build_kind = kind
 
 
+func set_build_dir(dir: int) -> void:
+	_build_dir = dir
+
+
+static func dir_yaw(dir: int) -> float:
+	return -dir * PI / 2.0  # 0 = +X (öst), 1 = +Z (syd), ...
+
+
+static func is_directional(kind: int) -> bool:
+	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.MINER, SimGrid.Cell.FACTORY]
+
+
 func set_hover(c: Variant) -> void:
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
 		_range_ring.visible = false
+		_ghost_arrow.visible = false
 		return
 	_hover.visible = true
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	var show_range: bool = _build_kind == SimGrid.Cell.TOWER or _world.grid.get_cell(c) == SimGrid.Cell.TOWER
 	_range_ring.visible = show_range
 	_range_ring.position = cell_to_world(c) + Vector3(0, 0.03, 0)
-	var ok := _world.grid.get_cell(c) != SimGrid.Cell.EMPTY or _world.can_build(c)
+	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
+	_ghost_arrow.visible = empty and is_directional(_build_kind)
+	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
+	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
+	var ok := not empty or _world.can_build(c, _build_kind)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
@@ -166,17 +276,65 @@ func sync() -> void:
 		for x in g.width:
 			var c := Vector2i(x, y)
 			var cell := g.get_cell(c)
+			var b: SimBuilding = _world.buildings.get(c)
+			# Nyckel: byggnadens id (nytt id = ny byggnad, även om typen är samma).
+			var key: int = b.id if b != null else (-1 if cell == SimGrid.Cell.FENCE else 0)
 			var node: Node3D = _cell_nodes.get(c)
-			if node != null and node.get_meta("kind") != cell:
+			if node != null and node.get_meta("key") != key:
 				node.queue_free()
 				_cell_nodes.erase(c)
+				_tower_tops.erase(c)
 				node = null
 			if node == null and cell != SimGrid.Cell.EMPTY:
-				node = _make_fence() if cell == SimGrid.Cell.FENCE else _make_tower()
-				node.set_meta("kind", cell)
+				node = _make_building(cell, c)
+				node.set_meta("key", key)
 				node.position = cell_to_world(c)
+				if b != null:
+					node.rotation.y = dir_yaw(b.dir)
 				add_child(node)
 				_cell_nodes[c] = node
+
+
+## Uppdateras varje bildruta: saker som ändras utan att byggnaden byts ut.
+func draw() -> void:
+	for c in _tower_tops:
+		var t: SimTower = _world.buildings.get(c)
+		var top: MeshInstance3D = _tower_tops[c]
+		var empty := t != null and t.ammo <= 0 and not _world.infinite_ammo
+		top.material_override = _tower_empty_mat if empty else null
+
+
+func _make_building(kind: int, c: Vector2i) -> Node3D:
+	match kind:
+		SimGrid.Cell.FENCE:
+			return _make_fence()
+		SimGrid.Cell.TOWER:
+			var t := _make_tower()
+			_tower_tops[c] = t.get_child(1)
+			return t
+		SimGrid.Cell.BELT:
+			return _make_simple([[_belt_mesh, 0.04]], 0.1)
+		SimGrid.Cell.MINER:
+			return _make_simple([[_miner_mesh, 0.225], [_miner_top_mesh, 0.6]], 0.47)
+		SimGrid.Cell.FACTORY:
+			return _make_simple([[_factory_mesh, 0.35], [_factory_top_mesh, 0.76]], 0.72)
+	return Node3D.new()
+
+
+## Bygger en nod av [mesh, höjd]-par plus en riktningspil på höjden arrow_y.
+func _make_simple(parts: Array, arrow_y: float) -> Node3D:
+	var root := Node3D.new()
+	for p in parts:
+		var m := MeshInstance3D.new()
+		m.mesh = p[0]
+		m.position.y = p[1]
+		root.add_child(m)
+	var arrow := MeshInstance3D.new()
+	arrow.mesh = _arrow_mesh
+	arrow.position = Vector3(0.1 if arrow_y < 0.2 else 0.0, arrow_y, 0)
+	arrow.basis = ARROW_FLAT
+	root.add_child(arrow)
+	return root
 
 
 func _make_fence() -> Node3D:

@@ -20,6 +20,11 @@ var spawn_cell: Vector2i
 var exit_cell: Vector2i
 var monsters: Array[SimMonster] = []
 var towers: Array[SimTower] = []
+## Alla byggnader med eget tillstånd (band, gruvor, fabriker, torn), per ruta.
+## Dictionary behåller insättningsordning, så uppdateringsordningen är deterministisk.
+var buildings := {}
+## Sandlåda/tester: torn skjuter utan ammo.
+var infinite_ammo := false
 var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
@@ -44,7 +49,22 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	grid = SimGrid.new(grid_width, grid_height)
 	spawn_cell = Vector2i(0, grid_height / 2)
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
+	_place_default_nodes()
 	_recompute_flow()
+
+
+## Mineralnoder: några 2x2-fält spridda över banan, bort från in- och utgången.
+func _place_default_nodes() -> void:
+	var w := grid.width
+	var h := grid.height
+	for frac in [Vector2(0.15, 0.2), Vector2(0.15, 0.75), Vector2(0.45, 0.1),
+			Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.75, 0.7)]:
+		var o := Vector2i(int(frac.x * w), int(frac.y * h))
+		for dy in 2:
+			for dx in 2:
+				var c := o + Vector2i(dx, dy)
+				if grid.in_bounds(c) and c != spawn_cell and c != exit_cell:
+					grid.set_resource(c, SimGrid.Ore.MINERAL)
 
 
 static func cell_center(c: Vector2i) -> Vector2i:
@@ -63,6 +83,7 @@ func step() -> void:
 		_apply(cmd)
 	if result == Result.PLAYING:
 		_spawn_waves()
+		_tick_buildings()
 		_move_monsters()
 		_move_projectiles()
 		_fire_towers()
@@ -97,10 +118,14 @@ func total_monsters() -> int:
 	return n
 
 
-## Går det att bygga här? Staket och torn får aldrig stänga vägen helt,
+## Går det att bygga här? Alla byggnader blockerar och får aldrig stänga vägen helt,
 ## varken från ingången eller för något monster som redan är på banan.
-func can_build(c: Vector2i) -> bool:
+## Gruvor måste stå på en mineralnod; annat får inte byggas på noder.
+func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
+		return false
+	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
+	if (kind == SimGrid.Cell.MINER) != on_node:
 		return false
 	if c == spawn_cell or c == exit_cell:
 		return false
@@ -121,6 +146,8 @@ func can_build(c: Vector2i) -> bool:
 
 func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
+		"build":
+			_build(cmd.cell, cmd.kind, cmd.get("dir", 0))
 		"place_fence":
 			_build(cmd.cell, SimGrid.Cell.FENCE)
 		"place_tower":
@@ -130,19 +157,37 @@ func _apply(cmd: Dictionary) -> void:
 			if grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY:
 				if grid.get_cell(c) == SimGrid.Cell.TOWER:
 					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
+				buildings.erase(c)
 				grid.set_cell(c, SimGrid.Cell.EMPTY)
 				_recompute_flow()
 		_:
 			push_warning("Okänt kommando: %s" % cmd)
 
 
-func _build(c: Vector2i, kind: int) -> void:
-	if not can_build(c):
+func _build(c: Vector2i, kind: int, dir: int = 0) -> void:
+	if not can_build(c, kind):
 		return
 	grid.set_cell(c, kind)
-	if kind == SimGrid.Cell.TOWER:
-		towers.append(SimTower.new(_new_id(), c))
+	var b: SimBuilding = null
+	match kind:
+		SimGrid.Cell.TOWER:
+			var t := SimTower.new(_new_id(), c, dir)
+			towers.append(t)
+			b = t
+		SimGrid.Cell.BELT:
+			b = SimBelt.new(_new_id(), c, dir)
+		SimGrid.Cell.MINER:
+			b = SimMiner.new(_new_id(), c, dir)
+		SimGrid.Cell.FACTORY:
+			b = SimFactory.new(_new_id(), c, dir)
+	if b != null:
+		buildings[c] = b
 	_recompute_flow()
+
+
+func _tick_buildings() -> void:
+	for b in buildings.values():
+		b.tick(self)
 
 
 func _new_id() -> int:
@@ -172,7 +217,7 @@ func _spawn_waves() -> void:
 func _check_result() -> void:
 	if lives <= 0:
 		result = Result.LOST
-	elif spawned == total_monsters() and monsters.is_empty():
+	elif not waves.is_empty() and spawned == total_monsters() and monsters.is_empty():
 		result = Result.WON
 
 
@@ -235,6 +280,8 @@ func _fire_towers() -> void:
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
+		if t.ammo <= 0 and not infinite_ammo:
+			continue
 		var origin := cell_center(t.cell)
 		var best: SimMonster = null
 		var best_rem := 0
@@ -252,6 +299,8 @@ func _fire_towers() -> void:
 		if best != null:
 			projectiles.append(SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed))
 			t.cooldown = t.cooldown_ticks
+			if not infinite_ammo:
+				t.ammo -= 1
 
 
 func _remove_dead() -> void:
@@ -281,8 +330,8 @@ func checksum() -> int:
 	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
-	for t in towers:
-		parts.append([t.id, t.cell, t.cooldown])
+	for b in buildings.values():
+		parts.append(b.state())
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
 	return hash(parts)
