@@ -2,19 +2,8 @@ class_name GridView
 extends Node3D
 ## Ritar rutnätet och det som står på det. Läser bara från SimWorld.
 
-const GROUND_SHADER := """
-shader_type spatial;
-render_mode unshaded;
-uniform vec3 base_color : source_color = vec3(0.035, 0.04, 0.06);
-uniform vec3 line_color : source_color = vec3(0.12, 0.22, 0.35);
-varying vec3 world_pos;
-void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	vec2 g = abs(fract(world_pos.xz + 0.5) - 0.5) / fwidth(world_pos.xz);
-	float line = 1.0 - min(min(g.x, g.y), 1.0);
-	ALBEDO = mix(base_color, line_color, line);
-}
-"""
+const TERRAIN_SHADER := preload("res://view/shaders/terrain.gdshader")
+const MARGIN := 14  ## terräng utanför spelplanen, så att den inte svävar i tomma intet
 
 ## Prismans spets (lokal +Y) pekar mot +X, och den ligger platt på marken.
 const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
@@ -22,8 +11,10 @@ const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
 var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
 var _fence_mesh: BoxMesh
+var _log_mesh: CylinderMesh
+var _post_mesh: CylinderMesh
 var _tower_base_mesh: CylinderMesh
-var _tower_top_mesh: SphereMesh
+var _tower_top_mesh: CylinderMesh
 var _range_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
 var _build_tower: String = "gun"
@@ -44,6 +35,10 @@ var _hover: MeshInstance3D
 var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
 var _path_version := -1
+var _terrain_mat: ShaderMaterial
+var _mask_img: Image
+var _mask_tex: ImageTexture
+var _building := false  ## har spelaren valt något att bygga? Styr rutnät och vägprickar.
 
 
 func setup(world: SimWorld) -> void:
@@ -52,52 +47,54 @@ func setup(world: SimWorld) -> void:
 
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(g.width, g.height)
+	plane.size = Vector2(g.width + MARGIN * 2, g.height + MARGIN * 2)
 	ground.mesh = plane
 	ground.position = Vector3(g.width / 2.0, 0, g.height / 2.0)
-	var mat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = GROUND_SHADER
-	mat.shader = sh
-	ground.material_override = mat
+	_mask_img = Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)
+	_mask_tex = ImageTexture.create_from_image(_mask_img)
+	_terrain_mat = ShaderMaterial.new()
+	_terrain_mat.shader = TERRAIN_SHADER
+	_terrain_mat.set_shader_parameter("mask", _mask_tex)
+	_terrain_mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
+	ground.material_override = _terrain_mat
 	add_child(ground)
 
 	_fence_mesh = BoxMesh.new()
 	_fence_mesh.size = Vector3(0.9, 0.5, 0.9)
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.15, 0.5, 0.9)
-	fmat.emission_enabled = true
-	fmat.emission = Color(0.2, 0.6, 1.0)
-	fmat.emission_energy_multiplier = 1.6
-	_fence_mesh.material = fmat
+	_fence_mesh.material = _mat(Color(0.45, 0.3, 0.17), 0.0)
+	_post_mesh = CylinderMesh.new()
+	_post_mesh.top_radius = 0.0
+	_post_mesh.bottom_radius = 0.15
+	_post_mesh.height = 0.28
+	_post_mesh.material = _mat(Color(0.55, 0.38, 0.2), 0.0)
+	_log_mesh = CylinderMesh.new()
+	_log_mesh.top_radius = 0.13
+	_log_mesh.bottom_radius = 0.15
+	_log_mesh.height = 0.75
+	_log_mesh.material = _mat(Color(0.45, 0.3, 0.17), 0.0)
 
 	_tower_base_mesh = CylinderMesh.new()
 	_tower_base_mesh.top_radius = 0.3
 	_tower_base_mesh.bottom_radius = 0.42
 	_tower_base_mesh.height = 0.7
 	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.45, 0.5, 0.62)
-	bmat.metallic = 0.6
-	bmat.roughness = 0.4
+	bmat.albedo_color = Color(0.58, 0.55, 0.5)
+	bmat.roughness = 0.95
 	_tower_base_mesh.material = bmat
-	_tower_top_mesh = SphereMesh.new()
-	_tower_top_mesh.radius = 0.2
-	_tower_top_mesh.height = 0.4
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(1.0, 0.6, 0.2)
-	tmat.emission_enabled = true
-	tmat.emission = Color(1.0, 0.55, 0.15)
-	tmat.emission_energy_multiplier = 3.0
-	_tower_top_mesh.material = tmat
+	_tower_top_mesh = CylinderMesh.new()  # spetsigt tak i "lagfärg"
+	_tower_top_mesh.top_radius = 0.0
+	_tower_top_mesh.bottom_radius = 0.4
+	_tower_top_mesh.height = 0.45
+	_tower_top_mesh.material = _mat(Color(0.2, 0.35, 0.85), 0.25)
 	_cannon_base_mesh = CylinderMesh.new()
 	_cannon_base_mesh.top_radius = 0.38
 	_cannon_base_mesh.bottom_radius = 0.46
 	_cannon_base_mesh.height = 0.5
-	_cannon_base_mesh.material = _mat(Color(0.4, 0.3, 0.28), 0.0)
+	_cannon_base_mesh.material = _mat(Color(0.5, 0.47, 0.42), 0.0)
 	_cannon_top_mesh = SphereMesh.new()
 	_cannon_top_mesh.radius = 0.28
 	_cannon_top_mesh.height = 0.4
-	_cannon_top_mesh.material = _mat(Color(1.0, 0.25, 0.15), 2.5)
+	_cannon_top_mesh.material = _mat(Color(0.18, 0.17, 0.17), 0.0)
 
 	_tower_empty_mat = StandardMaterial3D.new()
 	_tower_empty_mat.albedo_color = Color(0.25, 0.2, 0.2)
@@ -107,28 +104,28 @@ func setup(world: SimWorld) -> void:
 	_arrow_mesh.size = Vector3(0.35, 0.35, 0.04)
 	var amat := StandardMaterial3D.new()
 	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	amat.albedo_color = Color(1.0, 0.9, 0.5) * 1.6
+	amat.albedo_color = Color(1.0, 0.92, 0.6)
 	_arrow_mesh.material = amat
 
 	_belt_mesh = BoxMesh.new()
 	_belt_mesh.size = Vector3(0.96, 0.08, 0.7)
-	_belt_mesh.material = _mat(Color(0.22, 0.24, 0.3), 0.0)
+	_belt_mesh.material = _mat(Color(0.35, 0.24, 0.14), 0.0)
 
 	_miner_mesh = BoxMesh.new()
 	_miner_mesh.size = Vector3(0.85, 0.45, 0.85)
-	_miner_mesh.material = _mat(Color(0.35, 0.37, 0.42), 0.0)
+	_miner_mesh.material = _mat(Color(0.5, 0.36, 0.22), 0.0)
 	_miner_top_mesh = CylinderMesh.new()
 	_miner_top_mesh.top_radius = 0.18
 	_miner_top_mesh.bottom_radius = 0.28
 	_miner_top_mesh.height = 0.3
-	_miner_top_mesh.material = _mat(Color(0.3, 0.95, 1.0), 2.0)
+	_miner_top_mesh.material = _mat(Color(0.75, 0.55, 0.25), 0.3)
 
 	_factory_mesh = BoxMesh.new()
 	_factory_mesh.size = Vector3(0.92, 0.7, 0.92)
-	_factory_mesh.material = _mat(Color(0.3, 0.27, 0.38), 0.0)
+	_factory_mesh.material = _mat(Color(0.55, 0.3, 0.22), 0.0)
 	_factory_top_mesh = BoxMesh.new()
 	_factory_top_mesh.size = Vector3(0.5, 0.12, 0.5)
-	_factory_top_mesh.material = _mat(Color(0.8, 0.4, 1.0), 2.5)
+	_factory_top_mesh.material = _mat(Color(0.85, 0.55, 0.25), 0.6)
 
 	_ghost_arrow = MeshInstance3D.new()
 	_ghost_arrow.mesh = _arrow_mesh
@@ -178,6 +175,7 @@ func setup(world: SimWorld) -> void:
 	mm.mesh = dot
 	_path_mm = MultiMeshInstance3D.new()
 	_path_mm.multimesh = mm
+	_path_mm.visible = false
 	add_child(_path_mm)
 
 
@@ -203,7 +201,7 @@ func _add_ore_crystals() -> void:
 	for ore in looks:
 		var crystal := PrismMesh.new()
 		crystal.size = Vector3(0.16, 0.4, 0.16) if ore == SimGrid.Ore.MINERAL else Vector3(0.28, 0.22, 0.28)
-		crystal.material = _mat(looks[ore][0], 1.4)
+		crystal.material = _mat(looks[ore][0], 0.6)
 		crystals[ore] = crystal
 		var ground := PlaneMesh.new()
 		ground.size = Vector2(1.0, 1.0)
@@ -220,10 +218,6 @@ func _add_ore_crystals() -> void:
 			if not crystals.has(ore):
 				continue
 			var crystal: Mesh = crystals[ore]
-			var patch := MeshInstance3D.new()
-			patch.mesh = grounds[ore]
-			patch.position = cell_to_world(c) + Vector3(0, 0.005, 0)
-			add_child(patch)
 			for k in 3:
 				var h := hash(Vector3i(x, y, k))
 				var m := MeshInstance3D.new()
@@ -259,6 +253,9 @@ static func world_to_cell(p: Vector3) -> Vector2i:
 func set_build_kind(kind: int, tower_type: String = "gun") -> void:
 	_build_kind = kind
 	_build_tower = tower_type
+	_building = kind != SimGrid.Cell.EMPTY
+	_path_mm.visible = _building
+	_terrain_mat.set_shader_parameter("grid_alpha", 1.0 if _building else 0.0)
 
 
 func set_build_dir(dir: int) -> void:
@@ -279,7 +276,8 @@ func set_hover(c: Variant) -> void:
 		_range_ring.visible = false
 		_ghost_arrow.visible = false
 		return
-	_hover.visible = true
+	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
+	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	var existing: SimBuilding = _world.buildings.get(c)
 	var range_type := ""
@@ -355,7 +353,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding) -> Node3D:
 		SimGrid.Cell.FACTORY:
 			var f := _make_simple([[_factory_mesh, 0.35], [_factory_top_mesh, 0.76]], 0.72)
 			if b is SimFactory and b.recipe == "shell":
-				(f.get_child(1) as MeshInstance3D).material_override = _mat(Color(1.0, 0.3, 0.2), 2.5)
+				(f.get_child(1) as MeshInstance3D).material_override = _mat(Color(0.9, 0.25, 0.15), 0.8)
 			return f
 	return Node3D.new()
 
@@ -376,12 +374,19 @@ func _make_simple(parts: Array, arrow_y: float) -> Node3D:
 	return root
 
 
+## Palissad av tre spetsade stockar.
 func _make_fence() -> Node3D:
-	var node := MeshInstance3D.new()
-	node.mesh = _fence_mesh
 	var root := Node3D.new()
-	node.position.y = 0.25
-	root.add_child(node)
+	for i in 3:
+		var x := (i - 1) * 0.31
+		var log := MeshInstance3D.new()
+		log.mesh = _log_mesh
+		log.position = Vector3(x, 0.375, 0)
+		root.add_child(log)
+		var tip := MeshInstance3D.new()
+		tip.mesh = _post_mesh
+		tip.position = Vector3(x, 0.89, 0)
+		root.add_child(tip)
 	return root
 
 
@@ -394,14 +399,33 @@ func _make_tower(type: String) -> Node3D:
 	root.add_child(base)
 	var top := MeshInstance3D.new()
 	top.mesh = _cannon_top_mesh if cannon else _tower_top_mesh
-	top.position.y = 0.65 if cannon else 0.85
+	top.position.y = 0.65 if cannon else 0.92
 	root.add_child(top)
 	return root
 
 
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
+	_update_mask(path)
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
 	for i in path.size():
 		mm.set_instance_transform(i, Transform3D(Basis(), cell_to_world(path[i]) + Vector3(0, 0.02, 0)))
+
+
+## Terrängmasken: väg i röd kanal, mineral i grön, metall i blå.
+func _update_mask(path: Array[Vector2i]) -> void:
+	var g := _world.grid
+	_mask_img.fill(Color(0, 0, 0, 1))
+	for y in g.height:
+		for x in g.width:
+			var ore := g.get_resource(Vector2i(x, y))
+			if ore == SimGrid.Ore.MINERAL:
+				_mask_img.set_pixel(x, y, Color(0, 1, 0, 1))
+			elif ore == SimGrid.Ore.METAL:
+				_mask_img.set_pixel(x, y, Color(0, 0, 1, 1))
+	for c in path:
+		var px := _mask_img.get_pixelv(c)
+		px.r = 1.0
+		_mask_img.set_pixelv(c, px)
+	_mask_tex.update(_mask_img)

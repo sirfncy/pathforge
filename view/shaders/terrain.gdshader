@@ -1,0 +1,80 @@
+// Målad terräng i Warcraft 3-anda: gräs med färgvariation, en jordväg där monstren
+// går och klippmark på noderna. Rutnätet syns bara nära muspekaren när man bygger.
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+
+uniform sampler2D mask : filter_linear, repeat_disable; // r = väg, g = mineral, b = metall
+uniform vec2 map_size = vec2(40.0, 30.0);
+uniform vec2 cursor = vec2(-100.0);
+uniform float grid_alpha = 0.0;
+
+varying vec3 wp;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 5; i++) {
+		v += a * noise(p);
+		p = p * 2.03 + vec2(17.0, 9.0);
+		a *= 0.5;
+	}
+	return v;
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = wp.xz;
+	float big = fbm(p * 0.18);
+	float mid = fbm(p * 0.9 + 13.0);
+	float fine = fbm(p * 5.0 + 31.0);
+
+	// Gräs: två gröna toner, torra fläckar och fin "penselstruktur".
+	vec3 grass_dark = vec3(0.07, 0.2, 0.04);
+	vec3 grass_light = vec3(0.17, 0.36, 0.07);
+	vec3 grass_dry = vec3(0.33, 0.36, 0.11);
+	vec3 col = mix(grass_dark, grass_light, smoothstep(0.3, 0.7, big));
+	col = mix(col, grass_dry, smoothstep(0.62, 0.8, mid) * 0.55);
+	col *= 0.82 + 0.36 * fine;
+
+	vec2 uv = p / map_size;
+	bool inside = uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0;
+	vec4 m = inside ? texture(mask, uv) : vec4(0.0);
+	float ragged = (mid - 0.5) * 0.6 + (fine - 0.5) * 0.25;
+
+	// Jordväg med fransig kant.
+	vec3 dirt = mix(vec3(0.25, 0.16, 0.08), vec3(0.4, 0.28, 0.15), fine);
+	col = mix(col, dirt, smoothstep(0.38, 0.6, m.r + ragged));
+
+	// Klippmark på noderna.
+	vec3 min_rock = mix(vec3(0.2, 0.24, 0.28), vec3(0.36, 0.45, 0.52), fine);
+	col = mix(col, min_rock, smoothstep(0.3, 0.55, m.g + ragged));
+	vec3 met_rock = mix(vec3(0.22, 0.13, 0.08), vec3(0.45, 0.26, 0.13), fine);
+	col = mix(col, met_rock, smoothstep(0.3, 0.55, m.b + ragged));
+
+	// Utanför spelplanen: mörkare, tätare mark så att planen syns tydligt.
+	if (!inside) {
+		vec2 out_d = max(max(-uv, uv - 1.0), vec2(0.0)) * map_size;
+		float d = max(out_d.x, out_d.y);
+		col = mix(col * 0.6, vec3(0.02, 0.05, 0.02), smoothstep(0.0, 6.0, d) * 0.85);
+	}
+
+	// Rutnät nära muspekaren när man bygger.
+	vec2 g = abs(fract(p + 0.5) - 0.5) / fwidth(p);
+	float line = 1.0 - min(min(g.x, g.y), 1.0);
+	float fade = grid_alpha * (1.0 - smoothstep(1.5, 5.5, distance(p, cursor))) * (inside ? 1.0 : 0.0);
+	col = mix(col, vec3(0.95, 0.95, 0.75), line * fade * 0.55);
+
+	ALBEDO = col;
+	ROUGHNESS = 1.0;
+}

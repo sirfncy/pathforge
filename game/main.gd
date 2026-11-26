@@ -11,10 +11,11 @@ var _grid_view: GridView
 var _monster_view: MonsterView
 var _combat_view: CombatView
 var _item_view: ItemView
-var _hud: Label
+var _hud: Label        ## övre panelen: våg och resurser
+var _hud_bottom: Label ## nedre panelen: bygge och info under musen
 var _banner: Label
 var _hover_cell: Variant = null
-var _build_kind: int = SimGrid.Cell.TOWER
+var _build_kind: int = SimGrid.Cell.EMPTY  ## EMPTY = inget valt (rutnätet dolt)
 var _build_tower: String = "gun"
 var _build_dir: int = 0
 
@@ -58,10 +59,8 @@ func _ready() -> void:
 	_grid_view.set_build_kind(_build_kind)
 
 	var layer := CanvasLayer.new()
-	_hud = Label.new()
-	_hud.position = Vector2(16, 12)
-	_hud.add_theme_font_size_override("font_size", 20)
-	layer.add_child(_hud)
+	_hud = _make_panel(layer, true)
+	_hud_bottom = _make_panel(layer, false)
 	_banner = Label.new()
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -115,25 +114,36 @@ func _build_demo() -> void:
 
 
 func _setup_environment() -> void:
+	# Varmt, klart dagsljus som i Warcraft 3: stark sol, blåaktigt fyllnadsljus, mjuka skuggor.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.01, 0.012, 0.02)
+	env.background_color = Color(0.04, 0.06, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.4, 0.45, 0.6)
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_color = Color(0.55, 0.62, 0.78)
+	env.ambient_light_energy = 0.32
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.85
+	env.ssao_enabled = true
+	env.ssao_radius = 0.6
+	env.ssao_intensity = 1.5
 	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.1
-	env.glow_hdr_threshold = 0.9
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 30, 0)
-	sun.light_energy = 0.9
+	sun.rotation_degrees = Vector3(-50, 20, 0)
+	sun.light_color = Color(1.0, 0.93, 0.8)
+	sun.light_energy = 1.05
 	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 120.0
 	add_child(sun)
 
 
@@ -161,6 +171,37 @@ func _process(delta: float) -> void:
 	_grid_view.set_hover(_hover_cell)
 
 
+## Panel i WC3-stil: mörkt, halvgenomskinligt trä med guldkant.
+func _make_panel(layer: CanvasLayer, top: bool) -> Label:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.07, 0.05, 0.86)
+	sb.border_color = Color(0.78, 0.62, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 6
+	panel.add_theme_stylebox_override("panel", sb)
+	if top:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+	else:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 19)
+	label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	panel.add_child(label)
+	layer.add_child(panel)
+	return label
+
+
 func _update_hud() -> void:
 	var started := world.waves_started()
 	var wave_txt := "Byggtid"
@@ -170,15 +211,19 @@ func _update_hud() -> void:
 	var next_txt := "Sista vågen"
 	if next >= 0:
 		next_txt = "Nästa våg (%s) om %d s" % [world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
-	var build_txt: String = KIND_NAMES[_build_kind]
+	var build_txt: String = KIND_NAMES.get(_build_kind, "inget valt")
 	if _build_kind == SimGrid.Cell.TOWER:
 		build_txt = SimTowerTypes.TYPES[_build_tower].name
 	if GridView.is_directional(_build_kind):
 		build_txt += " mot " + DIR_NAMES[_build_dir]
-	build_txt += "  (%s)" % _cost_text(world.cost_of(_build_kind, _build_tower))
-	_hud.text = "%s   |   %s\nLiv: %d/%d   Mineraler: %d   Metall: %d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 gevär  2 kanon  3 staket  4 band  5 gruva  6 fabrik   R vrid   klick på fabrik byter recept   högerklick ta bort\n%s" % [
-		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.stock(SimBuilding.Item.MINERAL), world.stock(SimBuilding.Item.METAL), world.killed, world.leaked,
-		world.flow.distance(world.spawn_cell) / 10.0, build_txt, _hover_info()]
+	if _build_kind != SimGrid.Cell.EMPTY:
+		build_txt += "  (%s)" % _cost_text(world.cost_of(_build_kind, _build_tower))
+	_hud.text = "%s     %s          Liv %d/%d     Mineraler %d     Metall %d     Dödade %d     Väglängd %.1f" % [
+		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.stock(SimBuilding.Item.MINERAL),
+		world.stock(SimBuilding.Item.METAL), world.killed, world.flow.distance(world.spawn_cell) / 10.0]
+	var info := _hover_info()
+	_hud_bottom.text = "Bygg: %s\n1 gevär   2 kanon   3 staket   4 band   5 gruva   6 fabrik      R vrid   Esc avmarkera   klick på fabrik byter recept   högerklick riv%s" % [
+		build_txt, ("\n" + info) if info != "" else ""]
 	match world.result:
 		SimWorld.Result.WON:
 			_banner.text = "SEGER\n[R] spela igen"
@@ -236,6 +281,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			_build_dir = (_build_dir + (3 if event.shift_pressed else 1)) % 4
 			_grid_view.set_build_dir(_build_dir)
+		elif event.keycode == KEY_ESCAPE:
+			_build_kind = SimGrid.Cell.EMPTY
+			_grid_view.set_build_kind(_build_kind)
 		elif BUILD_KEYS.has(event.keycode):
 			_build_kind = BUILD_KEYS[event.keycode][0]
 			if _build_kind == SimGrid.Cell.TOWER:
@@ -249,7 +297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if existing is SimFactory:
 				world.queue_command({"type": "set_recipe", "cell": _hover_cell,
 					"recipe": SimRecipes.next_recipe(existing.recipe)})
-			else:
+			elif _build_kind != SimGrid.Cell.EMPTY:
 				world.queue_command({"type": "build", "kind": _build_kind, "cell": _hover_cell,
 					"dir": _build_dir, "tower": _build_tower})
 		elif event.button_index == MOUSE_BUTTON_RIGHT:

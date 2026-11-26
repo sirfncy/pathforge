@@ -32,7 +32,7 @@ func setup(world: SimWorld) -> void:
 		mat.albedo_color = look.color
 		mat.emission_enabled = true
 		mat.emission = look.color
-		mat.emission_energy_multiplier = 0.9
+		mat.emission_energy_multiplier = 0.15
 		mesh.material = mat
 		_meshes.append(mesh)
 	_bar_bg = _bar_mesh(Color(0.05, 0.05, 0.05, 0.8), 0)

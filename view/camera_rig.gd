@@ -19,7 +19,7 @@ func _ready() -> void:
 	rotation_degrees = Vector3(-PITCH_DEG, YAW_DEG, 0)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 28.0
+	camera.size = 22.0
 	camera.near = 0.1
 	camera.far = 300.0
 	camera.position = Vector3(0, 0, 100)
