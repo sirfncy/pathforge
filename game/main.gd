@@ -4,7 +4,7 @@ extends Node3D
 
 const MAX_TICKS_PER_FRAME := 15  # skydd mot "spiral of death" vid lagg (räcker till 3× fart)
 const SPEEDS := [1, 2, 3]
-const DIR_NAMES := ["öst", "syd", "väst", "norr"]
+const DIR_NAMES := ["east", "south", "west", "north"]
 
 var world: SimWorld
 var _accum := 0.0
@@ -110,9 +110,6 @@ func _connect_hud() -> void:
 	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
 	_hud.quit_pressed.connect(func(): get_tree().quit())
 	_hud.next_wave_pressed.connect(_call_next_wave)
-	_hud.minimap_jump.connect(func(p: Vector2):
-		_rig.position.x = clampf(p.x, _rig.bounds_min.x, _rig.bounds_max.x)
-		_rig.position.z = clampf(p.y, _rig.bounds_min.y, _rig.bounds_max.y))
 
 
 ## Testlabyrint med två färdiga produktionskedjor (nod -> gruva -> band -> fabrik -> band -> torn).
@@ -232,7 +229,6 @@ func _process(delta: float) -> void:
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
-	_hud.minimap.set_camera_quad(_rig.ground_quad())
 	_hud.refresh({
 		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode,
 		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
@@ -247,10 +243,10 @@ func _hover_info() -> String:
 	var c: Vector2i = _hover_cell
 	var id := BuildCatalog.id_for(world, c)
 	if id != "":
-		return "%s – klicka för att se mer." % BuildCatalog.by_id(id).name
+		return "%s – click for details." % BuildCatalog.by_id(id).name
 	match world.grid.get_resource(c):
-		SimGrid.Ore.MINERAL: return "Mineralnod – bygg en gruva här."
-		SimGrid.Ore.METAL: return "Metallnod – bygg en gruva här."
+		SimGrid.Ore.MINERAL: return "Mineral node – build a mine here."
+		SimGrid.Ore.METAL: return "Metal node – build a mine here."
 	return ""
 
 
@@ -303,12 +299,12 @@ func _call_next_wave() -> void:
 
 func _toggle_pause() -> void:
 	_paused = not _paused
-	_hud.show_toast("Pausat" if _paused else "Fortsätter", false)
+	_hud.show_toast("Paused" if _paused else "Resumed", false)
 
 
 func _cycle_speed(step: int) -> void:
 	_speed_index = posmod(_speed_index + step, SPEEDS.size())
-	_hud.show_toast("Hastighet %d×" % SPEEDS[_speed_index], false)
+	_hud.show_toast("Speed %d×" % SPEEDS[_speed_index], false)
 
 
 # ------------------------------------------------------------------ bygga
@@ -323,13 +319,13 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	var reason := ""
 	var on_node := world.grid.get_resource(c) != SimGrid.Ore.NONE
 	if e.kind == SimGrid.Cell.MINER and not on_node:
-		reason = "Gruvor måste stå på en nod."
+		reason = "Mines must be built on a node."
 	elif e.kind != SimGrid.Cell.MINER and on_node:
-		reason = "Noder är bara till för gruvor."
+		reason = "Nodes are reserved for mines."
 	elif not world.can_afford(e.kind, e.tower):
-		reason = "Inte tillräckligt med råvaror i fabrikerna."
+		reason = "Not enough resources in your factories."
 	elif not world.can_build(c, e.kind):
-		reason = "Det skulle stänga vägen för monstren."
+		reason = "That would block the monsters' path."
 	if reason != "":
 		if not quiet:
 			_hud.show_toast(reason)

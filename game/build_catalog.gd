@@ -4,23 +4,23 @@ extends RefCounted
 ## id används för ikoner och val; kind/tower skickas till simuleringen.
 
 const ENTRIES: Array[Dictionary] = [
-	{"id": "gun", "name": "Gevärstorn", "kind": SimGrid.Cell.TOWER, "tower": "gun", "key": KEY_1,
-		"desc": "Skjuter pilar mot monstret närmast utgången. Tar ammo från band."},
-	{"id": "cannon", "name": "Kanontorn", "kind": SimGrid.Cell.TOWER, "tower": "cannon", "key": KEY_2,
-		"desc": "Långsamma kanonkulor som skadar alla monster runt träffen. Tar granater."},
-	{"id": "fence", "name": "Staket", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_3,
-		"desc": "Förlänger monstrens väg. Kan aldrig stänga den helt. Dra för att bygga en rad."},
-	{"id": "belt", "name": "Band", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_4,
-		"desc": "Flyttar råvaror och ammo. Dra för att bygga; riktningen följer musen."},
-	{"id": "miner", "name": "Gruva", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_5,
-		"desc": "Byggs på en nod och bryter mineraler eller metall åt det håll den pekar."},
-	{"id": "factory", "name": "Fabrik", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_6,
-		"desc": "Gör om råvaror till ammo. Klicka på fabriken och välj recept i panelen."},
+	{"id": "gun", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "gun", "key": KEY_1,
+		"desc": "Shoots arrows at the monster closest to the exit. Takes ammo from belts."},
+	{"id": "cannon", "name": "Cannon Tower", "kind": SimGrid.Cell.TOWER, "tower": "cannon", "key": KEY_2,
+		"desc": "Slow cannonballs that damage every monster around the impact. Takes shells."},
+	{"id": "fence", "name": "Fence", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_3,
+		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
+	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_4,
+		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
+	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_5,
+		"desc": "Built on a node. Extracts minerals or metal in the direction it faces."},
+	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_6,
+		"desc": "Turns resources into ammo. Click the factory and choose a recipe in the panel."},
 ]
 
 const ITEM_NAMES := {
-	SimBuilding.Item.MINERAL: "Mineraler", SimBuilding.Item.METAL: "Metall",
-	SimBuilding.Item.AMMO: "Ammo", SimBuilding.Item.SHELL: "Granater",
+	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.METAL: "Metal",
+	SimBuilding.Item.AMMO: "Ammo", SimBuilding.Item.SHELL: "Shells",
 }
 ## Nyckel för ikonen till ett föremål.
 const ITEM_ICON := {

@@ -12,7 +12,7 @@ const RECIPES := {
 		"out": SimBuilding.Item.AMMO, "out_count": 4, "ticks": 20,
 	},
 	"shell": {
-		"name": "Granater",
+		"name": "Shells",
 		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.METAL: 1},
 		"out": SimBuilding.Item.SHELL, "out_count": 2, "ticks": 40,
 	},

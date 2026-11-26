@@ -18,7 +18,6 @@ signal demolish_selected
 signal restart_pressed
 signal quit_pressed
 signal next_wave_pressed
-signal minimap_jump(world_xz: Vector2)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -31,7 +30,6 @@ var _pause_btn: Button
 var _speed_btn: Button
 var _mute_btn: Button
 var _next_wave_btn: Button
-var minimap: Minimap
 
 # Nedre delen
 var _info_panel: PanelContainer
@@ -64,7 +62,6 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top_bar()
-	_build_minimap()
 	_build_info_panel()
 	_build_command_card()
 	_build_overlays()
@@ -102,73 +99,77 @@ func open_build_menu(open: bool) -> void:
 
 # ---------------------------------------------------------------- övre fältet
 
+## Kompakt resursfält uppe i högra hörnet: våg, resurser och små knappar på en rad.
 func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 8)
+	var sb := UiTheme.panel_box()
+	sb.content_margin_left = 10
+	sb.content_margin_right = 6
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	sb.shadow_size = 3
+	bar.add_theme_stylebox_override("panel", sb)
+	bar.anchor_left = 1.0
+	bar.anchor_right = 1.0
+	bar.offset_right = -6
+	bar.offset_top = 6
+	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
 
 	var waves := VBoxContainer.new()
-	waves.add_theme_constant_override("separation", 0)
+	waves.add_theme_constant_override("separation", -4)
 	_wave_label = Label.new()
-	_wave_label.add_theme_font_size_override("font_size", 20)
+	_wave_label.add_theme_font_size_override("font_size", 14)
 	_wave_label.add_theme_color_override("font_color", UiTheme.GOLD)
 	_next_label = Label.new()
-	_next_label.add_theme_font_size_override("font_size", 14)
+	_next_label.add_theme_font_size_override("font_size", 11)
 	_next_label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	waves.add_child(_wave_label)
 	waves.add_child(_next_label)
-	waves.custom_minimum_size.x = 300
 	row.add_child(waves)
-	_next_wave_btn = _small_button("Nästa våg nu", "Kalla in nästa våg direkt [N]", func(): next_wave_pressed.emit())
-	_next_wave_btn.custom_minimum_size = Vector2(130, 36)
+	_next_wave_btn = _small_button("»", "Call the next wave now [N]", func(): next_wave_pressed.emit())
 	row.add_child(_next_wave_btn)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
+	row.add_child(VSeparator.new())
 	for key in ["item_mineral", "item_metal", "lives", "kills"]:
 		row.add_child(_resource_chip(key))
-	var spacer2 := Control.new()
-	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer2)
-
-	_pause_btn = _small_button("Paus", "Pausa/fortsätt [Mellanslag]", func(): pause_toggled.emit())
-	_speed_btn = _small_button("1×", "Spelhastighet [+]", func(): speed_cycled.emit())
-	_mute_btn = _small_button("Ljud", "Ljud på/av [M]", func(): mute_toggled.emit())
-	var help := _small_button("?", "Kortkommandon [H]", toggle_help)
-	var menu := _small_button("Meny", "Meny [F10]", toggle_menu)
+	row.add_child(VSeparator.new())
+	_pause_btn = _small_button("II", "Pause/resume [Space]", func(): pause_toggled.emit())
+	_speed_btn = _small_button("1×", "Game speed [+]", func(): speed_cycled.emit())
+	_mute_btn = _small_button("♪", "Sound on/off [M]", func(): mute_toggled.emit())
+	var help := _small_button("?", "Shortcuts [H]", toggle_help)
+	var menu := _small_button("≡", "Menu [F10]", toggle_menu)
 	for b in [_pause_btn, _speed_btn, _mute_btn, help, menu]:
 		row.add_child(b)
 
 
 func _resource_chip(key: String) -> Control:
 	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 3)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(30, 30)
+	icon.custom_minimum_size = Vector2(18, 18)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var symbol := Label.new()  # används tills ikonerna finns, och för liv/dödade
-	symbol.add_theme_font_size_override("font_size", 20)
+	symbol.add_theme_font_size_override("font_size", 14)
 	match key:
 		"lives":
 			symbol.text = "♥"
 			symbol.add_theme_color_override("font_color", Color(0.95, 0.3, 0.3))
-			box.tooltip_text = "Liv. Varje monster som tar sig ut kostar ett."
+			box.tooltip_text = "Lives. Every monster that escapes costs one."
 		"kills":
 			symbol.text = "☠"
-			box.tooltip_text = "Dödade monster"
+			box.tooltip_text = "Monsters killed"
 		"item_mineral":
-			box.tooltip_text = "Mineraler i fabrikernas lager. Betalar torn och blir ammo."
+			box.tooltip_text = "Minerals stored in your factories. Pays for towers and becomes ammo."
 		"item_metal":
-			box.tooltip_text = "Metall i fabrikernas lager. Behövs till kanontorn och granater."
+			box.tooltip_text = "Metal stored in your factories. Needed for cannon towers and shells."
 	var label := Label.new()
-	label.add_theme_font_size_override("font_size", 20)
-	label.custom_minimum_size.x = 56
+	label.add_theme_font_size_override("font_size", 14)
+	label.custom_minimum_size.x = 26
 	box.add_child(icon)
 	box.add_child(symbol)
 	box.add_child(label)
@@ -181,7 +182,8 @@ func _small_button(text: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(54, 36)
+	b.custom_minimum_size = Vector2(24, 22)
+	b.add_theme_font_size_override("font_size", 13)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	return b
@@ -189,29 +191,11 @@ func _small_button(text: String, tip: String, cb: Callable) -> Button:
 
 # ------------------------------------------------------------ informationspanel
 
-func _build_minimap() -> void:
-	var panel := PanelContainer.new()
-	panel.anchor_top = 1.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = 10
-	panel.offset_bottom = -10
-	panel.offset_top = -10
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var sb := UiTheme.panel_box()
-	sb.set_content_margin_all(6)
-	panel.add_theme_stylebox_override("panel", sb)
-	add_child(panel)
-	minimap = Minimap.new()
-	minimap.setup(_world)
-	minimap.jump.connect(func(p: Vector2): minimap_jump.emit(p))
-	panel.add_child(minimap)
-
-
 func _build_info_panel() -> void:
 	_info_panel = PanelContainer.new()
 	_info_panel.anchor_top = 1.0
 	_info_panel.anchor_bottom = 1.0
-	_info_panel.offset_left = 10 + _world.grid.width * Minimap.CELL + 12 + 10
+	_info_panel.offset_left = 10
 	_info_panel.offset_bottom = -10
 	_info_panel.offset_top = -10
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -283,19 +267,19 @@ func _fill_info_overview() -> void:
 		var started := _world.waves_started()
 		if started < _world.waves.size():
 			var w: Dictionary = _world.waves[started]
-			head.text = "Nästa våg: %s" % w.name
-			line.text = "%d monster · %d HP · %s" % [w.count, w.hp, _speed_word(w.speed)]
+			head.text = "Next wave: %s" % w.name
+			line.text = "%d monsters · %d HP · %s" % [w.count, w.hp, _speed_word(w.speed)]
 		else:
-			head.text = "Sista vågen"
-			line.text = "Håll ut!"
-		hint.text = hover_text if hover_text != "" else "Bygg gruvor på noderna, dra band till en fabrik och vidare till tornen. Klicka på en byggnad för att se den."
+			head.text = "Final wave"
+			line.text = "Hold the line!"
+		hint.text = hover_text if hover_text != "" else "Build mines on the nodes, run belts to a factory and on to your towers. Click a building to inspect it."
 
 
 func _speed_word(speed: int) -> String:
-	if speed >= 90: return "mycket snabba"
-	if speed >= 70: return "snabba"
-	if speed >= 50: return "normal fart"
-	return "långsamma"
+	if speed >= 90: return "very fast"
+	if speed >= 70: return "fast"
+	if speed >= 50: return "normal speed"
+	return "slow"
 
 
 func _fill_info_building(cell: Vector2i) -> void:
@@ -316,8 +300,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 	var demolish := Button.new()
-	demolish.text = "Riv"
-	demolish.tooltip_text = "Riv byggnaden [Delete]"
+	demolish.text = "Demolish"
+	demolish.tooltip_text = "Demolish this building [Delete]"
 	demolish.focus_mode = Control.FOCUS_NONE
 	demolish.pressed.connect(func(): demolish_selected.emit())
 	header.add_child(demolish)
@@ -335,14 +319,14 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_info_refresh = func(_h: String) -> void:
 			var belt := _world.buildings.get(cell) as SimBelt
 			if belt != null:
-				l.text = "Bär: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "inget") if belt.item != SimBuilding.Item.NONE else "inget")
+				l.text = "Carrying: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "nothing") if belt.item != SimBuilding.Item.NONE else "nothing")
 
 
 ## Fabriken som i Satisfactory: receptval överst, råvaror till vänster, produkt till höger.
 func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	var recipes := HBoxContainer.new()
 	recipes.add_theme_constant_override("separation", 6)
-	recipes.add_child(_small("Recept:"))
+	recipes.add_child(_small("Recipe:"))
 	for rid in SimRecipes.ORDER:
 		var r: Dictionary = SimRecipes.RECIPES[rid]
 		var btn := Button.new()
@@ -369,13 +353,13 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 36))
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", -2)
-		col.add_child(_small("%s · %d per sats" % [BuildCatalog.ITEM_NAMES[item], r.inputs[item]], UiTheme.TEXT))
+		col.add_child(_small("%s · %d per batch" % [BuildCatalog.ITEM_NAMES[item], r.inputs[item]], UiTheme.TEXT))
 		var stock := _small("")
 		col.add_child(stock)
 		row.add_child(col)
 		inputs.add_child(row)
 		in_labels[item] = stock
-	flow.add_child(_framed(inputs, "IN"))
+	flow.add_child(_framed(inputs, "INPUT"))
 
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -388,7 +372,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	bar.custom_minimum_size = Vector2(110, 14)
 	bar.show_percentage = false
 	bar.max_value = r.ticks
-	var secs := _small("%.1f s per sats" % (r.ticks / float(SimWorld.TICK_RATE)))
+	var secs := _small("%.1f s per batch" % (r.ticks / float(SimWorld.TICK_RATE)))
 	var rate := _small("%d / min" % roundi(60.0 * SimWorld.TICK_RATE / r.ticks * r.out_count))
 	for c in [arrow, bar, secs, rate]:
 		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -398,11 +382,11 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	var out := HBoxContainer.new()
 	out.add_child(_icon_rect(BuildCatalog.ITEM_ICON[r.out], 48))
 	var ocol := VBoxContainer.new()
-	ocol.add_child(_small("%s · %d per sats" % [BuildCatalog.ITEM_NAMES[r.out], r.out_count], UiTheme.TEXT))
+	ocol.add_child(_small("%s · %d per batch" % [BuildCatalog.ITEM_NAMES[r.out], r.out_count], UiTheme.TEXT))
 	var olabel := _small("")
 	ocol.add_child(olabel)
 	out.add_child(ocol)
-	flow.add_child(_framed(out, "UT"))
+	flow.add_child(_framed(out, "OUTPUT"))
 	_info_box.add_child(flow)
 
 	var warn := _small("", UiTheme.BAD)
@@ -414,15 +398,15 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		for item in in_labels:
 			var have := fac.stock(item)
 			var lab: Label = in_labels[item]
-			lab.text = "I lager: %d / %d" % [have, SimFactory.INPUT_MAX]
+			lab.text = "Stored: %d / %d" % [have, SimFactory.INPUT_MAX]
 			lab.add_theme_color_override("font_color", UiTheme.TEXT_DIM if have > 0 else UiTheme.BAD)
 		bar.value = fac.progress
-		olabel.text = "Klara: %d / %d" % [fac.output, SimFactory.OUTPUT_MAX]
+		olabel.text = "Ready: %d / %d" % [fac.output, SimFactory.OUTPUT_MAX]
 		var out_b: SimBuilding = _world.buildings.get(fac.front())
 		if out_b == null:
-			warn.text = "Inget band eller torn framför fabriken – produkterna stannar i lagret."
+			warn.text = "No belt or tower in front of the factory – products stay in storage."
 		elif fac.output >= SimFactory.OUTPUT_MAX:
-			warn.text = "Utlagret är fullt."
+			warn.text = "Output storage is full."
 		else:
 			warn.text = ""
 
@@ -453,8 +437,8 @@ func _fill_tower(t: SimTower) -> void:
 	col.add_child(bar)
 	row.add_child(col)
 	_info_box.add_child(row)
-	var stats := _small("Skada %d%s · Räckvidd %.1f rutor · %.1f skott/s" % [
-		t.damage, " i område" if t.splash > 0 else "", t.range_units / float(SimWorld.UNIT),
+	var stats := _small("Damage %d%s · Range %.1f tiles · %.1f shots/s" % [
+		t.damage, " (area)" if t.splash > 0 else "", t.range_units / float(SimWorld.UNIT),
 		SimWorld.TICK_RATE / float(t.cooldown_ticks)], UiTheme.TEXT)
 	_info_box.add_child(stats)
 	var warn := _small("", UiTheme.BAD)
@@ -465,7 +449,7 @@ func _fill_tower(t: SimTower) -> void:
 			return
 		ammo_l.text = "%s: %d / %d" % [BuildCatalog.ITEM_NAMES[tw.ammo_item], tw.ammo, SimTower.AMMO_MAX]
 		bar.value = tw.ammo
-		warn.text = "Slut på ammo! Dra ett band hit från en fabrik." if tw.ammo == 0 and not _world.infinite_ammo else ""
+		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
 
 
 func _fill_miner(m: SimMiner) -> void:
@@ -474,7 +458,7 @@ func _fill_miner(m: SimMiner) -> void:
 	row.add_theme_constant_override("separation", 10)
 	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[m.item], 40))
 	var col := VBoxContainer.new()
-	col.add_child(_small("Bryter %s · %d / min" % [BuildCatalog.ITEM_NAMES[m.item].to_lower(),
+	col.add_child(_small("Mining %s · %d / min" % [BuildCatalog.ITEM_NAMES[m.item].to_lower(),
 		60 * SimWorld.TICK_RATE / SimMiner.INTERVAL], UiTheme.TEXT))
 	var buf := _small("")
 	col.add_child(buf)
@@ -486,8 +470,8 @@ func _fill_miner(m: SimMiner) -> void:
 		var mn := _world.buildings.get(cell) as SimMiner
 		if mn == null:
 			return
-		buf.text = "I lager: %d / %d" % [mn.buffer, SimMiner.BUFFER_MAX]
-		warn.text = "Lagret är fullt – inget tar emot framför gruvan." if mn.buffer >= SimMiner.BUFFER_MAX else ""
+		buf.text = "Stored: %d / %d" % [mn.buffer, SimMiner.BUFFER_MAX]
+		warn.text = "Storage full – nothing accepts items in front of the mine." if mn.buffer >= SimMiner.BUFFER_MAX else ""
 
 
 # -------------------------------------------------------------- kommandopanel
@@ -507,7 +491,7 @@ func _build_command_card() -> void:
 	var v := VBoxContainer.new()
 	_card_panel.add_child(v)
 	var top := HBoxContainer.new()
-	_card_title = _title("Kommandon")
+	_card_title = _title("Commands")
 	_card_title.add_theme_font_size_override("font_size", 18)
 	top.add_child(_card_title)
 	var sp := Control.new()
@@ -529,20 +513,20 @@ func _fill_command_card() -> void:
 		c.queue_free()
 	_build_cards.clear()
 	if _build_menu_open:
-		_card_title.text = "Bygg"
+		_card_title.text = "Build"
 		for e in BuildCatalog.ENTRIES:
 			var card := _build_card(e)
 			_build_cards[e.id] = card
 			_card_grid.add_child(card)
-		_card_grid.add_child(_command_button("Tillbaka", "Esc", "Stäng byggmenyn", func(): cancel_pressed.emit()))
+		_card_grid.add_child(_command_button("Back", "Esc", "Close the build menu", func(): cancel_pressed.emit()))
 	else:
-		_card_title.text = "Kommandon"
-		_card_grid.add_child(_command_button("Bygg", "B", "Öppna byggmenyn", func(): open_build_menu(true)))
-		_card_grid.add_child(_command_button("Riv", "X", "Riv byggnader: klicka eller dra över dem", func(): demolish_toggled.emit()))
-		_card_grid.add_child(_command_button("Vrid", "R", "Vrid nästa byggnad (Shift+R åt andra hållet)", func(): rotate_pressed.emit()))
-		_card_grid.add_child(_command_button("Paus", "Space", "Pausa eller fortsätt", func(): pause_toggled.emit()))
-		_card_grid.add_child(_command_button("Fart", "+", "Växla spelhastighet 1× / 2× / 3×", func(): speed_cycled.emit()))
-		_card_grid.add_child(_command_button("Hjälp", "H", "Visa kortkommandon", toggle_help))
+		_card_title.text = "Commands"
+		_card_grid.add_child(_command_button("Build", "B", "Open the build menu", func(): open_build_menu(true)))
+		_card_grid.add_child(_command_button("Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
+		_card_grid.add_child(_command_button("Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
+		_card_grid.add_child(_command_button("Pause", "Space", "Pause or resume", func(): pause_toggled.emit()))
+		_card_grid.add_child(_command_button("Speed", "+", "Cycle game speed 1× / 2× / 3×", func(): speed_cycled.emit()))
+		_card_grid.add_child(_command_button("Help", "H", "Show shortcuts", toggle_help))
 
 
 func _command_button(text: String, key: String, tip: String, cb: Callable) -> Button:
@@ -581,7 +565,7 @@ func _build_card(e: Dictionary) -> Button:
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost := _world.cost_of(e.kind, e.tower)
 	if cost.is_empty():
-		var free := _small("Gratis", UiTheme.GOOD)
+		var free := _small("Free", UiTheme.GOOD)
 		free.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price.add_child(free)
 	for item in cost:
@@ -608,7 +592,7 @@ func _build_card(e: Dictionary) -> Button:
 func _build_overlays() -> void:
 	_toast = Label.new()
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.offset_top = 86
+	_toast.offset_top = 60
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 22)
@@ -637,38 +621,42 @@ func _build_overlays() -> void:
 	_end_title.add_theme_font_size_override("font_size", 56)
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ev.add_child(_end_title)
-	var again := _small_button("Spela igen", "[R]", func(): restart_pressed.emit())
+	var again := _small_button("Play again", "[R]", func(): restart_pressed.emit())
 	again.custom_minimum_size = Vector2(220, 48)
+	again.add_theme_font_size_override("font_size", 17)
 	ev.add_child(again)
 	_end_panel.add_child(ev)
 
 	_menu_panel = _center_panel()
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 10)
-	mv.add_child(_title("Meny"))
-	for spec in [["Fortsätt", toggle_menu], ["Starta om", func(): restart_pressed.emit()],
-			["Kortkommandon", _help_from_menu],
-			["Avsluta", func(): quit_pressed.emit()]]:
+	mv.add_child(_title("Menu"))
+	for spec in [["Resume", toggle_menu], ["Restart", func(): restart_pressed.emit()],
+			["Shortcuts", _help_from_menu],
+			["Quit", func(): quit_pressed.emit()]]:
 		var b := _small_button(spec[0], "", spec[1])
 		b.custom_minimum_size = Vector2(240, 44)
+		b.add_theme_font_size_override("font_size", 17)
 		mv.add_child(b)
 	_menu_panel.add_child(mv)
 
 	_help_panel = _center_panel()
 	var hv := VBoxContainer.new()
-	hv.add_child(_title("Kortkommandon"))
+	hv.add_child(_title("Shortcuts"))
 	var txt := Label.new()
-	txt.text = """B  byggmeny        1–6  välj byggnad direkt        N  nästa våg nu
-R  vrid  (Shift+R åt andra hållet)
-Dra med vänster musknapp  bygg band/staket i en rad
-X  rivläge        Delete  riv vald byggnad
-Högerklick / Esc  avbryt bygge eller val
-Mellanslag  paus        +  / −  spelhastighet
-WASD / pilar / musen mot kanten / mittenknapp  flytta kameran
-Mushjul  zooma        M  ljud av/på        F10  meny"""
+	txt.text = """B  build menu        1–6  pick a building        N  call next wave
+R  rotate  (Shift+R the other way)
+Drag with left mouse  build belts/fences in a line
+X  demolish mode        Delete  demolish selected building
+Right click / Esc  cancel building or selection
+Space  pause        +  /  −  game speed
+WASD / arrows / mouse at screen edge / middle mouse  move camera
+Mouse wheel  zoom        M  sound on/off        F10  menu"""
 	txt.add_theme_font_size_override("font_size", 17)
 	hv.add_child(txt)
-	var close := _small_button("Stäng", "[H]", toggle_help)
+	var close := _small_button("Close", "[H]", toggle_help)
+	close.custom_minimum_size = Vector2(120, 36)
+	close.add_theme_font_size_override("font_size", 17)
 	hv.add_child(close)
 	_help_panel.add_child(hv)
 
@@ -707,30 +695,30 @@ func _on_icons_ready() -> void:
 ## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
 func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
-	_wave_label.text = "Byggtid" if started == 0 else "Våg %d / %d · %s" % [started, _world.waves.size(), _world.waves[started - 1].name]
+	_wave_label.text = "Build phase" if started == 0 else "Wave %d/%d · %s" % [started, _world.waves.size(), _world.waves[started - 1].name]
 	var next := _world.ticks_to_next_wave()
 	if next >= 0:
-		_next_label.text = "Nästa: %s om %d s" % [_world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
+		_next_label.text = "%s in %d s" % [_world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
 		_next_label.add_theme_color_override("font_color", UiTheme.BAD if next < 5 * SimWorld.TICK_RATE else UiTheme.TEXT_DIM)
 	else:
-		_next_label.text = "Sista vågen"
+		_next_label.text = "Final wave"
 	_res.item_mineral.label.text = str(_world.stock(SimBuilding.Item.MINERAL))
 	_res.item_metal.label.text = str(_world.stock(SimBuilding.Item.METAL))
 	_res.lives.label.text = "%d" % _world.lives
 	_res.lives.label.add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	_res.kills.label.text = str(_world.killed)
 
-	_pause_btn.text = "Spela" if state.paused else "Paus"
+	_pause_btn.text = "▶" if state.paused else "II"
 	_next_wave_btn.disabled = next < 0 or _world.result != SimWorld.Result.PLAYING
 	_speed_btn.text = "%d×" % state.speed
-	_mute_btn.text = "Tyst" if state.muted else "Ljud"
+	_mute_btn.text = "×" if state.muted else "♪"
 
 	match state.mode:
 		"build":
 			var e := BuildCatalog.by_id(state.build_id)
-			_mode_label.text = "Bygger: %s" % e.get("name", "")
+			_mode_label.text = "Building: %s" % e.get("name", "")
 		"demolish":
-			_mode_label.text = "Rivläge"
+			_mode_label.text = "Demolish mode"
 		_:
 			_mode_label.text = ""
 
@@ -757,18 +745,18 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
 	if started > _last_wave:
 		_last_wave = started
-		_wave_banner.text = "Våg %d: %s" % [started, _world.waves[started - 1].name]
+		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
 		_wave_banner_time = 3.0
 	_wave_banner_time = maxf(_wave_banner_time - delta, 0.0)
 	_wave_banner.modulate.a = clampf(_wave_banner_time / 0.8, 0.0, 1.0)
 
 	match _world.result:
 		SimWorld.Result.WON:
-			_end_title.text = "Seger!"
+			_end_title.text = "Victory!"
 			_end_title.add_theme_color_override("font_color", UiTheme.GOOD)
 			_end_panel.visible = true
 		SimWorld.Result.LOST:
-			_end_title.text = "Förlust"
+			_end_title.text = "Defeat"
 			_end_title.add_theme_color_override("font_color", UiTheme.BAD)
 			_end_panel.visible = true
 		_:
