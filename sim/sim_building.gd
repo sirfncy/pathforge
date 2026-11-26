@@ -6,7 +6,7 @@ extends RefCounted
 ## Föremål flyttas mellan byggnader med accept(): en byggnad "erbjuder" ett föremål
 ## till rutan framför sig, och mottagaren svarar om den tar emot det.
 
-enum Item { NONE = 0, MINERAL = 1, AMMO = 2 }
+enum Item { NONE = 0, MINERAL = 1, AMMO = 2, METAL = 3, SHELL = 4 }
 
 ## Riktningar i samma ordning som rotationsindex 0..3: öst, syd, väst, norr.
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]

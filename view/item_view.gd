@@ -15,8 +15,17 @@ func setup(world: SimWorld) -> void:
 	ammo.radius = 0.08
 	ammo.height = 0.3
 	ammo.material = _glow(Color(1.0, 0.6, 0.15), 2.0)
+	var metal := BoxMesh.new()
+	metal.size = Vector3(0.26, 0.14, 0.18)
+	metal.material = _glow(Color(0.95, 0.55, 0.25), 1.2)
+	var shell := SphereMesh.new()
+	shell.radius = 0.13
+	shell.height = 0.26
+	shell.material = _glow(Color(1.0, 0.25, 0.15), 2.0)
 	_add(SimBuilding.Item.MINERAL, mineral)
 	_add(SimBuilding.Item.AMMO, ammo)
+	_add(SimBuilding.Item.METAL, metal)
+	_add(SimBuilding.Item.SHELL, shell)
 
 
 func _glow(c: Color, e: float) -> StandardMaterial3D:

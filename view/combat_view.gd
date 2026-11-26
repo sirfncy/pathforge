@@ -58,6 +58,9 @@ func play_events(events: Array[Dictionary]) -> void:
 		match e.type:
 			"kill":
 				_burst(at, Color(1.0, 0.35, 0.1) * 4.0, 40, 3.0)
+			"splash":
+				var r: float = e.radius / float(SimWorld.UNIT)
+				_burst(at, Color(1.0, 0.45, 0.15) * 5.0, 50, r * 4.0)
 			"hit":
 				_burst(at, Color(1.0, 0.8, 0.4) * 3.0, 6, 1.5)
 			"leak":

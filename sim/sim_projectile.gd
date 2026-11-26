@@ -6,6 +6,7 @@ var id: int
 var target_id: int
 var damage: int
 var speed: int          ## enheter per tick
+var splash: int = 0     ## radie för områdesskada vid träff
 var pos: Vector2i
 var prev_pos: Vector2i
 

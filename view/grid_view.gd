@@ -26,6 +26,10 @@ var _tower_base_mesh: CylinderMesh
 var _tower_top_mesh: SphereMesh
 var _range_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
+var _build_tower: String = "gun"
+var _gun_range: float
+var _cannon_top_mesh: SphereMesh
+var _cannon_base_mesh: CylinderMesh
 var _build_dir: int = 0
 var _ghost_arrow: MeshInstance3D
 var _arrow_mesh: PrismMesh
@@ -85,6 +89,15 @@ func setup(world: SimWorld) -> void:
 	tmat.emission = Color(1.0, 0.55, 0.15)
 	tmat.emission_energy_multiplier = 3.0
 	_tower_top_mesh.material = tmat
+	_cannon_base_mesh = CylinderMesh.new()
+	_cannon_base_mesh.top_radius = 0.38
+	_cannon_base_mesh.bottom_radius = 0.46
+	_cannon_base_mesh.height = 0.5
+	_cannon_base_mesh.material = _mat(Color(0.4, 0.3, 0.28), 0.0)
+	_cannon_top_mesh = SphereMesh.new()
+	_cannon_top_mesh.radius = 0.28
+	_cannon_top_mesh.height = 0.4
+	_cannon_top_mesh.material = _mat(Color(1.0, 0.25, 0.15), 2.5)
 
 	_tower_empty_mat = StandardMaterial3D.new()
 	_tower_empty_mat.albedo_color = Color(0.25, 0.2, 0.2)
@@ -126,7 +139,8 @@ func setup(world: SimWorld) -> void:
 
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
-	var r := SimTower.new(0, Vector2i.ZERO).range_units / float(SimWorld.UNIT)
+	var r := SimTowerTypes.TYPES.gun.range / float(SimWorld.UNIT)
+	_gun_range = r
 	ring.inner_radius = r - 0.04
 	ring.outer_radius = r + 0.04
 	ring.rings = 64
@@ -180,23 +194,34 @@ func _mat(color: Color, glow: float) -> StandardMaterial3D:
 ## Mineralnoder ritas som små kristaller. Positionerna är fasta per ruta (inte slump),
 ## så det ser likadant ut varje gång.
 func _add_ore_crystals() -> void:
-	var crystal := PrismMesh.new()
-	crystal.size = Vector3(0.16, 0.4, 0.16)
-	crystal.material = _mat(Color(0.25, 0.85, 1.0), 1.4)
-	var ground := PlaneMesh.new()
-	ground.size = Vector2(1.0, 1.0)
-	var gmat := StandardMaterial3D.new()
-	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gmat.albedo_color = Color(0.05, 0.18, 0.25)
-	ground.material = gmat
+	var looks := {
+		SimGrid.Ore.MINERAL: [Color(0.25, 0.85, 1.0), Color(0.05, 0.18, 0.25)],
+		SimGrid.Ore.METAL: [Color(0.95, 0.55, 0.25), Color(0.22, 0.12, 0.06)],
+	}
+	var crystals := {}
+	var grounds := {}
+	for ore in looks:
+		var crystal := PrismMesh.new()
+		crystal.size = Vector3(0.16, 0.4, 0.16) if ore == SimGrid.Ore.MINERAL else Vector3(0.28, 0.22, 0.28)
+		crystal.material = _mat(looks[ore][0], 1.4)
+		crystals[ore] = crystal
+		var ground := PlaneMesh.new()
+		ground.size = Vector2(1.0, 1.0)
+		var gmat := StandardMaterial3D.new()
+		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gmat.albedo_color = looks[ore][1]
+		ground.material = gmat
+		grounds[ore] = ground
 	var g := _world.grid
 	for y in g.height:
 		for x in g.width:
 			var c := Vector2i(x, y)
-			if g.get_resource(c) != SimGrid.Ore.MINERAL:
+			var ore := g.get_resource(c)
+			if not crystals.has(ore):
 				continue
+			var crystal: Mesh = crystals[ore]
 			var patch := MeshInstance3D.new()
-			patch.mesh = ground
+			patch.mesh = grounds[ore]
 			patch.position = cell_to_world(c) + Vector3(0, 0.005, 0)
 			add_child(patch)
 			for k in 3:
@@ -231,8 +256,9 @@ static func world_to_cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.z))
 
 
-func set_build_kind(kind: int) -> void:
+func set_build_kind(kind: int, tower_type: String = "gun") -> void:
 	_build_kind = kind
+	_build_tower = tower_type
 
 
 func set_build_dir(dir: int) -> void:
@@ -255,14 +281,21 @@ func set_hover(c: Variant) -> void:
 		return
 	_hover.visible = true
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
-	var show_range: bool = _build_kind == SimGrid.Cell.TOWER or _world.grid.get_cell(c) == SimGrid.Cell.TOWER
-	_range_ring.visible = show_range
+	var existing: SimBuilding = _world.buildings.get(c)
+	var range_type := ""
+	if existing is SimTower:
+		range_type = existing.type
+	elif _build_kind == SimGrid.Cell.TOWER and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY:
+		range_type = _build_tower
+	_range_ring.visible = range_type != ""
+	if range_type != "":
+		_range_ring.scale = Vector3.ONE * (SimTowerTypes.TYPES[range_type].range / float(SimWorld.UNIT)) / _gun_range
 	_range_ring.position = cell_to_world(c) + Vector3(0, 0.03, 0)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	_ghost_arrow.visible = empty and is_directional(_build_kind)
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
-	var ok := not empty or (_world.can_build(c, _build_kind) and _world.can_afford(_build_kind))
+	var ok := not empty or (_world.can_build(c, _build_kind) and _world.can_afford(_build_kind, _build_tower))
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
@@ -278,7 +311,10 @@ func sync() -> void:
 			var cell := g.get_cell(c)
 			var b: SimBuilding = _world.buildings.get(c)
 			# Nyckel: byggnadens id (nytt id = ny byggnad, även om typen är samma).
-			var key: int = b.id if b != null else (-1 if cell == SimGrid.Cell.FENCE else 0)
+			# Fabriker byggs om när receptet byts, så att färgen följer med.
+			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else "")
+			if b is SimFactory:
+				key += ":" + b.recipe
 			var node: Node3D = _cell_nodes.get(c)
 			if node != null and node.get_meta("key") != key:
 				node.queue_free()
@@ -286,7 +322,7 @@ func sync() -> void:
 				_tower_tops.erase(c)
 				node = null
 			if node == null and cell != SimGrid.Cell.EMPTY:
-				node = _make_building(cell, c)
+				node = _make_building(cell, c, b)
 				node.set_meta("key", key)
 				node.position = cell_to_world(c)
 				if b != null:
@@ -304,12 +340,12 @@ func draw() -> void:
 		top.material_override = _tower_empty_mat if empty else null
 
 
-func _make_building(kind: int, c: Vector2i) -> Node3D:
+func _make_building(kind: int, c: Vector2i, b: SimBuilding) -> Node3D:
 	match kind:
 		SimGrid.Cell.FENCE:
 			return _make_fence()
 		SimGrid.Cell.TOWER:
-			var t := _make_tower()
+			var t := _make_tower(b.type if b is SimTower else "gun")
 			_tower_tops[c] = t.get_child(1)
 			return t
 		SimGrid.Cell.BELT:
@@ -317,7 +353,10 @@ func _make_building(kind: int, c: Vector2i) -> Node3D:
 		SimGrid.Cell.MINER:
 			return _make_simple([[_miner_mesh, 0.225], [_miner_top_mesh, 0.6]], 0.47)
 		SimGrid.Cell.FACTORY:
-			return _make_simple([[_factory_mesh, 0.35], [_factory_top_mesh, 0.76]], 0.72)
+			var f := _make_simple([[_factory_mesh, 0.35], [_factory_top_mesh, 0.76]], 0.72)
+			if b is SimFactory and b.recipe == "shell":
+				(f.get_child(1) as MeshInstance3D).material_override = _mat(Color(1.0, 0.3, 0.2), 2.5)
+			return f
 	return Node3D.new()
 
 
@@ -346,15 +385,16 @@ func _make_fence() -> Node3D:
 	return root
 
 
-func _make_tower() -> Node3D:
+func _make_tower(type: String) -> Node3D:
+	var cannon := type == "cannon"
 	var root := Node3D.new()
 	var base := MeshInstance3D.new()
-	base.mesh = _tower_base_mesh
-	base.position.y = 0.35
+	base.mesh = _cannon_base_mesh if cannon else _tower_base_mesh
+	base.position.y = 0.25 if cannon else 0.35
 	root.add_child(base)
 	var top := MeshInstance3D.new()
-	top.mesh = _tower_top_mesh
-	top.position.y = 0.85
+	top.mesh = _cannon_top_mesh if cannon else _tower_top_mesh
+	top.position.y = 0.65 if cannon else 0.85
 	root.add_child(top)
 	return root
 

@@ -10,7 +10,6 @@ const TICK_SECONDS := 1.0 / TICK_RATE
 const UNIT := 1000  # positionsenheter per ruta (fixpunkt, inga flyttal i simuleringen)
 
 const START_LIVES := 20
-const TOWER_COST := 10  ## mineraler, tas från fabrikernas lager
 
 enum Result { PLAYING, WON, LOST }
 
@@ -56,48 +55,63 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	_recompute_flow()
 
 
-## Mineralnoder: några 2x2-fält spridda över banan, bort från in- och utgången.
-## Spelarens kassa: alla mineraler som ligger i fabrikernas lager.
-func minerals() -> int:
+## Noder: 2x2-fält spridda över banan. Sex med mineraler, tre med metall.
+func _place_default_nodes() -> void:
+	for frac in [Vector2(0.15, 0.2), Vector2(0.15, 0.75), Vector2(0.45, 0.1),
+			Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.75, 0.7)]:
+		_place_node(frac, SimGrid.Ore.MINERAL)
+	for frac in [Vector2(0.3, 0.6), Vector2(0.6, 0.35), Vector2(0.9, 0.85)]:
+		_place_node(frac, SimGrid.Ore.METAL)
+
+
+func _place_node(frac: Vector2, ore: int) -> void:
+	var o := Vector2i(int(frac.x * grid.width), int(frac.y * grid.height))
+	for dy in 2:
+		for dx in 2:
+			var c := o + Vector2i(dx, dy)
+			if grid.in_bounds(c) and c != spawn_cell and c != exit_cell:
+				grid.set_resource(c, ore)
+
+
+## Spelarens kassa av en råvara: allt som ligger i fabrikernas lager.
+func stock(item: int) -> int:
 	var n := 0
 	for b in buildings.values():
 		if b is SimFactory:
-			n += b.input
+			n += b.stock(item)
 	return n
 
 
-func cost_of(kind: int) -> int:
+func minerals() -> int:
+	return stock(SimBuilding.Item.MINERAL)
+
+
+## Kostnad som {föremål: antal}. Bara torn kostar.
+func cost_of(kind: int, tower_type: String = "gun") -> Dictionary:
 	if kind == SimGrid.Cell.TOWER and not free_towers:
-		return TOWER_COST
-	return 0
+		return SimTowerTypes.TYPES.get(tower_type, SimTowerTypes.TYPES.gun).cost
+	return {}
 
 
-func can_afford(kind: int) -> bool:
-	return minerals() >= cost_of(kind)
+func can_afford(kind: int, tower_type: String = "gun") -> bool:
+	var cost := cost_of(kind, tower_type)
+	for item in cost:
+		if stock(item) < cost[item]:
+			return false
+	return true
 
 
-## Dra mineraler från fabrikerna i byggordning.
-func _pay(amount: int) -> void:
-	for b in buildings.values():
-		if amount <= 0:
-			return
-		if b is SimFactory:
-			var take := mini(b.input, amount)
-			b.input -= take
-			amount -= take
-
-
-func _place_default_nodes() -> void:
-	var w := grid.width
-	var h := grid.height
-	for frac in [Vector2(0.15, 0.2), Vector2(0.15, 0.75), Vector2(0.45, 0.1),
-			Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.75, 0.7)]:
-		var o := Vector2i(int(frac.x * w), int(frac.y * h))
-		for dy in 2:
-			for dx in 2:
-				var c := o + Vector2i(dx, dy)
-				if grid.in_bounds(c) and c != spawn_cell and c != exit_cell:
-					grid.set_resource(c, SimGrid.Ore.MINERAL)
+## Dra råvaror från fabrikerna i byggordning.
+func _pay(cost: Dictionary) -> void:
+	for item in cost:
+		var amount: int = cost[item]
+		for b in buildings.values():
+			if amount <= 0:
+				break
+			if b is SimFactory:
+				var take := mini(b.stock(item), amount)
+				b.inputs[item] -= take
+				amount -= take
 
 
 static func cell_center(c: Vector2i) -> Vector2i:
@@ -180,7 +194,11 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
-			_build(cmd.cell, cmd.kind, cmd.get("dir", 0))
+			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
+		"set_recipe":
+			var f: SimBuilding = buildings.get(cmd.cell)
+			if f is SimFactory:
+				f.set_recipe(cmd.recipe)
 		"place_fence":
 			_build(cmd.cell, SimGrid.Cell.FENCE)
 		"place_tower":
@@ -197,21 +215,23 @@ func _apply(cmd: Dictionary) -> void:
 			push_warning("Okänt kommando: %s" % cmd)
 
 
-func _build(c: Vector2i, kind: int, dir: int = 0) -> void:
-	if not can_build(c, kind) or not can_afford(kind):
+func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") -> void:
+	if not can_build(c, kind) or not can_afford(kind, tower_type):
 		return
-	_pay(cost_of(kind))
+	_pay(cost_of(kind, tower_type))
 	grid.set_cell(c, kind)
 	var b: SimBuilding = null
 	match kind:
 		SimGrid.Cell.TOWER:
-			var t := SimTower.new(_new_id(), c, dir)
+			var t := SimTower.new(_new_id(), c, dir, tower_type)
 			towers.append(t)
 			b = t
 		SimGrid.Cell.BELT:
 			b = SimBelt.new(_new_id(), c, dir)
 		SimGrid.Cell.MINER:
-			b = SimMiner.new(_new_id(), c, dir)
+			var m := SimMiner.new(_new_id(), c, dir)
+			m.item = SimBuilding.Item.METAL if grid.get_resource(c) == SimGrid.Ore.METAL else SimBuilding.Item.MINERAL
+			b = m
 		SimGrid.Cell.FACTORY:
 			b = SimFactory.new(_new_id(), c, dir)
 	if b != null:
@@ -301,8 +321,16 @@ func _move_projectiles() -> void:
 		var dist := isqrt(delta.x * delta.x + delta.y * delta.y)
 		if dist <= p.speed:
 			p.pos = target.pos
-			target.hp -= p.damage
-			events.append({"type": "hit", "pos": target.pos})
+			if p.splash > 0:
+				var r2 := p.splash * p.splash
+				for m in monsters:
+					var d := m.pos - p.pos
+					if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
+						m.hp -= p.damage
+				events.append({"type": "splash", "pos": p.pos, "radius": p.splash})
+			else:
+				target.hp -= p.damage
+				events.append({"type": "hit", "pos": target.pos})
 			continue
 		p.pos += delta * p.speed / dist
 		flying.append(p)
@@ -331,7 +359,9 @@ func _fire_towers() -> void:
 				best = m
 				best_rem = rem
 		if best != null:
-			projectiles.append(SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed))
+			var shot := SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed)
+			shot.splash = t.splash
+			projectiles.append(shot)
 			t.cooldown = t.cooldown_ticks
 			if not infinite_ammo:
 				t.ammo -= 1
@@ -361,7 +391,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, minerals()]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

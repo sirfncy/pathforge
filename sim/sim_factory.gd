@@ -1,37 +1,63 @@
 class_name SimFactory
 extends SimBuilding
-## Fabrik med ett recept. Tar emot mineraler från alla sidor, lagrar dem,
-## gör om dem till ammo och lämnar ammo till rutan framför sig.
-## Recept just nu: 1 mineral -> 3 ammo på 20 ticks.
-## Mineralerna i fabrikernas lager är också spelarens kassa: torn betalas därifrån.
+## Fabrik med ett recept (se SimRecipes). Tar emot de föremål receptet behöver
+## från alla sidor utom framsidan, lagrar dem, tillverkar och lämnar produkten framåt.
+## Råvarorna i fabrikernas lager är också spelarens kassa: torn betalas därifrån.
 
-const INPUT_MAX := 100
+const INPUT_MAX := 100   ## per föremålstyp
 const OUTPUT_MAX := 30
-const CRAFT_TICKS := 20
-const AMMO_PER_MINERAL := 3
 
-var input: int = 0     ## lagrade mineraler
-var output: int = 0    ## färdig ammo som väntar på att lämnas ut
+var recipe: String = "ammo"
+var inputs := {Item.MINERAL: 0, Item.METAL: 0}  ## lager per råvara
+var output: int = 0      ## färdiga produkter som väntar på att lämnas ut
 var progress: int = 0
 
 
+func get_recipe() -> Dictionary:
+	return SimRecipes.RECIPES[recipe]
+
+
+## Byter recept. Råvaror ligger kvar i lagret; färdiga produkter av den gamla sorten försvinner.
+func set_recipe(name: String) -> void:
+	if not SimRecipes.RECIPES.has(name) or name == recipe:
+		return
+	recipe = name
+	output = 0
+	progress = 0
+
+
+func stock(item: int) -> int:
+	return inputs.get(item, 0)
+
+
 func accept(item: int, from_cell: Vector2i) -> bool:
-	if item != Item.MINERAL or input >= INPUT_MAX or from_cell == front():
+	if from_cell == front() or not get_recipe().inputs.has(item):
 		return false
-	input += 1
+	if stock(item) >= INPUT_MAX:
+		return false
+	inputs[item] = stock(item) + 1
+	return true
+
+
+func _has_inputs(r: Dictionary) -> bool:
+	for item in r.inputs:
+		if stock(item) < r.inputs[item]:
+			return false
 	return true
 
 
 func tick(world: SimWorld) -> void:
-	if input > 0 and output + AMMO_PER_MINERAL <= OUTPUT_MAX:
+	var r := get_recipe()
+	if _has_inputs(r) and output + r.out_count <= OUTPUT_MAX:
 		progress += 1
-		if progress >= CRAFT_TICKS:
+		if progress >= r.ticks:
 			progress = 0
-			input -= 1
-			output += AMMO_PER_MINERAL
-	if output > 0 and push_front(world, Item.AMMO):
+			for item in r.inputs:
+				inputs[item] -= r.inputs[item]
+			output += r.out_count
+	if output > 0 and push_front(world, r.out):
 		output -= 1
 
 
 func state() -> Array:
-	return [id, cell, dir, input, output, progress]
+	return [id, cell, dir, recipe, stock(Item.MINERAL), stock(Item.METAL), output, progress]

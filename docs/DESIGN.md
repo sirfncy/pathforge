@@ -36,7 +36,7 @@ Mac först. Single player nu, multiplayer senare.
   Heltalskoordinater på rutnätet. Allt som ändrar spelets tillstånd går genom simuleringen.
 - `view/` – noder som läser `SimWorld` och ritar. Får aldrig ändra simuleringens tillstånd direkt.
 - `game/` – limmet: `main.gd` äger `SimWorld`, driver den i fast tick och skickar spelarens kommandon in.
-- `tests/` – headless-tester av simuleringen: `godot --headless --script res://tests/run_tests.gd`.
+- `tests/` – headless-tester av simuleringen: `./tests/run.sh` (misslyckas även vid skriptfel).
 
 ## Beslut
 - **Pathing (2026-11-26):** fri bana med fast ingång och utgång. Ett gemensamt flödesfält
@@ -58,3 +58,8 @@ Mac först. Single player nu, multiplayer senare.
 - **Byggkostnad (2026-11-26):** torn kostar mineraler (10 st). Gruvor, band, fabriker och staket
   är gratis. Spelarens kassa är mineralerna i fabrikernas lager, så torn och ammo konkurrerar om
   samma mineraler. Inget startkapital och inga pengar tillbaka när man river.
+- **Recept och torntyper (2026-11-26):** andra resursen är metall (egna noder). Produkterna är
+  ammo för olika torntyper: gevärstorn tar ammo (1 mineral -> 3 ammo), kanontorn tar granater
+  (1 mineral + 1 metall -> 2 granater) och gör områdesskada. Receptet byts genom att klicka på
+  fabriken; råvaror ligger kvar, färdiga produkter av gammal sort försvinner. Kanontorn kostar
+  15 mineraler + 10 metall. Recept i `sim/sim_recipes.gd`, torntyper i `sim/sim_tower_types.gd`.

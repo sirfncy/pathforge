@@ -15,11 +15,18 @@ var _hud: Label
 var _banner: Label
 var _hover_cell: Variant = null
 var _build_kind: int = SimGrid.Cell.TOWER
+var _build_tower: String = "gun"
 var _build_dir: int = 0
 
+## Tangent -> [byggtyp, torntyp]
 const BUILD_KEYS := {
-	KEY_1: SimGrid.Cell.TOWER, KEY_2: SimGrid.Cell.FENCE, KEY_3: SimGrid.Cell.BELT,
-	KEY_4: SimGrid.Cell.MINER, KEY_5: SimGrid.Cell.FACTORY,
+	KEY_1: [SimGrid.Cell.TOWER, "gun"], KEY_2: [SimGrid.Cell.TOWER, "cannon"],
+	KEY_3: [SimGrid.Cell.FENCE, ""], KEY_4: [SimGrid.Cell.BELT, ""],
+	KEY_5: [SimGrid.Cell.MINER, ""], KEY_6: [SimGrid.Cell.FACTORY, ""],
+}
+const ITEM_NAMES := {
+	SimBuilding.Item.MINERAL: "mineraler", SimBuilding.Item.METAL: "metall",
+	SimBuilding.Item.AMMO: "ammo", SimBuilding.Item.SHELL: "granater",
 }
 const KIND_NAMES := {
 	SimGrid.Cell.TOWER: "Torn", SimGrid.Cell.FENCE: "Staket", SimGrid.Cell.BELT: "Band",
@@ -95,8 +102,16 @@ func _build_demo() -> void:
 		[C.BELT, Vector2i(9, 21), 3], [C.TOWER, Vector2i(9, 20), 0],
 		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
 		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1], [C.TOWER, Vector2i(8, 10), 0],
+		# Kanonkedja: metall + mineraler -> granatfabrik -> kanontorn.
+		[C.MINER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
+		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
+		[C.MINER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
+		[C.BELT, Vector2i(15, 25), 2], [C.BELT, Vector2i(14, 25), 3], [C.BELT, Vector2i(14, 24), 3],
+		[C.BELT, Vector2i(14, 23), 2], [C.BELT, Vector2i(12, 23), 1],
 	]:
 		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
+	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "cannon"})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(13, 23), "recipe": "shell"})
 
 
 func _setup_environment() -> void:
@@ -156,12 +171,13 @@ func _update_hud() -> void:
 	if next >= 0:
 		next_txt = "Nästa våg (%s) om %d s" % [world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
 	var build_txt: String = KIND_NAMES[_build_kind]
+	if _build_kind == SimGrid.Cell.TOWER:
+		build_txt = SimTowerTypes.TYPES[_build_tower].name
 	if GridView.is_directional(_build_kind):
 		build_txt += " mot " + DIR_NAMES[_build_dir]
-	var cost := world.cost_of(_build_kind)
-	build_txt += "  (%d mineraler)" % cost if cost > 0 else "  (gratis)"
-	_hud.text = "%s   |   %s\nLiv: %d/%d   Mineraler: %d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 torn  2 staket  3 band  4 gruva  5 fabrik   R vrid   högerklick ta bort\n%s" % [
-		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.minerals(), world.killed, world.leaked,
+	build_txt += "  (%s)" % _cost_text(world.cost_of(_build_kind, _build_tower))
+	_hud.text = "%s   |   %s\nLiv: %d/%d   Mineraler: %d   Metall: %d   Dödade: %d   Läckta: %d   Väglängd: %.1f\nBygg: %s\n1 gevär  2 kanon  3 staket  4 band  5 gruva  6 fabrik   R vrid   klick på fabrik byter recept   högerklick ta bort\n%s" % [
+		wave_txt, next_txt, world.lives, SimWorld.START_LIVES, world.stock(SimBuilding.Item.MINERAL), world.stock(SimBuilding.Item.METAL), world.killed, world.leaked,
 		world.flow.distance(world.spawn_cell) / 10.0, build_txt, _hover_info()]
 	match world.result:
 		SimWorld.Result.WON:
@@ -183,16 +199,33 @@ func _hover_info() -> String:
 	var c: Vector2i = _hover_cell
 	var b: SimBuilding = world.buildings.get(c)
 	if b is SimTower:
-		return "Torn: ammo %d/%d" % [b.ammo, SimTower.AMMO_MAX]
+		return "%s: %s %d/%d" % [SimTowerTypes.TYPES[b.type].name, ITEM_NAMES[b.ammo_item], b.ammo, SimTower.AMMO_MAX]
 	if b is SimMiner:
-		return "Gruva: %d mineraler i lager, %d/min" % [b.buffer, 60 * SimWorld.TICK_RATE / SimMiner.INTERVAL]
+		return "Gruva: %d %s i lager, %d/min" % [b.buffer, ITEM_NAMES[b.item], 60 * SimWorld.TICK_RATE / SimMiner.INTERVAL]
 	if b is SimFactory:
-		return "Fabrik (1 mineral -> %d ammo): %d mineraler in, %d ammo ut" % [SimFactory.AMMO_PER_MINERAL, b.input, b.output]
+		var r: Dictionary = b.get_recipe()
+		var parts := []
+		for item in r.inputs:
+			parts.append("%d %s" % [r.inputs[item], ITEM_NAMES[item]])
+		return "Fabrik, recept %s: %s -> %d %s   |   lager: %d mineraler, %d metall, %d klara" % [
+			r.name, " + ".join(parts), r.out_count, ITEM_NAMES[r.out],
+			b.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.METAL), b.output]
 	if b is SimBelt:
 		return "Band mot %s" % DIR_NAMES[b.dir]
 	if world.grid.get_resource(c) == SimGrid.Ore.MINERAL:
 		return "Mineralnod (bygg en gruva här)"
+	if world.grid.get_resource(c) == SimGrid.Ore.METAL:
+		return "Metallnod (bygg en gruva här)"
 	return ""
+
+
+func _cost_text(cost: Dictionary) -> String:
+	if cost.is_empty():
+		return "gratis"
+	var parts := []
+	for item in cost:
+		parts.append("%d %s" % [cost[item], ITEM_NAMES[item]])
+	return ", ".join(parts)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -204,12 +237,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_dir = (_build_dir + (3 if event.shift_pressed else 1)) % 4
 			_grid_view.set_build_dir(_build_dir)
 		elif BUILD_KEYS.has(event.keycode):
-			_build_kind = BUILD_KEYS[event.keycode]
-			_grid_view.set_build_kind(_build_kind)
+			_build_kind = BUILD_KEYS[event.keycode][0]
+			if _build_kind == SimGrid.Cell.TOWER:
+				_build_tower = BUILD_KEYS[event.keycode][1]
+			_grid_view.set_build_kind(_build_kind, _build_tower)
 	if _hover_cell == null:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			world.queue_command({"type": "build", "kind": _build_kind, "cell": _hover_cell, "dir": _build_dir})
+			var existing: SimBuilding = world.buildings.get(_hover_cell)
+			if existing is SimFactory:
+				world.queue_command({"type": "set_recipe", "cell": _hover_cell,
+					"recipe": SimRecipes.next_recipe(existing.recipe)})
+			else:
+				world.queue_command({"type": "build", "kind": _build_kind, "cell": _hover_cell,
+					"dir": _build_dir, "tower": _build_tower})
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			world.queue_command({"type": "remove", "cell": _hover_cell})

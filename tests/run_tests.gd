@@ -2,6 +2,7 @@ extends SceneTree
 ## Kör: godot --headless --path . --script res://tests/run_tests.gd
 
 var _failures := 0
+var _checks := 0
 
 
 func _init() -> void:
@@ -41,8 +42,17 @@ func _init() -> void:
 	_test_tower_costs_minerals()
 	_test_logistics_are_free()
 	_test_payment_spans_factories()
+	_test_metal_nodes_and_miner()
+	_test_shell_recipe_needs_both()
+	_test_switch_recipe_keeps_inputs()
+	_test_cannon_needs_shells_not_ammo()
+	_test_cannon_costs_metal()
+	_test_splash_hits_group()
+	if _checks == 0:
+		_failures += 1
+		print("FEL: inga kontroller kördes (kompileringsfel?)")
 	if _failures == 0:
-		print("ALLA TESTER OK")
+		print("ALLA TESTER OK (%d kontroller)" % _checks)
 	else:
 		print("%d TEST(ER) MISSLYCKADES" % _failures)
 	quit(1 if _failures > 0 else 0)
@@ -71,6 +81,7 @@ func _factory_world() -> SimWorld:
 
 
 func _check(cond: bool, msg: String) -> void:
+	_checks += 1
 	if not cond:
 		_failures += 1
 		print("FEL: ", msg)
@@ -418,7 +429,7 @@ func _test_full_chain_feeds_tower() -> void:
 	_check(tower.ammo > 0, "tornet ska ha fått ammo, hade %d" % tower.ammo)
 	# 20 s / 1,5 s per mineral ≈ 13 mineraler ≈ 39 ammo, men tornet rymmer bara 20.
 	_check(tower.ammo == SimTower.AMMO_MAX, "tornet ska vara fullt efter 20 s, hade %d" % tower.ammo)
-	_check(factory.output > 0 or factory.input > 0, "överskottet ska ligga kvar i fabriken")
+	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "överskottet ska ligga kvar i fabriken")
 
 
 func _test_tower_needs_ammo() -> void:
@@ -473,7 +484,7 @@ func _test_tower_costs_minerals() -> void:
 	_check(w.minerals() == 0, "ny värld ska ha 0 mineraler")
 	_check(not w.buildings.has(Vector2i(6, 6)), "torn ska inte gå att bygga utan mineraler")
 	var f: SimFactory = w.buildings[Vector2i(2, 2)]
-	f.input = SimWorld.TOWER_COST + 3
+	f.inputs[SimBuilding.Item.MINERAL] = 13
 	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
 	w.step()
 	_check(w.buildings.has(Vector2i(6, 6)), "torn ska byggas när kassan räcker")
@@ -502,7 +513,100 @@ func _test_payment_spans_factories() -> void:
 	w.step()
 	var a: SimFactory = w.buildings[Vector2i(2, 2)]
 	var b: SimFactory = w.buildings[Vector2i(2, 6)]
-	a.input = 4
-	b.input = 8
-	w._pay(SimWorld.TOWER_COST)
-	_check(a.input == 0 and b.input == 2, "betalningen ska tas från flera fabriker (%d, %d)" % [a.input, b.input])
+	a.inputs[SimBuilding.Item.MINERAL] = 4
+	b.inputs[SimBuilding.Item.MINERAL] = 8
+	w._pay({SimBuilding.Item.MINERAL: 10})
+	_check(a.stock(SimBuilding.Item.MINERAL) == 0 and b.stock(SimBuilding.Item.MINERAL) == 2, "betalningen ska tas från flera fabriker (%d, %d)" % [a.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.MINERAL)])
+
+
+const MIN := SimBuilding.Item.MINERAL
+const MET := SimBuilding.Item.METAL
+
+
+func _test_metal_nodes_and_miner() -> void:
+	var w := SimWorld.new(40, 30)
+	var metal := 0
+	for y in 30:
+		for x in 40:
+			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.METAL:
+				metal += 1
+	_check(metal == 12, "standardbanan ska ha 3 metallnoder à 2x2, hade %d rutor" % metal)
+	var fw := _factory_world()
+	fw.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.METAL)
+	_build(fw, SimGrid.Cell.MINER, Vector2i(2, 2))
+	fw.step()
+	_check((fw.buildings[Vector2i(2, 2)] as SimMiner).item == MET, "gruva på metallnod ska ge metall")
+
+
+func _test_shell_recipe_needs_both() -> void:
+	var f := SimFactory.new(1, Vector2i(5, 5))
+	f.set_recipe("shell")
+	_check(f.accept(MET, Vector2i(4, 5)), "granatfabrik tar emot metall")
+	_check(f.accept(MIN, Vector2i(4, 5)), "granatfabrik tar emot mineraler")
+	_check(not f.accept(SimBuilding.Item.AMMO, Vector2i(4, 5)), "men inte ammo")
+	var g := SimFactory.new(2, Vector2i(5, 5))
+	_check(not g.accept(MET, Vector2i(4, 5)), "ammofabrik tar inte emot metall")
+	var w := _factory_world()
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 5))
+	w.step()
+	var wf: SimFactory = w.buildings[Vector2i(5, 5)]
+	w.queue_command({"type": "set_recipe", "cell": Vector2i(5, 5), "recipe": "shell"})
+	w.step()
+	wf.inputs[MIN] = 5
+	for i in 100:
+		w.step()
+	_check(wf.output == 0, "granater kräver metall också")
+	wf.inputs[MET] = 1
+	for i in 50:
+		w.step()
+	_check(wf.output == 2 and wf.stock(MIN) == 4 and wf.stock(MET) == 0, "1 mineral + 1 metall = 2 granater")
+
+
+func _test_switch_recipe_keeps_inputs() -> void:
+	var f := SimFactory.new(1, Vector2i(5, 5))
+	f.inputs[MIN] = 7
+	f.output = 5
+	f.set_recipe("shell")
+	_check(f.stock(MIN) == 7, "råvaror ska ligga kvar vid receptbyte")
+	_check(f.output == 0, "gamla produkter ska försvinna")
+	_check(SimRecipes.next_recipe("ammo") == "shell" and SimRecipes.next_recipe("shell") == "ammo", "klick bläddrar runt bland recepten")
+
+
+func _test_cannon_needs_shells_not_ammo() -> void:
+	var t := SimTower.new(1, Vector2i(3, 3), 0, "cannon")
+	_check(not t.accept(SimBuilding.Item.AMMO, Vector2i(2, 3)), "kanon tar inte vanlig ammo")
+	_check(t.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "kanon tar granater")
+	var g := SimTower.new(2, Vector2i(3, 3))
+	_check(not g.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "gevär tar inte granater")
+
+
+func _test_cannon_costs_metal() -> void:
+	var w := _factory_world()
+	w.free_towers = false
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
+	w.step()
+	var f: SimFactory = w.buildings[Vector2i(2, 2)]
+	f.set_recipe("shell")  # så att fabriken inte äter mineraler till ammo
+	f.inputs[MIN] = 40
+	_check(not w.can_afford(SimGrid.Cell.TOWER, "cannon"), "kanon kräver metall")
+	_check(w.can_afford(SimGrid.Cell.TOWER, "gun"), "gevär kräver bara mineraler")
+	f.inputs[MET] = 10
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 8), "tower": "cannon"})
+	w.step()
+	var t: SimTower = w.buildings.get(Vector2i(8, 8))
+	_check(t != null and t.type == "cannon", "kanontornet ska byggas")
+	_check(f.stock(MET) <= 0 and f.stock(MIN) <= 25, "kostnaden ska dras i båda råvarorna")
+
+
+func _test_splash_hits_group() -> void:
+	var w := _w(20, 11)
+	var a := SimMonster.new(500, Vector2i(10, 5), 0)
+	var b := SimMonster.new(501, Vector2i(11, 5), 0)
+	var c := SimMonster.new(502, Vector2i(15, 5), 0)
+	w.monsters = [a, b, c]
+	var p := SimProjectile.new(900, SimWorld.cell_center(Vector2i(10, 5)), 500, 30, 100)
+	p.splash = 1300
+	w.projectiles.append(p)
+	w._move_projectiles()
+	_check(a.hp == 70 and b.hp == 70, "monster nära träffen ska skadas (%d, %d)" % [a.hp, b.hp])
+	_check(c.hp == 100, "monster långt bort ska inte skadas")

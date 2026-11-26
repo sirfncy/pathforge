@@ -4,7 +4,7 @@ extends RefCounted
 ## Koordinater är heltal (Vector2i). Cell (0,0) är i hörnet.
 
 enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5 }
-enum Ore { NONE = 0, MINERAL = 1 }
+enum Ore { NONE = 0, MINERAL = 1, METAL = 2 }
 
 var width: int
 var height: int
