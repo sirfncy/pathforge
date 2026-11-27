@@ -4,7 +4,7 @@ extends RefCounted
 ## id is used for icons and selection; kind/tower are passed to the simulation.
 
 const ENTRIES: Array[Dictionary] = [
-	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Town",
+	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Special",
 		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock mineral mines and tower upgrades."},
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
@@ -25,7 +25,7 @@ const ENTRIES: Array[Dictionary] = [
 ]
 
 ## Build menu sections, in order.
-const CATEGORIES: Array[String] = ["Town", "Logistics", "Production", "Defense"]
+const CATEGORIES: Array[String] = ["Logistics", "Production", "Defense", "Special"]
 ## The hotkey bar at the bottom shows the categories (keys 1–4); picking one opens a row
 ## with its buildings above the bar.
 const CATEGORY_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]

@@ -848,12 +848,6 @@ func _fill_command_card() -> void:
 ## category opens a row with its buildings just above the bar.
 func _build_hotbar() -> void:
 	_hotbar_tip = Label.new()
-	_hotbar_tip.anchor_left = 0.5
-	_hotbar_tip.anchor_right = 0.5
-	_hotbar_tip.anchor_top = 1.0
-	_hotbar_tip.anchor_bottom = 1.0
-	_hotbar_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hotbar_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hotbar_tip.add_theme_font_override("font", UiTheme.title_font())
 	_hotbar_tip.add_theme_font_size_override("font_size", 22)
 	_hotbar_tip.add_theme_constant_override("outline_size", 8)
@@ -868,8 +862,7 @@ func _build_hotbar() -> void:
 	bar.add_child(row)
 	for i in BuildCatalog.CATEGORIES.size():
 		var cat: String = BuildCatalog.CATEGORIES[i]
-		var first: Dictionary = BuildCatalog.in_category(cat)[0]
-		var b := _slot_button(first.id, str(i + 1), cat)
+		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
 		b.custom_minimum_size = Vector2(76, 60)
 		b.pressed.connect(func(): open_category(cat))
 		_cat_btns[cat] = b
@@ -898,16 +891,24 @@ func _bottom_panel(bottom: float) -> PanelContainer:
 	return p
 
 
-## Square button with an icon, a small key hint and its name shown above the bar on hover.
-func _slot_button(icon_id: String, key: String, name: String) -> Button:
+## Square button with a building picture (or a drawn glyph), a small key hint, and its
+## name shown centred above it on hover.
+func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(60, 60)
 	b.focus_mode = Control.FOCUS_NONE
-	var ic := _icon_rect(icon_id, 50)
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
-	ic.set_meta("icon_id", icon_id)
-	b.add_child(ic)
+	if glyph != "":
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(GlyphIcon.new(glyph, 30))
+		b.add_child(center)
+	else:
+		var ic := _icon_rect(icon_id, 50)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+		ic.set_meta("icon_id", icon_id)
+		b.add_child(ic)
 	if key != "":
 		var k := _hotkey_label(key)
 		k.add_theme_font_size_override("font_size", 12)
@@ -915,7 +916,10 @@ func _slot_button(icon_id: String, key: String, name: String) -> Button:
 		b.add_child(k)
 	b.mouse_entered.connect(func():
 		_hotbar_tip.text = name
-		_hotbar_tip.offset_bottom = -158 if _cat_panel.visible else -84
+		_hotbar_tip.reset_size()
+		# Centred just above the hovered button.
+		var r := b.get_global_rect()
+		_hotbar_tip.global_position = Vector2(r.get_center().x - _hotbar_tip.size.x / 2.0, r.position.y - _hotbar_tip.size.y - 12.0)
 		_hotbar_tip.visible = true)
 	b.mouse_exited.connect(func(): _hotbar_tip.visible = false)
 	return b
@@ -1340,7 +1344,8 @@ func _on_icons_ready() -> void:
 	for b in _cat_btns.values() + _hotbar_slots.values():
 		for c in b.get_children():
 			if c is TextureRect:
-				c.texture = _thumbs.get_icon(c.get_meta("icon_id"))
+				if c.has_meta("icon_id"):
+					c.texture = _thumbs.get_icon(c.get_meta("icon_id"))
 	_fill_build_window(_build_list)
 
 

@@ -31,10 +31,59 @@ func _draw() -> void:
 			"back": _back(o, s, c, w_add)
 			"pause": _pause(o, s, c, w_add)
 			"play": _play(o, s, c, w_add)
+			"logistics": _logistics(o, s, c, w_add)
+			"production": _production(o, s, c, w_add)
+			"defense": _defense(o, s, c, w_add)
+			"special": _special(o, s, c, w_add)
 
 
 func _p(o: Vector2, s: float, x: float, y: float) -> Vector2:
 	return o + Vector2(x, y) * s
+
+
+## Logistics: a belt with two chevrons moving along it.
+func _logistics(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_rect(Rect2(_p(o, s, 0.08, 0.3), Vector2(0.84, 0.4) * s), c, false, s * 0.06 + w)
+	for x in [0.3, 0.55]:
+		draw_polyline(PackedVector2Array([_p(o, s, x, 0.38), _p(o, s, x + 0.14, 0.5), _p(o, s, x, 0.62)]), c, s * 0.08 + w, true)
+
+
+## Production: a cog.
+func _production(o: Vector2, s: float, c: Color, w: float) -> void:
+	var ctr := _p(o, s, 0.5, 0.5)
+	var pts := PackedVector2Array()
+	var teeth := 8
+	for i in teeth * 4:
+		var a := TAU * i / (teeth * 4.0)
+		var r := 0.42 if (i % 4 == 1 or i % 4 == 2) else 0.32
+		pts.append(ctr + Vector2(cos(a), sin(a)) * r * s)
+	if w > 0.0:
+		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
+	draw_circle(ctr, s * 0.13, Color(0.08, 0.09, 0.1) if w == 0.0 else c)
+
+
+## Defense: a shield.
+func _defense(o: Vector2, s: float, c: Color, w: float) -> void:
+	var pts := PackedVector2Array([_p(o, s, 0.5, 0.08), _p(o, s, 0.86, 0.2), _p(o, s, 0.8, 0.58),
+		_p(o, s, 0.5, 0.92), _p(o, s, 0.2, 0.58), _p(o, s, 0.14, 0.2)])
+	if w > 0.0:
+		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
+	draw_line(_p(o, s, 0.5, 0.2), _p(o, s, 0.5, 0.8), Color(0.08, 0.09, 0.1) if w == 0.0 else c, s * 0.07, true)
+
+
+## Special: a five-pointed star.
+func _special(o: Vector2, s: float, c: Color, w: float) -> void:
+	var ctr := _p(o, s, 0.5, 0.53)
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := -PI / 2.0 + TAU * i / 10.0
+		var r := 0.44 if i % 2 == 0 else 0.19
+		pts.append(ctr + Vector2(cos(a), sin(a)) * r * s)
+	if w > 0.0:
+		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
 
 
 func _hammer(o: Vector2, s: float, c: Color, w: float) -> void:
