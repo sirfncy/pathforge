@@ -236,15 +236,10 @@ func _update_quest_panel() -> void:
 		return
 	_quest_panel.visible = true
 	var steps := []  # [text, done]
-	var title := ""
-	var hint := ""
 	if _world.quest == 0:
-		title = "Prepare the defence"
-		steps.append(["Build an Arrow Tower", _world.has_finished_tower("arrow")])
-		steps.append(["Build a Splash Tower", _world.has_finished_tower("splash")])
-		hint = "The monsters come 30 s after both stand."
+		var n := mini(_world.finished_towers(), SimWorld.TOWERS_FOR_QUEST)
+		steps.append(["Build %d towers: %d / %d" % [SimWorld.TOWERS_FOR_QUEST, n, SimWorld.TOWERS_FOR_QUEST], n >= SimWorld.TOWERS_FOR_QUEST])
 	else:
-		title = "Grow your settlement"
 		var hall := _world.town_hall()
 		steps.append(["Build a Town Hall", hall != null])
 		var cost: Dictionary = SimTownHall.TIER_COSTS.get(2, {})
@@ -261,9 +256,6 @@ func _update_quest_panel() -> void:
 	var head := _small("QUEST %d / %d" % [_world.quest + 1, SimWorld.QUEST_COUNT], UiTheme.GOLD)
 	head.add_theme_font_size_override("font_size", 11)
 	_quest_box.add_child(head)
-	var t := _title(title)
-	t.add_theme_font_size_override("font_size", 20)
-	_quest_box.add_child(t)
 	for st in steps:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -272,10 +264,6 @@ func _update_quest_panel() -> void:
 		row.add_child(mark)
 		row.add_child(_small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT))
 		_quest_box.add_child(row)
-	if hint != "":
-		var h := _small(hint, UiTheme.TEXT_DIM)
-		h.add_theme_font_size_override("font_size", 12)
-		_quest_box.add_child(h)
 
 
 ## FPS counter in the top-left corner.

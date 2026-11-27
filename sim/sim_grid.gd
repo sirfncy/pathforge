@@ -56,6 +56,8 @@ func is_terrain(c: Vector2i) -> bool:
 ## Monsters walk on empty ground and over belts (belts never block the path).
 func is_walkable(c: Vector2i) -> bool:
 	var cell := get_cell(c)
+	if get_resource(c) != Ore.NONE:
+		return false  # resource nodes are rough ground: the monsters go around them
 	return cell == Cell.EMPTY or cell == Cell.BELT
 
 

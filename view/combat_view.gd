@@ -45,7 +45,7 @@ func draw(alpha: float) -> void:
 			if base == "splash":
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
-				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 1.7)
+				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)

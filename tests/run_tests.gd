@@ -93,6 +93,7 @@ func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> Sim
 	for y in h:  # no nodes in test worlds unless the test places them itself
 		for x in w:
 			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
+	world._recompute_flow()  # nodes block the monsters: the path changes without them
 	return world
 
 
@@ -327,7 +328,7 @@ func _test_wave_schedule() -> void:
 	var sizes := {}
 	for wave in w.waves:
 		sizes[wave.count] = true
-	_check(sizes.has(5) and sizes.has(20), "wave sizes vary from 5 to 20")
+	_check(sizes.has(6) and sizes.has(25), "wave sizes vary from 6 to 25")
 	for i in SimWaves.PREP_TICKS:
 		w.step()
 	_check(w.spawned == 0, "no monsters during build time")
@@ -1123,13 +1124,13 @@ func _test_first_wave_waits_for_towers() -> void:
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick < 0, "one arrow tower is not enough")
+	_check(w.waves_begin_tick < 0, "one tower is not enough")
 	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "the hall takes nothing before the monsters come")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
 	w.step()
 	w.step()
 	_check(w.quest == 1 and w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
-		"an arrow and a splash tower: the monsters come 30 s later")
+		"two finished towers: the monsters come 30 s later")
 	for i in SimWaves.START_COUNTDOWN_TICKS + 2:
 		w.step()
 	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "once they are here the hall takes deliveries")

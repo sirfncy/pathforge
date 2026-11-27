@@ -806,8 +806,11 @@ func _join_drag_ends() -> void:
 	var in_line := {}
 	for c in line:
 		in_line[c] = true
-	# Start: a line ending next to it (pointing at nothing) now feeds it.
+	# Start: a line ending next to it (pointing at nothing) now feeds it – unless the start
+	# already has a source (a factory, a mine, a belt or a splitter feeding it).
 	for d in 4:
+		if _source_feeds(first, line[1] if line.size() > 1 else first):
+			break
 		var n: SimBuilding = world.buildings.get(first + SimBuilding.DIRS[d])
 		if n is SimBelt and not in_line.has(n.cell) and world.building_at(n.front()) == null:
 			world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
@@ -833,8 +836,11 @@ func _reverse_line_into_splitter() -> void:
 	var last: Vector2i = line[-1]
 	var ahead: Vector2i = last + (last - line[-2])
 	var target: SimBuilding = world.buildings.get(ahead)
-	# Into a splitter, or into a factory's output port: the line must lead away instead.
+	# Into a splitter, or into a factory's output port: the line must lead away instead –
+	# unless it was drawn from a source (e.g. a factory's output) to feed that splitter.
 	if not (target is SimSplitter or (target is SimFactory and target.front() == last)):
+		return
+	if _source_feeds(line[0], line[1]):
 		return
 	# Rotate from the far end first so no two belts ever face each other on the way.
 	for i in line.size():
@@ -843,18 +849,34 @@ func _reverse_line_into_splitter() -> void:
 		world.queue_command({"type": "rotate", "cell": c, "dir": SimBuilding.DIRS.find(to - c)})
 
 
+## Does something hand items to c (a building facing it, a mine, a splitter output)?
+## `except` is a neighbour to ignore (the next belt of the same line).
+func _source_feeds(c: Vector2i, except: Vector2i) -> bool:
+	for d in 4:
+		var n := c + SimBuilding.DIRS[d]
+		if n == except:
+			continue
+		var b: SimBuilding = world.buildings.get(n)
+		if b == null or b is SimTower:
+			continue
+		if b is SimMiner or (b is SimSplitter and c in b.outputs()) or b.front() == c:
+			return true
+	return false
+
+
 ## A belt dropped into a hole in a line: something feeds into c and a belt (or a building
 ## that takes items) waits on another side. Point at that receiver so the line closes,
 ## whatever the selected rotation is. -1 when c is not such a gap.
 func _gap_belt_dir(c: Vector2i) -> int:
 	var feeder := -1
-	for d in 4:
-		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
-		if b == null or b is SimTower:
-			continue
-		if b.front() == c or b is SimMiner or (b is SimSplitter and c in b.outputs()):
-			feeder = d
-			break
+	for pass_i in 2:  # first something that faces c (a factory, a belt), then mines and splitters
+		for d in 4:
+			var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+			if b == null or b is SimTower or feeder >= 0:
+				continue
+			if (pass_i == 0 and not (b is SimSplitter) and not (b is SimMiner) and b.front() == c) \
+					or (pass_i == 1 and (b is SimMiner or (b is SimSplitter and c in b.outputs()))):
+				feeder = d
 	if feeder < 0:
 		return -1
 	var best := -1

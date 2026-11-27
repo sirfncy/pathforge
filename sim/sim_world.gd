@@ -338,27 +338,28 @@ func countdown_ticks() -> int:
 ## Starts the countdown to the first wave once the build phase is over:
 ## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
 ## A real game is led by quests (off in bare worlds: tests, the balance bot):
-##   0: build an arrow tower and a splash tower – done, the monsters come 30 s later;
+##   0: have TOWERS_FOR_QUEST finished towers – done, the monsters come 30 s later;
 ##   1: upgrade the Town Hall to tier 2 – it only takes deliveries once the monsters are here;
 ##   2: all done.
 var quests := false
 var quest := 0
 const QUEST_COUNT := 2
 const MAX_WALLS := 30  ## walls standing at the same time
+const TOWERS_FOR_QUEST := 2  ## finished towers that complete the first quest
 
 
-## Is a finished tower of this family (arrow / splash) standing?
-func has_finished_tower(base: String) -> bool:
+func finished_towers() -> int:
+	var n := 0
 	for t in towers:
-		if t.construction <= 0 and SimTowerTypes.TYPES[t.type].get("base", t.type) == base:
-			return true
-	return false
+		if t.construction <= 0:
+			n += 1
+	return n
 
 
 func _update_quests() -> void:
 	if not quests:
 		return
-	if quest == 0 and has_finished_tower("arrow") and has_finished_tower("splash"):
+	if quest == 0 and finished_towers() >= TOWERS_FOR_QUEST:
 		quest = 1
 		waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
 		events.append({"type": "quest_done", "quest": 0})

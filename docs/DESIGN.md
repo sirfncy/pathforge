@@ -269,3 +269,11 @@ Mac first. Single player now, multiplayer later.
   the lives in the top right. "Start waves" and the tower-count start rule are gone.
 - At most 30 walls may stand at once (only said when the player hits it). Save v14.
 - Game time under the FPS; the menu button has a drawn, centred icon.
+
+### Quest 1 = two towers, nodes block monsters
+- Quest 1 is any two finished towers (the panel shows just the steps, no titles or hints).
+- Resource nodes are not walkable: monsters go around them.
+- Splash tower: one 120-damage boulder every 5 s (same DPS as the old volley).
+- 60 s between waves; non-boss waves have about 25 % more monsters; wave 5 Beasts 650 hp.
+- A belt line drawn from a source (factory output, belt, mine) is never reversed or re-joined
+  on release, even when it ends at a splitter.

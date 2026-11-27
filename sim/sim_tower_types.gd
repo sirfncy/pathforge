@@ -27,8 +27,8 @@ const TYPES := {
 		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone).",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.BOULDER,
-		"range": 4000, "damage": 40, "cooldown": 150, "projectile_speed": 180, "splash": 1700, "volley": 3,
-		"shot_cost": 15,  # 12 volleys a minute from 15 boulders
+		"range": 4000, "damage": 120, "cooldown": 150, "projectile_speed": 180, "splash": 1700,
+		"shot_cost": 15,  # one big boulder every 5 s: 12 a minute from 15 boulders
 	},
 	# Upgrades of the arrow tower.
 	"sniper": {
