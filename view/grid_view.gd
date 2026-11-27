@@ -925,7 +925,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	root.add_child(inner)
 	if _splitter_box == null:
 		_splitter_box = BoxMesh.new()
-		_splitter_box.size = Vector3(0.42, 0.24, 0.42)
+		_splitter_box.size = Vector3(0.6, 0.34, 0.6)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
 		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.6)
 	var mask := splitter_mask(sp) if sp != null else 0x15  # preview: in from the west... out the rest
@@ -944,17 +944,25 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 			var a := MeshInstance3D.new()
 			a.mesh = _arrow_mesh
 			a.material_override = _splitter_arrow_mat
-			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.6),
-				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.36 + Vector3(0, 0.2, 0))
+			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.8),
+				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.36 + Vector3(0, 0.49, 0))
 			inner.add_child(a)
 	var box := MeshInstance3D.new()
 	box.mesh = _splitter_box
-	box.position.y = 0.2
+	box.position.y = 0.3  # raised: items run in underneath and come out the other side
 	inner.add_child(box)
+	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var post := MeshInstance3D.new()  # corner posts carry the housing over the belt
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.08, 0.3, 0.08)
+		post.mesh = pm
+		post.material_override = _splitter_box.material
+		post.position = Vector3(corner.x * 0.26, 0.15, corner.y * 0.26)
+		inner.add_child(post)
 	var cog := MeshInstance3D.new()
 	cog.mesh = _gear_mesh
-	cog.position.y = 0.36
-	cog.scale = Vector3.ONE * 0.75
+	cog.position.y = 0.5
+	cog.scale = Vector3.ONE * 1.1
 	inner.add_child(cog)
 	_spinners.append(cog)
 	return root

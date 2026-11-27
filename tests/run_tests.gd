@@ -824,7 +824,8 @@ func _test_splitter_shares_three_ways() -> void:
 	var got := {Vector2i(7, 5): 0, Vector2i(6, 4): 0, Vector2i(6, 6): 0}
 	for i in 3:
 		_check(sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5)), "the splitter takes an item from behind")
-		sp.tick(w)
+		for k in 20:
+			sp.tick(w)
 		for c in got:
 			var b: SimBelt = w.buildings[c]
 			if b.item != SimBuilding.Item.NONE:
@@ -835,7 +836,8 @@ func _test_splitter_shares_three_ways() -> void:
 	(w.buildings[Vector2i(7, 5)] as SimBelt).item = SimBuilding.Item.STONE
 	var east_next := sp.next_out == 0
 	sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
-	sp.tick(w)
+	for k in 20:
+		sp.tick(w)
 	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
 
