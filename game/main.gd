@@ -91,6 +91,8 @@ func _ready() -> void:
 		world.wave_gap_ticks = 150  # a new wave every 5 seconds
 	if "--monster-gallery" in args:
 		_build_gallery()
+	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
+		world.lives = 0
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	for arg in args:

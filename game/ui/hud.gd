@@ -58,6 +58,10 @@ var _wave_banner_time := 0.0
 var _last_wave := 0
 var _end_panel: PanelContainer
 var _end_title: Label
+var _end_sub: Label
+var _end_stats: Label
+var _blood: ColorRect
+var _end_time := 0.0
 var _menu_panel: PanelContainer
 var _help_panel: PanelContainer
 var _intro_panel: PanelContainer
@@ -720,17 +724,49 @@ func _build_overlays() -> void:
 	_coming_label.modulate.a = 0.0
 	add_child(_coming_label)
 
+	_blood = ColorRect.new()
+	_blood.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_blood.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bm := ShaderMaterial.new()
+	bm.shader = preload("res://game/ui/shaders/blood.gdshader")
+	_blood.material = bm
+	_blood.visible = false
+	add_child(_blood)
+
 	_end_panel = _center_panel()
+	var esb := UiTheme.panel_box(Color(0.02, 0.0, 0.0, 0.92))
+	esb.set_content_margin_all(36)
+	esb.border_width_top = 3
+	esb.border_color = UiTheme.BAD
+	_end_panel.add_theme_stylebox_override("panel", esb)
 	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 14)
+	ev.add_theme_constant_override("separation", 10)
+	ev.custom_minimum_size.x = 520
 	_end_title = _title("")
-	_end_title.add_theme_font_size_override("font_size", 56)
+	_end_title.add_theme_font_size_override("font_size", 72)
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ev.add_child(_end_title)
-	var again := _small_button("Play again", "[R]", func(): restart_pressed.emit())
-	again.custom_minimum_size = Vector2(220, 48)
-	again.add_theme_font_size_override("font_size", 17)
-	ev.add_child(again)
+	_end_sub = _small("", UiTheme.TEXT_DIM)
+	_end_sub.add_theme_font_size_override("font_size", 18)
+	_end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ev.add_child(_end_sub)
+	_end_stats = _small("", UiTheme.TEXT)
+	_end_stats.add_theme_font_size_override("font_size", 16)
+	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ev.add_child(_end_stats)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 10
+	ev.add_child(spacer)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for spec in [["Try again", func(): restart_pressed.emit()], ["Load game", func(): load_pressed.emit()],
+			["Quit to title", func(): quit_pressed.emit()]]:
+		var btn := _small_button(spec[0], "", spec[1])
+		btn.custom_minimum_size = Vector2(150, 44)
+		btn.add_theme_font_size_override("font_size", 17)
+		row.add_child(btn)
+	ev.add_child(row)
 	_end_panel.add_child(ev)
 
 	_menu_panel = _center_panel()
@@ -939,6 +975,10 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_last_wave = started
 		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
 		_wave_banner_time = 3.0 if started > 1 else 0.0
+	if _world.result != SimWorld.Result.PLAYING:
+		_coming_time = 0.0
+		_count_label.visible = false
+		_wave_banner_time = 0.0
 	_coming_time = maxf(_coming_time - delta, 0.0)
 	_coming_label.modulate.a = clampf(_coming_time / 0.6, 0.0, 1.0)
 	_coming_label.pivot_offset = _coming_label.size / 2.0
@@ -946,17 +986,29 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_wave_banner_time = maxf(_wave_banner_time - delta, 0.0)
 	_wave_banner.modulate.a = clampf(_wave_banner_time / 0.8, 0.0, 1.0)
 
-	match _world.result:
-		SimWorld.Result.WON:
-			_end_title.text = "Victory!"
-			_end_title.add_theme_color_override("font_color", UiTheme.GOOD)
-			_end_panel.visible = true
-		SimWorld.Result.LOST:
-			_end_title.text = "Defeat"
-			_end_title.add_theme_color_override("font_color", UiTheme.BAD)
-			_end_panel.visible = true
-		_:
-			_end_panel.visible = false
+	# End of the game: blood floods the screen on defeat; the panel fades in after a moment.
+	if _world.result == SimWorld.Result.PLAYING:
+		_end_panel.visible = false
+		_blood.visible = false
+		_end_time = 0.0
+	else:
+		_end_time += delta
+		var lost := _world.result == SimWorld.Result.LOST
+		var waves_done := _world.waves_started()
+		_end_title.text = "DEFEAT" if lost else "VICTORY"
+		_end_title.add_theme_color_override("font_color", UiTheme.BAD if lost else UiTheme.GOOD)
+		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
+			else "The last of them lies still. The pass holds."
+		_end_stats.text = "Waves reached %d / %d   ·   Monsters slain %d   ·   Lives left %d" % [
+			waves_done, _world.waves.size(), _world.killed, _world.lives]
+		var esb := _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if esb != null:
+			esb.border_color = UiTheme.BAD if lost else UiTheme.GOOD
+		_blood.visible = lost
+		if lost:
+			(_blood.material as ShaderMaterial).set_shader_parameter("amount", clampf(_end_time / 2.5, 0.0, 1.0))
+		_end_panel.visible = _end_time > (1.2 if lost else 0.4)
+		_end_panel.modulate.a = clampf((_end_time - (1.2 if lost else 0.4)) / 0.8, 0.0, 1.0)
 
 
 var _sel_box: StyleBoxFlat
