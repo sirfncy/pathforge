@@ -630,6 +630,8 @@ func sync() -> void:
 			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else str(cell))
 			if b is SimFactory:
 				key += ":" + b.recipe
+			if b is SimTownHall:
+				key += ":%d" % _world.tier  # the hall grows with its tier
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
@@ -747,6 +749,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			return _make_storehouse()
 		SimGrid.Cell.SPLITTER:
 			return _make_splitter()
+		SimGrid.Cell.TOWN_HALL:
+			return _make_town_hall(1 if preview else _world.tier)
 	return Node3D.new()
 
 
@@ -832,6 +836,28 @@ func _make_miner() -> Node3D:
 	_spinners.append(wheel)
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.7)
 	logs.position += Vector3(-0.3, 0, 0.32)
+	return root
+
+
+## Town Hall: a stone keep with a banner; each tier adds a storey and more flags.
+func _make_town_hall(tier: int) -> Node3D:
+	var root := Node3D.new()
+	var keep := Node3D.new()
+	keep.scale = Vector3(0.95, 0.95, 0.95)
+	root.add_child(keep)
+	var y := 0.0
+	Models.stack(keep, "castle/tower-hexagon-base", y)
+	y += 0.5
+	for i in tier:
+		Models.stack(keep, "castle/tower-hexagon-mid", y)
+		y += 0.5
+	Models.stack(keep, "castle/tower-hexagon-roof", y)
+	var flag := Models.stack(keep, "castle/flag-banner-long" if tier >= 2 else "castle/flag-pennant", y + 0.55)
+	flag.scale = Vector3.ONE * 0.8
+	if tier >= 2:
+		for side in [-1.0, 1.0]:
+			var f := Models.stack(root, "castle/flag-pennant", 0.0, 0.6)
+			f.position = Vector3(side * 0.42, 0.0, 0.38)
 	return root
 
 

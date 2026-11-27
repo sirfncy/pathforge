@@ -171,7 +171,17 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.tier_up_pressed.connect(func():
+		if not world.can_pay(world.next_tier_cost()):
+			_hud.show_toast("Not enough resources in your storehouses.")
+			return
+		world.queue_command({"type": "tier_up"})
+		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
+		_audio.play("build"))
 	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
+		if world.tier < 2:
+			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
+			return
 		var cost := world.upgrade_cost(to)
 		if not world.can_pay(cost):
 			_hud.show_toast("Not enough minerals in your storehouses.")
@@ -215,6 +225,7 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(9, 20), "tower": "splash"})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "arrow"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(9, 22), "recipe": "boulders"})
+	world.queue_command({"type": "build", "kind": C.TOWN_HALL, "cell": Vector2i(4, 15)})
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
@@ -461,7 +472,9 @@ func _hover_info() -> String:
 		SimGrid.Cell.ROCK: return "Rock – monsters must go around it."
 		SimGrid.Cell.WATER: return "Water – monsters must go around it."
 	match world.grid.get_resource(c):
-		SimGrid.Ore.MINERAL: return "Minerals – the only node on the map. Store them to upgrade towers."
+		SimGrid.Ore.MINERAL:
+			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
+				else "Minerals – mining them requires Town Hall Tier 2."
 		SimGrid.Ore.WOOD: return "Wood – build a mine here (wood → arrows)."
 		SimGrid.Ore.STONE: return "Stone – build a mine here (stone → boulders)."
 	return ""
@@ -572,6 +585,10 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Mines must be built on a node."
 	elif e.kind != SimGrid.Cell.MINER and on_node:
 		reason = "Nodes are reserved for mines."
+	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.MINERAL and world.tier < 2:
+		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
+	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
+		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):
 		reason = "Not enough resources in your factories."
 	elif not world.can_build(c, e.kind):

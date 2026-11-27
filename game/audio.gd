@@ -88,7 +88,7 @@ func play_events(events: Array[Dictionary]) -> void:
 			"splash": play("explosion")
 			"kill": play("death")
 			"leak": play("leak")
-			"level_up": play("build")
+			"level_up", "tier_up": play("build")
 
 
 func play_music(state: String) -> void:

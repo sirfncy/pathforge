@@ -128,3 +128,8 @@ Mac first. Single player now, multiplayer later.
   MultiMeshes (`view/static_batch.gd`). Graphics setting Low / Medium / High (default Medium)
   controls shadows, MSAA, SSAO and a 3D render scale with FSR on high-DPI screens. Profile with
   `godot --path . -- --battle --profile [--quality=low|medium|high]`.
+- **Town Hall and tiers (2026-11-27):** the Town Hall is free but there can only be one. It
+  raises the settlement's tier (kept by the world, so rebuilding the hall does not lose it).
+  Tier 2 costs 150 wood + 150 stone from the storehouses and unlocks mines on the mineral node
+  and tower upgrades (before that the upgrade buttons are greyed out). Tier 2 is the maximum for
+  now. `sim/sim_town_hall.gd`. An FPS counter sits under the speed buttons in the top left.

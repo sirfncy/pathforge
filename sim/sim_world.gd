@@ -27,6 +27,8 @@ var buildings := {}
 var infinite_ammo := false
 ## Sandbox/tests: towers cost nothing.
 var free_towers := false
+## Town Hall tier (see SimTownHall). Starts at 1; tier 2 unlocks mineral mines and tower upgrades.
+var tier: int = 1
 var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
@@ -115,6 +117,18 @@ func upgrade_cost(to_type: String) -> Dictionary:
 	if free_towers:
 		return {}
 	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
+
+
+func has_town_hall() -> bool:
+	for b in buildings.values():
+		if b is SimTownHall:
+			return true
+	return false
+
+
+## Cost of the next Town Hall tier, or {} at the top tier.
+func next_tier_cost() -> Dictionary:
+	return SimTownHall.TIER_COSTS.get(tier + 1, {})
 
 
 func can_pay(cost: Dictionary) -> bool:
@@ -233,6 +247,10 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
 	if (kind == SimGrid.Cell.MINER) != on_node:
 		return false
+	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.MINERAL and tier < 2:
+		return false  # mining minerals needs Town Hall tier 2
+	if kind == SimGrid.Cell.TOWN_HALL and has_town_hall():
+		return false  # only one Town Hall
 	if c == spawn_cell or c == exit_cell:
 		return false
 	for m in monsters:
@@ -264,11 +282,19 @@ func _apply(cmd: Dictionary) -> void:
 					wave_advance += wave_start_tick(n) - tick
 		"upgrade":
 			var ut: SimBuilding = buildings.get(cmd.cell)
-			if ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []):
+			if tier >= 2 and ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []):
 				var cost := upgrade_cost(cmd.to)
 				if can_pay(cost):
 					_pay(cost)
 					ut.set_type(cmd.to)
+		"tier_up":
+			var tc := next_tier_cost()
+			if has_town_hall() and tier < SimTownHall.MAX_TIER and not tc.is_empty() and can_pay(tc):
+				_pay(tc)
+				tier += 1
+				for b in buildings.values():
+					if b is SimTownHall:
+						events.append({"type": "tier_up", "tier": tier, "pos": cell_center(b.cell)})
 		"rotate":
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			var new_dir := posmod(cmd.dir, 4)
@@ -339,6 +365,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimStorehouse.new(_new_id(), c, dir)
 		SimGrid.Cell.SPLITTER:
 			b = SimSplitter.new(_new_id(), c, dir)
+		SimGrid.Cell.TOWN_HALL:
+			b = SimTownHall.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
 	_recompute_flow()
@@ -513,7 +541,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
+	var parts: Array = [tick, tier, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

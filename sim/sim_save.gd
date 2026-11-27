@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 4  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters
+const FORMAT_VERSION := 5  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -21,6 +21,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
 			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+		elif b is SimTownHall:
+			e.merge({"kind": "town_hall"})
 		elif b is SimSplitter:
 			e.merge({"kind": "splitter", "item": b.item, "next_out": b.next_out})
 		elif b is SimStorehouse:
@@ -46,7 +48,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
-		"lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"tier": w.tier, "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
 	}
@@ -69,6 +71,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.waves_begin_tick = d.waves_begin_tick
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
+	w.tier = d.tier
 	w.lives = d.lives
 	w.result = d.result
 	w.spawned = d.spawned
@@ -101,6 +104,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.timer = e.timer
 				m.next_side = e.get("next_side", 0)
 				b = m
+			"town_hall":
+				b = SimTownHall.new(e.id, e.cell, e.dir)
 			"splitter":
 				var sp := SimSplitter.new(e.id, e.cell, e.dir)
 				sp.item = e.item

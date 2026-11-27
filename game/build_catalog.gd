@@ -4,6 +4,8 @@ extends RefCounted
 ## id is used for icons and selection; kind/tower are passed to the simulation.
 
 const ENTRIES: Array[Dictionary] = [
+	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Town",
+		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock mineral mines and tower upgrades."},
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_1, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_6, "category": "Logistics",
@@ -23,7 +25,7 @@ const ENTRIES: Array[Dictionary] = [
 ]
 
 ## Build menu sections, in order.
-const CATEGORIES: Array[String] = ["Logistics", "Defense"]
+const CATEGORIES: Array[String] = ["Town", "Logistics", "Defense"]
 ## The hotkey bar at the bottom of the screen (keys 1–6).
 const HOTBAR: Array[String] = ["belt", "miner", "factory", "arrow", "splash", "splitter"]
 
@@ -72,6 +74,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 	match world.grid.get_cell(cell):
 		SimGrid.Cell.STOREHOUSE: return "storehouse"
 		SimGrid.Cell.SPLITTER: return "splitter"
+		SimGrid.Cell.TOWN_HALL: return "town_hall"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"
 		SimGrid.Cell.MINER: return "miner"

@@ -23,6 +23,7 @@ signal begin_pressed
 signal save_pressed
 signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
+signal tier_up_pressed
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -33,6 +34,7 @@ var _next_label: Label
 var _res := {}   # key -> {"icon": TextureRect, "label": Label}
 var _pause_glyph: GlyphIcon
 var _speed_btns: Array[Button] = []
+var _fps_label: Label
 var _mute_btn: Button
 var _next_wave_btn: Button
 
@@ -205,6 +207,14 @@ func _build_time_control() -> void:
 		b.pressed.connect(func(): speed_selected.emit(i + 1))
 		row.add_child(b)
 		_speed_btns.append(b)
+	_fps_label = Label.new()
+	_fps_label.position = Vector2(10, 40)
+	_fps_label.add_theme_font_size_override("font_size", 12)
+	_fps_label.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
+	_fps_label.add_theme_constant_override("outline_size", 4)
+	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fps_label)
 
 
 func _resource_chip(key: String) -> Control:
@@ -309,7 +319,9 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		var b: SimBuilding = _world.buildings.get(selected)
 		key = "%s:%s:%s" % [selected, BuildCatalog.id_for(_world, selected), b.recipe if b is SimFactory else ""]
 		if b is SimTower:
-			key += ":%d" % b.level()
+			key += ":%d:%d" % [b.level(), _world.tier]
+		elif b is SimTownHall:
+			key += ":%d" % _world.tier
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
@@ -396,6 +408,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_miner(b)
 	elif b is SimStorehouse:
 		_fill_storehouse(b)
+	elif b is SimTownHall:
+		_fill_town_hall()
 	elif b is SimSplitter:
 		var sl := _small("")
 		_info_box.add_child(sl)
@@ -595,7 +609,7 @@ func _fill_tower(t: SimTower) -> void:
 			" (area)" if tw.splash > 0 else "", tw.range_units / float(SimWorld.UNIT), shots]
 		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
 		for to in up_btns:
-			var ok := _world.can_pay(_world.upgrade_cost(to))
+			var ok := _world.tier >= 2 and _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
 
 
@@ -613,6 +627,9 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	b.custom_minimum_size = Vector2(225, 58)
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and level." % [info.name, info.desc]
+	if _world.tier < 2:
+		b.tooltip_text = "Upgrade to %s\nRequires Town Hall Tier 2." % info.name
+		b.modulate = Color(1, 1, 1, 0.45)
 	b.pressed.connect(func(): upgrade_chosen.emit(cell, to))
 	var h := HBoxContainer.new()
 	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
@@ -629,7 +646,10 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	v.add_child(name_l)
 	var price := HBoxContainer.new()
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if cost.is_empty():
+	if _world.tier < 2:
+		price.add_child(_small("Locked – requires Tier 2", UiTheme.TEXT_DIM))
+		cost = {}
+	elif cost.is_empty():
 		price.add_child(_small("Free", UiTheme.GOOD))
 	for item in cost:
 		var pic := _icon_rect(BuildCatalog.ITEM_ICON[item], 18)
@@ -642,6 +662,51 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	h.add_child(v)
 	b.add_child(h)
 	return b
+
+
+## Town Hall: current tier, what the next one unlocks and the upgrade button.
+func _fill_town_hall() -> void:
+	var tier_l := _title("TIER %d" % _world.tier)
+	tier_l.add_theme_color_override("font_color", UiTheme.GOLD)
+	_info_box.add_child(tier_l)
+	var next := _world.tier + 1
+	if _world.tier >= SimTownHall.MAX_TIER:
+		_info_box.add_child(_small("Highest tier reached. More tiers are coming.", UiTheme.TEXT))
+		return
+	var unlocks: Array = SimTownHall.TIER_UNLOCKS.get(next, [])
+	_info_box.add_child(_small("Tier %d unlocks: %s" % [next, ", ".join(unlocks)], UiTheme.TEXT))
+	var cost := _world.next_tier_cost()
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(300, 52)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.tooltip_text = "Paid from the resources in your storehouses."
+	btn.pressed.connect(func(): tier_up_pressed.emit())
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_l := _small("▲ Upgrade to Tier %d" % next, UiTheme.TEXT)
+	name_l.add_theme_font_size_override("font_size", 16)
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(name_l)
+	var have := {}
+	for item in cost:
+		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 22)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(ic)
+		var n := _small("", UiTheme.TEXT)
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(n)
+		have[item] = n
+	btn.add_child(h)
+	_info_box.add_child(btn)
+	_info_refresh = func(_h: String) -> void:
+		for item in have:
+			var st := _world.stock(item)
+			var l: Label = have[item]
+			l.text = "%d/%d" % [mini(st, cost[item]), cost[item]]
+			l.add_theme_color_override("font_color", UiTheme.TEXT if st >= cost[item] else UiTheme.BAD)
+		btn.disabled = not _world.can_pay(cost)
 
 
 func _fill_storehouse(sh: SimStorehouse) -> void:
@@ -1191,6 +1256,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_res.lives.label.add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	_res.kills.label.text = str(_world.killed)
 
+	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_pause_glyph.kind = "play" if state.paused else "pause"
 	_pause_glyph.queue_redraw()
 	for i in _speed_btns.size():

@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_miner_outputs_to_every_side()
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
+	_test_town_hall_tiers()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -75,6 +76,7 @@ func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> Sim
 	world.prep_ticks = 0
 	world.infinite_ammo = true
 	world.free_towers = true
+	world.tier = 2  # everything unlocked; _test_town_hall_tiers checks the locks
 	for y in h:  # no nodes in test worlds unless the test places them itself
 		for x in w:
 			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
@@ -839,3 +841,43 @@ func _test_splitter_on_a_belt() -> void:
 	_check(sp is SimSplitter and sp.item == SimBuilding.Item.STONE, "the belt's item moves into the splitter")
 	var again := SimSave.from_dict(SimSave.to_dict(w))
 	_check(again.buildings.get(Vector2i(5, 5)) is SimSplitter and again.checksum() == w.checksum(), "splitters survive save and load")
+
+
+## One Town Hall; tier 2 costs wood and stone and unlocks mineral mines and tower upgrades.
+func _test_town_hall_tiers() -> void:
+	var w := _w(20, 11)
+	w.tier = 1
+	var C := SimGrid.Cell
+	w.grid.set_resource(Vector2i(3, 3), SimGrid.Ore.MINERAL)
+	_check(not w.can_build(Vector2i(3, 3), C.MINER), "no mineral mine before tier 2")
+	_build(w, C.TOWER, Vector2i(8, 4))
+	w.step()
+	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "sniper"})
+	w.step()
+	_check((w.buildings[Vector2i(8, 4)] as SimTower).type == "arrow", "no tower upgrades before tier 2")
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 1, "no tier upgrade without a Town Hall")
+	_build(w, C.TOWN_HALL, Vector2i(12, 8))
+	w.step()
+	_check(w.has_town_hall() and not w.can_build(Vector2i(14, 8), C.TOWN_HALL), "only one Town Hall")
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 1, "tier 2 costs resources")
+	_build(w, C.STOREHOUSE, Vector2i(15, 2))
+	w.step()
+	var sh: SimStorehouse = w.buildings[Vector2i(15, 2)]
+	sh.stored[SimBuilding.Item.WOOD] = 160
+	sh.stored[SimBuilding.Item.STONE] = 150
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 2 and w.stock(SimBuilding.Item.WOOD) == 10 and w.stock(SimBuilding.Item.STONE) == 0, "tier 2 bought with wood and stone")
+	_check(w.can_build(Vector2i(3, 3), C.MINER), "tier 2 unlocks the mineral mine")
+	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "sniper"})
+	w.step()
+	_check((w.buildings[Vector2i(8, 4)] as SimTower).type == "sniper", "tier 2 unlocks tower upgrades")
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == SimTownHall.MAX_TIER, "tier 2 is the highest for now")
+	var again := SimSave.from_dict(SimSave.to_dict(w))
+	_check(again.tier == 2 and again.has_town_hall() and again.checksum() == w.checksum(), "tier and hall survive save and load")

@@ -85,6 +85,9 @@ func play_events(events: Array[Dictionary]) -> void:
 			"leak":
 				_burst(at, Color(1.0, 0.1, 0.1) * 5.0, 30, 2.0)
 				_float_text(at + Vector3(0, 0.8, 0), "−1 ♥", Color(1.0, 0.3, 0.25))
+			"tier_up":
+				_burst(at + Vector3(0, 1.5, 0), Color(0.5, 0.8, 1.0) * 5.0, 80, 4.0)
+				_float_text(at + Vector3(0, 2.4, 0), "TIER %d" % e.tier, Color(0.6, 0.85, 1.0))
 			"level_up":
 				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 40, 2.5)
 				_float_text(at + Vector3(0, 1.8, 0), "LEVEL %d" % e.level, Color(1.0, 0.82, 0.35))
