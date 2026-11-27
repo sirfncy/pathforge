@@ -20,6 +20,8 @@ signal restart_pressed
 signal quit_pressed
 signal next_wave_pressed
 signal begin_pressed
+signal save_pressed
+signal load_pressed
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -59,6 +61,7 @@ var _end_title: Label
 var _menu_panel: PanelContainer
 var _help_panel: PanelContainer
 var _intro_panel: PanelContainer
+var _load_btn: Button
 
 
 func setup(world: SimWorld, thumbs: Thumbnails) -> void:
@@ -93,6 +96,8 @@ func toggle_help() -> void:
 
 func toggle_menu() -> void:
 	_menu_panel.visible = not _menu_panel.visible
+	if _menu_panel.visible and _load_btn != null:
+		_load_btn.disabled = not SimSave.has_save()
 
 
 func is_menu_open() -> bool:
@@ -732,12 +737,15 @@ func _build_overlays() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 10)
 	mv.add_child(_title("Menu"))
-	for spec in [["Resume", toggle_menu], ["Restart", func(): restart_pressed.emit()],
+	for spec in [["Resume", toggle_menu], ["Save game", func(): save_pressed.emit()],
+			["Load game", func(): load_pressed.emit()], ["Restart", func(): restart_pressed.emit()],
 			["Shortcuts", _help_from_menu],
-			["Quit", func(): quit_pressed.emit()]]:
+			["Quit to title", func(): quit_pressed.emit()]]:
 		var b := _small_button(spec[0], "", spec[1])
 		b.custom_minimum_size = Vector2(240, 44)
 		b.add_theme_font_size_override("font_size", 17)
+		if spec[0] == "Load game":
+			_load_btn = b
 		mv.add_child(b)
 	_menu_panel.add_child(mv)
 
@@ -752,7 +760,8 @@ X  demolish mode        Delete  demolish selected building
 Right click / Esc  cancel building or selection
 Space  pause        +  /  −  game speed (also top-left)
 WASD / arrows / mouse at screen edge / middle mouse  move camera
-Mouse wheel  zoom        M  sound on/off        F10  menu"""
+Mouse wheel  zoom        M  sound on/off        F10  menu
+F5  quick save        F9  quick load"""
 	txt.add_theme_font_size_override("font_size", 17)
 	hv.add_child(txt)
 	var close := _small_button("Close", "[H]", toggle_help)

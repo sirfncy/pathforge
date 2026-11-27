@@ -39,7 +39,13 @@ var _drag_cells := {}             ## tiles placed by the current drag
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	# The dev scenes (demo maze, monster gallery) use the small 40x30 map without terrain.
-	if "--demo-maze" in args or "--monster-gallery" in args:
+	var loaded := {}
+	if GameSession.load_on_start:
+		GameSession.load_on_start = false
+		loaded = SimSave.read_file()
+	if not loaded.is_empty():
+		world = SimSave.from_dict(loaded)
+	elif "--demo-maze" in args or "--monster-gallery" in args:
 		world = SimWorld.new(40, 30)
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
@@ -103,7 +109,14 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--"):
 			dev = true
-	if not dev:
+	if not loaded.is_empty():
+		var cam: Array = loaded.get("extra", {}).get("camera", [])
+		if cam.size() == 3:
+			_rig.position = Vector3(cam[0], 0, cam[1])
+			_rig.camera.size = cam[2]
+		_paused = true  # resume when the player is ready
+		_hud.show_toast("Game loaded – press Space to continue", false)
+	elif not dev:
 		_paused = true
 		_hud.show_intro()
 	_audio.play_music("build")
@@ -128,7 +141,9 @@ func _connect_hud() -> void:
 			_demolish(_selected)
 			_select(null))
 	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
-	_hud.quit_pressed.connect(func(): get_tree().quit())
+	_hud.quit_pressed.connect(_quit_to_title)
+	_hud.save_pressed.connect(_save_game)
+	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
 	_hud.begin_pressed.connect(func():
 		_paused = false
@@ -324,6 +339,30 @@ func _select(c: Variant) -> void:
 func _rotate(step: int) -> void:
 	_build_dir = posmod(_build_dir + step, 4)
 	_grid_view.set_build_dir(_build_dir)
+
+
+func _save_game() -> void:
+	var extra := {"camera": [_rig.position.x, _rig.position.z, _rig.camera.size]}
+	if SimSave.save_file(world, extra):
+		_hud.show_toast("Game saved", false)
+		_audio.play("click")
+	else:
+		_hud.show_toast("Could not save the game")
+
+
+func _load_game() -> void:
+	if not SimSave.has_save():
+		_hud.show_toast("There is no saved game yet")
+		return
+	GameSession.load_on_start = true
+	get_tree().reload_current_scene()
+
+
+func _quit_to_title() -> void:
+	if ResourceLoader.exists("res://game/title.tscn"):
+		get_tree().change_scene_to_file("res://game/title.tscn")
+	else:
+		get_tree().quit()
 
 
 func _call_next_wave() -> void:
@@ -565,6 +604,10 @@ func _handle_key(event: InputEventKey) -> void:
 			_hud.toggle_help()
 		KEY_F10:
 			_hud.toggle_menu()
+		KEY_F5:
+			_save_game()
+		KEY_F9:
+			_load_game()
 		_:
 			var e := BuildCatalog.by_key(event.keycode)
 			if not e.is_empty():

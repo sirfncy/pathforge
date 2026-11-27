@@ -1,0 +1,151 @@
+class_name SimSave
+extends RefCounted
+## Saving and loading the whole simulation. A saved world continues exactly as if it
+## had never been interrupted: every field that affects the game is stored, and buildings
+## are restored in their original order (the update order is part of determinism).
+##
+## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
+## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
+
+const FORMAT_VERSION := 1
+const DEFAULT_PATH := "user://savegame.save"
+
+
+static func to_dict(w: SimWorld) -> Dictionary:
+	var buildings := []
+	for b in w.buildings.values():
+		var e := {"id": b.id, "cell": b.cell, "dir": b.dir}
+		if b is SimTower:
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo})
+		elif b is SimBelt:
+			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
+		elif b is SimMiner:
+			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer})
+		elif b is SimFactory:
+			e.merge({"kind": "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
+				"output": b.output, "progress": b.progress})
+		buildings.append(e)
+	var monsters := []
+	for m in w.monsters:
+		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
+			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos})
+	var projectiles := []
+	for p in w.projectiles:
+		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
+			"splash": p.splash, "pos": p.pos, "prev": p.prev_pos})
+	return {
+		"version": FORMAT_VERSION,
+		"width": w.grid.width, "height": w.grid.height,
+		"cells": w.grid._cells, "resources": w.grid._resources,
+		"spawn": w.spawn_cell, "exit": w.exit_cell,
+		"tick": w.tick, "next_id": w._next_id,
+		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
+		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
+		"fences_built": w.fences_built, "belts_built": w.belts_built,
+		"lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"infinite_ammo": w.infinite_ammo, "free_towers": w.free_towers,
+		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
+	}
+
+
+static func from_dict(d: Dictionary) -> SimWorld:
+	var waves: Array[Dictionary] = []
+	for wave in d.waves:
+		waves.append(wave)
+	var w := SimWorld.new(d.width, d.height, waves)
+	w.grid._cells = d.cells
+	w.grid._resources = d.resources
+	w.spawn_cell = d.spawn
+	w.exit_cell = d.exit
+	w.tick = d.tick
+	w._next_id = d.next_id
+	w.prep_ticks = d.prep_ticks
+	w.wave_gap_ticks = d.wave_gap_ticks
+	w.wave_advance = d.wave_advance
+	w.waves_begin_tick = d.waves_begin_tick
+	w.fences_built = d.fences_built
+	w.belts_built = d.belts_built
+	w.lives = d.lives
+	w.result = d.result
+	w.spawned = d.spawned
+	w.leaked = d.leaked
+	w.killed = d.killed
+	w.infinite_ammo = d.infinite_ammo
+	w.free_towers = d.free_towers
+	w.buildings = {}
+	w.towers = []
+	for e in d.buildings:
+		var b: SimBuilding
+		match e.kind:
+			"tower":
+				var t := SimTower.new(e.id, e.cell, e.dir, e.type)
+				t.cooldown = e.cooldown
+				t.ammo = e.ammo
+				w.towers.append(t)
+				b = t
+			"belt":
+				var belt := SimBelt.new(e.id, e.cell, e.dir)
+				belt.item = e.item
+				belt.progress = e.progress
+				b = belt
+			"miner":
+				var m := SimMiner.new(e.id, e.cell, e.dir)
+				m.item = e.item
+				m.buffer = e.buffer
+				m.timer = e.timer
+				b = m
+			"factory":
+				var f := SimFactory.new(e.id, e.cell, e.dir)
+				f.recipe = e.recipe
+				f.inputs = e.inputs.duplicate()
+				f.output = e.output
+				f.progress = e.progress
+				b = f
+		w.buildings[e.cell] = b
+	w.monsters = []
+	for e in d.monsters:
+		var m := SimMonster.new(e.id, e.from, e.speed, e.max_hp)
+		m.target = e.target
+		m.progress = e.progress
+		m.wave = e.wave
+		m.hp = e.hp
+		m.pos = e.pos
+		m.prev_pos = e.prev
+		w.monsters.append(m)
+	w.projectiles = []
+	for e in d.projectiles:
+		var p := SimProjectile.new(e.id, e.pos, e.target, e.damage, e.speed)
+		p.splash = e.splash
+		p.prev_pos = e.prev
+		w.projectiles.append(p)
+	w._recompute_flow()
+	return w
+
+
+## Writes the world (plus optional view data such as the camera) to a file.
+static func save_file(w: SimWorld, extra := {}, path := DEFAULT_PATH) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	var d := to_dict(w)
+	d["extra"] = extra
+	d["saved_at"] = Time.get_datetime_string_from_system()
+	f.store_string(var_to_str(d))
+	return true
+
+
+## Reads a save; returns {} if there is none or it can't be read.
+static func read_file(path := DEFAULT_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var d = str_to_var(f.get_as_text())
+	if not (d is Dictionary) or d.get("version", 0) != FORMAT_VERSION:
+		return {}
+	return d
+
+
+static func has_save(path := DEFAULT_PATH) -> bool:
+	return not read_file(path).is_empty()

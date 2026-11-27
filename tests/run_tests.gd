@@ -52,6 +52,7 @@ func _init() -> void:
 	_test_next_wave_now()
 	_test_belts_never_face_each_other()
 	_test_first_wave_triggers()
+	_test_save_and_load_continue_identically()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -699,3 +700,29 @@ func _test_first_wave_triggers() -> void:
 	for i in SimWaves.COUNTDOWN_TICKS:
 		t.step()
 	_check(t.spawned == 1, "the first monster comes when the countdown ends")
+
+
+func _test_save_and_load_continue_identically() -> void:
+	# A busy world: terrain, production chain, towers, monsters and projectiles in flight.
+	var w := SimWorld.new(40, 60, SimWaves.default_waves(), 1337)
+	w.prep_ticks = 0
+	w.infinite_ammo = false
+	w.free_towers = true
+	_make_chain(w)
+	for x in [6, 14, 22, 30]:
+		w.queue_command({"type": "place_tower", "cell": Vector2i(x, 28)})
+	for i in 600:
+		w.step()
+	for t in w.towers:
+		t.ammo = 5
+	for i in 30:
+		w.step()
+	var d := SimSave.to_dict(w)
+	var text := var_to_str(d)          # the same round trip as a file
+	var loaded := SimSave.from_dict(str_to_var(text))
+	_check(loaded.checksum() == w.checksum(), "a loaded world has the same state")
+	for i in 900:
+		w.step()
+		loaded.step()
+	_check(loaded.checksum() == w.checksum(), "a loaded world continues exactly like the original")
+	_check(not loaded.monsters.is_empty() or loaded.killed > 0, "the test world actually had something going on")
