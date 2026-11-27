@@ -237,3 +237,14 @@ Mac first. Single player now, multiplayer later.
   shot_cost (default 6). Arrow tower: shot_cost 4 → 60 arrows for its 90 shots a minute.
   Splash tower: one boulder per 3-boulder volley, every 4 s → 15 boulders a minute.
 - Demolish: a short shudder, the building sinks into the ground, debris and a dust ring.
+
+### Town Hall store, top bar, weapon animation
+- The Town Hall takes deliveries on every side into its own store (200 each); tier upgrades
+  are paid only from it (save v13).
+- The top-right bar shows lives, kills and the menu; there is no global resource count.
+- Tower upgrades are hidden until tier 2; the stats line is gone. Tower level shows as small
+  gold diamonds at the tower's foot.
+- Factories without a recipe get the same pulsing "!" as towers without ammo.
+- Shots leave from the weapon and fly in an arc (boulders high, arrows flat). A catapult shows
+  a boulder in its bucket while loaded, a ballista its bolt; both jerk when they fire.
+- Balance: Crawlers 45 hp ×9, Shells 240 hp ×8, Beasts 850 hp; splash boulder damage 32.

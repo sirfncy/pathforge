@@ -8,6 +8,10 @@ extends SimBuilding
 
 const MAX_TIER := 2
 const SIZE := 2  ## the hall covers SIZE × SIZE tiles; its cell is the top-left one
+const CAPACITY := 200  ## per item: tier upgrades are paid from what has been delivered here
+const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL]
+
+var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}
 
 ## Cost to reach a tier, paid from the storehouses.
 const TIER_COSTS := {
@@ -30,3 +34,31 @@ static func footprint_at(c: Vector2i) -> Array[Vector2i]:
 
 func footprint() -> Array[Vector2i]:
 	return footprint_at(cell)
+
+
+func stock(item: int) -> int:
+	return stored.get(item, 0)
+
+
+## Belts deliver from every side.
+func accept(item: int, from_cell: Vector2i) -> bool:
+	if construction > 0 or not item in ACCEPTS or from_cell in footprint() or stock(item) >= CAPACITY:
+		return false
+	stored[item] = stock(item) + 1
+	return true
+
+
+func can_pay(cost: Dictionary) -> bool:
+	for item in cost:
+		if stock(item) < cost[item]:
+			return false
+	return true
+
+
+func pay(cost: Dictionary) -> void:
+	for item in cost:
+		stored[item] = stock(item) - cost[item]
+
+
+func state() -> Array:
+	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL)]

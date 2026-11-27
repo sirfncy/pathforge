@@ -205,10 +205,14 @@ func academy() -> SimAcademy:
 
 
 func has_town_hall() -> bool:
+	return town_hall() != null
+
+
+func town_hall() -> SimTownHall:
 	for b in buildings.values():
 		if b is SimTownHall:
-			return true
-	return false
+			return b
+	return null
 
 
 ## Cost of the next Town Hall tier, or {} at the top tier.
@@ -264,8 +268,7 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
-		if b is SimAcademy:
-			_add_cost(refund, b.stored)  # what was delivered but not spent
+		_add_cost(refund, b.stored)  # what was delivered but not spent
 	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
 		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
 	_deposit(refund)
@@ -489,8 +492,9 @@ func _apply(cmd: Dictionary) -> void:
 				mu.level = 2
 		"tier_up":
 			var tc := next_tier_cost()
-			if has_town_hall() and tier < SimTownHall.MAX_TIER and not tc.is_empty() and can_pay(tc):
-				_pay(tc)
+			var hall := town_hall()
+			if hall != null and hall.construction <= 0 and tier < SimTownHall.MAX_TIER and not tc.is_empty() and hall.can_pay(tc):
+				hall.pay(tc)  # paid from what has been delivered to the hall
 				tier += 1
 				for b in buildings.values():
 					if b is SimTownHall:

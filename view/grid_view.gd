@@ -557,6 +557,39 @@ func set_selected(c: Variant) -> void:
 	_selected = c
 
 
+## Small gold diamonds at the foot of a tower, one per level above 1.
+func _update_rank(c: Vector2i, t: SimTower) -> void:
+	var node: Node3D = _cell_nodes.get(c)
+	if node == null:
+		return
+	var lv := mini(t.level(), 6)
+	if node.get_meta("rank", 1) == lv:
+		return
+	node.set_meta("rank", lv)
+	var old := node.get_node_or_null("Rank")
+	if old != null:
+		old.free()
+	if lv <= 1:
+		return
+	if _rank_mesh == null:
+		_rank_mesh = BoxMesh.new()
+		_rank_mesh.size = Vector3(0.08, 0.03, 0.08)
+		_rank_mesh.material = _mat(Color(1.0, 0.8, 0.35), 1.2)
+	var rank := Node3D.new()
+	rank.name = "Rank"
+	var n := lv - 1
+	for i in n:
+		var pip := MeshInstance3D.new()
+		pip.mesh = _rank_mesh
+		pip.rotation.y = PI / 4.0  # a diamond
+		pip.position = Vector3((i - (n - 1) / 2.0) * 0.13, 0.06, 0.5)
+		rank.add_child(pip)
+	node.add_child(rank)
+
+
+var _rank_mesh: BoxMesh
+
+
 func _update_selection() -> void:
 	var c: Variant = _selected
 	if c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
@@ -936,6 +969,7 @@ var _bridge_wood: StandardMaterial3D
 func draw() -> void:
 	_update_selection()
 	_scroll_belts()
+	_update_warnings()
 	for model in _constructing.keys():
 		var b: SimBuilding = _constructing[model]
 		if not is_instance_valid(model) or b.construction <= 0:
@@ -955,7 +989,7 @@ func draw() -> void:
 			_tower_tops.erase(c)
 			continue
 		var empty := not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0
-		_empty_warning(c, empty)
+		_update_rank(c, t)
 		if weapon.get_meta("empty", false) != empty:
 			weapon.set_meta("empty", empty)
 			Models.overlay(weapon, _tower_empty_mat if empty else null)
@@ -975,6 +1009,43 @@ func draw() -> void:
 			var dir := Vector2(best.pos - origin)
 			var target_yaw := atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET
 			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 0.25)
+		_animate_weapon(weapon, t)
+
+
+## The weapon on top shows its next shot loaded (a boulder in the catapult's bucket, an arrow
+## on the ballista) and jerks when it fires.
+func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
+	var base: String = SimTowerTypes.TYPES[t.type].get("base", t.type)
+	if t.ammo_item == SimBuilding.Item.NONE or not base in ["splash", "arrow"]:
+		return
+	var load: Node3D = weapon.get_meta("load", null)
+	if load == null:
+		if base == "splash" and t.type == "trebuchet":
+			return  # a different weapon model, without a bucket
+		if base == "splash":  # a boulder in the bucket at the end of the catapult arm
+			load = Models.make("td/weapon-ammo-boulder")
+			Models.naturalize(load, Models.STONE)
+			load.scale = Vector3.ONE * 1.8
+			load.position = LOAD_POS
+			weapon.add_child(load)
+		else:  # the ballista model has its own bolt: shown while loaded
+			load = weapon.find_child("arrow", true, false) as Node3D
+			if load == null:
+				return
+		weapon.set_meta("load", load)
+	var ready: bool = (t.has_ammo() or _world.infinite_ammo) and t.cooldown < t.cooldown_ticks / 2
+	load.visible = ready and t.construction <= 0
+	var last: int = weapon.get_meta("last_cd", 0)
+	weapon.set_meta("last_cd", t.cooldown)
+	if t.cooldown > last:  # it just fired
+		var kick := -0.35 if base == "splash" else -0.12
+		var tw := create_tween()
+		tw.tween_property(weapon, "rotation:x", kick, 0.07).set_ease(Tween.EASE_OUT)
+		tw.tween_property(weapon, "rotation:x", 0.0, 0.3).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+
+
+## Where the boulder sits in the catapult's bucket (the weapon model's local space).
+const LOAD_POS := Vector3(0, 0.55, -0.36)
 
 
 ## Which neighbours are walls too: bit d set for DIRS[d] (east, south, west, north).
@@ -1152,14 +1223,14 @@ func _make_storehouse() -> Node3D:
 
 ## The standard input/output marker: a flat arrow at the edge of the tile on `side` (local
 ## x/z), pointing in (blue) or out (orange). z_off moves it to a building's second tile.
-func _port_arrow(parent: Node3D, side: Vector2, inward: bool, z_off := 0.0) -> void:
+func _port_arrow(parent: Node3D, side: Vector2, inward: bool, z_off := 0.0, x_off := 0.0) -> void:
 	_ensure_port_mats()
 	var a := MeshInstance3D.new()
 	a.mesh = _arrow_mesh
 	a.material_override = _port_mats["in" if inward else "out"]
 	var yaw := atan2(side.y, -side.x) + (0.0 if inward else PI)
 	a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
-		Vector3(side.x * 0.58, 0.12, side.y * 0.58 + z_off))
+		Vector3(side.x * 0.58 + x_off, 0.12, side.y * 0.58 + z_off))
 	parent.add_child(a)
 
 
@@ -1225,6 +1296,12 @@ func _make_town_hall(tier: int) -> Node3D:
 	for r in c.find_children("*", "Node3D", true, false):
 		if r.scene_file_path.contains("roof"):
 			Models.naturalize(r, Models.SLATE)
+	# Blue arrows in on every edge tile: belts deliver to the hall from all sides.
+	for t in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var sx := Vector2(-1, 0) if t.x == 0 else Vector2(1, 0)
+		var sz := Vector2(0, -1) if t.y == 0 else Vector2(0, 1)
+		_port_arrow(root, sx, true, t.y, t.x)
+		_port_arrow(root, sz, true, t.y, t.x)
 	return root
 
 
@@ -1499,7 +1576,7 @@ var _warn_labels := {}  # tower cell -> Label3D "!" shown while the tower is out
 
 
 ## A pulsing red "!" above a tower that has run out of ammo.
-func _empty_warning(c: Vector2i, on: bool) -> void:
+func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 	var l: Label3D = _warn_labels.get(c)
 	if l == null:
 		if not on:
@@ -1512,16 +1589,30 @@ func _empty_warning(c: Vector2i, on: bool) -> void:
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
 		l.pixel_size = 0.006
-		l.position = cell_to_world(c) + Vector3(0, 2.6, 0)
 		add_child(l)
 		_warn_labels[c] = l
+	l.position = cell_to_world(c) + Vector3(0, height, 0)
 	l.visible = on
 	if on:
 		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
-	if not on or not _world.buildings.has(c):
-		if not _world.buildings.has(c):
-			l.queue_free()
+
+
+## Pulsing "!" over towers without ammo and factories without a recipe; stale ones go away.
+func _update_warnings() -> void:
+	var want := {}
+	for c in _tower_tops:
+		var t: SimTower = _world.buildings.get(c)
+		if t != null and not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0:
+			want[c] = 2.6
+	for b in _world.buildings.values():
+		if b is SimFactory and b.recipe == "" and b.construction <= 0:
+			want[b.cell] = 1.7
+	for c in _warn_labels.keys():
+		if not want.has(c):
+			_warn_labels[c].queue_free()
 			_warn_labels.erase(c)
+	for c in want:
+		_empty_warning(c, true, want[c])
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,

@@ -2,7 +2,6 @@ class_name CombatView
 extends Node3D
 ## Draws projectiles (interpolated) and effects for simulation events.
 
-const SHOT_HEIGHT := 1.2
 
 var _world: SimWorld
 var _nodes := {}  # projectile id -> Node3D (arrow or cannonball)
@@ -33,6 +32,9 @@ func setup(world: SimWorld) -> void:
 
 func draw(alpha: float) -> void:
 	var alive := {}
+	var targets := {}
+	for m in _world.monsters:
+		targets[m.id] = m
 	for p in _world.projectiles:
 		alive[p.id] = true
 		var node: Node3D = _nodes.get(p.id)
@@ -49,15 +51,37 @@ func draw(alpha: float) -> void:
 				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)
 			add_child(node)
 			_nodes[p.id] = node
+			# It leaves from the weapon on top of the tower and flies in an arc to the target.
+			node.set_meta("from", Vector2(p.prev_pos) / SimWorld.UNIT)
+			node.set_meta("h0", LAUNCH_HEIGHT.get(base, 1.8))
+			node.set_meta("arc", 1.3 if base == "splash" else 0.25)
 		var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
-		node.position = Vector3(v.x, SHOT_HEIGHT, v.y)
+		var from: Vector2 = node.get_meta("from")
+		var t := 1.0
+		var tgt: SimMonster = targets.get(p.target_id)
+		if tgt != null:
+			var gone := v.distance_to(from)
+			var left := v.distance_to(Vector2(p.aim(tgt.pos)) / SimWorld.UNIT)
+			t = gone / maxf(gone + left, 0.001)
+		var h0: float = node.get_meta("h0")
+		var arc: float = node.get_meta("arc")
+		var y := lerpf(h0, HIT_HEIGHT, t) + arc * 4.0 * t * (1.0 - t)
+		var climb := (h0 - HIT_HEIGHT) * -1.0 + arc * 4.0 * (1.0 - 2.0 * t)  # dy/dt, for the pitch
+		node.position = Vector3(v.x, y, v.y)
 		var vel := Vector2(p.pos - p.prev_pos)
 		if vel.length_squared() > 0.0:
 			node.rotation.y = atan2(vel.x, vel.y)  # the arrow model points along +Z
+			var run := maxf(from.distance_to(Vector2(p.aim(tgt.pos)) / SimWorld.UNIT) if tgt != null else 1.0, 0.5)
+			node.rotation.x = -atan2(climb, run)  # nose up while rising, down while falling
 	for id in _nodes.keys():
 		if not alive.has(id):
 			_nodes[id].queue_free()
 			_nodes.erase(id)
+
+
+## Height where a shot leaves its tower: the catapult arm, the ballista on top.
+const LAUNCH_HEIGHT := {"splash": 1.35, "arrow": 1.9}
+const HIT_HEIGHT := 0.55  ## where shots meet the monsters
 
 
 func _tower_type(id: int) -> String:

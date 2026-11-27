@@ -34,7 +34,8 @@ var _thumbs: Thumbnails
 # Top bar
 var _next_label: Label
 var _start_btn: Button  ## "Start waves", shown until the first wave is called
-var _res := {}   # key -> {"icon": TextureRect, "label": Label}
+var _top_lives: Array  ## [box, number] in the top-right bar
+var _top_kills: Array
 var _fps_label: Label
 var camera: Camera3D        ## set by main; used to place markers for towers off screen
 var _edge_marks: Control    ## red markers at the screen edge pointing to empty towers
@@ -178,8 +179,13 @@ func _build_top_bar() -> void:
 	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
 
-	for key in ["item_wood", "item_stone", "item_mineral"]:
-		row.add_child(_resource_chip(key))
+	# Lives and kills (funds live in the buildings now, so there is no global resource count).
+	_top_lives = _stat_chip("♥", Color(0.95, 0.3, 0.3), "")
+	_top_lives[0].tooltip_text = "Lives. Every monster that escapes costs one."
+	_top_kills = _stat_chip("☠", UiTheme.TEXT_DIM, "")
+	_top_kills[0].tooltip_text = "Monsters killed"
+	row.add_child(_top_lives[0])
+	row.add_child(_top_kills[0])
 	row.add_child(VSeparator.new())
 	var menu_btn := _small_button("≡", "Menu [F10]", toggle_menu)
 	menu_btn.add_theme_font_size_override("font_size", 22)
@@ -230,42 +236,6 @@ func _build_time_control() -> void:
 	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
-
-
-func _resource_chip(key: String) -> Control:
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(24, 24)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var symbol := Label.new()  # used until the icons exist, and for lives/kills
-	symbol.add_theme_font_size_override("font_size", 14)
-	match key:
-		"lives":
-			symbol.text = "♥"
-			symbol.add_theme_color_override("font_color", Color(0.95, 0.3, 0.3))
-			box.tooltip_text = "Lives. Every monster that escapes costs one."
-		"kills":
-			symbol.text = "☠"
-			box.tooltip_text = "Monsters killed"
-		"item_mineral":
-			box.tooltip_text = "Minerals stored"
-		"item_wood":
-			box.tooltip_text = "Wood stored"
-		"item_stone":
-			box.tooltip_text = "Stone stored"
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", 14)
-	label.custom_minimum_size.x = 26
-	# A light tile behind the picture so dark stone and minerals read against the dark bar.
-	box.add_child(icon)
-	box.add_child(symbol)
-	label.add_theme_font_size_override("font_size", 16)
-	box.add_child(label)
-	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	_res[key] = {"icon": icon, "symbol": symbol, "label": label}
-	return box
 
 
 func _small_button(text: String, tip: String, cb: Callable) -> Button:
@@ -345,6 +315,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 			key += ":%d" % _world.tier
 	if key != _info_key:
 		_info_key = key
+		_info_panel.visible = true  # the overview hides it when there is nothing to show
 		_clear_info()
 		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else Vector2(470, 180)
 		_info_box.alignment = BoxContainer.ALIGNMENT_CENTER if key == "none" else BoxContainer.ALIGNMENT_BEGIN
@@ -359,26 +330,15 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		_info_refresh.call(hover_text)
 
 
-## Nothing selected: lives left and monsters slain (and what the mouse is over).
+## Nothing selected: the panel only shows what the mouse is over (hidden otherwise).
 func _fill_info_overview() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 22)
-	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	var lives := _stat_chip("♥", Color(0.95, 0.3, 0.3), "")
-	var kills := _stat_chip("☠", UiTheme.TEXT_DIM, "")
-	row.add_child(lives[0])
-	row.add_child(kills[0])
-	_info_box.add_child(row)
 	var hint := _small("", UiTheme.TEXT_DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = 260
 	_info_box.add_child(hint)
 	_info_refresh = func(hover_text: String) -> void:
-		(lives[1] as Label).text = str(_world.lives)
-		(lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
-		(kills[1] as Label).text = str(_world.killed)
 		hint.text = hover_text
-		hint.visible = hover_text != ""
+		_info_panel.visible = hover_text != ""
 
 
 ## [box, number label]
@@ -738,15 +698,13 @@ func _fill_tower(t: SimTower) -> void:
 	var lvl_next := _small("")
 	lvl_row.add_child(lvl_next)
 	_info_box.add_child(lvl_row)
-	var stats := _small("", UiTheme.TEXT)
-	_info_box.add_child(stats)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
 
 	# Upgrade paths, paid with minerals from the storehouses.
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
 	var up_btns := {}
-	if not upgrades.is_empty():
+	if not upgrades.is_empty() and _world.tier >= 2:  # tower upgrades appear with Town Hall tier 2
 		var up_row := HBoxContainer.new()
 		up_row.add_theme_constant_override("separation", 6)
 		for to in upgrades:
@@ -780,23 +738,10 @@ func _fill_tower(t: SimTower) -> void:
 		lvl_bar.max_value = hi - lo
 		lvl_bar.value = tw.kills - lo
 		lvl_next.text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
-		var shots := SimWorld.TICK_RATE / float(tw.cooldown_ticks)
-		var bonus := tw.bonus_dps()
-		var bonus_hit := bonus / shots
-		stats.text = "DPS %.1f%s · Damage %d%s%s · Range %.1f tiles · %.1f shots/s" % [
-			tw.damage * shots, _bonus(bonus), tw.damage, _bonus(bonus_hit),
-			" (area)" if tw.splash > 0 else "", tw.range_units / float(SimWorld.UNIT), shots]
 		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
 		for to in up_btns:
 			var ok: bool = _world.tier >= SimTowerTypes.TYPES[to].get("tier", 2) and _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
-
-
-## " (+1.5)" for a level bonus, or nothing when there is none yet.
-func _bonus(v: float) -> String:
-	if v <= 0.0:
-		return ""
-	return " (+%s)" % (str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v)
 
 
 func _upgrade_button(cell: Vector2i, to: String) -> Button:
@@ -916,7 +861,7 @@ func _fill_town_hall() -> void:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(300, 52)
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.tooltip_text = "Paid from the resources in your storehouses."
+	btn.tooltip_text = "Paid from what has been delivered to the Town Hall – run belts into any side."
 	btn.pressed.connect(func(): tier_up_pressed.emit())
 	var h := HBoxContainer.new()
 	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
@@ -936,14 +881,18 @@ func _fill_town_hall() -> void:
 		h.add_child(n)
 		have[item] = n
 	btn.add_child(h)
+	_info_box.add_child(_small("Delivered to the hall – run belts into any side (blue arrows).", UiTheme.TEXT_DIM))
 	_info_box.add_child(btn)
 	_info_refresh = func(_h: String) -> void:
+		var hall := _world.town_hall()
+		if hall == null:
+			return
 		for item in have:
-			var st := _world.stock(item)
+			var st := hall.stock(item)
 			var l: Label = have[item]
 			l.text = "%d/%d" % [mini(st, cost[item]), cost[item]]
 			l.add_theme_color_override("font_color", UiTheme.TEXT if st >= cost[item] else UiTheme.BAD)
-		btn.disabled = not _world.can_pay(cost)
+		btn.disabled = not hall.can_pay(cost) or hall.construction > 0
 
 
 func _fill_storehouse(sh: SimStorehouse) -> void:
@@ -1662,11 +1611,6 @@ func _center_panel() -> PanelContainer:
 
 
 func _on_icons_ready() -> void:
-	for key in _res:
-		var t: Texture2D = _thumbs.get_icon(key)
-		if t != null:
-			_res[key].icon.texture = t
-			_res[key].symbol.visible = false
 	_info_key = ""   # rebuild the panels with icons
 	for b in _cat_btns.values() + _hotbar_slots.values():
 		for c in b.get_children():
@@ -1754,9 +1698,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_next_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_next_label.text = "Final wave"
-	_res.item_mineral.label.text = str(_world.stock(SimBuilding.Item.MINERAL))
-	_res.item_wood.label.text = str(_world.stock(SimBuilding.Item.WOOD))
-	_res.item_stone.label.text = str(_world.stock(SimBuilding.Item.STONE))
+	(_top_lives[1] as Label).text = str(_world.lives)
+	(_top_lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
+	(_top_kills[1] as Label).text = str(_world.killed)
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_edge_marks.queue_redraw()

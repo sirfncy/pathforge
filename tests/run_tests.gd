@@ -917,7 +917,15 @@ func _test_town_hall_tiers() -> void:
 	sh.stored[SimBuilding.Item.STONE] = 150
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 2 and w.stock(SimBuilding.Item.WOOD) == 10 and w.stock(SimBuilding.Item.STONE) == 0, "tier 2 bought with wood and stone")
+	_check(w.tier == 1, "the storehouses do not pay for the Town Hall")
+	var hall := w.town_hall()
+	_check(hall.accept(SimBuilding.Item.WOOD, hall.cell + Vector2i(-1, 1)) and hall.accept(SimBuilding.Item.WOOD, hall.cell + Vector2i(2, 0)),
+		"the hall takes deliveries on every side")
+	hall.stored[SimBuilding.Item.WOOD] = 160
+	hall.stored[SimBuilding.Item.STONE] = 150
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 10 and hall.stock(SimBuilding.Item.STONE) == 0, "tier 2 bought with wood and stone delivered to the hall")
 	_check(w.can_build(Vector2i(3, 3), C.MINER), "tier 2 unlocks the mineral mine")
 	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "sniper"})
 	w.step()

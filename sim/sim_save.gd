@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 12  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output
+const FORMAT_VERSION := 13  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -24,7 +24,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimAcademy:
 			e.merge({"kind": "academy", "stored": b.stored.duplicate()})
 		elif b is SimTownHall:
-			e.merge({"kind": "town_hall"})
+			e.merge({"kind": "town_hall", "stored": b.stored.duplicate()})
 		elif b is SimSplitter:
 			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited})
 		elif b is SimStorehouse:
@@ -128,7 +128,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.level = e.level
 				b = m
 			"town_hall":
-				b = SimTownHall.new(e.id, e.cell, e.dir)
+				var th := SimTownHall.new(e.id, e.cell, e.dir)
+				th.stored = e.stored.duplicate()
+				b = th
 			"splitter":
 				var sp := SimSplitter.new(e.id, e.cell, e.dir)
 				sp.item = e.item

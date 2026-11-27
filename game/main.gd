@@ -246,6 +246,8 @@ func _build_demo() -> void:
 		for y in range(2, 28):
 			if (gap_top and y > 4) or (not gap_top and y < 25):
 				world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
+	for fc in [Vector2i(26, 12), Vector2i(27, 12), Vector2i(28, 12), Vector2i(28, 13), Vector2i(28, 14)]:
+		world.queue_command({"type": "place_fence", "cell": fc})  # a wall corner, to see one
 	var C := SimGrid.Cell
 	for b in [
 		# Stone -> boulder factory -> splash tower.
@@ -789,7 +791,8 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.buildings.get(n)
-		if b is SimTower or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()):
+		if b is SimTower or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
+				or world.building_at(n) is SimTownHall:
 			return d
 	return -1
 
