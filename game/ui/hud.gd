@@ -506,12 +506,19 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		btn.add_theme_constant_override("icon_max_width", 24)
 		btn.add_theme_constant_override("h_separation", 6)
 		btn.custom_minimum_size = Vector2(0, 34)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var font := btn.get_theme_font("font")
+		var text_w := font.get_string_size(r.name, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x
+		btn.custom_minimum_size.x = text_w + 24 + 6 + 40  # icon, gap, margins and room after the name
 		btn.toggle_mode = true
 		btn.button_pressed = rid == f.recipe
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		recipes.add_child(btn)
 	_info_box.add_child(recipes)
+	var gap := Control.new()  # breathing room between the recipe buttons and the cards
+	gap.custom_minimum_size.y = 8
+	_info_box.add_child(gap)
 	if f.recipe == "":
 		_info_box.add_child(_small("Choose a recipe – until then the factory takes nothing.", Color(1.0, 0.75, 0.3)))
 		return
@@ -639,6 +646,10 @@ func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
 
 
 ## A card with its caption as a tab along the bottom (INPUT / OUTPUT).
+const PORT_IN := Color(0.45, 0.75, 1.0)
+const PORT_OUT := Color(1.0, 0.7, 0.25)
+
+
 func _framed(content: Control, caption: String) -> Control:
 	var panel := PanelContainer.new()
 	var sb := UiTheme.panel_box(Color(1, 1, 1, 0.05))
@@ -648,11 +659,13 @@ func _framed(content: Control, caption: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(content)
-	var cap := _small(caption, UiTheme.GOLD)
+	# Same colours as the arrows on the buildings: blue in, orange out.
+	var port_col := PORT_OUT if caption == "OUTPUT" else PORT_IN
+	var cap := _small(caption, port_col)
 	cap.add_theme_font_size_override("font_size", 11)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tab := PanelContainer.new()
-	var tsb := UiTheme.panel_box(Color(0, 0, 0, 0.35))
+	var tsb := UiTheme.panel_box(Color(port_col, 0.14))  # a faint wash of the port colour
 	tsb.set_content_margin_all(3)
 	tab.add_theme_stylebox_override("panel", tsb)
 	tab.add_child(cap)
