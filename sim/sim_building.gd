@@ -6,7 +6,8 @@ extends RefCounted
 ## Items move between buildings via accept(): a building "offers" an item
 ## to the cell in front of it, and the receiver answers whether it takes it.
 
-enum Item { NONE = 0, MINERAL = 1, AMMO = 2, METAL = 3, SHELL = 4 }
+## ARROW is ammo for arrow towers, BOULDER for splash towers. (3 was metal, now removed.)
+enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6 }
 
 ## Directions in the same order as rotation index 0..3: east, south, west, north.
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]

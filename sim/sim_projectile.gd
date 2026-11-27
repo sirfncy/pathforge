@@ -7,6 +7,7 @@ var target_id: int
 var damage: int
 var speed: int          ## units per tick
 var splash: int = 0     ## radius of area damage on impact
+var source_id: int = 0  ## the tower that fired it (credited with kills)
 var pos: Vector2i
 var prev_pos: Vector2i
 

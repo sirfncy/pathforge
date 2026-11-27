@@ -11,21 +11,32 @@ func setup(world: SimWorld) -> void:
 	var mineral := BoxMesh.new()
 	mineral.size = Vector3(0.22, 0.22, 0.22)
 	mineral.material = _glow(Color(0.3, 0.9, 1.0), 1.5)
-	var ammo := CapsuleMesh.new()
-	ammo.radius = 0.08
-	ammo.height = 0.3
-	ammo.material = _glow(Color(1.0, 0.6, 0.15), 2.0)
-	var metal := BoxMesh.new()
-	metal.size = Vector3(0.26, 0.14, 0.18)
-	metal.material = _glow(Color(0.95, 0.55, 0.25), 1.2)
-	var shell := SphereMesh.new()
-	shell.radius = 0.13
-	shell.height = 0.26
-	shell.material = _glow(Color(1.0, 0.25, 0.15), 2.0)
+	var arrow := CapsuleMesh.new()
+	arrow.radius = 0.06
+	arrow.height = 0.34
+	arrow.material = _glow(Color(0.85, 0.7, 0.45), 0.2)
+	var wood := CylinderMesh.new()
+	wood.top_radius = 0.08
+	wood.bottom_radius = 0.08
+	wood.height = 0.32
+	wood.material = _glow(Color(0.5, 0.33, 0.18), 0.0)
+	var stone := SphereMesh.new()
+	stone.radius = 0.12
+	stone.height = 0.2
+	stone.radial_segments = 6
+	stone.rings = 3
+	stone.material = _glow(Color(0.55, 0.55, 0.53), 0.0)
+	var boulder := SphereMesh.new()
+	boulder.radius = 0.15
+	boulder.height = 0.28
+	boulder.radial_segments = 7
+	boulder.rings = 4
+	boulder.material = _glow(Color(0.45, 0.43, 0.4), 0.0)
 	_add(SimBuilding.Item.MINERAL, mineral)
-	_add(SimBuilding.Item.AMMO, ammo)
-	_add(SimBuilding.Item.METAL, metal)
-	_add(SimBuilding.Item.SHELL, shell)
+	_add(SimBuilding.Item.ARROW, arrow)
+	_add(SimBuilding.Item.WOOD, wood)
+	_add(SimBuilding.Item.STONE, stone)
+	_add(SimBuilding.Item.BOULDER, boulder)
 
 
 func _glow(c: Color, e: float) -> StandardMaterial3D:

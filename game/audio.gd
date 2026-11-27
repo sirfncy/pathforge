@@ -83,7 +83,7 @@ func play(name: String) -> void:
 func play_events(events: Array[Dictionary]) -> void:
 	for e in events:
 		match e.type:
-			"shot": play("shot_" + str(e.get("tower", "gun")))
+			"shot": play("shot_" + str(SimTowerTypes.TYPES.get(e.get("tower", "arrow"), {}).get("base", "arrow")))
 			"hit": play("hit")
 			"splash": play("explosion")
 			"kill": play("death")

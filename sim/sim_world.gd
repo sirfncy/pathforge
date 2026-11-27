@@ -38,6 +38,10 @@ var wave_advance: int = 0
 var waves_begin_tick: int = -1
 var fences_built: int = 0
 var belts_built: int = 0
+## Relics lying on the ground: {id, kind, pos (units), expires (tick)}.
+var drops: Array[Dictionary] = []
+## Relics the player carries, waiting to be put into a tower.
+var stash: Array[String] = []
 var lives: int = START_LIVES
 var result: Result = Result.PLAYING
 var spawned: int = 0
@@ -65,13 +69,14 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	_recompute_flow()
 
 
-## Nodes: 2x2 patches spread over the map. Six with minerals, three with metal.
+## Nodes: 2x2 patches spread over the map – wood and stone for ammo, and a single mineral
+## node at the edge of the map (minerals pay for tower upgrades).
 func _place_default_nodes() -> void:
-	for frac in [Vector2(0.15, 0.2), Vector2(0.15, 0.75), Vector2(0.45, 0.1),
-			Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.75, 0.7)]:
-		_place_node(frac, SimGrid.Ore.MINERAL)
-	for frac in [Vector2(0.3, 0.6), Vector2(0.6, 0.35), Vector2(0.9, 0.85)]:
-		_place_node(frac, SimGrid.Ore.METAL)
+	for frac in [Vector2(0.15, 0.2), Vector2(0.3, 0.6), Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.9, 0.8)]:
+		_place_node(frac, SimGrid.Ore.WOOD)
+	for frac in [Vector2(0.15, 0.75), Vector2(0.45, 0.1), Vector2(0.6, 0.4), Vector2(0.75, 0.7)]:
+		_place_node(frac, SimGrid.Ore.STONE)
+	_place_node(Vector2(0.5, 0.0), SimGrid.Ore.MINERAL)
 
 
 func _place_node(frac: Vector2, ore: int) -> void:
@@ -83,11 +88,19 @@ func _place_node(frac: Vector2, ore: int) -> void:
 				grid.set_resource(c, ore)
 
 
-## The player's funds of a raw material: everything in the factories' storage.
+## Which item a mine on this node produces.
+static func ore_item(ore: int) -> int:
+	match ore:
+		SimGrid.Ore.WOOD: return SimBuilding.Item.WOOD
+		SimGrid.Ore.STONE: return SimBuilding.Item.STONE
+	return SimBuilding.Item.MINERAL
+
+
+## The player's funds of a raw material: everything in the storehouses.
 func stock(item: int) -> int:
 	var n := 0
 	for b in buildings.values():
-		if b is SimFactory:
+		if b is SimStorehouse:
 			n += b.stock(item)
 	return n
 
@@ -96,31 +109,39 @@ func minerals() -> int:
 	return stock(SimBuilding.Item.MINERAL)
 
 
-## Cost as {item: count}. Only towers cost anything.
-func cost_of(kind: int, tower_type: String = "gun") -> Dictionary:
-	if kind == SimGrid.Cell.TOWER and not free_towers:
-		return SimTowerTypes.TYPES.get(tower_type, SimTowerTypes.TYPES.gun).cost
+## Cost as {item: count}. Building is free (towers included); upgrades cost minerals.
+func cost_of(_kind: int, _tower_type: String = "arrow") -> Dictionary:
 	return {}
 
 
-func can_afford(kind: int, tower_type: String = "gun") -> bool:
-	var cost := cost_of(kind, tower_type)
+## Cost of upgrading to a tower type, as {item: count}.
+func upgrade_cost(to_type: String) -> Dictionary:
+	if free_towers:
+		return {}
+	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
+
+
+func can_pay(cost: Dictionary) -> bool:
 	for item in cost:
 		if stock(item) < cost[item]:
 			return false
 	return true
 
 
-## Deduct raw materials from the factories in build order.
+func can_afford(kind: int, tower_type: String = "arrow") -> bool:
+	return can_pay(cost_of(kind, tower_type))
+
+
+## Deduct raw materials from the storehouses in build order.
 func _pay(cost: Dictionary) -> void:
 	for item in cost:
 		var amount: int = cost[item]
 		for b in buildings.values():
 			if amount <= 0:
 				break
-			if b is SimFactory:
+			if b is SimStorehouse:
 				var take := mini(b.stock(item), amount)
-				b.inputs[item] -= take
+				b.stored[item] -= take
 				amount -= take
 
 
@@ -140,6 +161,7 @@ func step() -> void:
 		_apply(cmd)
 	if result == Result.PLAYING:
 		_check_start()
+		_expire_drops()
 		_spawn_waves()
 		_tick_buildings()
 		_move_monsters()
@@ -236,7 +258,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
-			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
+			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
 		"next_wave_now":
 			# The next wave starts this tick; all later waves move by the same amount.
 			if waves_begin_tick < 0 or tick < waves_begin_tick:
@@ -245,6 +267,34 @@ func _apply(cmd: Dictionary) -> void:
 				var n := waves_started()
 				if n < waves.size():
 					wave_advance += wave_start_tick(n) - tick
+		"pickup":
+			if stash.size() < SimRelics.STASH_MAX:
+				for i in drops.size():
+					if drops[i].id == cmd.drop:
+						stash.append(drops[i].kind)
+						drops.remove_at(i)
+						break
+		"equip":
+			var et: SimBuilding = buildings.get(cmd.cell)
+			var si: int = cmd.slot
+			if et is SimTower and si >= 0 and si < stash.size() and et.relics.size() < SimRelics.SLOTS:
+				et.relics.append(stash[si])
+				stash.remove_at(si)
+				et.recompute()
+		"unequip":
+			var ut2: SimBuilding = buildings.get(cmd.cell)
+			var ri: int = cmd.slot
+			if ut2 is SimTower and ri >= 0 and ri < ut2.relics.size() and stash.size() < SimRelics.STASH_MAX:
+				stash.append(ut2.relics[ri])
+				ut2.relics.remove_at(ri)
+				ut2.recompute()
+		"upgrade":
+			var ut: SimBuilding = buildings.get(cmd.cell)
+			if ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []):
+				var cost := upgrade_cost(cmd.to)
+				if can_pay(cost):
+					_pay(cost)
+					ut.set_type(cmd.to)
 		"rotate":
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			var new_dir := posmod(cmd.dir, 4)
@@ -278,7 +328,7 @@ func belt_faces_belt(c: Vector2i, dir: int) -> bool:
 	return other is SimBelt and other.front() == c
 
 
-func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") -> void:
+func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") -> void:
 	if not can_build(c, kind) or not can_afford(kind, tower_type):
 		return
 	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
@@ -299,10 +349,12 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") ->
 			b = SimBelt.new(_new_id(), c, dir)
 		SimGrid.Cell.MINER:
 			var m := SimMiner.new(_new_id(), c, dir)
-			m.item = SimBuilding.Item.METAL if grid.get_resource(c) == SimGrid.Ore.METAL else SimBuilding.Item.MINERAL
+			m.item = ore_item(grid.get_resource(c))
 			b = m
 		SimGrid.Cell.FACTORY:
 			b = SimFactory.new(_new_id(), c, dir)
+		SimGrid.Cell.STOREHOUSE:
+			b = SimStorehouse.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
 	_recompute_flow()
@@ -395,10 +447,10 @@ func _move_projectiles() -> void:
 				for m in monsters:
 					var d := m.pos - p.pos
 					if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
-						m.hp -= p.damage
+						_damage(m, p.damage, p.source_id)
 				events.append({"type": "splash", "pos": p.pos, "radius": p.splash})
 			else:
-				target.hp -= p.damage
+				_damage(target, p.damage, p.source_id)
 				events.append({"type": "hit", "pos": target.pos})
 			continue
 		p.pos += delta * p.speed / dist
@@ -431,10 +483,47 @@ func _fire_towers() -> void:
 			var shot := SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed)
 			events.append({"type": "shot", "pos": origin, "tower": t.type})
 			shot.splash = t.splash
+			shot.source_id = t.id
 			projectiles.append(shot)
 			t.cooldown = t.cooldown_ticks
 			if not infinite_ammo:
 				t.ammo -= 1
+
+
+## Damage a monster; the tower whose shot kills it is credited with the kill.
+func _damage(m: SimMonster, amount: int, source_id: int) -> void:
+	if m.hp <= 0:
+		return
+	m.hp -= amount
+	if m.hp <= 0:
+		for t in towers:
+			if t.id == source_id:
+				t.kills += 1
+				break
+
+
+## Deterministic dice roll from integers only (same result on every machine).
+static func roll(a: int, b: int) -> int:
+	var h := (a * 73856093) ^ (b * 19349663) ^ 0x5bd1e995
+	h = (h ^ (h >> 13)) * 0x5bd1e995
+	return absi(h ^ (h >> 15))
+
+
+func _maybe_drop(m: SimMonster) -> void:
+	var r := roll(m.id, tick)
+	if r % 1000 >= SimRelics.DROP_CHANCE_PERMILLE:
+		return
+	var kind: String = SimRelics.ORDER[(r / 1000) % SimRelics.ORDER.size()]
+	drops.append({"id": _new_id(), "kind": kind, "pos": m.pos, "expires": tick + SimRelics.DROP_LIFETIME_TICKS})
+	events.append({"type": "drop", "pos": m.pos, "kind": kind})
+
+
+func _expire_drops() -> void:
+	var keep: Array[Dictionary] = []
+	for d in drops:
+		if d.expires > tick:
+			keep.append(d)
+	drops = keep
 
 
 func _remove_dead() -> void:
@@ -445,6 +534,7 @@ func _remove_dead() -> void:
 		else:
 			killed += 1
 			events.append({"type": "kill", "pos": m.pos, "id": m.id})
+			_maybe_drop(m)
 	monsters = alive
 
 
@@ -461,11 +551,12 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():
 		parts.append(b.state())
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
+	parts.append([stash, drops])
 	return hash(parts)

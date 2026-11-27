@@ -22,6 +22,9 @@ signal next_wave_pressed
 signal begin_pressed
 signal save_pressed
 signal load_pressed
+signal upgrade_chosen(cell: Vector2i, to: String)
+signal relic_equip(cell: Vector2i, stash_index: int)
+signal relic_unequip(cell: Vector2i, slot: int)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -43,9 +46,15 @@ var _info_refresh: Callable    # updates the numbers in the built panel
 var _card_panel: PanelContainer
 var _card_grid: GridContainer
 var _card_title: Label
-var _build_menu_open := false
-var _build_cards := {}         # id -> Button
+var _build_window: PanelContainer
+var _build_list: VBoxContainer
+var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
+var _hotbar_slots := {}        # id -> Button
+var _stash_panel: PanelContainer
+var _stash_row: HBoxContainer
+var _stash_key := ""
+var _selected_cell: Variant = null
 
 # Overlays
 var _toast: Label
@@ -78,6 +87,8 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_time_control()
 	_build_info_panel()
 	_build_command_card()
+	_build_hotbar()
+	_build_window_panel()
 	_build_overlays()
 	thumbs.ready_all.connect(_on_icons_ready)
 
@@ -109,8 +120,11 @@ func is_menu_open() -> bool:
 
 
 func open_build_menu(open: bool) -> void:
-	_build_menu_open = open
-	_fill_command_card()
+	_build_window.visible = open
+
+
+func is_build_menu_open() -> bool:
+	return _build_window.visible
 
 
 # ---------------------------------------------------------------- top bar
@@ -150,7 +164,7 @@ func _build_top_bar() -> void:
 	_next_wave_btn = _small_button("»", "Call the next wave now [N]", func(): next_wave_pressed.emit())
 	row.add_child(_next_wave_btn)
 	row.add_child(VSeparator.new())
-	for key in ["item_mineral", "item_metal", "lives", "kills"]:
+	for key in ["item_wood", "item_stone", "item_mineral", "lives", "kills"]:
 		row.add_child(_resource_chip(key))
 	row.add_child(VSeparator.new())
 	_mute_btn = _small_button("♪", "Sound on/off [M]", func(): mute_toggled.emit())
@@ -217,9 +231,11 @@ func _resource_chip(key: String) -> Control:
 			symbol.text = "☠"
 			box.tooltip_text = "Monsters killed"
 		"item_mineral":
-			box.tooltip_text = "Minerals stored in your factories. Pays for towers and becomes ammo."
-		"item_metal":
-			box.tooltip_text = "Metal stored in your factories. Needed for cannon towers and shells."
+			box.tooltip_text = "Minerals in your storehouses. Pay for tower upgrades."
+		"item_wood":
+			box.tooltip_text = "Wood in your storehouses."
+		"item_stone":
+			box.tooltip_text = "Stone in your storehouses."
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", 14)
 	label.custom_minimum_size.x = 26
@@ -252,7 +268,7 @@ func _build_info_panel() -> void:
 	_info_panel.offset_bottom = -10
 	_info_panel.offset_top = -10
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_info_panel.custom_minimum_size = Vector2(560, 180)
+	_info_panel.custom_minimum_size = Vector2(470, 180)
 	_info_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_info_panel)
 	_info_box = VBoxContainer.new()
@@ -298,6 +314,8 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 	if selected != null and _world.grid.in_bounds(selected) and _world.grid.get_cell(selected) != SimGrid.Cell.EMPTY:
 		var b: SimBuilding = _world.buildings.get(selected)
 		key = "%s:%s:%s" % [selected, BuildCatalog.id_for(_world, selected), b.recipe if b is SimFactory else ""]
+		if b is SimTower:
+			key += ":%s" % [b.relics]
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
@@ -343,7 +361,7 @@ func _speed_word(speed: int) -> String:
 
 func _fill_info_building(cell: Vector2i) -> void:
 	var id := BuildCatalog.id_for(_world, cell)
-	var entry := BuildCatalog.by_id(id)
+	var entry := BuildCatalog.info(id)
 	var b: SimBuilding = _world.buildings.get(cell)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
@@ -352,7 +370,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	names.add_child(_title(entry.get("name", "?")))
 	var desc := _small(entry.get("desc", ""))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size.x = 380
+	desc.custom_minimum_size.x = 290
 	names.add_child(desc)
 	header.add_child(names)
 	var spacer := Control.new()
@@ -372,6 +390,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_tower(b)
 	elif b is SimMiner:
 		_fill_miner(b)
+	elif b is SimStorehouse:
+		_fill_storehouse(b)
 	elif b is SimBelt:
 		var l := _small("")
 		_info_box.add_child(l)
@@ -489,12 +509,28 @@ func _fill_tower(t: SimTower) -> void:
 	var col := VBoxContainer.new()
 	var ammo_l := _small("", UiTheme.TEXT)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(220, 14)
+	bar.custom_minimum_size = Vector2(180, 14)
 	bar.show_percentage = false
 	bar.max_value = SimTower.AMMO_MAX
 	col.add_child(ammo_l)
 	col.add_child(bar)
 	row.add_child(col)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp)
+	# Kill counter.
+	var kills_col := VBoxContainer.new()
+	kills_col.add_theme_constant_override("separation", -6)
+	var kills_n := _title("0")
+	kills_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kills_col.add_child(kills_n)
+	var kills_cap := _small("KILLS")
+	kills_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kills_col.add_child(kills_cap)
+	row.add_child(kills_col)
+	# Relic slots: click a filled one to take the item back.
+	for i in SimRelics.SLOTS:
+		row.add_child(_relic_slot(t, i))
 	_info_box.add_child(row)
 	var stats := _small("Damage %d%s · Range %.1f tiles · %.1f shots/s" % [
 		t.damage, " (area)" if t.splash > 0 else "", t.range_units / float(SimWorld.UNIT),
@@ -502,13 +538,117 @@ func _fill_tower(t: SimTower) -> void:
 	_info_box.add_child(stats)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
+
+	# Upgrade paths, paid with minerals from the storehouses.
+	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
+	var up_btns := {}
+	if not upgrades.is_empty():
+		var up_row := HBoxContainer.new()
+		up_row.add_theme_constant_override("separation", 6)
+		for to in upgrades:
+			var btn := _upgrade_button(cell, to)
+			up_btns[to] = btn
+			up_row.add_child(btn)
+		_info_box.add_child(up_row)
+
 	_info_refresh = func(_h: String) -> void:
 		var tw := _world.buildings.get(cell) as SimTower
 		if tw == null:
 			return
 		ammo_l.text = "%s: %d / %d" % [BuildCatalog.ITEM_NAMES[tw.ammo_item], tw.ammo, SimTower.AMMO_MAX]
 		bar.value = tw.ammo
+		kills_n.text = str(tw.kills)
 		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
+		for to in up_btns:
+			var ok := _world.can_pay(_world.upgrade_cost(to))
+			(up_btns[to] as Button).disabled = not ok
+
+
+func _relic_slot(t: SimTower, i: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(46, 46)
+	b.focus_mode = Control.FOCUS_NONE
+	if i < t.relics.size():
+		var kind: String = t.relics[i]
+		var info: Dictionary = SimRelics.TYPES[kind]
+		b.tooltip_text = "%s\n%s\nClick to take it back." % [info.name, info.desc]
+		var ic := _icon_rect("relic_" + kind, 38)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+		b.add_child(ic)
+		var cell := t.cell
+		b.pressed.connect(func(): relic_unequip.emit(cell, i))
+	else:
+		b.text = "+"
+		b.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.5))
+		b.tooltip_text = "Empty item slot.\nMonsters sometimes drop items – pick them up,\nthen click one in your satchel while this tower is selected."
+	return b
+
+
+func _upgrade_button(cell: Vector2i, to: String) -> Button:
+	var info: Dictionary = SimTowerTypes.TYPES[to]
+	var cost := _world.upgrade_cost(to)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(225, 58)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and items." % [info.name, info.desc]
+	b.pressed.connect(func(): upgrade_chosen.emit(cell, to))
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := _icon_rect(to, 46)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_l := _small("▲ " + info.name, UiTheme.TEXT)
+	name_l.add_theme_font_size_override("font_size", 15)
+	v.add_child(name_l)
+	var price := HBoxContainer.new()
+	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if cost.is_empty():
+		price.add_child(_small("Free", UiTheme.GOOD))
+	for item in cost:
+		var pic := _icon_rect(BuildCatalog.ITEM_ICON[item], 18)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		price.add_child(pic)
+		price.add_child(_small("%d %s" % [cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()], UiTheme.TEXT_DIM))
+	v.add_child(price)
+	for c in v.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	b.add_child(h)
+	return b
+
+
+func _fill_storehouse(sh: SimStorehouse) -> void:
+	var cell := sh.cell
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var labels := {}
+	for item in SimStorehouse.ACCEPTS:
+		var chip := HBoxContainer.new()
+		chip.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 30))
+		var l := _small("", UiTheme.TEXT)
+		l.add_theme_font_size_override("font_size", 18)
+		chip.add_child(l)
+		labels[item] = l
+		row.add_child(chip)
+	_info_box.add_child(row)
+	var fill := _small("")
+	_info_box.add_child(fill)
+	_info_refresh = func(_h: String) -> void:
+		var s2 := _world.buildings.get(cell) as SimStorehouse
+		if s2 == null:
+			return
+		var total := 0
+		for item in labels:
+			var n: int = s2.stored.get(item, 0)
+			total += n
+			(labels[item] as Label).text = str(n)
+		fill.text = "Filled %d / %d" % [total, SimStorehouse.CAPACITY]
 
 
 func _fill_miner(m: SimMiner) -> void:
@@ -570,24 +710,164 @@ func _build_command_card() -> void:
 func _fill_command_card() -> void:
 	for c in _card_grid.get_children():
 		c.queue_free()
+	_card_title.text = "Commands"
+	_card_grid.columns = 2
+	_card_grid.add_child(_command_button("build", "Build", "B", "Open the build menu", func(): open_build_menu(not _build_window.visible)))
+	_card_grid.add_child(_command_button("demolish", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
+	_card_grid.add_child(_command_button("rotate", "Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
+	_card_grid.add_child(_command_button("help", "Help", "H", "Show shortcuts", toggle_help))
+
+
+# ------------------------------------------------------ hotkey bar and satchel
+
+## Hotkey bar at the bottom centre: the most used buildings on keys 1–5.
+func _build_hotbar() -> void:
+	var bar := PanelContainer.new()
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(5)
+	bar.add_theme_stylebox_override("panel", sb)
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_bottom = -10
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	bar.add_child(row)
+	for id in BuildCatalog.HOTBAR:
+		var e := BuildCatalog.by_id(id)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(60, 60)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s  [%s]\n%s" % [e.name, OS.get_keycode_string(e.key), e.desc]
+		b.pressed.connect(func(): build_chosen.emit(id))
+		var ic := _icon_rect(id, 50)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+		b.add_child(ic)
+		var k := _hotkey_label(OS.get_keycode_string(e.key))
+		k.add_theme_font_size_override("font_size", 12)
+		k.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.8))
+		b.add_child(k)
+		_hotbar_slots[id] = b
+		row.add_child(b)
+
+	# The satchel: relics picked up from the battlefield, shown just above the hotkey bar.
+	_stash_panel = PanelContainer.new()
+	var ssb := UiTheme.panel_box()
+	ssb.set_content_margin_all(4)
+	_stash_panel.add_theme_stylebox_override("panel", ssb)
+	_stash_panel.anchor_left = 0.5
+	_stash_panel.anchor_right = 0.5
+	_stash_panel.anchor_top = 1.0
+	_stash_panel.anchor_bottom = 1.0
+	_stash_panel.offset_bottom = -88
+	_stash_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_stash_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_stash_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_stash_panel.visible = false
+	add_child(_stash_panel)
+	_stash_row = HBoxContainer.new()
+	_stash_row.add_theme_constant_override("separation", 4)
+	_stash_panel.add_child(_stash_row)
+
+
+func _refresh_stash() -> void:
+	var key := "%s|%s" % [_world.stash, _selected_cell]
+	if key == _stash_key:
+		return
+	_stash_key = key
+	for c in _stash_row.get_children():
+		c.queue_free()
+	_stash_panel.visible = not _world.stash.is_empty()
+	if _world.stash.is_empty():
+		return
+	var tower_sel: bool = _selected_cell != null and _world.buildings.get(_selected_cell) is SimTower
+	var cap := _small("SATCHEL" if not tower_sel else "EQUIP ›", UiTheme.GOLD if tower_sel else UiTheme.TEXT_DIM)
+	cap.add_theme_font_size_override("font_size", 11)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stash_row.add_child(cap)
+	for i in _world.stash.size():
+		var kind: String = _world.stash[i]
+		var info: Dictionary = SimRelics.TYPES[kind]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(42, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s\n%s\n%s" % [info.name, info.desc,
+			"Click to put it in the selected tower." if tower_sel else "Select a tower, then click this to equip it."]
+		var ic := _icon_rect("relic_" + kind, 34)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+		b.add_child(ic)
+		var idx := i
+		b.pressed.connect(func():
+			if _selected_cell != null and _world.buildings.get(_selected_cell) is SimTower:
+				relic_equip.emit(_selected_cell, idx)
+			else:
+				show_toast("Select a tower first, then click the item."))
+		_stash_row.add_child(b)
+
+
+# ------------------------------------------------------------ build window
+
+## The build menu: a window in the middle of the screen with every building, grouped
+## into categories, in a scrollable list.
+func _build_window_panel() -> void:
+	_build_window = _center_panel()
+	_build_window.custom_minimum_size = Vector2(560, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_build_window.add_child(v)
+	var top := HBoxContainer.new()
+	var t := _title("Build")
+	t.add_theme_font_size_override("font_size", 30)
+	top.add_child(t)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	var close := Button.new()
+	close.text = "✕"
+	close.tooltip_text = "Close [Esc]"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(32, 32)
+	close.pressed.connect(func(): open_build_menu(false))
+	top.add_child(close)
+	v.add_child(top)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(540, 340)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	_build_list = VBoxContainer.new()
+	_build_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(_build_list)
+	_fill_build_window(_build_list)
+
+
+func _fill_build_window(list: VBoxContainer) -> void:
+	for c in list.get_children():
+		c.queue_free()
 	_build_cards.clear()
-	if _build_menu_open:
-		_card_title.text = "Build"
-		_card_grid.columns = 3
+	for cat in BuildCatalog.CATEGORIES:
+		var head := _small(cat.to_upper(), UiTheme.GOLD)
+		head.add_theme_font_override("font", UiTheme.title_font())
+		head.add_theme_font_size_override("font_size", 18)
+		list.add_child(head)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
 		for e in BuildCatalog.ENTRIES:
-			var card := _build_card(e)
-			_build_cards[e.id] = card
-			_card_grid.add_child(card)
-		var back := _command_button("back", "Back", "Esc", "Close the build menu", func(): cancel_pressed.emit())
-		back.custom_minimum_size = Vector2(118, 118)
-		_card_grid.add_child(back)
-	else:
-		_card_title.text = "Commands"
-		_card_grid.columns = 2
-		_card_grid.add_child(_command_button("build", "Build", "B", "Open the build menu", func(): open_build_menu(true)))
-		_card_grid.add_child(_command_button("demolish", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
-		_card_grid.add_child(_command_button("rotate", "Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
-		_card_grid.add_child(_command_button("help", "Help", "H", "Show shortcuts", toggle_help))
+			if e.category == cat:
+				var card := _build_card(e)
+				_build_cards[e.id] = card
+				grid.add_child(card)
+		list.add_child(grid)
+		list.add_child(HSeparator.new())
 
 
 ## Command button: drawn icon, name underneath and a small, dim hotkey in the corner.
@@ -634,7 +914,9 @@ func _build_card(e: Dictionary) -> Button:
 	b.custom_minimum_size = Vector2(118, 118)
 	b.tooltip_text = "%s\n%s" % [e.name, e.desc]
 	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(func(): build_chosen.emit(e.id))
+	b.pressed.connect(func():
+		open_build_menu(false)
+		build_chosen.emit(e.id))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -668,7 +950,8 @@ func _build_card(e: Dictionary) -> Button:
 		price.add_child(n)
 	v.add_child(price)
 	b.add_child(v)
-	b.add_child(_hotkey_label(OS.get_keycode_string(e.key)))
+	if e.key != KEY_NONE:
+		b.add_child(_hotkey_label(OS.get_keycode_string(e.key)))
 	b.set_meta("price_box", price)
 	return b
 
@@ -795,7 +1078,7 @@ func _build_overlays() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_child(_title("Shortcuts"))
 	var txt := Label.new()
-	txt.text = """B  build menu        1–6  pick a building        N  call next wave
+	txt.text = """B  build menu        1–5  hotkey bar                N  call next wave
 R  rotate  (Shift+R the other way)
 Drag with left mouse  build belts/fences in a line
 X  demolish mode        Delete  demolish selected building
@@ -916,7 +1199,12 @@ func _on_icons_ready() -> void:
 			_res[key].icon.texture = t
 			_res[key].symbol.visible = false
 	_info_key = ""   # rebuild the panels with icons
-	_fill_command_card()
+	_stash_key = ""
+	for id in _hotbar_slots:
+		for c in _hotbar_slots[id].get_children():
+			if c is TextureRect:
+				c.texture = _thumbs.get_icon(id)
+	_fill_build_window(_build_list)
 
 
 # -------------------------------------------------------------- update
@@ -933,7 +1221,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 	else:
 		_next_label.text = "Final wave"
 	_res.item_mineral.label.text = str(_world.stock(SimBuilding.Item.MINERAL))
-	_res.item_metal.label.text = str(_world.stock(SimBuilding.Item.METAL))
+	_res.item_wood.label.text = str(_world.stock(SimBuilding.Item.WOOD))
+	_res.item_stone.label.text = str(_world.stock(SimBuilding.Item.STONE))
 	_res.lives.label.text = "%d" % _world.lives
 	_res.lives.label.add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	_res.kills.label.text = str(_world.killed)
@@ -969,6 +1258,15 @@ func refresh(state: Dictionary, delta: float) -> void:
 			if n.has_meta("item"):
 				var ok := _world.stock(n.get_meta("item")) >= int(n.get_meta("amount"))
 				(n as Label).add_theme_color_override("font_color", UiTheme.TEXT if ok else UiTheme.BAD)
+
+	for id in _hotbar_slots:
+		var hb: Button = _hotbar_slots[id]
+		if state.mode == "build" and state.build_id == id:
+			hb.add_theme_stylebox_override("normal", _selected_box())
+		else:
+			hb.remove_theme_stylebox_override("normal")
+	_selected_cell = state.selected
+	_refresh_stash()
 
 	_update_info(state.selected, state.hover_text)
 

@@ -57,28 +57,98 @@ static func overlay(node: Node, mat: Material) -> void:
 		(mi as GeometryInstance3D).material_overlay = mat
 
 
-## Tower: stack of tower pieces with a weapon on top. The weapon is stored in meta "weapon".
+## Tower: a stack of tower pieces with a weapon on top. The weapon is stored in meta "weapon"
+## so the view can turn it toward its target.
 static func tower(type: String) -> Node3D:
 	var root := Node3D.new()
 	var body := Node3D.new()
-	body.scale = Vector3.ONE * 1.0
 	root.add_child(body)
 	var weapon: Node3D
-	if type == "cannon":
-		# Square stone tower from Castle Kit (the TD kit's square tower is purple).
-		var base := stack(body, "castle/tower-square-base", 0.0)
-		base.scale = Vector3(0.95, 0.8, 0.95)
-		var top := stack(body, "castle/tower-square-top", 0.8)
-		top.scale = Vector3(0.95, 1.0, 0.95)
-		weapon = stack(body, "td/weapon-cannon", 1.1)
-	else:
-		stack(body, "td/tower-round-bottom-a", 0.0)
-		stack(body, "td/tower-round-middle-a", 0.6)
-		stack(body, "td/tower-round-top-a", 1.2)
-		weapon = stack(body, "td/weapon-ballista", 1.7)
-	var flag := stack(body, "castle/flag-pennant", 1.55, 0.7)
-	flag.position += Vector3(0.36, 0, 0.36)
+	match type:
+		"splash":
+			_stone_base(body, 0.8)
+			weapon = stack(body, "td/weapon-catapult", 1.1)
+		"rockfall":
+			_stone_base(body, 0.95)
+			var top := stack(body, "castle/tower-square-mid", 0.95)
+			top.scale = Vector3(0.85, 0.35, 0.85)
+			weapon = stack(body, "td/weapon-catapult", 1.3, 1.15)
+			tint(weapon, Color(0.55, 0.5, 0.5))
+		"trebuchet":
+			var base := stack(body, "castle/tower-square-base", 0.0)
+			base.scale = Vector3(0.95, 0.4, 0.95)
+			weapon = stack(body, "castle/siege-trebuchet", 0.4, 0.55)
+		"sniper":
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-a", 0.6)
+			stack(body, "td/tower-round-middle-b", 1.2)
+			stack(body, "td/tower-round-top-b", 1.8)
+			weapon = stack(body, "td/weapon-ballista", 2.3, 1.15)
+			var flag := stack(body, "castle/flag-banner-short", 1.9, 0.8)
+			flag.position += Vector3(0.38, 0, 0.38)
+		"volley":
+			stack(body, "td/tower-round-bottom-b", 0.0)
+			stack(body, "td/tower-round-middle-a", 0.6)
+			stack(body, "td/tower-round-top-a", 1.2)
+			weapon = stack(body, "td/weapon-turret", 1.7, 1.1)
+		_:  # arrow
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-a", 0.6)
+			stack(body, "td/tower-round-top-a", 1.2)
+			weapon = stack(body, "td/weapon-ballista", 1.7)
+			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
+			pennant.position += Vector3(0.36, 0, 0.36)
 	root.set_meta("weapon", weapon)
+	return root
+
+
+static func _stone_base(body: Node3D, height: float) -> void:
+	var base := stack(body, "castle/tower-square-base", 0.0)
+	base.scale = Vector3(0.95, height, 0.95)
+	var top := stack(body, "castle/tower-square-top", height)
+	top.scale = Vector3(0.95, 1.0, 0.95)
+
+
+## A relic lying on the ground or shown as an icon: a small glowing object per kind.
+static func relic(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var col := Color(1, 1, 1)
+	match kind:
+		"whetstone":
+			var m := BoxMesh.new()
+			m.size = Vector3(0.36, 0.1, 0.16)
+			mi.mesh = m
+			col = Color(0.55, 0.75, 1.0)
+		"oiled_gears":
+			var m := TorusMesh.new()
+			m.inner_radius = 0.08
+			m.outer_radius = 0.17
+			m.ring_segments = 6
+			mi.mesh = m
+			mi.rotation.x = PI / 2.0
+			col = Color(1.0, 0.75, 0.3)
+		"spyglass":
+			var m := CylinderMesh.new()
+			m.top_radius = 0.05
+			m.bottom_radius = 0.08
+			m.height = 0.4
+			mi.mesh = m
+			mi.rotation.z = PI / 2.0
+			col = Color(0.85, 0.65, 0.35)
+		_:
+			var m := PrismMesh.new()
+			m.size = Vector3(0.22, 0.34, 0.22)
+			mi.mesh = m
+			col = Color(0.8, 0.45, 1.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.6
+	mi.material_override = mat
+	mi.position.y = 0.2
+	root.add_child(mi)
 	return root
 
 

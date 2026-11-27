@@ -3,14 +3,16 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/balance.gd
 ##
 ## Simplification: the bot builds no belts. Instead each miner counts as delivering
-## its raw materials (at the SimMiner rate) to a shared pool, and the pool pays for towers and ammo
-## according to the real recipes. Combat, paths, waves, costs and rates are the simulation's own.
+## its raw material (at the SimMiner rate) to a shared pool: wood becomes arrows, stone
+## becomes boulders (by the real recipes) and minerals pay for tower upgrades. Towers are
+## free, so the bot only builds a new one when every tower it has is well stocked.
+## Combat, paths, waves, costs and rates are the simulation's own.
 
 const STRATEGIES := [
-	# name, maze (fence walls), miners at start, new miners per wave, max miners, metal miners from wave
-	{"name": "Strong", "maze": true, "miners0": 4, "miners_per_wave": 3, "max_miners": 28, "metal_from": 3},
-	{"name": "Medium", "maze": true, "miners0": 3, "miners_per_wave": 2, "max_miners": 12, "metal_from": 5},
-	{"name": "Weak", "maze": false, "miners0": 2, "miners_per_wave": 1, "max_miners": 6, "metal_from": 99},
+	# name, maze (fence walls), miners at start, new miners per wave, max miners, mineral miners
+	{"name": "Strong", "maze": true, "miners0": 4, "miners_per_wave": 3, "max_miners": 24, "mineral_miners": 3},
+	{"name": "Medium", "maze": true, "miners0": 3, "miners_per_wave": 2, "max_miners": 12, "mineral_miners": 1},
+	{"name": "Weak", "maze": false, "miners0": 2, "miners_per_wave": 1, "max_miners": 6, "mineral_miners": 0},
 ]
 
 
@@ -33,33 +35,31 @@ func _init() -> void:
 
 func _run(s: Dictionary) -> void:
 	var w := SimWorld.new(40, 60, SimWaves.default_waves(), 1337)  # the real map with terrain
-	w.free_towers = true  # the bot pays out of its own pool
+	w.free_towers = true  # upgrades are paid from the bot's own pool
 	if s.maze:
 		_build_maze(w)
 	w.step()
 	var path_len := w.flow.distance(w.spawn_cell) / 10.0
 	var candidates := _tower_spots(w)
+	var wood := 0.0
+	var stone := 0.0
 	var minerals := 0.0
-	var metal := 0.0
-	var spent_towers := 0
+	var upgrades := 0
 	var leaked_by_wave := {}
-	var last_leaked := 0
 	var towers_at_wave := {}
 	var belt_queue := {}  # tower id -> ammo queued on the belt in front of the tower
 	var starved := {}   # wave -> max number of towers without ammo
-	var starved_c := {} # wave -> max number of cannon towers without shells
-	var ammo_per_mineral: int = SimRecipes.RECIPES.ammo.out_count
-	var shells_per_set: int = SimRecipes.RECIPES.shell.out_count
+	var arrows_per_wood: int = SimRecipes.RECIPES.arrows.out_count
+	var boulders_per_stone: int = SimRecipes.RECIPES.boulders.out_count
 	var mine_rate := 1.0 / SimMiner.INTERVAL   # raw materials per tick per miner
 	while w.result == SimWorld.Result.PLAYING and w.tick < 60 * 60 * SimWorld.TICK_RATE:
 		var wave := w.waves_started()
 		var miners: int = mini(s.max_miners, s.miners0 + s.miners_per_wave * wave)
-		var metal_miners := 0
-		if wave >= s.metal_from:
-			metal_miners = mini(6 if s.max_miners > 20 else 4, wave - s.metal_from + 1)
-			miners = maxi(miners - metal_miners, 1)
-		minerals += miners * mine_rate
-		metal += metal_miners * mine_rate
+		# Roughly 60 % of the mines on wood, 40 % on stone.
+		var stone_miners := miners * 2 / 5
+		wood += (miners - stone_miners) * mine_rate
+		stone += stone_miners * mine_rate
+		minerals += s.mineral_miners * mine_rate
 		# The belt queue in front of each tower refills the magazine as the tower fires.
 		for t in w.towers:
 			var q: int = belt_queue.get(t.id, 0)
@@ -71,40 +71,39 @@ func _run(s: Dictionary) -> void:
 			var need: int = SimTower.AMMO_MAX - t.ammo + BELT_QUEUE - belt_queue.get(t.id, 0)
 			if need <= 0:
 				continue
-			if t.type == "cannon":
-				var sets := mini(ceili(need / float(shells_per_set)), mini(int(minerals), int(metal)))
-				_deliver(t, sets * shells_per_set, belt_queue)
-				minerals -= sets
-				metal -= sets
+			if t.ammo_item == SimBuilding.Item.BOULDER:
+				var n := mini(ceili(need / float(boulders_per_stone)), int(stone))
+				_deliver(t, n * boulders_per_stone, belt_queue)
+				stone -= n
 			else:
-				var mins := mini(ceili(need / float(ammo_per_mineral)), int(minerals))
-				_deliver(t, mins * ammo_per_mineral, belt_queue)
-				minerals -= mins
-		# Buy towers when the pool allows (keep a buffer for ammo).
+				var n := mini(ceili(need / float(arrows_per_wood)), int(wood))
+				_deliver(t, n * arrows_per_wood, belt_queue)
+				wood -= n
+		# A sensible player does not build more towers than the mines can keep supplied.
 		var low_ammo := 0
 		for t in w.towers:
 			if t.ammo < 4:
 				low_ammo += 1
-		# A sensible player does not buy more towers than the miners can supply with ammo.
-		if not candidates.is_empty() and low_ammo == 0:
-			var cannons := 0
-			for t in w.towers:
-				if t.type == "cannon":
-					cannons += 1
-			# Each metal miner is enough for roughly two cannon towers.
-			var want_cannon: bool = metal >= SimTowerTypes.TYPES.cannon.cost.get(SimBuilding.Item.METAL, 0) \
-				and cannons < metal_miners * 2 and w.towers.size() % 3 == 2
-			var type := "cannon" if want_cannon else "gun"
-			var cost: Dictionary = SimTowerTypes.TYPES[type].cost
-			var need_min: int = cost.get(SimBuilding.Item.MINERAL, 0) + 6
-			var need_met: int = cost.get(SimBuilding.Item.METAL, 0)
-			if minerals >= need_min and metal >= need_met:
-				var c: Vector2i = candidates.pop_front()
-				if w.can_build(c, SimGrid.Cell.TOWER):
-					w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": type})
-					minerals -= cost.get(SimBuilding.Item.MINERAL, 0)
-					metal -= need_met
-					spent_towers += 1
+		# One mine keeps roughly 1.5 towers firing; a player also has belts to lay for each tower.
+		var max_towers := miners * 3 / 2
+		if not candidates.is_empty() and low_ammo == 0 and w.towers.size() < max_towers and wood >= 3 \
+				and w.tick % (5 * SimWorld.TICK_RATE) == 0:
+			var type := "splash" if w.towers.size() % 3 == 2 and stone >= 3 else "arrow"
+			var c: Vector2i = candidates.pop_front()
+			if w.can_build(c, SimGrid.Cell.TOWER):
+				w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": type})
+		# Spend minerals on upgrades, alternating between the two paths.
+		for t in w.towers:
+			var ups: Array = SimTowerTypes.TYPES[t.type].upgrades
+			if ups.is_empty():
+				continue
+			var to: String = ups[upgrades % 2]
+			var cost: int = SimTowerTypes.TYPES[to].cost.get(SimBuilding.Item.MINERAL, 0)
+			if minerals >= cost:
+				t.set_type(to)
+				minerals -= cost
+				upgrades += 1
+			break
 		var wave_of := {}
 		for m in w.monsters:
 			wave_of[m.id] = m.wave + 1
@@ -116,20 +115,16 @@ func _run(s: Dictionary) -> void:
 		towers_at_wave[wave] = w.towers.size()
 		if w.tick % (5 * SimWorld.TICK_RATE) == 0 and not w.towers.is_empty():
 			var empty := 0
-			var empty_c := 0
 			for t in w.towers:
 				if t.ammo == 0:
 					empty += 1
-					if t.type == "cannon":
-						empty_c += 1
 			starved[wave] = maxi(starved.get(wave, 0), empty)
-			starved_c[wave] = maxi(starved_c.get(wave, 0), empty_c)
 	var parts := []
 	for i in range(1, w.waves.size() + 1):
-		parts.append("w%d:%d(%dt,%d/%dempty)" % [i, leaked_by_wave.get(i, 0), towers_at_wave.get(i, 0), starved.get(i, 0), starved_c.get(i, 0)])
+		parts.append("w%d:%d(%dt,%dempty)" % [i, leaked_by_wave.get(i, 0), towers_at_wave.get(i, 0), starved.get(i, 0)])
 	var res := "WIN" if w.result == SimWorld.Result.WON else ("LOSS in wave %d" % w.waves_started())
-	print("%-6s path %.0f  %s  lives left %d  killed %d  |  leaks per wave (towers): %s" % [
-		s.name, path_len, res, w.lives, w.killed, " ".join(parts)])
+	print("%-6s path %.0f  %s  lives left %d  killed %d  upgrades %d  |  leaks per wave (towers): %s" % [
+		s.name, path_len, res, w.lives, w.killed, upgrades, " ".join(parts)])
 
 
 ## Serpentine maze: vertical fence walls every fourth column with the gap alternating top/bottom.
@@ -155,7 +150,7 @@ func _tower_spots(w: SimWorld) -> Array:
 	for c in path:
 		on_path[c] = true
 	var scored := []
-	var r: float = SimTowerTypes.TYPES.gun.range / float(SimWorld.UNIT)
+	var r: float = SimTowerTypes.TYPES.arrow.range / float(SimWorld.UNIT)
 	for y in w.grid.height:
 		for x in w.grid.width:
 			var c := Vector2i(x, y)

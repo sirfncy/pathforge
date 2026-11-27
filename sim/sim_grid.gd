@@ -3,8 +3,8 @@ extends RefCounted
 ## The game board grid. Pure data, no nodes.
 ## Coordinates are integers (Vector2i). Cell (0,0) is in the corner.
 
-enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5, ROCK = 6, WATER = 7 }
-enum Ore { NONE = 0, MINERAL = 1, METAL = 2 }
+enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5, ROCK = 6, WATER = 7, STOREHOUSE = 8 }
+enum Ore { NONE = 0, MINERAL = 1, WOOD = 3, STONE = 4 }
 
 var width: int
 var height: int

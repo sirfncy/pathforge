@@ -4,28 +4,35 @@ extends RefCounted
 ## id is used for icons and selection; kind/tower are passed to the simulation.
 
 const ENTRIES: Array[Dictionary] = [
-	{"id": "gun", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "gun", "key": KEY_1,
-		"desc": "Shoots arrows at the monster closest to the exit. Takes ammo from belts."},
-	{"id": "cannon", "name": "Cannon Tower", "kind": SimGrid.Cell.TOWER, "tower": "cannon", "key": KEY_2,
-		"desc": "Slow cannonballs that damage every monster around the impact. Takes shells."},
-	{"id": "fence", "name": "Fence", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_3,
-		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
-	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_4,
+	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_1, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
-	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_5,
-		"desc": "Built on a node. Extracts minerals or metal and feeds belts and factories on every side."},
-	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_6,
-		"desc": "Turns resources into ammo. Click the factory and choose a recipe in the panel."},
+	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_2, "category": "Logistics",
+		"desc": "Built on a node. Extracts wood, stone or minerals and feeds belts and buildings on every side."},
+	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_3, "category": "Logistics",
+		"desc": "Turns wood into arrows or stone into boulders. Click it to choose the recipe."},
+	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
+		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
+	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_4, "category": "Defense",
+		"desc": "Shoots arrows at the monster closest to the exit. Takes arrows from a factory (wood → arrows)."},
+	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_5, "category": "Defense",
+		"desc": "Throws stone boulders that crush every monster around the impact. Takes boulders from a factory."},
+	{"id": "fence", "name": "Fence", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
+		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
 
+## Build menu sections, in order.
+const CATEGORIES: Array[String] = ["Logistics", "Defense"]
+## The hotkey bar at the bottom of the screen (keys 1–5).
+const HOTBAR: Array[String] = ["belt", "miner", "factory", "arrow", "splash"]
+
 const ITEM_NAMES := {
-	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.METAL: "Metal",
-	SimBuilding.Item.AMMO: "Ammo", SimBuilding.Item.SHELL: "Shells",
+	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
+	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
-	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.METAL: "item_metal",
-	SimBuilding.Item.AMMO: "item_ammo", SimBuilding.Item.SHELL: "item_shell",
+	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.WOOD: "item_wood", SimBuilding.Item.STONE: "item_stone",
+	SimBuilding.Item.ARROW: "item_arrow", SimBuilding.Item.BOULDER: "item_boulder",
 }
 
 
@@ -37,10 +44,22 @@ static func by_id(id: String) -> Dictionary:
 
 
 static func by_key(keycode: int) -> Dictionary:
+	if keycode == KEY_NONE:
+		return {}
 	for e in ENTRIES:
 		if e.key == keycode:
 			return e
 	return {}
+
+
+## Display name and description for a catalog id or an upgraded tower type.
+static func info(id: String) -> Dictionary:
+	var e := by_id(id)
+	if not e.is_empty():
+		return e
+	if SimTowerTypes.TYPES.has(id):
+		return SimTowerTypes.TYPES[id]
+	return {"name": "?", "desc": ""}
 
 
 ## Which catalog entry matches a building placed on the map?
@@ -49,6 +68,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 	if b is SimTower:
 		return b.type
 	match world.grid.get_cell(cell):
+		SimGrid.Cell.STOREHOUSE: return "storehouse"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"
 		SimGrid.Cell.MINER: return "miner"

@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 1
+const FORMAT_VERSION := 2  # 2: wood/stone/storehouses, tower kills, upgrades
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -16,11 +16,13 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for b in w.buildings.values():
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir}
 		if b is SimTower:
-			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo})
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "relics": b.relics.duplicate()})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
 			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+		elif b is SimStorehouse:
+			e.merge({"kind": "storehouse", "stored": b.stored.duplicate()})
 		elif b is SimFactory:
 			e.merge({"kind": "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
@@ -32,7 +34,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
-			"splash": p.splash, "pos": p.pos, "prev": p.prev_pos})
+			"splash": p.splash, "source": p.source_id, "pos": p.pos, "prev": p.prev_pos})
 	return {
 		"version": FORMAT_VERSION,
 		"width": w.grid.width, "height": w.grid.height,
@@ -45,6 +47,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
+		"drops": w.drops.duplicate(true), "stash": w.stash.duplicate(),
 	}
 
 
@@ -81,6 +84,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				var t := SimTower.new(e.id, e.cell, e.dir, e.type)
 				t.cooldown = e.cooldown
 				t.ammo = e.ammo
+				t.kills = e.kills
+				for r in e.relics:
+					t.relics.append(r)
+				t.recompute()
 				w.towers.append(t)
 				b = t
 			"belt":
@@ -95,6 +102,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.timer = e.timer
 				m.next_side = e.get("next_side", 0)
 				b = m
+			"storehouse":
+				var sh := SimStorehouse.new(e.id, e.cell, e.dir)
+				sh.stored = e.stored.duplicate()
+				b = sh
 			"factory":
 				var f := SimFactory.new(e.id, e.cell, e.dir)
 				f.recipe = e.recipe
@@ -117,8 +128,13 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	for e in d.projectiles:
 		var p := SimProjectile.new(e.id, e.pos, e.target, e.damage, e.speed)
 		p.splash = e.splash
+		p.source_id = e.source
 		p.prev_pos = e.prev
 		w.projectiles.append(p)
+	for dr in d.drops:
+		w.drops.append(dr)
+	for st in d.stash:
+		w.stash.append(st)
 	w._recompute_flow()
 	return w
 

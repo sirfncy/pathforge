@@ -25,6 +25,7 @@ var _last_countdown_sec := 0
 var _key_art := false
 var _key_art_frames := 0
 var _world_env: WorldEnvironment
+var _drop_view: DropView
 
 # Player mode: "none", "build" or "demolish".
 var _mode := "none"
@@ -71,6 +72,9 @@ func _ready() -> void:
 	_item_view = ItemView.new()
 	add_child(_item_view)
 	_item_view.setup(world)
+	_drop_view = DropView.new()
+	add_child(_drop_view)
+	_drop_view.setup(world)
 	_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
 
 	_audio = GameAudio.new()
@@ -99,6 +103,10 @@ func _ready() -> void:
 		_build_key_art()
 	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
 		world.lives = 0
+	if "--relics" in args:  # dev: a satchel full of items and one lying on the ground
+		for r in SimRelics.ORDER:
+			world.stash.append(r)
+		world.drops.append({"id": 999999, "kind": "spyglass", "pos": Vector2i(20500, 15500), "expires": 100000})
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	for arg in args:
@@ -153,6 +161,27 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
+		var cost := world.upgrade_cost(to)
+		if not world.can_pay(cost):
+			_hud.show_toast("Not enough minerals in your storehouses.")
+			return
+		world.queue_command({"type": "upgrade", "cell": cell, "to": to})
+		_hud.show_toast("Upgraded to %s" % SimTowerTypes.TYPES[to].name, false)
+		_audio.play("build"))
+	_hud.relic_equip.connect(func(cell: Vector2i, idx: int):
+		var t := world.buildings.get(cell) as SimTower
+		if t != null and t.relics.size() >= SimRelics.SLOTS:
+			_hud.show_toast("This tower's item slots are full.")
+			return
+		world.queue_command({"type": "equip", "cell": cell, "slot": idx})
+		_audio.play("click"))
+	_hud.relic_unequip.connect(func(cell: Vector2i, slot: int):
+		if world.stash.size() >= SimRelics.STASH_MAX:
+			_hud.show_toast("Your satchel is full.")
+			return
+		world.queue_command({"type": "unequip", "cell": cell, "slot": slot})
+		_audio.play("click"))
 	_hud.begin_pressed.connect(func():
 		_paused = false
 		_audio.play("click"))
@@ -169,11 +198,13 @@ func _build_demo() -> void:
 				world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
 	var C := SimGrid.Cell
 	for b in [
+		# Stone -> boulder factory -> splash tower.
 		[C.MINER, Vector2i(7, 22), 0], [C.BELT, Vector2i(8, 22), 0], [C.FACTORY, Vector2i(9, 22), 3],
-		[C.BELT, Vector2i(9, 21), 3], [C.TOWER, Vector2i(9, 20), 0],
+		[C.BELT, Vector2i(9, 21), 3],
+		# Wood -> arrow factory -> arrow tower.
 		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
 		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1], [C.TOWER, Vector2i(8, 10), 0],
-		# Cannon chain: metal + minerals -> shell factory -> cannon tower.
+		# Two wood mines feeding one arrow factory.
 		[C.MINER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
 		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
 		[C.MINER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
@@ -181,8 +212,9 @@ func _build_demo() -> void:
 		[C.BELT, Vector2i(14, 23), 2], [C.BELT, Vector2i(12, 23), 1],
 	]:
 		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
-	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "cannon"})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(13, 23), "recipe": "shell"})
+	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(9, 20), "tower": "splash"})
+	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "arrow"})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(9, 22), "recipe": "boulders"})
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
@@ -206,7 +238,7 @@ func _build_key_art() -> void:
 				spots.append(c)
 				break
 	for i in spots.size():
-		var type := "cannon" if i % 3 == 1 else "gun"
+		var type: String = ["arrow", "splash", "sniper", "trebuchet", "volley", "rockfall"][i % 6]
 		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
 	for i in 30 * 30:  # let the battle develop
 		world.step()
@@ -351,6 +383,7 @@ func _process(delta: float) -> void:
 	_monster_view.draw(alpha)
 	_combat_view.draw(alpha)
 	_item_view.draw(alpha)
+	_drop_view.draw()
 	_grid_view.draw()
 	# A tick sound for every second of the countdown.
 	var cd := world.countdown_ticks()
@@ -380,13 +413,14 @@ func _hover_info() -> String:
 	var c: Vector2i = _hover_cell
 	var id := BuildCatalog.id_for(world, c)
 	if id != "":
-		return "%s – click for details." % BuildCatalog.by_id(id).name
+		return "%s – click for details." % BuildCatalog.info(id).name
 	match world.grid.get_cell(c):
 		SimGrid.Cell.ROCK: return "Rock – monsters must go around it."
 		SimGrid.Cell.WATER: return "Water – monsters must go around it."
 	match world.grid.get_resource(c):
-		SimGrid.Ore.MINERAL: return "Mineral node – build a mine here."
-		SimGrid.Ore.METAL: return "Metal node – build a mine here."
+		SimGrid.Ore.MINERAL: return "Minerals – the only node on the map. Store them to upgrade towers."
+		SimGrid.Ore.WOOD: return "Wood – build a mine here (wood → arrows)."
+		SimGrid.Ore.STONE: return "Stone – build a mine here (stone → boulders)."
 	return ""
 
 
@@ -408,19 +442,19 @@ func _choose_build(id: String) -> void:
 	_mode = "build"
 	_build_id = id
 	_select(null)
-	_grid_view.set_build_kind(e.kind, e.tower if e.tower != "" else "gun")
+	_grid_view.set_build_kind(e.kind, e.tower if e.tower != "" else "arrow")
 	_grid_view.set_build_dir(_build_dir)
-	_hud.open_build_menu(true)
+	_hud.open_build_menu(false)
 	_audio.play("click")
 
 
 func _cancel() -> void:
-	if _mode != "none":
+	if _hud.is_build_menu_open():
+		_hud.open_build_menu(false)
+	elif _mode != "none":
 		_set_mode("none")
 	elif _selected != null:
 		_select(null)
-	else:
-		_hud.open_build_menu(false)
 
 
 func _select(c: Variant) -> void:
@@ -660,6 +694,17 @@ func _on_left_click() -> void:
 			_dragging = true
 			_drag_last = c
 		_:
+			var p = _rig.mouse_ground_point()
+			if p != null:
+				var drop := _drop_view.drop_at(p)
+				if not drop.is_empty():
+					if world.stash.size() >= SimRelics.STASH_MAX:
+						_hud.show_toast("Your satchel is full – put items in towers first.")
+					else:
+						world.queue_command({"type": "pickup", "drop": drop.id})
+						_hud.show_toast("Picked up %s" % SimRelics.TYPES[drop.kind].name, false)
+						_audio.play("click")
+					return
 			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)
 				_audio.play("click")
@@ -675,7 +720,7 @@ func _handle_key(event: InputEventKey) -> void:
 		KEY_ESCAPE:
 			_cancel()
 		KEY_B:
-			_hud.open_build_menu(true)
+			_hud.open_build_menu(not _hud.is_build_menu_open())
 		KEY_X:
 			_set_mode("none" if _mode == "demolish" else "demolish")
 		KEY_R:

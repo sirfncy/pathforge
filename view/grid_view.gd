@@ -19,7 +19,7 @@ var _tower_base_mesh: CylinderMesh
 var _tower_top_mesh: CylinderMesh
 var _range_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
-var _build_tower: String = "gun"
+var _build_tower: String = "arrow"
 var _gun_range: float
 var _cannon_top_mesh: SphereMesh
 var _cannon_base_mesh: CylinderMesh
@@ -186,7 +186,7 @@ func setup(world: SimWorld) -> void:
 	_chimney_mesh.material = _mat(Color(0.25, 0.22, 0.2), 0.0)
 	_furnace_mesh = QuadMesh.new()
 	_furnace_mesh.size = Vector2(0.3, 0.22)
-	_furnace_mats = {"ammo": _mat(Color(1.0, 0.6, 0.2), 3.0), "shell": _mat(Color(1.0, 0.2, 0.1), 3.0)}
+	_furnace_mats = {"arrows": _mat(Color(1.0, 0.6, 0.2), 3.0), "boulders": _mat(Color(0.6, 0.75, 1.0), 3.0)}
 	_smoke_mesh = SphereMesh.new()
 	_smoke_mesh.radius = 0.1
 	_smoke_mesh.height = 0.2
@@ -244,7 +244,7 @@ func setup(world: SimWorld) -> void:
 
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
-	var r := SimTowerTypes.TYPES.gun.range / float(SimWorld.UNIT)
+	var r := SimTowerTypes.TYPES.arrow.range / float(SimWorld.UNIT)
 	_gun_range = r
 	ring.inner_radius = r - 0.04
 	ring.outer_radius = r + 0.04
@@ -309,7 +309,11 @@ func _add_ore_crystals() -> void:
 			if ore == SimGrid.Ore.NONE:
 				continue
 			var h := hash(Vector3i(x, y, 7))
-			var n := _mineral_node(h) if ore == SimGrid.Ore.MINERAL else _metal_node(h)
+			var n: Node3D
+			match ore:
+				SimGrid.Ore.WOOD: n = _wood_node(h)
+				SimGrid.Ore.STONE: n = _stone_node(h)
+				_: n = _mineral_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
 			_ore_nodes[c] = n
@@ -321,8 +325,8 @@ func mineral_preview() -> Node3D:
 	return _mineral_node(7)
 
 
-func metal_preview() -> Node3D:
-	return _metal_node(4)
+func stone_preview() -> Node3D:
+	return _stone_node(4)
 
 
 func _mineral_node(h: int) -> Node3D:
@@ -346,22 +350,40 @@ func _mineral_node(h: int) -> Node3D:
 	return root
 
 
-func _metal_node(h: int) -> Node3D:
+## Wood node: a small copse of dark pines with a stump and cut logs.
+func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
-	var rock := Models.make("nature/stone_tallA" if h & 1 else "nature/stone_tallC")
-	Models.tint(rock, Color(0.36, 0.3, 0.28))
-	rock.scale = Vector3.ONE * (0.85 if h & 1 else 1.0)
+	var trees := ["nature/tree_pineRoundA", "nature/tree_pineRoundC", "nature/tree_pineDefaultA", "nature/tree_pineTallA_detailed"]
+	for i in 2:
+		var k := hash(Vector2i(h, i + 3))
+		var t := Models.make(trees[k % trees.size()])
+		var shade := 0.5 + ((k >> 4) & 3) * 0.05
+		Models.tint(t, Color(0.48 * shade, 0.58 * shade, 0.42 * shade))
+		var ang := i * PI + (k & 63) / 40.0
+		t.position = Vector3(cos(ang) * 0.22, 0, sin(ang) * 0.22)
+		t.scale = Vector3.ONE * (0.75 + ((k >> 8) & 7) / 25.0)
+		t.rotation.y = ((k >> 12) & 255) / 40.0
+		root.add_child(t)
+	var extra := Models.make("nature/log_stack" if h & 2 else "nature/stump_old")
+	Models.tint(extra, Color(0.7, 0.62, 0.55))
+	extra.position = Vector3(0.18, 0, -0.2)
+	extra.scale = Vector3.ONE * 0.9
+	root.add_child(extra)
+	return root
+
+
+## Stone node: grey boulders.
+func _stone_node(h: int) -> Node3D:
+	var root := Node3D.new()
+	var rock := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
+	Models.tint(rock, Color(0.62, 0.62, 0.6))
+	rock.scale = Vector3.ONE * (0.8 if h & 1 else 1.05)
 	root.add_child(rock)
-	# Glowing copper ore embedded in the rock.
-	for i in 3 + (h >> 8) % 2:
-		var k := hash(Vector2i(h, i + 11))
-		var ore := Models.make("td/detail-crystal")
-		Models.tint(ore, Color(0.95, 0.45, 0.12), 0.55)
-		var ang := i * 2.1 + (k & 63) / 40.0
-		ore.position = Vector3(cos(ang) * 0.24, 0.05 + ((k >> 6) & 15) / 40.0, sin(ang) * 0.24)
-		ore.rotation = Vector3(((k >> 12) & 31) / 30.0, ang, ((k >> 17) & 31) / 30.0)
-		ore.scale = Vector3.ONE * (0.6 + ((k >> 22) & 7) / 14.0)
-		root.add_child(ore)
+	var chunk := Models.make("nature/stone_largeA")
+	Models.tint(chunk, Color(0.55, 0.55, 0.53))
+	chunk.position = Vector3(-0.15, 0, 0.18)
+	chunk.scale = Vector3.ONE * 0.55
+	root.add_child(chunk)
 	return root
 
 
@@ -479,7 +501,7 @@ static func world_to_cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.z))
 
 
-func set_build_kind(kind: int, tower_type: String = "gun") -> void:
+func set_build_kind(kind: int, tower_type: String = "arrow") -> void:
 	_build_kind = kind
 	_build_tower = tower_type
 	_building = kind != SimGrid.Cell.EMPTY
@@ -543,7 +565,7 @@ static func dir_yaw(dir: int) -> float:
 
 
 static func is_directional(kind: int) -> bool:
-	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY]  # mines output to every side
+	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY]  # mines and storehouses work on every side
 
 
 func set_hover(c: Variant) -> void:
@@ -699,7 +721,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.FENCE:
 			return Models.fence(0 if preview else _fence_mask(c))
 		SimGrid.Cell.TOWER:
-			var t := Models.tower(b.type if b is SimTower else "gun")
+			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
 				_tower_tops[c] = t.get_meta("weapon")
 			return t
@@ -713,7 +735,9 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.MINER:
 			return _make_miner()
 		SimGrid.Cell.FACTORY:
-			return _make_factory(b.recipe if b is SimFactory else "ammo")
+			return _make_factory(b.recipe if b is SimFactory else "arrows")
+		SimGrid.Cell.STOREHOUSE:
+			return _make_storehouse()
 	return Node3D.new()
 
 
@@ -770,6 +794,22 @@ func _make_rock(c: Vector2i) -> Node3D:
 	return root
 
 
+## Storehouse: a timber shed with stacked logs and stone.
+func _make_storehouse() -> Node3D:
+	var root := Node3D.new()
+	var frame := Models.stack(root, "td/wood-structure", 0.0)
+	frame.scale = Vector3(0.95, 1.1, 0.95)
+	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
+	roof.scale = Vector3(0.95, 0.35, 0.95)
+	Models.tint(roof, Color(0.6, 0.5, 0.42))
+	var logs := Models.stack(root, "nature/log_stackLarge", 0.0, 0.7)
+	logs.position += Vector3(0.15, 0, 0.3)
+	var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
+	stones.position += Vector3(-0.25, 0, -0.3)
+	Models.tint(stones, Color(0.62, 0.62, 0.6))
+	return root
+
+
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
 func _make_miner() -> Node3D:
 	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
@@ -803,7 +843,7 @@ func _make_factory(recipe: String) -> Node3D:
 	root.add_child(chimney)
 	var furnace := MeshInstance3D.new()
 	furnace.mesh = _furnace_mesh
-	furnace.material_override = _furnace_mats.get(recipe, _furnace_mats.ammo)
+	furnace.material_override = _furnace_mats.get(recipe, _furnace_mats.arrows)
 	furnace.position = Vector3(0.44, 0.22, 0)
 	furnace.rotation.y = PI / 2.0
 	root.add_child(furnace)
@@ -852,7 +892,7 @@ func _make_fence() -> Node3D:
 
 
 func _make_tower(type: String) -> Node3D:
-	var cannon := type == "cannon"
+	var cannon := type == "splash"
 	var root := Node3D.new()
 	var base := MeshInstance3D.new()
 	base.mesh = _cannon_base_mesh if cannon else _tower_base_mesh
@@ -883,7 +923,7 @@ func _update_mask(path: Array[Vector2i]) -> void:
 			var ore := g.get_resource(Vector2i(x, y))
 			if ore == SimGrid.Ore.MINERAL:
 				_mask_img.set_pixel(x, y, Color(0, 1, 0, 1))
-			elif ore == SimGrid.Ore.METAL:
+			elif ore == SimGrid.Ore.STONE:
 				_mask_img.set_pixel(x, y, Color(0, 0, 1, 1))
 			# Natural terrain has its own mask so rock and water never blend into each other.
 			var cell := g.get_cell(Vector2i(x, y))

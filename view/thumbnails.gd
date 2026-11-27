@@ -60,9 +60,15 @@ func generate(grid_view: GridView) -> void:
 	for e in BuildCatalog.ENTRIES:
 		jobs.append([e.id, grid_view.make_preview(e.id, 1)])
 	jobs.append(["item_mineral", grid_view.mineral_preview()])
-	jobs.append(["item_metal", grid_view.metal_preview()])
-	jobs.append(["item_ammo", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
-	jobs.append(["item_shell", _item("td/weapon-ammo-cannonball", Color(1, 1, 1))])
+	jobs.append(["item_wood", _item("nature/log_stack", Color(1, 1, 1))])
+	jobs.append(["item_stone", grid_view.stone_preview()])
+	jobs.append(["item_arrow", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
+	jobs.append(["item_boulder", _item("td/weapon-ammo-boulder", Color(1, 1, 1))])
+	for t in SimTowerTypes.TYPES:
+		if SimTowerTypes.TYPES[t].base != t:
+			jobs.append([t, Models.tower(t)])  # icons for the upgrades
+	for r in SimRelics.ORDER:
+		jobs.append(["relic_" + r, Models.relic(r)])
 
 	for job in jobs:
 		var node: Node3D = job[1]

@@ -2,13 +2,12 @@ class_name SimFactory
 extends SimBuilding
 ## Factory with a recipe (see SimRecipes). Accepts the items the recipe needs
 ## from every side except the front, stores them, produces and passes the product forward.
-## The raw materials in the factories' storage are also the player's funds: towers are paid from there.
 
 const INPUT_MAX := 100   ## per item type
 const OUTPUT_MAX := 30
 
-var recipe: String = "ammo"
-var inputs := {Item.MINERAL: 0, Item.METAL: 0}  ## stock per raw material
+var recipe: String = "arrows"
+var inputs := {Item.WOOD: 0, Item.STONE: 0}  ## stock per raw material
 var output: int = 0      ## finished products waiting to be handed out
 var progress: int = 0
 
@@ -60,4 +59,4 @@ func tick(world: SimWorld) -> void:
 
 
 func state() -> Array:
-	return [id, cell, dir, recipe, stock(Item.MINERAL), stock(Item.METAL), output, progress]
+	return [id, cell, dir, recipe, stock(Item.WOOD), stock(Item.STONE), output, progress]

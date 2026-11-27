@@ -39,14 +39,15 @@ func _init() -> void:
 	_test_tower_needs_ammo()
 	_test_belts_block_path()
 	_test_determinism_with_factory()
-	_test_tower_costs_minerals()
-	_test_logistics_are_free()
-	_test_payment_spans_factories()
-	_test_metal_nodes_and_miner()
-	_test_shell_recipe_needs_both()
+	_test_building_is_free()
+	_test_storehouse_is_the_bank()
+	_test_wood_and_stone_nodes()
+	_test_boulder_recipe()
 	_test_switch_recipe_keeps_inputs()
-	_test_cannon_needs_shells_not_ammo()
-	_test_cannon_costs_metal()
+	_test_towers_take_their_own_ammo()
+	_test_upgrade_costs_minerals_and_keeps_state()
+	_test_kills_are_credited_to_the_tower()
+	_test_relic_drop_pickup_and_equip()
 	_test_splash_hits_group()
 	_test_rotate_belt()
 	_test_next_wave_now()
@@ -372,12 +373,19 @@ func _build(w: SimWorld, kind: int, c: Vector2i, dir: int = E) -> void:
 
 func _test_default_map_has_nodes() -> void:
 	var w := SimWorld.new(40, 30)
-	var n := 0
+	var count := {SimGrid.Ore.MINERAL: 0, SimGrid.Ore.WOOD: 0, SimGrid.Ore.STONE: 0}
 	for y in 30:
 		for x in 40:
-			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
-				n += 1
-	_check(n == 24, "the default map should have 6 nodes of 2x2, had %d cells" % n)
+			var ore := w.grid.get_resource(Vector2i(x, y))
+			if count.has(ore):
+				count[ore] += 1
+	_check(count[SimGrid.Ore.MINERAL] == 4, "exactly one 2x2 mineral node, had %d tiles" % count[SimGrid.Ore.MINERAL])
+	_check(count[SimGrid.Ore.WOOD] == 20 and count[SimGrid.Ore.STONE] == 16, "five wood and four stone nodes (%d, %d)" % [count[SimGrid.Ore.WOOD], count[SimGrid.Ore.STONE]])
+	var mineral_on_edge := false
+	for x in 40:
+		if w.grid.get_resource(Vector2i(x, 0)) == SimGrid.Ore.MINERAL:
+			mineral_on_edge = true
+	_check(mineral_on_edge, "the mineral node sits at the edge of the map")
 
 
 func _test_miner_only_on_nodes() -> void:
@@ -412,7 +420,7 @@ func _test_belt_rejects_from_front() -> void:
 
 ## Node -> miner -> belt -> factory -> belt -> tower.
 func _make_chain(w: SimWorld) -> void:
-	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.MINERAL)
+	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.WOOD)
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(3, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(4, 2), E)
@@ -438,8 +446,8 @@ func _test_full_chain_feeds_tower() -> void:
 	# The rest queues on the belt in front of the tower.
 	var last_belt: SimBelt = w.buildings[Vector2i(7, 2)]
 	var prev_belt: SimBelt = w.buildings[Vector2i(6, 2)]
-	_check(last_belt.item == SimBuilding.Item.AMMO and last_belt.progress >= SimWorld.UNIT, "ammo should wait at the very front of the belt")
-	_check(prev_belt.item == SimBuilding.Item.AMMO, "the queue should continue back along the belt")
+	_check(last_belt.item == SimBuilding.Item.ARROW and last_belt.progress >= SimWorld.UNIT, "ammo should wait at the very front of the belt")
+	_check(prev_belt.item == SimBuilding.Item.ARROW, "the queue should continue back along the belt")
 	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "the surplus should remain in the factory")
 
 
@@ -486,127 +494,161 @@ func _test_determinism_with_factory() -> void:
 	_check(a.checksum() == b.checksum(), "the production chain should be deterministic")
 
 
-func _test_tower_costs_minerals() -> void:
-	var w := _factory_world()
-	w.free_towers = false
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
-	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
-	w.step()
-	_check(w.minerals() == 0, "a new world should have 0 minerals")
-	_check(not w.buildings.has(Vector2i(6, 6)), "towers should not be buildable without minerals")
-	var f: SimFactory = w.buildings[Vector2i(2, 2)]
-	f.inputs[SimBuilding.Item.MINERAL] = 13
-	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
-	w.step()
-	_check(w.buildings.has(Vector2i(6, 6)), "a tower should be built when funds suffice")
-	# The factory is converting minerals to ammo at the same time, so funds may have dropped by more than the price.
-	_check(w.minerals() <= 3, "the price should have been deducted, funds were %d" % w.minerals())
+const MIN := SimBuilding.Item.MINERAL
+const WOOD := SimBuilding.Item.WOOD
+const STONE := SimBuilding.Item.STONE
 
 
-func _test_logistics_are_free() -> void:
+func _test_building_is_free() -> void:
 	var w := _factory_world()
 	w.free_towers = false
+	for spec in [[SimGrid.Cell.TOWER, Vector2i(6, 6), "arrow"], [SimGrid.Cell.TOWER, Vector2i(9, 6), "splash"],
+			[SimGrid.Cell.FACTORY, Vector2i(3, 8), ""], [SimGrid.Cell.STOREHOUSE, Vector2i(12, 8), ""],
+			[SimGrid.Cell.FENCE, Vector2i(15, 2), ""], [SimGrid.Cell.BELT, Vector2i(15, 8), ""]]:
+		w.queue_command({"type": "build", "kind": spec[0], "cell": spec[1], "tower": spec[2]})
+	w.step()
+	_check(w.towers.size() == 2 and w.buildings.size() == 5, "towers and logistics are free to build")
+	_check(w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE, "fences are free")
+
+
+func _test_storehouse_is_the_bank() -> void:
+	# Mine -> belt -> storehouse: what arrives is the player's funds.
+	var w := _factory_world()
 	w.grid.set_resource(Vector2i(2, 5), SimGrid.Ore.MINERAL)
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 5))
-	_build(w, SimGrid.Cell.BELT, Vector2i(3, 5))
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(4, 5))
-	_build(w, SimGrid.Cell.FENCE, Vector2i(5, 8))
+	_build(w, SimGrid.Cell.BELT, Vector2i(3, 5), E)
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(4, 5))
+	for i in SimMiner.INTERVAL * 6:
+		w.step()
+	_check(w.stock(MIN) >= 4, "minerals delivered to a storehouse count as funds, had %d" % w.stock(MIN))
+	# Payments are taken from several storehouses in build order.
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(8, 8))
 	w.step()
-	_check(w.buildings.size() == 3, "miner, belt and factory should be free")
-	_check(w.grid.get_cell(Vector2i(5, 8)) == SimGrid.Cell.FENCE, "fences should be free")
+	var a: SimStorehouse = w.buildings[Vector2i(4, 5)]
+	var b: SimStorehouse = w.buildings[Vector2i(8, 8)]
+	a.stored[MIN] = 4
+	b.stored[MIN] = 8
+	w._pay({MIN: 10})
+	_check(a.stock(MIN) == 0 and b.stock(MIN) == 2, "payment is taken from several storehouses (%d, %d)" % [a.stock(MIN), b.stock(MIN)])
+	_check(not a.accept(SimBuilding.Item.ARROW, Vector2i(3, 5)), "storehouses don't take ammo")
 
 
-func _test_payment_spans_factories() -> void:
+func _test_wood_and_stone_nodes() -> void:
 	var w := _factory_world()
-	w.free_towers = false
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 6))
+	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.WOOD)
+	w.grid.set_resource(Vector2i(2, 6), SimGrid.Ore.STONE)
+	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.MINER, Vector2i(2, 6))
 	w.step()
-	var a: SimFactory = w.buildings[Vector2i(2, 2)]
-	var b: SimFactory = w.buildings[Vector2i(2, 6)]
-	a.inputs[SimBuilding.Item.MINERAL] = 4
-	b.inputs[SimBuilding.Item.MINERAL] = 8
-	w._pay({SimBuilding.Item.MINERAL: 10})
-	_check(a.stock(SimBuilding.Item.MINERAL) == 0 and b.stock(SimBuilding.Item.MINERAL) == 2, "payment should be taken from several factories (%d, %d)" % [a.stock(SimBuilding.Item.MINERAL), b.stock(SimBuilding.Item.MINERAL)])
+	_check((w.buildings[Vector2i(2, 2)] as SimMiner).item == WOOD, "a mine on a wood node yields wood")
+	_check((w.buildings[Vector2i(2, 6)] as SimMiner).item == STONE, "a mine on a stone node yields stone")
 
 
-const MIN := SimBuilding.Item.MINERAL
-const MET := SimBuilding.Item.METAL
-
-
-func _test_metal_nodes_and_miner() -> void:
-	var w := SimWorld.new(40, 30)
-	var metal := 0
-	for y in 30:
-		for x in 40:
-			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.METAL:
-				metal += 1
-	_check(metal == 12, "the default map should have 3 metal nodes of 2x2, had %d cells" % metal)
-	var fw := _factory_world()
-	fw.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.METAL)
-	_build(fw, SimGrid.Cell.MINER, Vector2i(2, 2))
-	fw.step()
-	_check((fw.buildings[Vector2i(2, 2)] as SimMiner).item == MET, "a miner on a metal node should yield metal")
-
-
-func _test_shell_recipe_needs_both() -> void:
+func _test_boulder_recipe() -> void:
 	var f := SimFactory.new(1, Vector2i(5, 5))
-	f.set_recipe("shell")
-	_check(f.accept(MET, Vector2i(4, 5)), "a shell factory accepts metal")
-	_check(f.accept(MIN, Vector2i(4, 5)), "a shell factory accepts minerals")
-	_check(not f.accept(SimBuilding.Item.AMMO, Vector2i(4, 5)), "but not ammo")
-	var g := SimFactory.new(2, Vector2i(5, 5))
-	_check(not g.accept(MET, Vector2i(4, 5)), "an ammo factory does not accept metal")
+	_check(f.accept(WOOD, Vector2i(4, 5)) and not f.accept(STONE, Vector2i(4, 5)), "the arrow recipe takes wood only")
+	f.set_recipe("boulders")
+	_check(f.accept(STONE, Vector2i(4, 5)) and not f.accept(WOOD, Vector2i(4, 5)), "the boulder recipe takes stone only")
 	var w := _factory_world()
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 5))
 	w.step()
-	var wf: SimFactory = w.buildings[Vector2i(5, 5)]
-	w.queue_command({"type": "set_recipe", "cell": Vector2i(5, 5), "recipe": "shell"})
+	w.queue_command({"type": "set_recipe", "cell": Vector2i(5, 5), "recipe": "boulders"})
 	w.step()
-	wf.inputs[MIN] = 5
-	for i in 100:
+	var wf: SimFactory = w.buildings[Vector2i(5, 5)]
+	wf.inputs[STONE] = 1
+	for i in 40:
 		w.step()
-	_check(wf.output == 0, "shells require metal too")
-	wf.inputs[MET] = 1
-	for i in 50:
-		w.step()
-	_check(wf.output == 2 and wf.stock(MIN) == 4 and wf.stock(MET) == 0, "1 mineral + 1 metal = 2 shells")
+	_check(wf.output == SimRecipes.RECIPES.boulders.out_count and wf.stock(STONE) == 0, "1 stone becomes boulders")
 
 
 func _test_switch_recipe_keeps_inputs() -> void:
 	var f := SimFactory.new(1, Vector2i(5, 5))
-	f.inputs[MIN] = 7
+	f.inputs[WOOD] = 7
 	f.output = 5
-	f.set_recipe("shell")
-	_check(f.stock(MIN) == 7, "raw materials should remain on recipe switch")
-	_check(f.output == 0, "old products should be discarded")
-	_check(SimRecipes.next_recipe("ammo") == "shell" and SimRecipes.next_recipe("shell") == "ammo", "clicking cycles through the recipes")
+	f.set_recipe("boulders")
+	_check(f.stock(WOOD) == 7, "raw materials should remain on recipe switch")
+	_check(f.output == 0, "old products should disappear")
+	_check(SimRecipes.next_recipe("arrows") == "boulders" and SimRecipes.next_recipe("boulders") == "arrows", "clicking cycles through the recipes")
 
 
-func _test_cannon_needs_shells_not_ammo() -> void:
-	var t := SimTower.new(1, Vector2i(3, 3), 0, "cannon")
-	_check(not t.accept(SimBuilding.Item.AMMO, Vector2i(2, 3)), "a cannon does not take regular ammo")
-	_check(t.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "a cannon takes shells")
-	var g := SimTower.new(2, Vector2i(3, 3))
-	_check(not g.accept(SimBuilding.Item.SHELL, Vector2i(2, 3)), "a gun does not take shells")
+func _test_towers_take_their_own_ammo() -> void:
+	var s := SimTower.new(1, Vector2i(3, 3), 0, "splash")
+	_check(not s.accept(SimBuilding.Item.ARROW, Vector2i(2, 3)), "a splash tower does not take arrows")
+	_check(s.accept(SimBuilding.Item.BOULDER, Vector2i(2, 3)), "a splash tower takes boulders")
+	var a := SimTower.new(2, Vector2i(3, 3))
+	_check(not a.accept(SimBuilding.Item.BOULDER, Vector2i(2, 3)), "an arrow tower does not take boulders")
+	_check(not a.accept(WOOD, Vector2i(2, 3)), "towers don't take raw wood")
 
 
-func _test_cannon_costs_metal() -> void:
+func _test_upgrade_costs_minerals_and_keeps_state() -> void:
 	var w := _factory_world()
 	w.free_towers = false
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(2, 2))
 	w.step()
-	var f: SimFactory = w.buildings[Vector2i(2, 2)]
-	f.set_recipe("shell")  # so the factory does not consume minerals for ammo
-	f.inputs[MIN] = 40
-	_check(not w.can_afford(SimGrid.Cell.TOWER, "cannon"), "a cannon requires metal")
-	_check(w.can_afford(SimGrid.Cell.TOWER, "gun"), "a gun only requires minerals")
-	f.inputs[MET] = 10
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 8), "tower": "cannon"})
+	var t: SimTower = w.buildings[Vector2i(6, 6)]
+	t.ammo = 7
+	t.kills = 3
+	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "sniper"})
 	w.step()
-	var t: SimTower = w.buildings.get(Vector2i(8, 8))
-	_check(t != null and t.type == "cannon", "the cannon tower should be built")
-	_check(f.stock(MET) <= 0 and f.stock(MIN) <= 25, "the cost should be deducted in both raw materials")
+	_check(t.type == "arrow", "no upgrade without minerals")
+	(w.buildings[Vector2i(2, 2)] as SimStorehouse).stored[MIN] = 20
+	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "trebuchet"})
+	w.step()
+	_check(t.type == "arrow", "an arrow tower can't become a trebuchet")
+	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "sniper"})
+	w.step()
+	_check(t.type == "sniper" and t.range_units == SimTowerTypes.TYPES.sniper.range, "the tower became a Sniper Spire")
+	_check(t.ammo == 7 and t.kills == 3 and t.ammo_item == SimBuilding.Item.ARROW, "upgrades keep ammo, kills and ammo type")
+	_check(w.stock(MIN) == 20 - SimTowerTypes.TYPES.sniper.cost[MIN], "the upgrade cost minerals")
+
+
+func _test_kills_are_credited_to_the_tower() -> void:
+	var weak := {"name": "W", "hp": 10, "speed": 30, "count": 4, "interval": 30}
+	var waves: Array[Dictionary] = [weak]
+	var w := _w(20, 11, waves)
+	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 4))
+	for i in 1200:
+		w.step()
+	_check((w.towers[0] as SimTower).kills == w.killed and w.killed > 0, "the tower counts its kills (%d of %d)" % [(w.towers[0] as SimTower).kills, w.killed])
+
+
+func _test_relic_drop_pickup_and_equip() -> void:
+	var w := _w(20, 11)
+	# Find a monster id/tick pair that drops (the roll is deterministic).
+	var m := SimMonster.new(1, Vector2i(5, 5), 0)
+	var found := false
+	for t in 5000:
+		w.tick = t
+		m.id = t + 1
+		var before := w.drops.size()
+		w._maybe_drop(m)
+		if w.drops.size() > before:
+			found = true
+			break
+	_check(found, "monsters sometimes drop relics")
+	var drop_id: int = w.drops[0].id
+	var kind: String = w.drops[0].kind
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
+	w.queue_command({"type": "pickup", "drop": drop_id})
+	w.step()
+	_check(w.stash == [kind] and w.drops.is_empty(), "picking up moves the relic to the stash")
+	var t: SimTower = w.buildings[Vector2i(8, 4)]
+	var base_damage := t.damage
+	var base_cooldown := t.cooldown_ticks
+	var base_range := t.range_units
+	w.queue_command({"type": "equip", "cell": Vector2i(8, 4), "slot": 0})
+	w.step()
+	_check(t.relics == [kind] and w.stash.is_empty(), "the relic is now in the tower")
+	_check(t.damage != base_damage or t.cooldown_ticks != base_cooldown or t.range_units != base_range or t.splash > 0, "the relic changes the tower's stats")
+	w.queue_command({"type": "unequip", "cell": Vector2i(8, 4), "slot": 0})
+	w.step()
+	_check(t.relics.is_empty() and t.damage == base_damage and t.range_units == base_range, "taking it out restores the stats")
+	# Relics on the ground vanish after a while.
+	w.drops.append({"id": 999, "kind": "spyglass", "pos": Vector2i(500, 500), "expires": w.tick + 2})
+	for i in 3:
+		w.step()
+	_check(w.drops.is_empty(), "dropped relics expire")
 
 
 func _test_splash_hits_group() -> void:
@@ -682,10 +724,10 @@ func _test_first_wave_triggers() -> void:
 	# Belts.
 	var b := SimWorld.new(40, 30)
 	for i in SimWaves.BELTS_TO_START - 1:
-		b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(2 + i, 1), "dir": 0})
+		b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(2 + i, 9), "dir": 0})
 	b.step()
 	_check(b.waves_begin_tick < 0, "19 belts are not enough")
-	b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(30, 1), "dir": 0})
+	b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(30, 9), "dir": 0})
 	b.step()
 	_check(b.waves_begin_tick > 0, "the 20th belt starts the countdown")
 	# A tower with ammo.

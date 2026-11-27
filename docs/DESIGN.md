@@ -13,7 +13,7 @@ Mac first. Single player now, multiplayer later.
 ## Game design
 - The map is a grid. Towers, belts and fences are placed on the grid, anywhere.
 - Resources are gathered from the planet's nodes with mines. Mines feed belts.
-- Resources can be combined in factories via recipes. One recipe per building.
+- Resources (wood, stone, minerals) are turned into ammo in factories via recipes. One recipe per building.
 - Fences never block completely. They lengthen the path. Monsters do not break through.
 - Monsters come in waves. 15 per round, 10 rounds. Each wave has new monster types with more HP.
 - A round is won when all monsters are dead, or when they have leaked through and the player has lives left.
@@ -95,3 +95,28 @@ Mac first. Single player now, multiplayer later.
 - **Look (2026-11-27):** Avenir Next for text and DIN Condensed for headings and numbers. Defeat
   floods the screen red before the end panel. Balance on the new map: strong bot wins with 8
   lives left, medium loses around wave 8–10, weak in wave 4.
+- **Wood, stone, storehouses, upgrades and relics (2026-11-27):** this replaces the earlier
+  mineral/metal economy and tower costs above.
+  - Three resources, each from its own nodes: **wood** and **stone** (several nodes spread over the
+    map) and **minerals** (a single 2×2 node at the map's edge, kept for upgrades).
+  - Towers, mines, belts, factories, fences and storehouses are all **free** to build. What limits
+    the player is logistics: every tower needs its own ammo feed.
+  - Ammo comes from factories: wood → 4 arrows (Arrow Tower), stone → 2 boulders (Splash Tower,
+    which hurls a big stone and damages everything around the impact).
+  - The **storehouse** is the bank: belts deliver wood, stone and minerals into it (500 capacity).
+    Upgrades are paid from what the storehouses hold.
+  - **Upgrades** cost minerals and branch two ways, keeping the base tower's ammo, kills and items:
+    Arrow Tower → Sniper Spire (long range, heavy bolt) or Volley Tower (very fast, light hits);
+    Splash Tower → Trebuchet (huge range, slow, devastating) or Rockfall Tower (short range, wide
+    impact). Defined in `sim/sim_tower_types.gd`.
+  - Each tower counts its **kills** (shown when the tower is selected).
+  - **Relics:** a killed monster has a 6 % chance to drop an item (deterministic roll). It lies
+    glowing on the ground for a minute; clicking it puts it in the player's satchel (8 max). A tower
+    has 2 item slots: select it and click an item in the satchel to equip; click a slot to take it
+    back. Items: Whetstone (+35 % damage), Oiled Gears (fires 30 % faster), Spyglass (+1.5 tiles
+    range), Shatter Rune (+60 % splash, arrows get a small splash). Defined in `sim/sim_relics.gd`.
+  - **UI:** Build (B) opens a window in the middle of the screen with every building grouped in
+    categories (Logistics, Defense) in a scrollable list. A hotkey bar at the bottom centre holds
+    1 Belt, 2 Mine, 3 Factory, 4 Arrow Tower, 5 Splash Tower. The satchel sits just above it.
+  - Balance (bot assumes ~1.5 towers per mine and 60/40 wood/stone mines): strong wins with all
+    20 lives, medium loses in wave 10, weak in wave 6.

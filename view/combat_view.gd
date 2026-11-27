@@ -37,8 +37,16 @@ func draw(alpha: float) -> void:
 		alive[p.id] = true
 		var node: Node3D = _nodes.get(p.id)
 		if node == null:
-			node = Models.make("td/weapon-ammo-cannonball" if p.splash > 0 else "td/weapon-ammo-arrow")
-			node.scale = Vector3.ONE * (1.2 if p.splash > 0 else 0.8)
+			# Arrows for the arrow family, stone boulders for the splash family (huge for the trebuchet).
+			var tt := _tower_type(p.source_id)
+			var base: String = SimTowerTypes.TYPES.get(tt, {}).get("base", "arrow")
+			if base == "splash":
+				node = Models.make("td/weapon-ammo-boulder")
+				Models.tint(node, Color(0.62, 0.6, 0.57))
+				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 1.7)
+			else:
+				node = Models.make("td/weapon-ammo-arrow")
+				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)
 			add_child(node)
 			_nodes[p.id] = node
 		var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
@@ -50,6 +58,13 @@ func draw(alpha: float) -> void:
 		if not alive.has(id):
 			_nodes[id].queue_free()
 			_nodes.erase(id)
+
+
+func _tower_type(id: int) -> String:
+	for t in _world.towers:
+		if t.id == id:
+			return t.type
+	return "arrow"
 
 
 ## Called with the events from each tick.
