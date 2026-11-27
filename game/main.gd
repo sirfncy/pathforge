@@ -40,6 +40,7 @@ var _drag_cells := {}             ## tiles placed by the current drag
 
 
 func _ready() -> void:
+	GameSettings.apply(get_tree())
 	var args := OS.get_cmdline_user_args()
 	# The dev scenes (demo maze, monster gallery) use the small 40x30 map without terrain.
 	var loaded := {}

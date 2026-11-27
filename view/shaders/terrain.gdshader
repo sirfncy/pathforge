@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
 uniform sampler2D mask : filter_linear, repeat_disable; // r = path, g = mineral, b = metal
+uniform sampler2D terrain_mask : filter_linear, repeat_disable; // r = rock, g = water
 uniform vec2 map_size = vec2(40.0, 30.0);
 uniform vec2 cursor = vec2(-100.0);
 uniform float grid_alpha = 0.0;
@@ -57,8 +58,9 @@ void fragment() {
 	col = mix(col, dirt, smoothstep(0.38, 0.6, m.r + ragged));
 
 	// Natural terrain from the mask alpha: 0.5 = rock (bare stony ground), 0 = lake bed.
-	float rockiness = inside ? (1.0 - abs(m.a - 0.5) * 2.0) : 0.0;
-	float lakebed = inside ? clamp(1.0 - m.a * 4.0, 0.0, 1.0) : 0.0;
+	vec4 tm = inside ? texture(terrain_mask, uv) : vec4(0.0);
+	float rockiness = tm.r;
+	float lakebed = tm.g;
 	col = mix(col, mix(vec3(0.17, 0.16, 0.15), vec3(0.26, 0.25, 0.23), fine), smoothstep(0.2, 0.6, rockiness + ragged * 0.5));
 	col = mix(col, vec3(0.05, 0.06, 0.055), smoothstep(0.2, 0.7, lakebed + ragged * 0.4));
 

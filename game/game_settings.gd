@@ -41,6 +41,9 @@ static func apply(tree: SceneTree) -> void:
 	load_settings()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
+			# Developer runs (renders, demos): a plain window so --resolution is exact.
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			return
 	if DisplayServer.get_name() == "headless":
 		return

@@ -29,7 +29,7 @@ var _arrow_mesh: PrismMesh
 var _belt_mesh: BoxMesh
 var _rail_mesh: BoxMesh
 var _belt_meshes := {}  ## BeltShapes shape -> ArrayMesh
-var _water_mesh: PlaneMesh
+var _water: MeshInstance3D
 var _drill_mesh: CylinderMesh
 var _gear_mesh: TorusMesh
 var _chimney_mesh: CylinderMesh
@@ -53,6 +53,8 @@ var _path_version := -1
 var _terrain_mat: ShaderMaterial
 var _mask_img: Image
 var _mask_tex: ImageTexture
+var _terrain_img: Image          ## natural terrain: r = rock, g = water
+var _terrain_tex: ImageTexture
 var _building := false  ## has the player chosen something to build? Controls the grid and path dots.
 var _ghost: Node3D        ## semi-transparent model of what is about to be built
 var _ghost_key := ""
@@ -72,9 +74,12 @@ func setup(world: SimWorld) -> void:
 	ground.position = Vector3(g.width / 2.0, 0, g.height / 2.0)
 	_mask_img = Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)
 	_mask_tex = ImageTexture.create_from_image(_mask_img)
+	_terrain_img = Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)
+	_terrain_tex = ImageTexture.create_from_image(_terrain_img)
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = TERRAIN_SHADER
 	_terrain_mat.set_shader_parameter("mask", _mask_tex)
+	_terrain_mat.set_shader_parameter("terrain_mask", _terrain_tex)
 	_terrain_mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
 	ground.material_override = _terrain_mat
 	add_child(ground)
@@ -131,11 +136,7 @@ func setup(world: SimWorld) -> void:
 
 	_belt_mesh = BoxMesh.new()
 	_belt_mesh.size = Vector3(0.98, 0.08, 0.7)
-	_water_mesh = PlaneMesh.new()
-	_water_mesh.size = Vector2(1.02, 1.02)  # slight overlap so tiles join without seams
-	var wmat := ShaderMaterial.new()
-	wmat.shader = preload("res://view/shaders/water.gdshader")
-	_water_mesh.material = wmat
+	_add_water(g)
 
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://view/shaders/belt.gdshader")
@@ -694,13 +695,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ROCK:
 			return _make_rock(c)
 		SimGrid.Cell.WATER:
-			var water := MeshInstance3D.new()
-			water.mesh = _water_mesh
-			water.position.y = 0.03
-			water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var root := Node3D.new()
-			root.add_child(water)
-			return root
+			return Node3D.new()  # drawn by the single lake plane (see _add_water)
 		SimGrid.Cell.FENCE:
 			return Models.fence(0 if preview else _fence_mask(c))
 		SimGrid.Cell.TOWER:
@@ -720,6 +715,44 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.FACTORY:
 			return _make_factory(b.recipe if b is SimFactory else "ammo")
 	return Node3D.new()
+
+
+## One water plane over the whole map; the shader finds the lakes in the terrain mask.
+func _add_water(g: SimGrid) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(g.width, g.height)
+	plane.subdivide_width = 0
+	plane.subdivide_depth = 0
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://view/shaders/water.gdshader")
+	mat.set_shader_parameter("mask", _terrain_tex)
+	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
+	mat.set_shader_parameter("ripple_a", _noise_texture(11, 0.035, true))
+	mat.set_shader_parameter("ripple_b", _noise_texture(29, 0.06, true))
+	mat.set_shader_parameter("noise", _noise_texture(47, 0.02, false))
+	plane.material = mat
+	_water = MeshInstance3D.new()
+	_water.mesh = plane
+	_water.position = Vector3(g.width / 2.0, 0.04, g.height / 2.0)
+	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_water)
+
+
+func _noise_texture(seed_value: int, freq: float, normal: bool) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = freq
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	t.noise = n
+	t.generate_mipmaps = true
+	if normal:
+		t.as_normal_map = true
+		t.bump_strength = 6.0
+	return t
 
 
 ## Natural rock: a weathered boulder or crag, varied per cell from a hash.
@@ -852,14 +885,13 @@ func _update_mask(path: Array[Vector2i]) -> void:
 				_mask_img.set_pixel(x, y, Color(0, 1, 0, 1))
 			elif ore == SimGrid.Ore.METAL:
 				_mask_img.set_pixel(x, y, Color(0, 0, 1, 1))
-			# Alpha marks natural terrain: 0.5 = rock, 0 = water (1 = open ground).
+			# Natural terrain has its own mask so rock and water never blend into each other.
 			var cell := g.get_cell(Vector2i(x, y))
-			if cell == SimGrid.Cell.WATER or cell == SimGrid.Cell.ROCK:
-				var px := _mask_img.get_pixel(x, y)
-				px.a = 0.0 if cell == SimGrid.Cell.WATER else 0.5
-				_mask_img.set_pixel(x, y, px)
+			_terrain_img.set_pixel(x, y, Color(1.0 if cell == SimGrid.Cell.ROCK else 0.0,
+				1.0 if cell == SimGrid.Cell.WATER else 0.0, 0, 1))
 	for c in path:
 		var px := _mask_img.get_pixelv(c)
 		px.r = 1.0
 		_mask_img.set_pixelv(c, px)
 	_mask_tex.update(_mask_img)
+	_terrain_tex.update(_terrain_img)
