@@ -49,7 +49,7 @@ static func save_settings() -> void:
 static func apply(tree: SceneTree) -> void:
 	load_settings()
 	apply_graphics(tree)
-	apply_cursor()  # uses assets/ui/cursor.png when present (e.g. from Kenney's Cursor Pack)
+	apply_cursor()  # uses assets/ui/cursor.png when present (Kenney's gauntlet, recoloured)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			# Developer runs (renders, demos): a plain window so --resolution is exact.
@@ -135,4 +135,4 @@ static func apply_cursor() -> void:
 		return
 	_cursor_set = true
 	if ResourceLoader.exists("res://assets/ui/cursor.png"):
-		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(2, 2))
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(6, 4))  # the fingertip
