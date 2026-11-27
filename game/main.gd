@@ -612,6 +612,11 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			_audio.play("error")
 		return false
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
+	if e.kind == SimGrid.Cell.BELT:
+		# The belt behind a new belt joins it if it was the dead end of a line.
+		var prev: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[dir])
+		if prev is SimBelt and prev.dir != dir and world.buildings.get(prev.front()) == null:
+			world.queue_command({"type": "rotate", "cell": prev.cell, "dir": dir})
 	_audio.play("build")
 	return true
 
@@ -671,6 +676,9 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		var gap := _gap_belt_dir(c)
 		if gap >= 0:
 			return gap
+		var join := _join_line_dir(c)
+		if join >= 0:
+			return join
 	if sources:
 		for d in 4:
 			var n := c + SimBuilding.DIRS[d]
@@ -722,6 +730,36 @@ func _gap_belt_dir(c: Vector2i) -> int:
 			best = d
 			best_score = score
 	return best
+
+
+## A belt placed next to the end of a belt line joins it, whatever the rotation:
+## - next to the last belt of a line (nothing in front of it): continue away from it
+##   (_try_build turns that belt toward the new one);
+## - next to the first belt of a line (nothing feeds it): point into it.
+## -1 when no such line end is next to c.
+func _join_line_dir(c: Vector2i) -> int:
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		if b is SimBelt and b.front() != c and world.buildings.get(b.front()) == null:
+			var away := (d + 2) % 4
+			if not world.belt_faces_belt(c, away):
+				return away
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):
+			return d
+	return -1
+
+
+## Does anything hand items to this building?
+func _is_fed(b: SimBuilding) -> bool:
+	for d in 4:
+		var n: SimBuilding = world.buildings.get(b.cell + SimBuilding.DIRS[d])
+		if n == null or n is SimTower:
+			continue
+		if n.front() == b.cell or n is SimMiner or (n is SimSplitter and b.cell in n.outputs()):
+			return true
+	return false
 
 
 ## Automatic direction for a mine or factory placed at c: face something that can take
