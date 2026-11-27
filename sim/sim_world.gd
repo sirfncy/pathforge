@@ -194,10 +194,14 @@ func rebuild_footprints() -> void:
 
 
 func has_academy() -> bool:
+	return academy() != null
+
+
+func academy() -> SimAcademy:
 	for b in buildings.values():
 		if b is SimAcademy:
-			return true
-	return false
+			return b
+	return null
 
 
 func has_town_hall() -> bool:
@@ -260,6 +264,8 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
+		if b is SimAcademy:
+			_add_cost(refund, b.stored)  # what was delivered but not spent
 	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
 		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
 	_deposit(refund)
@@ -463,10 +469,11 @@ func _apply(cmd: Dictionary) -> void:
 		"research":
 			var stat: String = cmd.get("stat", "")
 			var lvl: int = research.get(stat, -1)
-			if has_academy() and lvl >= 0 and lvl < SimAcademy.MAX_LEVEL:
+			var ac := academy()
+			if ac != null and ac.construction <= 0 and lvl >= 0 and lvl < SimAcademy.MAX_LEVEL:
 				var rc := SimAcademy.cost(lvl + 1)
-				if can_pay(rc):
-					_pay(rc)
+				if ac.can_pay(rc):  # paid from what has been delivered to the academy
+					ac.pay(rc)
 					research[stat] = lvl + 1
 					for t in towers:
 						t.recompute()

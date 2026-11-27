@@ -561,9 +561,18 @@ func _update_selection() -> void:
 	var c: Variant = _selected
 	if c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		_selection.visible = true
-		_selection.position = cell_to_world(c) + Vector3(0, 0.03, 0)
+		# Large buildings: the ring covers their whole footprint.
+		var b := _world.building_at(c)
+		var cells: Array[Vector2i] = b.footprint() if b != null else [c] as Array[Vector2i]
+		var lo: Vector2i = cells[0]
+		var hi: Vector2i = cells[0]
+		for f in cells:
+			lo = lo.min(f)
+			hi = hi.max(f)
+		var span := hi - lo + Vector2i.ONE
+		_selection.position = Vector3((lo.x + hi.x + 1) / 2.0, 0.03, (lo.y + hi.y + 1) / 2.0)
 		var pulse := 1.0 + 0.04 * sin(Time.get_ticks_msec() / 160.0)
-		_selection.scale = Vector3(pulse, 1, pulse)
+		_selection.scale = Vector3(span.x * pulse, 1, span.y * pulse)
 	else:
 		_selection.visible = false
 
@@ -1520,6 +1529,28 @@ func _make_academy() -> Node3D:
 		t.position = Vector3(0.44, 0.2, z)
 		t.rotation.z = PI / 2.0
 		root.add_child(t)
+	# Two intakes at the back (local -X), one per tile: a hopper, a dark opening and a blue
+	# arrow pointing in, so it is clear that belts deliver here.
+	_ensure_port_mats()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.17
+	hm.bottom_radius = 0.08
+	hm.height = 0.2
+	for z: float in [0.0, 1.0]:
+		var intake := Node3D.new()
+		intake.position.z = z
+		root.add_child(intake)
+		_add_intake_holes(intake, [2], 0.38)
+		var hopper := MeshInstance3D.new()
+		hopper.mesh = hm
+		hopper.material_override = _port_mats.chute
+		hopper.position = Vector3(-0.4, 0.42, 0)
+		intake.add_child(hopper)
+		var a := MeshInstance3D.new()
+		a.mesh = _arrow_mesh
+		a.material_override = _port_mats["in"]
+		a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.9), Vector3(-0.66, 0.2, 0))
+		intake.add_child(a)
 	return root
 
 

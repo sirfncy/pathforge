@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 10  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges
+const FORMAT_VERSION := 11  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -22,7 +22,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
-			e.merge({"kind": "academy"})
+			e.merge({"kind": "academy", "stored": b.stored.duplicate()})
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall"})
 		elif b is SimSplitter:
@@ -141,7 +141,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				sh.stored = e.stored.duplicate()
 				b = sh
 			"academy":
-				b = SimAcademy.new(e.id, e.cell, e.dir)
+				var ac := SimAcademy.new(e.id, e.cell, e.dir)
+				ac.stored = e.stored.duplicate()
+				b = ac
 			"factory", "armory":
 				var f: SimFactory = SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
 				f.recipe = e.recipe

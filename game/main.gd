@@ -781,7 +781,7 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.buildings.get(n)
-		if b is SimTower or (b is SimFactory and c in b.input_cells()):
+		if b is SimTower or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()):
 			return d
 	return -1
 

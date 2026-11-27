@@ -1,14 +1,54 @@
 class_name SimAcademy
 extends SimBuilding
 ## War Academy: researches upgrades that apply to every tower (SimWorld.research).
-## Each level costs more; paid from the storehouses.
+## Each level costs more. Research is paid from the academy's own store, which belts fill
+## through its two intakes at the back (one per tile).
 
 const MAX_LEVEL := 5
+const CAPACITY := 200  ## per item: enough for the dearest level
+const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL]
+
+var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}
 
 
 ## Two tiles side by side, like the Armory.
 func footprint() -> Array[Vector2i]:
 	return SimArmory.footprint_at(cell, dir)
+
+
+## The two intakes: the tile behind each of the academy's tiles.
+func input_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for f in footprint():
+		out.append(f - DIRS[dir])
+	return out
+
+
+func stock(item: int) -> int:
+	return stored.get(item, 0)
+
+
+func accept(item: int, from_cell: Vector2i) -> bool:
+	if construction > 0 or not item in ACCEPTS or not from_cell in input_cells() or stock(item) >= CAPACITY:
+		return false
+	stored[item] = stock(item) + 1
+	return true
+
+
+func can_pay(cost: Dictionary) -> bool:
+	for item in cost:
+		if stock(item) < cost[item]:
+			return false
+	return true
+
+
+func pay(cost: Dictionary) -> void:
+	for item in cost:
+		stored[item] = stock(item) - cost[item]
+
+
+func state() -> Array:
+	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL)]
 
 const STATS := {
 	"damage": {"name": "Sharper Steel", "desc": "+10 % damage for all towers", "pct": 10},

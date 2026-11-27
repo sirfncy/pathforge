@@ -1062,8 +1062,17 @@ func _test_academy_research() -> void:
 	sh.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
 	w.queue_command({"type": "research", "stat": "damage"})
 	w.step()
+	_check(w.research.damage == 0, "the storehouses do not pay for research")
+	var ac: SimAcademy = w.academy()
+	var intake: Vector2i = ac.input_cells()[1]
+	_check(ac.accept(SimBuilding.Item.WOOD, intake) and not ac.accept(SimBuilding.Item.WOOD, ac.cell + SimBuilding.DIRS[ac.dir]),
+		"the academy takes resources through its intakes at the back only")
+	ac.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
+	w.queue_command({"type": "research", "stat": "damage"})
+	w.step()
 	_check(w.research.damage == 1 and t.damage > base_damage, "damage research makes towers hit harder")
-	_check(w.stock(SimBuilding.Item.WOOD) == 60 and w.stock(SimBuilding.Item.MINERAL) == 12, "research is paid from the storehouses")
+	_check(ac.stock(SimBuilding.Item.WOOD) == 60 and ac.stock(SimBuilding.Item.MINERAL) == 12 and w.stock(SimBuilding.Item.WOOD) == 100,
+		"research is paid from the academy's own store")
 
 
 ## Demolishing gives the materials back to the storehouses.

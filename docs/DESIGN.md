@@ -214,3 +214,9 @@ Mac first. Single player now, multiplayer later.
   2 stone -> 1 boulder every 4 s (30 stone -> 15 boulders a minute).
 - Splash tower: a volley of 3 boulders (one ammo each, landing a little apart) every 4 s.
 - Factories and armories start without a recipe and take nothing until one is chosen.
+
+### War Academy store
+- The academy has two intakes at the back (one per tile) and its own store (200 of each of
+  wood, stone and minerals). Research is paid only from that store, so resources must be
+  belted in first. Demolishing it returns the store to the storehouses. Save v11.
+- Selecting a large building rings its whole footprint.

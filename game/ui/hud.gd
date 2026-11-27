@@ -811,6 +811,19 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 
 ## War Academy: one row per global tower upgrade, with its level, cost and a buy button.
 func _fill_academy() -> void:
+	# What has been delivered: research is paid from this, not from the storehouses.
+	var store := HBoxContainer.new()
+	store.add_theme_constant_override("separation", 6)
+	store.add_child(_small("In the academy:", UiTheme.GOLD))
+	var store_l := {}
+	for item in SimAcademy.ACCEPTS:
+		store.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+		var n := _small("0", UiTheme.TEXT)
+		n.custom_minimum_size.x = 34
+		store.add_child(n)
+		store_l[item] = n
+	_info_box.add_child(store)
+	_info_box.add_child(_small("Run belts into the two intakes at the back (blue arrows).", UiTheme.TEXT_DIM))
 	var rows := {}
 	for stat in SimAcademy.ORDER:
 		var info: Dictionary = SimAcademy.STATS[stat]
@@ -835,6 +848,11 @@ func _fill_academy() -> void:
 		_info_box.add_child(row)
 		rows[stat] = [lvl, btn]
 	_info_refresh = func(_h: String) -> void:
+		var ac := _world.academy()
+		if ac == null:
+			return
+		for item in store_l:
+			(store_l[item] as Label).text = "%d" % ac.stock(item)
 		for stat in rows:
 			var level: int = _world.research.get(stat, 0)
 			(rows[stat][0] as Label).text = "Lv %d / %d" % [level, SimAcademy.MAX_LEVEL]
@@ -845,7 +863,7 @@ func _fill_academy() -> void:
 				continue
 			var cost := SimAcademy.cost(level + 1)
 			btn.text = "%d wood · %d stone · %d min" % [cost[SimBuilding.Item.WOOD], cost[SimBuilding.Item.STONE], cost[SimBuilding.Item.MINERAL]]
-			btn.disabled = not _world.can_pay(cost)
+			btn.disabled = not ac.can_pay(cost) or ac.construction > 0
 
 
 ## Town Hall: current tier, what the next one unlocks and the upgrade button.
