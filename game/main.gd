@@ -130,6 +130,8 @@ func _ready() -> void:
 			_hud.open_category(arg.get_slice("=", 1) if "=" in arg else "Production")
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
+	if "--tier1" in args:  # dev: the demo at tier 1, to see the Town Hall upgrade
+		world.tier = 1
 	for arg in args:  # dev: --demolish-at=x,y removes that building after 3.45 s (to see the collapse)
 		if arg.begins_with("--demolish-at="):
 			var xy := arg.trim_prefix("--demolish-at=").split(",")
@@ -195,8 +197,9 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "start_waves"})
 		_audio.play("click"))
 	_hud.tier_up_pressed.connect(func():
-		if not world.can_pay(world.next_tier_cost()):
-			_hud.show_toast("Not enough resources in your storehouses.")
+		var hall := world.town_hall()
+		if hall == null or not hall.can_pay(world.next_tier_cost()):
+			_hud.show_toast("Deliver the resources to the Town Hall first.")
 			return
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
@@ -214,8 +217,9 @@ func _connect_hud() -> void:
 		var lvl: int = world.research.get(stat, 0)
 		if lvl >= SimAcademy.MAX_LEVEL:
 			return
-		if not world.can_pay(SimAcademy.cost(lvl + 1)):
-			_hud.show_toast("Not enough resources in your storehouses.")
+		var ac := world.academy()
+		if ac == null or not ac.can_pay(SimAcademy.cost(lvl + 1)):
+			_hud.show_toast("Deliver the resources to the War Academy first.")
 			return
 		world.queue_command({"type": "research", "stat": stat})
 		_hud.show_toast("%s – level %d" % [SimAcademy.STATS[stat].name, lvl + 1], false)

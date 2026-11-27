@@ -755,7 +755,7 @@ func sync() -> void:
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
-				key += ":%d:%d" % [b.dir, BeltShapes.shape_of(_world, b)]
+				key += ":%d:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), "p" if _path_cells.has(c) else ""]
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
@@ -785,6 +785,38 @@ func sync() -> void:
 
 
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
+var _path_cells := {}    ## cells on the monsters' current path
+var _gravel_mesh: PlaneMesh
+
+
+## A thin, patchy layer of path gravel lying over a belt where the monsters walk across it.
+func _path_gravel() -> MeshInstance3D:
+	if _gravel_mesh == null:
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+		noise.frequency = 0.09
+		var tex := NoiseTexture2D.new()
+		tex.width = 64
+		tex.height = 64
+		tex.noise = noise
+		tex.seamless = true
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.42, 0.35, 0.27, 0.95))
+		ramp.set_color(1, Color(0.3, 0.25, 0.19, 0.0))
+		ramp.add_point(0.55, Color(0.36, 0.3, 0.23, 0.75))
+		tex.color_ramp = ramp
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 1.0
+		_gravel_mesh = PlaneMesh.new()
+		_gravel_mesh.size = Vector2(1.0, 1.0)
+		_gravel_mesh.material = m
+	var g := MeshInstance3D.new()
+	g.mesh = _gravel_mesh
+	g.position.y = 0.155
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
 
 
 ## A demolished building shudders, then sinks straight into the ground while chunks of it
@@ -1097,6 +1129,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var mi := MeshInstance3D.new()
 			mi.mesh = _belt_meshes[shape]
 			belt.add_child(mi)
+			if b != null and not preview and _path_cells.has(c):
+				belt.add_child(_path_gravel())  # the monsters' path runs over it
 			if b != null and not preview:
 				_moving_belts[mi] = b
 			return belt
@@ -1293,15 +1327,25 @@ func _make_town_hall(tier: int) -> Node3D:
 		if tier >= 2:
 			Models.stack(t, "castle/flag-pennant", 3.6, 1.4)
 	Models.naturalize(c, Models.STONE)
+	# Colour: terracotta roofs, a timber gate and red banners over the pale stone.
 	for r in c.find_children("*", "Node3D", true, false):
-		if r.scene_file_path.contains("roof"):
-			Models.naturalize(r, Models.SLATE)
-	# Blue arrows in on every edge tile: belts deliver to the hall from all sides.
+		var f: String = r.scene_file_path
+		if f.contains("roof"):
+			Models.naturalize(r, Color(0.66, 0.3, 0.22), 0.55, 0.35)
+		elif f.contains("flag"):
+			Models.tint(r, Color(0.86, 0.2, 0.16))
+	Models.naturalize(gate, Models.WOOD, 0.35, 0.3)
+	# Every edge tile is an intake: a dark opening in the plinth and a blue arrow pointing in,
+	# so belts visibly run into the hall from all sides.
 	for t in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		var sx := Vector2(-1, 0) if t.x == 0 else Vector2(1, 0)
 		var sz := Vector2(0, -1) if t.y == 0 else Vector2(0, 1)
 		_port_arrow(root, sx, true, t.y, t.x)
 		_port_arrow(root, sz, true, t.y, t.x)
+		var tile := Node3D.new()
+		tile.position = Vector3(t.x, 0, t.y)
+		root.add_child(tile)
+		_add_intake_holes(tile, [0 if t.x == 1 else 2, 1 if t.y == 1 else 3], 0.48)
 	return root
 
 
@@ -1808,6 +1852,9 @@ func _make_tower(type: String) -> Node3D:
 
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
+	_path_cells.clear()
+	for pc in path:
+		_path_cells[pc] = true
 	_update_mask(path)
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()

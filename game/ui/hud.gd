@@ -379,7 +379,19 @@ func _fill_info_building(cell: Vector2i) -> void:
 	header.add_theme_constant_override("separation", 10)
 	header.add_child(_icon_rect(id, 56))
 	var names := VBoxContainer.new()
-	names.add_child(_title(entry.get("name", "?")))
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 10)
+	title_row.add_child(_title(entry.get("name", "?")))
+	var badge := ""
+	if b is SimTower and b.ammo_item != SimBuilding.Item.NONE:
+		badge = "LEVEL %d" % b.level()
+	elif b is SimMiner:
+		badge = "LEVEL %d" % b.level
+	elif b is SimTownHall:
+		badge = "TIER %d" % _world.tier
+	if badge != "":
+		title_row.add_child(_badge(badge))
+	names.add_child(title_row)
 	var desc := _small(entry.get("desc", ""))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = 290
@@ -686,10 +698,6 @@ func _fill_tower(t: SimTower) -> void:
 	# Level: progress to the next one, and stats as "default (+bonus from levels)".
 	var lvl_row := HBoxContainer.new()
 	lvl_row.add_theme_constant_override("separation", 8)
-	var lvl_l := _small("", UiTheme.GOLD)
-	lvl_l.add_theme_font_override("font", UiTheme.title_font())
-	lvl_l.add_theme_font_size_override("font_size", 18)
-	lvl_row.add_child(lvl_l)
 	var lvl_bar := ProgressBar.new()
 	lvl_bar.custom_minimum_size = Vector2(150, 8)
 	lvl_bar.show_percentage = false
@@ -734,7 +742,6 @@ func _fill_tower(t: SimTower) -> void:
 		var lv := tw.level()
 		var lo := SimTower.kills_for_level(lv)
 		var hi := SimTower.kills_for_level(lv + 1)
-		lvl_l.text = "LEVEL %d" % lv
 		lvl_bar.max_value = hi - lo
 		lvl_bar.value = tw.kills - lo
 		lvl_next.text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
@@ -848,51 +855,106 @@ func _fill_academy() -> void:
 
 ## Town Hall: current tier, what the next one unlocks and the upgrade button.
 func _fill_town_hall() -> void:
-	var tier_l := _title("TIER %d" % _world.tier)
-	tier_l.add_theme_color_override("font_color", UiTheme.GOLD)
-	_info_box.add_child(tier_l)
 	var next := _world.tier + 1
 	if _world.tier >= SimTownHall.MAX_TIER:
 		_info_box.add_child(_small("Highest tier reached. More tiers are coming.", UiTheme.TEXT))
 		return
-	var unlocks: Array = SimTownHall.TIER_UNLOCKS.get(next, [])
-	_info_box.add_child(_small("Tier %d unlocks: %s" % [next, ", ".join(unlocks)], UiTheme.TEXT))
 	var cost := _world.next_tier_cost()
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(300, 52)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.tooltip_text = "Paid from what has been delivered to the Town Hall – run belts into any side."
-	btn.pressed.connect(func(): tier_up_pressed.emit())
-	var h := HBoxContainer.new()
-	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	h.add_theme_constant_override("separation", 8)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name_l := _small("▲ Upgrade to Tier %d" % next, UiTheme.TEXT)
-	name_l.add_theme_font_size_override("font_size", 16)
-	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(name_l)
-	var have := {}
+	# Like the factory: what has to be delivered on the left, what the next tier gives on the right.
+	var flow := HBoxContainer.new()
+	flow.add_theme_constant_override("separation", 8)
+	flow.alignment = BoxContainer.ALIGNMENT_CENTER
+	var in_row := HBoxContainer.new()
+	in_row.add_theme_constant_override("separation", 6)
+	var cards := {}
 	for item in cost:
-		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 22)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(ic)
-		var n := _small("", UiTheme.TEXT)
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(n)
-		have[item] = n
-	btn.add_child(h)
-	_info_box.add_child(_small("Delivered to the hall – run belts into any side (blue arrows).", UiTheme.TEXT_DIM))
+		var card := _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], "0", "of %d delivered" % cost[item])
+		card.root.custom_minimum_size.x = 110
+		in_row.add_child(card.root)
+		cards[item] = card
+	flow.add_child(_framed(in_row, "INPUT"))
+	flow.add_child(_flow_arrow())
+	var out := VBoxContainer.new()
+	out.add_theme_constant_override("separation", 6)
+	var tier_l := _title("TIER %d" % next)
+	tier_l.add_theme_font_size_override("font_size", 22)
+	tier_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	out.add_child(tier_l)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	for u in SimTownHall.TIER_UNLOCKS.get(next, []):
+		var cell := VBoxContainer.new()
+		cell.custom_minimum_size.x = 84
+		cell.add_theme_constant_override("separation", 0)
+		var ic := _icon_rect(UNLOCK_ICONS.get(u, ""), 38)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cell.add_child(ic)
+		var nl := _small(UNLOCK_NAMES.get(u, u), UiTheme.TEXT)
+		nl.add_theme_font_size_override("font_size", 11)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(nl)
+		grid.add_child(cell)
+	out.add_child(grid)
+	flow.add_child(_framed(out, "OUTPUT"))
+	_info_box.add_child(flow)
+	# A clear accent button, like "Start waves".
+	var btn := Button.new()
+	btn.text = "▲  Upgrade to Tier %d" % next
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(0, 46)
+	btn.add_theme_font_override("font", UiTheme.title_font())
+	btn.add_theme_font_size_override("font_size", 20)
+	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:
+		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
+		bsb.set_content_margin_all(6)
+		btn.add_theme_stylebox_override(st[0], bsb)
+	var off := UiTheme.panel_box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.12), 1)
+	off.set_content_margin_all(6)
+	btn.add_theme_stylebox_override("disabled", off)
+	btn.add_theme_color_override("font_color", Color.WHITE)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", UiTheme.TEXT_DIM)
+	btn.tooltip_text = "Run belts with the resources into any side of the Town Hall."
+	btn.pressed.connect(func(): tier_up_pressed.emit())
 	_info_box.add_child(btn)
 	_info_refresh = func(_h: String) -> void:
 		var hall := _world.town_hall()
 		if hall == null:
 			return
-		for item in have:
-			var st := hall.stock(item)
-			var l: Label = have[item]
-			l.text = "%d/%d" % [mini(st, cost[item]), cost[item]]
-			l.add_theme_color_override("font_color", UiTheme.TEXT if st >= cost[item] else UiTheme.BAD)
+		for item in cards:
+			var have := mini(hall.stock(item), cost[item])
+			var big: Label = cards[item].big
+			big.text = str(have)
+			big.add_theme_color_override("font_color", UiTheme.GOOD if have >= cost[item] else UiTheme.TEXT)
 		btn.disabled = not hall.can_pay(cost) or hall.construction > 0
+
+
+## What each Town Hall unlock looks like in the panel: icon and short name.
+const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "sniper",
+	"The Armory": "armory", "The War Academy": "academy", "Belt bridges": "bridge"}
+const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
+	"The Armory": "Armory", "The War Academy": "War Academy", "Belt bridges": "Belt Bridge"}
+
+
+## A small accent tag (LEVEL 2, TIER 1) shown beside a panel title.
+func _badge(text: String) -> Control:
+	var p := PanelContainer.new()
+	var sb := UiTheme.panel_box(Color(UiTheme.GOLD, 0.85), Color(UiTheme.GOLD, 0.85), 0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", UiTheme.title_font())
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	p.add_child(l)
+	return p
 
 
 func _fill_storehouse(sh: SimStorehouse) -> void:
@@ -1097,6 +1159,9 @@ func _build_hotbar() -> void:
 		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
 		b.custom_minimum_size = Vector2(76, 60 + NAME_H)
 		b.pressed.connect(func(): open_category(cat))
+		b.mouse_entered.connect(func():
+			_cat_seen[cat] = true
+			_update_new_badges())
 		_cat_btns[cat] = b
 		row.add_child(b)
 	_cat_panel = _bottom_panel(-84 - NAME_H)
@@ -1130,7 +1195,7 @@ func _bottom_panel(bottom: float) -> PanelContainer:
 ## name in small text along the bottom.
 func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(64, 60 + NAME_H)
+	b.custom_minimum_size = Vector2(84, 60 + NAME_H)
 	b.focus_mode = Control.FOCUS_NONE
 	if glyph != "":
 		var center := CenterContainer.new()
@@ -1210,6 +1275,10 @@ func open_category(cat: String) -> void:
 		var b := _slot_button(e.id, "", e.name)
 		_add_slot_price(b, _world.cost_of(e.kind, e.tower))
 		_set_new_badge(b, _new_ids.has(e.id))
+		var seen_id: String = e.id
+		b.mouse_entered.connect(func():  # seen once hovered
+			if _new_ids.erase(seen_id):
+				_update_new_badges())
 		var id: String = e.id
 		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
@@ -1624,7 +1693,8 @@ func _on_icons_ready() -> void:
 
 ## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
 var _shown_tier := 1   ## the tier the build lists were made for
-var _new_ids := {}     ## buildings unlocked during this game that the player hasn't picked yet
+var _new_ids := {}     ## buildings unlocked during this game that the player hasn't hovered yet
+var _cat_seen := {}    ## categories whose NEW tag the player has hovered away
 
 
 ## A small "NEW" tag in the top-left corner of a slot (or none).
@@ -1636,7 +1706,8 @@ func _set_new_badge(b: Button, on: bool) -> void:
 		return
 	var tag := PanelContainer.new()
 	tag.name = "NewBadge"
-	var sb := UiTheme.panel_box(UiTheme.GOLD, UiTheme.GOLD, 0)
+	var muted := Color(0.5, 0.2, 0.18, 0.85)  # the accent, toned down
+	var sb := UiTheme.panel_box(muted, muted, 0)
 	sb.set_content_margin_all(1)
 	sb.content_margin_left = 4
 	sb.content_margin_right = 4
@@ -1649,7 +1720,7 @@ func _set_new_badge(b: Button, on: bool) -> void:
 	var l := Label.new()
 	l.text = "NEW"
 	l.add_theme_font_size_override("font_size", 10)
-	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	tag.add_child(l)
 	b.add_child(tag)
 
@@ -1659,6 +1730,7 @@ func _on_tier_changed() -> void:
 	for e in BuildCatalog.ENTRIES:
 		if e.get("tier", 1) > _shown_tier and e.get("tier", 1) <= _world.tier:
 			_new_ids[e.id] = true
+			_cat_seen.erase(e.category)
 	_shown_tier = _world.tier
 	_update_new_badges()
 	_fill_build_window(_build_list)
@@ -1673,7 +1745,7 @@ func _update_new_badges() -> void:
 		var any := false
 		for e in BuildCatalog.in_category(cat, _world.tier):
 			any = any or _new_ids.has(e.id)
-		_set_new_badge(_cat_btns[cat], any)
+		_set_new_badge(_cat_btns[cat], any and not _cat_seen.has(cat))
 	for id in _hotbar_slots:
 		_set_new_badge(_hotbar_slots[id], _new_ids.has(id))
 
