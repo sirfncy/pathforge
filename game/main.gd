@@ -43,6 +43,10 @@ var _drag_head: Variant = null   ## last tile the current belt/fence drag placed
 var _drag_cells := {}             ## tiles placed by the current drag
 
 
+## Temporary: no monsters at all in a real game, so every building can be tried in peace.
+const NO_MONSTERS := true
+
+
 func _ready() -> void:
 	GameSettings.apply(get_tree())
 	var args := OS.get_cmdline_user_args()
@@ -58,6 +62,8 @@ func _ready() -> void:
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
 		world.min_towers_to_start = SimWaves.TOWERS_TO_START  # no wave before two towers stand
+		if NO_MONSTERS:
+			world.min_towers_to_start = 1 << 30  # never enough towers: the waves never start
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
@@ -119,8 +125,9 @@ func _ready() -> void:
 		world.step()
 		for t in world.towers:
 			t.kills = 35
-	if "--open-category" in args:  # dev: show the Production row of the hotkey bar
-		_hud.open_category("Production")
+	for arg in args:  # dev: --open-category[=Defense] shows a row of the hotkey bar
+		if arg.begins_with("--open-category"):
+			_hud.open_category(arg.get_slice("=", 1) if "=" in arg else "Production")
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	for arg in args:  # dev: --shot=<file.png> saves a screenshot after 4 s and quits
@@ -225,6 +232,7 @@ func _connect_hud() -> void:
 func _build_demo() -> void:
 	world.prep_ticks = 60  # short build time
 	world.free_towers = true  # the demo's towers are built immediately, before there are minerals
+	world.tier = 2  # the demo shows tier 2 buildings (armory, belt bridge)
 	for x in [11, 21, 33]:
 		var gap_top: bool = x == 21
 		for y in range(2, 28):
@@ -247,6 +255,10 @@ func _build_demo() -> void:
 		[C.HARVESTER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
 		[C.BELT, Vector2i(15, 25), 2], [C.BELT, Vector2i(14, 25), 3], [C.BELT, Vector2i(14, 24), 3],
 		[C.BELT, Vector2i(14, 23), 2], [C.BELT, Vector2i(12, 23), 1],
+		# A second line that crosses the first on a belt bridge at (13, 21).
+		[C.HARVESTER, Vector2i(12, 19), 1], [C.BELT, Vector2i(12, 20), 1], [C.BELT, Vector2i(12, 21), 0],
+		[C.BRIDGE, Vector2i(13, 21), 0], [C.BELT, Vector2i(14, 21), 0], [C.BELT, Vector2i(15, 21), 0],
+		[C.TOWER, Vector2i(16, 21), 0],
 	]:
 		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(9, 20), "tower": "splash"})
@@ -617,6 +629,24 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			_hud.show_toast("You can't build on rock or water.")
 			_audio.play("error")
 		return false
+	if e.kind == SimGrid.Cell.BRIDGE:
+		var why := ""
+		if world.tier < 2:
+			why = "Belt bridges require Tier 2 – upgrade your Town Hall."
+		elif not (world.buildings.get(c) is SimBelt):
+			why = "Build the bridge on top of a belt."
+		elif world.bridges.has(c):
+			why = "There is already a bridge here."
+		elif not world.can_afford(e.kind):
+			why = "Not enough resources in your storehouses."
+		if why != "":
+			if not quiet:
+				_hud.show_toast(why)
+				_audio.play("error")
+			return false
+		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
+		_audio.play("build")
+		return true
 	if e.kind == SimGrid.Cell.SPLITTER and world.buildings.get(c) is SimBelt:
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
@@ -642,7 +672,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
 		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):
-		reason = "Not enough resources in your factories."
+		reason = "Not enough resources in your storehouses."
 	elif not world.can_build(c, e.kind, dir):
 		reason = "That would block the monsters' path."
 	elif e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):

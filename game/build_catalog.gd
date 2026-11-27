@@ -10,6 +10,8 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},
+	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics",
+		"desc": "A raised belt built on top of a belt, so two lines can cross. Belts that run into it get a ramp. Requires Town Hall Tier 2."},
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
 	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",

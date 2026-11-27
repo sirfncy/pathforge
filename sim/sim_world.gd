@@ -28,7 +28,7 @@ var buildings := {}
 var infinite_ammo := false
 ## Buildings take a few seconds to build. Tests and dev scenes can switch that off.
 var instant_build := false
-const BUILD_SECONDS := {SimGrid.Cell.BELT: 0.5, SimGrid.Cell.SPLITTER: 1.0, SimGrid.Cell.TOWN_HALL: 6.0}
+const BUILD_SECONDS := {SimGrid.Cell.BELT: 0.5, SimGrid.Cell.SPLITTER: 1.0, SimGrid.Cell.BRIDGE: 1.0, SimGrid.Cell.TOWN_HALL: 6.0}
 const DEFAULT_BUILD_SECONDS := 3.0
 ## Sandbox/tests: towers cost nothing.
 var free_towers := false
@@ -52,6 +52,9 @@ var belts_built: int = 0
 var lives: int = START_LIVES
 ## Starting funds that are not in any storehouse; spent before the storehouses.
 var reserve := {SimBuilding.Item.MINERAL: START_MINERALS}
+## Raised belts (bridges), cell -> SimBelt with elevated = true. Each stands over a ground belt,
+## so two lines of items can cross. Ticked after the buildings, in build order.
+var bridges := {}
 var result: Result = Result.PLAYING
 var spawned: int = 0
 var leaked: int = 0
@@ -128,6 +131,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
+		SimGrid.Cell.BRIDGE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.TOWER:
 			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
@@ -249,6 +253,7 @@ func _refund_building(c: Vector2i) -> void:
 		if b.type != base:
 			_add_cost(refund, upgrade_cost(b.type))
 	elif b is SimMiner:
+		_add_cost(refund, cost_of(SimGrid.Cell.HARVESTER if b is SimHarvester else SimGrid.Cell.MINER))
 		if b.level >= 2:
 			_add_cost(refund, b.upgrade_cost())
 	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse):
@@ -394,6 +399,9 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
+	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
+		var under: SimBuilding = buildings.get(c)
+		return tier >= 2 and under is SimBelt and not bridges.has(c)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.ARMORY:
@@ -492,6 +500,10 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
+			if bridges.has(c):  # the raised belt goes first; the belt below stays
+				bridges.erase(c)
+				_deposit(cost_of(SimGrid.Cell.BRIDGE))
+				return
 			_refund_building(c)
 			var big := building_at(c) if grid.in_bounds(c) else null
 			if big != null and big.footprint().size() > 1:
@@ -517,6 +529,14 @@ func belt_faces_belt(c: Vector2i, dir: int) -> bool:
 
 
 func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") -> void:
+	if kind == SimGrid.Cell.BRIDGE:
+		if can_build(c, kind, dir) and can_afford(kind):
+			_pay(cost_of(kind))
+			var br := SimBelt.new(_new_id(), c, posmod(dir, 4))
+			br.elevated = true
+			bridges[c] = br
+			_start_construction(br, kind)
+		return
 	# A splitter can go straight onto a belt: it takes the belt's place, direction and item.
 	if kind == SimGrid.Cell.SPLITTER and buildings.get(c) is SimBelt:
 		var old: SimBelt = buildings[c]
@@ -585,6 +605,11 @@ func _tick_buildings() -> void:
 				events.append({"type": "built", "pos": cell_center(b.cell)})
 			continue
 		b.tick(self)
+	for br in bridges.values():
+		if br.construction > 0:
+			br.construction -= 1
+			continue
+		br.tick(self)
 
 
 func _start_construction(b: SimBuilding, kind: int) -> void:
@@ -769,6 +794,8 @@ func checksum() -> int:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():
 		parts.append([b.state(), b.construction])
+	for br in bridges.values():
+		parts.append([br.state(), br.construction])
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
 	return hash(parts)

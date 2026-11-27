@@ -151,7 +151,7 @@ func setup(world: SimWorld) -> void:
 	rail.metallic = 0.6
 	rail.roughness = 0.45
 	rail.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B]:
+	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
 		_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, base, rail)
 
 	_rail_mesh = BoxMesh.new()
@@ -591,8 +591,8 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 		return
 	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	# A splitter may also be placed onto a belt: show it there too, lifted above the belt.
-	var on_belt: bool = c != null and _build_kind == SimGrid.Cell.SPLITTER and _world.grid.in_bounds(c) \
-		and _world.buildings.get(c) is SimBelt
+	var on_belt: bool = c != null and _build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.BRIDGE] \
+		and _world.grid.in_bounds(c) and _world.buildings.get(c) is SimBelt
 	empty = empty or on_belt
 	_ghost.visible = empty
 	if empty:
@@ -646,6 +646,21 @@ func set_hover(c: Variant) -> void:
 	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
 	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
+	_hover.scale = Vector3.ONE
+	if _building:  # large buildings: the marker covers their whole footprint
+		var cells: Array[Vector2i] = []
+		match _build_kind:
+			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY: cells = SimArmory.footprint_at(c, _build_dir)
+		if cells.size() > 1:
+			var lo: Vector2i = cells[0]
+			var hi: Vector2i = cells[0]
+			for f in cells:
+				lo = lo.min(f)
+				hi = hi.max(f)
+			var span := hi - lo + Vector2i.ONE
+			_hover.position = Vector3((lo.x + hi.x + 1) / 2.0, 0.01, (lo.y + hi.y + 1) / 2.0)
+			_hover.scale = Vector3(span.x + (span.x - 1) * 0.04, 1, span.y + (span.y - 1) * 0.04)
 	var existing: SimBuilding = _world.buildings.get(c)
 	var rc: Vector2i = c  # where the range ring is drawn
 	if not _building and not (existing is SimTower) and _selected != null and _world.buildings.get(_selected) is SimTower:
@@ -664,6 +679,8 @@ func set_hover(c: Variant) -> void:
 	_ghost_arrow.visible = false  # the buildings show their own input and output markers
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 2.0)
+	if _build_kind == SimGrid.Cell.BRIDGE:  # goes on a belt, not on empty ground
+		empty = true
 	var ok := not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
 		and not (_build_kind == SimGrid.Cell.BELT and _world.belt_faces_belt(c, _build_dir)))
 	_update_ghost(c, ok)
@@ -718,6 +735,66 @@ func sync() -> void:
 					node.rotation.y = dir_yaw(b.dir)
 				add_child(node)
 				_cell_nodes[c] = node
+	_sync_bridges()
+
+
+var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
+
+
+## Raised belts live in their own layer (SimWorld.bridges), drawn above the ground belts.
+func _sync_bridges() -> void:
+	for c in _bridge_nodes.keys():
+		var br: SimBelt = _world.bridges.get(c)
+		var node: Node3D = _bridge_nodes[c]
+		if br == null or node.get_meta("key") != "%d:%d" % [br.id, 1 if br.construction > 0 else 0]:
+			node.queue_free()
+			_bridge_nodes.erase(c)
+	for c in _world.bridges:
+		if _bridge_nodes.has(c):
+			continue
+		var br: SimBelt = _world.bridges[c]
+		var node := _make_bridge(br)
+		node.set_meta("key", "%d:%d" % [br.id, 1 if br.construction > 0 else 0])
+		node.position = cell_to_world(c)
+		node.rotation.y = dir_yaw(br.dir)
+		if br.construction > 0:
+			for gi in node.find_children("*", "GeometryInstance3D", true, false):
+				(gi as GeometryInstance3D).transparency = 0.5
+		add_child(node)
+		_bridge_nodes[c] = node
+
+
+## A raised belt on two timber trestles, high enough for a ground belt to pass underneath.
+func _make_bridge(br: SimBelt) -> Node3D:
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _belt_meshes[BeltShapes.STRAIGHT]
+	mi.position.y = BeltShapes.BRIDGE_Y
+	root.add_child(mi)
+	if br != null:
+		_moving_belts[mi] = br
+	if _bridge_wood == null:
+		_bridge_wood = _mat(Color(0.42, 0.3, 0.19), 0.0)
+	for x: float in [-0.38, 0.38]:  # a trestle at each end, straddling the belt below
+		for z: float in [-0.44, 0.44]:
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.07, BeltShapes.BRIDGE_Y, 0.07)
+			pm.material = _bridge_wood
+			post.mesh = pm
+			post.position = Vector3(x, BeltShapes.BRIDGE_Y / 2.0, z)
+			root.add_child(post)
+		var beam := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.08, 0.06, 0.96)
+		bm.material = _bridge_wood
+		beam.mesh = bm
+		beam.position = Vector3(x, BeltShapes.BRIDGE_Y + 0.03, 0)
+		root.add_child(beam)
+	return root
+
+
+var _bridge_wood: StandardMaterial3D
 
 
 ## Updated every frame: things that change without the building being replaced.
@@ -800,7 +877,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.WATER:
 			return Node3D.new()  # drawn by the single lake plane (see _add_water)
 		SimGrid.Cell.FENCE:
-			return Models.fence(0b0101 if preview else _fence_mask(c))  # preview: a straight wall
+			return Models.fence(0b0011 if preview else _fence_mask(c))  # preview: a corner with its pillar
 		SimGrid.Cell.TOWER:
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
@@ -817,6 +894,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			if b != null and not preview:
 				_moving_belts[mi] = b
 			return belt
+		SimGrid.Cell.BRIDGE:
+			return _make_bridge(null)
 		SimGrid.Cell.MINER:
 			return _make_miner()
 		SimGrid.Cell.HARVESTER:

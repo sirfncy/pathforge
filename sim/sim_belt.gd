@@ -8,6 +8,7 @@ const SPEED := 33  ## units per tick, about 1 cell/s
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 var passed: int = 0    ## items handed on so far (for throughput stats; not part of the game state)
+var elevated := false  ## a raised belt (bridge) standing over a ground belt; see SimWorld.bridges
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
@@ -31,5 +32,19 @@ func tick(world: SimWorld) -> void:
 		passed += 1
 
 
+## Raised belts pass to the raised belt in front, else down onto whatever is there (a ramp
+## down). A ground belt whose front has a raised belt pointing the same way feeds up onto it
+## (a ramp up) – unless this belt itself lies under a bridge.
+func push_front(world: SimWorld, p_item: int) -> bool:
+	var f := front()
+	var up: SimBelt = world.bridges.get(f)
+	if up != null and (elevated or (up.dir == dir and not world.bridges.has(cell))):
+		return up.accept(p_item, cell)
+	if elevated:
+		var below: SimBuilding = world.building_at(f)
+		return below != null and below.accept(p_item, cell)
+	return super(world, p_item)
+
+
 func state() -> Array:
-	return [id, cell, dir, item, progress]
+	return [id, cell, dir, item, progress, elevated]

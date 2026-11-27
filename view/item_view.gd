@@ -17,12 +17,7 @@ func setup(world: SimWorld) -> void:
 	wood.bottom_radius = 0.08
 	wood.height = 0.32
 	wood.material = _glow(Color(0.5, 0.33, 0.18), 0.0)
-	var stone := SphereMesh.new()
-	stone.radius = 0.12
-	stone.height = 0.2
-	stone.radial_segments = 6
-	stone.rings = 3
-	stone.material = _glow(Color(0.55, 0.55, 0.53), 0.0)
+	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
 	var boulder := SphereMesh.new()
 	boulder.radius = 0.15
 	boulder.height = 0.28
@@ -69,6 +64,19 @@ func _arrow_mesh(shaft_mat: Material, tip_mat: Material) -> ArrayMesh:
 	return mesh
 
 
+## Raw stone: two tilted, flat-sided blocks so it reads as a broken rock, not a ball.
+func _rock_mesh(mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	var big := BoxMesh.new()
+	big.size = Vector3(0.2, 0.12, 0.16)
+	st.append_from(big, 0, Transform3D(Basis.from_euler(Vector3(0.35, 0.6, 0.25)), Vector3(0, 0.02, 0)))
+	var small := BoxMesh.new()
+	small.size = Vector3(0.11, 0.09, 0.1)
+	st.append_from(small, 0, Transform3D(Basis.from_euler(Vector3(-0.5, 1.2, 0.4)), Vector3(0.07, 0.05, -0.05)))
+	st.set_material(mat)
+	return st.commit()
+
+
 func _glow(c: Color, e: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -94,7 +102,9 @@ func draw(alpha: float) -> void:
 	var per_item := {}
 	for item in _mm:
 		per_item[item] = []
-	for b in _world.buildings.values():
+	var all: Array = _world.buildings.values()
+	all.append_array(_world.bridges.values())
+	for b in all:
 		if b is SimSplitter and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# In from the input edge to the centre, then out toward the side it will leave by.
 			var t := minf(b.progress + alpha * SimBelt.SPEED, SimWorld.UNIT) / float(SimWorld.UNIT)
@@ -114,7 +124,8 @@ func draw(alpha: float) -> void:
 			var tg := BeltShapes.tangent(shape, prog)
 			var world_off := Vector3(local.x, 0, local.y).rotated(Vector3.UP, yaw)
 			var heading := atan2(-tg.y, tg.x) + yaw  # yaw that turns local +X into the travel direction
-			var p := Vector3(b.cell.x + 0.5, 0.17, b.cell.y + 0.5) + world_off
+			var y := 0.17 + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
+			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
 			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			per_item[b.item].append(Transform3D(basis, p))
 	for item in _mm:

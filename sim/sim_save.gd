@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 9  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve
+const FORMAT_VERSION := 10  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -33,6 +33,10 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
 		buildings.append(e)
+	var bridges := []
+	for br in w.bridges.values():
+		bridges.append({"id": br.id, "cell": br.cell, "dir": br.dir, "item": br.item, "progress": br.progress,
+			"construction": br.construction, "construction_total": br.construction_total})
 	var monsters := []
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
@@ -52,7 +56,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "min_towers": w.min_towers_to_start, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
-		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
+		"buildings": buildings, "bridges": bridges, "monsters": monsters, "projectiles": projectiles,
 	}
 
 
@@ -77,6 +81,14 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.min_towers_to_start = d.min_towers
 	w.research = d.research.duplicate()
 	w.reserve = d.reserve.duplicate()
+	for e in d.bridges:
+		var br := SimBelt.new(e.id, e.cell, e.dir)
+		br.elevated = true
+		br.item = e.item
+		br.progress = e.progress
+		br.construction = e.construction
+		br.construction_total = e.construction_total
+		w.bridges[e.cell] = br
 	w.lives = d.lives
 	w.result = d.result
 	w.spawned = d.spawned

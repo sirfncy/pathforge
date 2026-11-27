@@ -101,8 +101,14 @@ static func tower(type: String) -> Node3D:
 	var weapon: Node3D
 	match type:
 		"splash":
-			_stone_base(body, 0.8)
+			# Brick base with a pale stone crown, a timber catapult and a red banner.
+			var crown := _stone_base(body, 0.8)
+			naturalize(body, BRICK, 0.1, 1.0)
+			naturalize(crown, STONE, 0.0, 0.6)
 			weapon = stack(body, "td/weapon-catapult", 1.1)
+			naturalize(weapon, WOOD, 0.45, 0.4)
+			var banner := stack(body, "castle/flag-banner-short", 0.85, 0.7)
+			banner.position += Vector3(0.36, 0, 0.36)
 		"rockfall":
 			_stone_base(body, 0.95)
 			var top := stack(body, "castle/tower-square-mid", 0.95)
@@ -140,17 +146,19 @@ static func tower(type: String) -> Node3D:
 			weapon = stack(body, "td/weapon-ballista", 1.7)
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
-	if type != "arrow" and type != "volley" and type != "sniper":
+	if type in ["rockfall", "trebuchet", "tower"]:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 	root.set_meta("weapon", weapon)
 	return root
 
 
-static func _stone_base(body: Node3D, height: float) -> void:
+## Square stone body; returns the crenellated top.
+static func _stone_base(body: Node3D, height: float) -> Node3D:
 	var base := stack(body, "castle/tower-square-base", 0.0)
 	base.scale = Vector3(0.95, height, 0.95)
 	var top := stack(body, "castle/tower-square-top", height)
 	top.scale = Vector3(0.95, 1.0, 0.95)
+	return top
 
 
 ## Fence: wooden panels along the axes that have neighboring fences.
@@ -173,8 +181,9 @@ static func fence(mask: int) -> Node3D:
 				# Half a wall from the centre to that side.
 				var yaw := -d * PI / 2.0 + PI / 2.0
 				root.add_child(_wall_segment(yaw, 0.5, 0.25))
+	naturalize(root, BRICK, 0.1, 1.0)  # the wall runs: varied brick
 	if count <= 1:
-		# The end of a line (or a lone wall): a tower that stands out.
+		# The end of a line (or a lone wall): a pale stone tower with a pennant.
 		var t := make("castle/tower-square-base")
 		t.scale = Vector3(0.62, 1.45, 0.62)
 		root.add_child(t)
@@ -182,12 +191,18 @@ static func fence(mask: int) -> Node3D:
 		top.scale = Vector3(0.7, 0.6, 0.7)
 		top.position.y = 1.45
 		root.add_child(top)
+		naturalize(t, STONE, 0.0, 0.8)
+		naturalize(top, SLATE, 0.0, 0.5)
+		var pennant := make("castle/flag-pennant")
+		pennant.scale = Vector3.ONE * 0.55
+		pennant.position = Vector3(0.18, 1.75, 0.18)
+		root.add_child(pennant)
 	elif not straight:
 		var pillar := make("castle/wall-pillar")
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
+		naturalize(pillar, STONE, 0.0, 0.8)
 	root.scale = Vector3(1.0, 0.8, 1.0)
-	naturalize(root, BRICK, 0.1, 1.0)
 	return root
 
 

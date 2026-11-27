@@ -7,7 +7,9 @@ extends RefCounted
 ## STRAIGHT enters at (-0.5, 0). CURVE_A enters from the local -Z edge, CURVE_B from +Z.
 ## World rotation for a belt with direction d is a yaw of -d·90° (see GridView.dir_yaw).
 
-enum { STRAIGHT = 0, CURVE_A = 1, CURVE_B = 2 }
+enum { STRAIGHT = 0, CURVE_A = 1, CURVE_B = 2, RAMP_UP = 3, RAMP_DOWN = 4 }
+
+const BRIDGE_Y := 0.42     ## how high a raised belt (bridge) runs above a ground belt
 
 const SAMPLES := 12        ## path samples for curves
 const SURFACE_Y := 0.075   ## height of the moving surface
@@ -21,6 +23,16 @@ const RAIL_TOP := 0.14
 ## Fed from behind (or by nothing) -> straight; fed from exactly one side -> curve.
 static func shape_of(world: SimWorld, belt: SimBelt) -> int:
 	var d := belt.dir
+	if belt.elevated:
+		return STRAIGHT
+	if not world.bridges.has(belt.cell):
+		# Ramps: up onto a bridge in front that runs the same way, down from one behind.
+		var up: SimBelt = world.bridges.get(belt.front())
+		if up != null and up.dir == d:
+			return RAMP_UP
+		var down: SimBelt = world.bridges.get(belt.back())
+		if down != null and down.dir == d:
+			return RAMP_DOWN
 	var behind := belt.cell - SimBuilding.DIRS[d]
 	var side_a := belt.cell + SimBuilding.DIRS[(d + 3) % 4]   # local -Z
 	var side_b := belt.cell + SimBuilding.DIRS[(d + 1) % 4]   # local +Z
@@ -30,6 +42,14 @@ static func shape_of(world: SimWorld, belt: SimBelt) -> int:
 	if from_behind or from_a == from_b:
 		return STRAIGHT
 	return CURVE_A if from_a else CURVE_B
+
+
+## Height of the belt surface above its normal level at t (ramps climb to a bridge).
+static func lift(shape: int, t: float) -> float:
+	match shape:
+		RAMP_UP: return t * BRIDGE_Y
+		RAMP_DOWN: return (1.0 - t) * BRIDGE_Y
+	return 0.0
 
 
 static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
@@ -65,8 +85,10 @@ static func build_mesh(shape: int, surface_mat: Material, base_mat: Material, ra
 	var n := 1 if shape == STRAIGHT else SAMPLES
 	var pts: Array[Vector2] = []
 	var nrm: Array[Vector2] = []
+	var lifts: Array[float] = []
 	for i in n + 1:
 		var t := i / float(n)
+		lifts.append(lift(shape, t))
 		pts.append(point(shape, t))
 		var tg := tangent(shape, t)
 		nrm.append(Vector2(-tg.y, tg.x))  # to the right of travel, in the xz plane
@@ -76,9 +98,11 @@ static func build_mesh(shape: int, surface_mat: Material, base_mat: Material, ra
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n:
+		var y0 := SURFACE_Y + lifts[i]
+		var y1 := SURFACE_Y + lifts[i + 1]
 		_quad(st,
-			_v(pts[i] - nrm[i] * HALF_WIDTH, SURFACE_Y), _v(pts[i] + nrm[i] * HALF_WIDTH, SURFACE_Y),
-			_v(pts[i + 1] + nrm[i + 1] * HALF_WIDTH, SURFACE_Y), _v(pts[i + 1] - nrm[i + 1] * HALF_WIDTH, SURFACE_Y),
+			_v(pts[i] - nrm[i] * HALF_WIDTH, y0), _v(pts[i] + nrm[i] * HALF_WIDTH, y0),
+			_v(pts[i + 1] + nrm[i + 1] * HALF_WIDTH, y1), _v(pts[i + 1] - nrm[i + 1] * HALF_WIDTH, y1),
 			Vector2(0, i / float(n)), Vector2(1, i / float(n)), Vector2(1, (i + 1) / float(n)), Vector2(0, (i + 1) / float(n)))
 	st.generate_normals()
 	st.set_material(surface_mat)
@@ -88,9 +112,11 @@ static func build_mesh(shape: int, surface_mat: Material, base_mat: Material, ra
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n:
+		var b0 := SURFACE_Y - 0.01 + lifts[i]
+		var b1 := SURFACE_Y - 0.01 + lifts[i + 1]
 		_quad(st,
-			_v(pts[i] - nrm[i] * RAIL_IN, SURFACE_Y - 0.01), _v(pts[i] + nrm[i] * RAIL_IN, SURFACE_Y - 0.01),
-			_v(pts[i + 1] + nrm[i + 1] * RAIL_IN, SURFACE_Y - 0.01), _v(pts[i + 1] - nrm[i + 1] * RAIL_IN, SURFACE_Y - 0.01))
+			_v(pts[i] - nrm[i] * RAIL_IN, b0), _v(pts[i] + nrm[i] * RAIL_IN, b0),
+			_v(pts[i + 1] + nrm[i + 1] * RAIL_IN, b1), _v(pts[i + 1] - nrm[i + 1] * RAIL_IN, b1))
 	st.generate_normals()
 	st.set_material(base_mat)
 	st.commit(mesh)
@@ -104,11 +130,13 @@ static func build_mesh(shape: int, surface_mat: Material, base_mat: Material, ra
 			var b_in: Vector2 = pts[i + 1] + nrm[i + 1] * RAIL_IN * side
 			var a_out: Vector2 = pts[i] + nrm[i] * RAIL_OUT * side
 			var b_out: Vector2 = pts[i + 1] + nrm[i + 1] * RAIL_OUT * side
+			var la := lifts[i]
+			var lb := lifts[i + 1]
 			# Top cap.
-			_quad(st, _v(a_in, RAIL_TOP), _v(a_out, RAIL_TOP), _v(b_out, RAIL_TOP), _v(b_in, RAIL_TOP), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
-			# Outer and inner walls.
-			_quad(st, _v(a_out, 0.0), _v(b_out, 0.0), _v(b_out, RAIL_TOP), _v(a_out, RAIL_TOP), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
-			_quad(st, _v(b_in, 0.0), _v(a_in, 0.0), _v(a_in, RAIL_TOP), _v(b_in, RAIL_TOP), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
+			_quad(st, _v(a_in, RAIL_TOP + la), _v(a_out, RAIL_TOP + la), _v(b_out, RAIL_TOP + lb), _v(b_in, RAIL_TOP + lb), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
+			# Outer wall down to the ground (on a ramp it closes the side), inner wall.
+			_quad(st, _v(a_out, 0.0), _v(b_out, 0.0), _v(b_out, RAIL_TOP + lb), _v(a_out, RAIL_TOP + la), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
+			_quad(st, _v(b_in, lb), _v(a_in, la), _v(a_in, RAIL_TOP + la), _v(b_in, RAIL_TOP + lb), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
 	st.generate_normals()
 	st.set_material(rail_mat)
 	st.commit(mesh)

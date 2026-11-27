@@ -197,3 +197,12 @@ Mac first. Single player now, multiplayer later.
 - The start text "Build N more towers" is gone; the first wave still comes 30 s after 3 towers.
 - Hotbar slots always show their name in small text; the storehouse shows blue intake arrows on
   all four sides (no output). Wood nodes stand on brown forest soil drawn by the terrain shader.
+
+### Belt bridges (Town Hall tier 2)
+- A Belt Bridge is a raised belt built on top of a ground belt (SimWorld.bridges, its own
+  layer). It passes items to a bridge in front, or down onto whatever is in front.
+- A ground belt whose front has a bridge pointing the same way feeds up onto it (drawn as a
+  ramp up); a ground belt right after a bridge running the same way is drawn as a ramp down.
+  A belt under a bridge never feeds up, so the two lines cross without mixing.
+- Demolishing a tile with a bridge removes only the bridge. Cost: 1 wood + 1 stone.
+- Temporary: main.gd NO_MONSTERS disables the waves in real games, for build testing.

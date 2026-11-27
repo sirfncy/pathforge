@@ -67,6 +67,7 @@ func _init() -> void:
 	_test_factory_outputs_to_side_belt()
 	_test_splitter_in_line_uses_all_outputs()
 	_test_construction_takes_time()
+	_test_bridge_lets_lines_cross()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -1094,3 +1095,41 @@ func _test_first_wave_waits_for_towers() -> void:
 	w.step()
 	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
 		"with enough towers the wave comes 30 s later")
+
+
+## A raised belt over a crossing: the east line goes up a ramp, over and down; the south
+## line passes underneath. Neither mixes into the other.
+func _test_bridge_lets_lines_cross() -> void:
+	var w := _factory_world()
+	var C := SimGrid.Cell
+	for x in range(2, 9):
+		_build(w, C.BELT, Vector2i(x, 5), E)
+	for y in range(2, 5):
+		_build(w, C.BELT, Vector2i(5, y), S)
+	for y in range(6, 9):
+		_build(w, C.BELT, Vector2i(5, y), S)
+	w.step()
+	w.queue_command({"type": "remove", "cell": Vector2i(5, 5)})  # the crossing belt runs south
+	w.step()
+	_build(w, C.BELT, Vector2i(5, 5), S)
+	w.step()
+	_check(not w.can_build(Vector2i(4, 4), C.BRIDGE), "no bridge on empty ground")
+	_build(w, C.BRIDGE, Vector2i(5, 5), E)
+	w.step()
+	_check(w.bridges.has(Vector2i(5, 5)) and w.buildings.get(Vector2i(5, 5)) is SimBelt, "the bridge sits on top of the belt")
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = SimBuilding.Item.WOOD
+	(w.buildings[Vector2i(5, 2)] as SimBelt).item = SimBuilding.Item.STONE
+	for i in 400:
+		w.step()
+	_check((w.buildings[Vector2i(8, 5)] as SimBelt).item == SimBuilding.Item.WOOD, "the east line crosses over the bridge")
+	_check((w.buildings[Vector2i(5, 8)] as SimBelt).item == SimBuilding.Item.STONE, "the south line passes underneath")
+	var again := SimSave.from_dict(SimSave.to_dict(w))
+	_check(again.bridges.has(Vector2i(5, 5)) and again.checksum() == w.checksum(), "bridges survive save and load")
+	w.queue_command({"type": "remove", "cell": Vector2i(5, 5)})
+	w.step()
+	_check(not w.bridges.has(Vector2i(5, 5)) and w.buildings.get(Vector2i(5, 5)) is SimBelt, "demolishing takes the bridge, the belt stays")
+	var t1 := _w(20, 11)
+	t1.tier = 1
+	t1.queue_command({"type": "build", "kind": C.BELT, "cell": Vector2i(3, 3), "dir": E})
+	t1.step()
+	_check(not t1.can_build(Vector2i(3, 3), C.BRIDGE), "bridges need Town Hall tier 2")
