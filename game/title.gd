@@ -8,6 +8,11 @@ var _continue_btn: Button
 
 
 func _ready() -> void:
+	# Developer flags (--demo-maze, --key-art, ...) go straight to the game scene.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--"):
+			get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+			return
 	theme = UiTheme.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 

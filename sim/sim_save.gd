@@ -20,7 +20,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
-			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer})
+			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
 		elif b is SimFactory:
 			e.merge({"kind": "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
@@ -93,6 +93,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.item = e.item
 				m.buffer = e.buffer
 				m.timer = e.timer
+				m.next_side = e.get("next_side", 0)
 				b = m
 			"factory":
 				var f := SimFactory.new(e.id, e.cell, e.dir)

@@ -542,7 +542,7 @@ static func dir_yaw(dir: int) -> float:
 
 
 static func is_directional(kind: int) -> bool:
-	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.MINER, SimGrid.Cell.FACTORY]
+	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY]  # mines output to every side
 
 
 func set_hover(c: Variant) -> void:
@@ -739,7 +739,7 @@ func _make_rock(c: Vector2i) -> Node3D:
 
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
 func _make_miner() -> Node3D:
-	var root := _make_simple([], 0.62)
+	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
 	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
 	frame.scale = Vector3(0.85, 0.6, 0.85)
 	var drill := MeshInstance3D.new()
@@ -792,6 +792,8 @@ func _make_simple(parts: Array, arrow_y: float) -> Node3D:
 		m.mesh = p[0]
 		m.position.y = p[1]
 		root.add_child(m)
+	if arrow_y < 0.0:
+		return root
 	var arrow := MeshInstance3D.new()
 	arrow.mesh = _arrow_mesh
 	arrow.position = Vector3(0.1 if arrow_y < 0.2 else 0.0, arrow_y, 0)

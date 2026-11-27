@@ -26,6 +26,7 @@ static func font() -> Font:
 
 
 static var _title_font: Font
+const TITLE_BASELINE_OFFSET := 0.12
 
 ## Headings and big numbers: DIN Condensed – narrow and industrial (Bahnschrift on Windows).
 static func title_font() -> Font:
@@ -33,7 +34,12 @@ static func title_font() -> Font:
 		var f := SystemFont.new()
 		f.font_names = PackedStringArray(["DIN Condensed", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", "sans-serif"])
 		f.font_weight = 700
-		_title_font = f
+		# DIN Condensed sits high in its line box (a large descender area); nudge the glyphs
+		# down so text is vertically centred in buttons and highlights.
+		var v := FontVariation.new()
+		v.base_font = f
+		v.baseline_offset = TITLE_BASELINE_OFFSET
+		_title_font = v
 	return _title_font
 
 

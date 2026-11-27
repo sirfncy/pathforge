@@ -563,7 +563,11 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 			if came_from != null and n == came_from:
 				continue
 			var b: SimBuilding = world.buildings.get(n)
-			if b != null and not (b is SimTower) and b.front() == c and not world.belt_faces_belt(c, b.dir):
+			if b is SimMiner:
+				var away := (d + 2) % 4  # mines output to every side: point away from it
+				if not world.belt_faces_belt(c, away):
+					return away
+			elif b != null and not (b is SimTower) and b.front() == c and not world.belt_faces_belt(c, b.dir):
 				return b.dir
 	for d in 4:
 		var n := c + SimBuilding.DIRS[d]
@@ -602,7 +606,6 @@ func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
 		"belt": auto = _auto_belt_dir(c)
-		"miner": auto = _auto_output_dir(c, SimGrid.Cell.MINER)
 		"factory": auto = _auto_output_dir(c, SimGrid.Cell.FACTORY)
 	return auto if auto >= 0 else _build_dir
 

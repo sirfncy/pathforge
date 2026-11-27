@@ -13,7 +13,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_4,
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
 	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_5,
-		"desc": "Built on a node. Extracts minerals or metal in the direction it faces."},
+		"desc": "Built on a node. Extracts minerals or metal and feeds belts and factories on every side."},
 	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_6,
 		"desc": "Turns resources into ammo. Click the factory and choose a recipe in the panel."},
 ]

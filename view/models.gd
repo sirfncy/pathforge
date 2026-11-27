@@ -89,12 +89,21 @@ static func fence(mask: int) -> Node3D:
 	var along_x := mask & 1 != 0 or mask == 0
 	var along_z := mask & 2 != 0
 	if along_x:
-		var p := stack(root, "td/wood-structure-part", 0.0)
-		p.scale = Vector3(1.0, 1.5, 2.5)
-		tint(p, Color(0.75, 0.6, 0.5))
+		root.add_child(_fence_panel(0.0))
 	if along_z:
-		var p := stack(root, "td/wood-structure-part", 0.0)
-		p.scale = Vector3(1.0, 1.5, 2.5)
-		p.rotation.y = PI / 2.0
-		tint(p, Color(0.75, 0.6, 0.5))
+		root.add_child(_fence_panel(PI / 2.0))
 	return root
+
+
+## Kenney's fence panel sits on the edge of its tile (z from -0.5 to -0.37), so it is
+## shifted to the tile's centre line before scaling; otherwise the fence would appear on
+## the neighbouring tile.
+static func _fence_panel(yaw: float) -> Node3D:
+	var pivot := Node3D.new()
+	var panel := make("td/wood-structure-part")
+	panel.position.z = 0.435
+	tint(panel, Color(0.75, 0.6, 0.5))
+	pivot.add_child(panel)
+	pivot.scale = Vector3(1.0, 1.5, 2.5)
+	pivot.rotation.y = yaw
+	return pivot

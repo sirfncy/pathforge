@@ -53,6 +53,7 @@ func _init() -> void:
 	_test_belts_never_face_each_other()
 	_test_first_wave_triggers()
 	_test_save_and_load_continue_identically()
+	_test_miner_outputs_to_every_side()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -726,3 +727,33 @@ func _test_save_and_load_continue_identically() -> void:
 		loaded.step()
 	_check(loaded.checksum() == w.checksum(), "a loaded world continues exactly like the original")
 	_check(not loaded.monsters.is_empty() or loaded.killed > 0, "the test world actually had something going on")
+
+
+func _test_miner_outputs_to_every_side() -> void:
+	# A mine facing east feeds a belt to the north and a belt to the south.
+	var w := _factory_world()
+	w.grid.set_resource(Vector2i(5, 5), SimGrid.Ore.MINERAL)
+	_build(w, SimGrid.Cell.MINER, Vector2i(5, 5), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(5, 4), N)
+	_build(w, SimGrid.Cell.BELT, Vector2i(5, 3), N)
+	_build(w, SimGrid.Cell.BELT, Vector2i(5, 6), S)
+	_build(w, SimGrid.Cell.BELT, Vector2i(5, 7), S)
+	for i in SimMiner.INTERVAL * 4 + 5:
+		w.step()
+	var north := 0
+	var south := 0
+	for c in [Vector2i(5, 4), Vector2i(5, 3)]:
+		if (w.buildings[c] as SimBelt).item != SimBuilding.Item.NONE:
+			north += 1
+	for c in [Vector2i(5, 6), Vector2i(5, 7)]:
+		if (w.buildings[c] as SimBelt).item != SimBuilding.Item.NONE:
+			south += 1
+	_check(north > 0 and south > 0, "a mine feeds belts on any side, regardless of its rotation (%d north, %d south)" % [north, south])
+	# A belt pointing into the mine gets nothing.
+	var w2 := _factory_world()
+	w2.grid.set_resource(Vector2i(5, 5), SimGrid.Ore.MINERAL)
+	_build(w2, SimGrid.Cell.MINER, Vector2i(5, 5), E)
+	_build(w2, SimGrid.Cell.BELT, Vector2i(6, 5), W)
+	for i in SimMiner.INTERVAL * 2:
+		w2.step()
+	_check((w2.buildings[Vector2i(6, 5)] as SimBelt).item == SimBuilding.Item.NONE, "a belt pointing into the mine is not fed")

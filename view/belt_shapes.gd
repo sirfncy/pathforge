@@ -34,6 +34,8 @@ static func shape_of(world: SimWorld, belt: SimBelt) -> int:
 
 static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
 	var b: SimBuilding = world.buildings.get(from)
+	if b is SimMiner:
+		return true  # mines output to every side
 	return b != null and not (b is SimTower) and b.front() == into
 
 
