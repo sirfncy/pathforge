@@ -14,7 +14,7 @@ const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once i
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10
 const BELTS_TO_START := 20
-const WAVE_GAP_TICKS := 35 * 30  ## time between wave starts (35 s)
+const WAVE_GAP_TICKS := 45 * 30  ## time between wave starts (45 s)
 
 
 static func default_waves() -> Array[Dictionary]:

@@ -20,13 +20,13 @@ const RECIPES := {
 	# Armory: special ammo from minerals.
 	"fire_arrows": {
 		"name": "Fire Arrows",
-		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.WOOD: 2},
-		"out": SimBuilding.Item.FIRE_ARROW, "out_count": 4, "ticks": 40,
+		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.WOOD: 1},
+		"out": SimBuilding.Item.FIRE_ARROW, "out_count": 2, "ticks": 60,  # like arrows: 30 wood + 30 minerals -> 60 a minute
 	},
 	"heavy_boulders": {
 		"name": "Heavy Boulders",
 		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.STONE: 2},
-		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 2, "ticks": 50,
+		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 1, "ticks": 120,  # like boulders: 15 a minute
 	},
 }
 

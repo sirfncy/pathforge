@@ -214,16 +214,11 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "upgrade_miner", "cell": cell})
 		_audio.play("build"))
 	_hud.research_chosen.connect(func(stat: String):
-		var lvl: int = world.research.get(stat, 0)
-		if lvl >= SimAcademy.MAX_LEVEL:
+		if world.research.get(stat, 0) >= SimAcademy.MAX_LEVEL:
 			return
-		var ac := world.academy()
-		if ac == null or not ac.can_pay(SimAcademy.cost(lvl + 1)):
-			_hud.show_toast("Deliver the resources to the War Academy first.")
-			return
-		world.queue_command({"type": "research", "stat": stat})
-		_hud.show_toast("%s – level %d" % [SimAcademy.STATS[stat].name, lvl + 1], false)
-		_audio.play("build"))
+		world.queue_command({"type": "research_target", "stat": stat})
+		_hud.show_toast("Researching %s – deliver the resources to the academy" % SimAcademy.STATS[stat].name, false)
+		_audio.play("click"))
 	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
 		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
 			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
@@ -707,6 +702,11 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			if n is SimBelt and n.front() != c and world.building_at(n.front()) == null:
 				world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
 	if e.kind == SimGrid.Cell.BELT:
+		# A belt that runs into a bridge from the side turns the bridge to carry its items across.
+		var br: SimBelt = world.bridges.get(c + SimBuilding.DIRS[dir])
+		var below := world.buildings.get(c + SimBuilding.DIRS[dir]) as SimBelt
+		if br != null and br.dir != dir and below != null and below.dir % 2 != dir % 2:
+			world.queue_command({"type": "rotate", "cell": br.cell, "dir": dir, "bridge": true})
 		# A belt leading away from a factory whose output port is free becomes its output:
 		# the factory turns to face it.
 		var src: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[dir])
@@ -933,6 +933,21 @@ func _auto_output_dir(c: Vector2i, kind: int) -> int:
 	return best
 
 
+## A bridge crosses the belt under it: it runs across that belt, taking the way of a belt that
+## already leads into it from the side, or the chosen direction if that already crosses.
+func _auto_bridge_dir(c: Vector2i) -> int:
+	var under := world.buildings.get(c) as SimBelt
+	if under == null:
+		return -1
+	for d in 4:
+		var n: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[d])
+		if n is SimBelt and n.front() == c and d % 2 != under.dir % 2:
+			return d  # a side belt points in: carry its items across
+	if _build_dir % 2 != under.dir % 2:
+		return _build_dir
+	return (under.dir + 1) % 4
+
+
 ## Direction that puts a building's back to a belt ending at c (the belt's own direction), or -1.
 func _auto_intake_dir(c: Vector2i) -> int:
 	for d in 4:
@@ -970,6 +985,7 @@ func _place_dir(c: Vector2i) -> int:
 			var out := _auto_output_dir(c, SimGrid.Cell.STOREHOUSE)
 			auto = out if out >= 0 and (feed < 0 or out != (feed + 2) % 4) else feed
 		"splitter": auto = _auto_splitter_dir(c)
+		"bridge": auto = _auto_bridge_dir(c)
 	return auto if auto >= 0 else _build_dir
 
 

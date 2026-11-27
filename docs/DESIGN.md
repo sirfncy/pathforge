@@ -248,3 +248,16 @@ Mac first. Single player now, multiplayer later.
 - Shots leave from the weapon and fly in an arc (boulders high, arrows flat). A catapult shows
   a boulder in its bucket while loaded, a ballista its bolt; both jerk when they fire.
 - Balance: Crawlers 45 hp ×9, Shells 240 hp ×8, Beasts 850 hp; splash boulder damage 32.
+
+### Research tree, slower towers
+- War Academy works like the MAM: pick the next node of a branch (damage / speed / range,
+  five levels each, from a root node). The academy then takes only what that node costs and
+  completes it by itself once everything is delivered. Nothing is taken without a target.
+- The Town Hall takes only what the next tier needs, up to the amount; nothing at the top
+  tier. Reaching tier 2 gives 1 mineral (for a mineral miner).
+- Towers: arrow 1 shot/s, 37 damage, 30 arrows a minute; splash a 3-boulder volley every 5 s,
+  40 damage each, 15 boulders a minute. Ammo credit: an item is worth 12 units. Special ammo
+  uses the same credit. Each tower level adds 15 % damage.
+- Armory: fire arrows 1 mineral + 1 wood -> 2 every 2 s; heavy boulders 1 mineral + 2 stone
+  -> 1 every 4 s. Storehouse holds 100 of each. 45 s between waves.
+- A bridge placed on a belt runs across it; a belt led into a bridge from the side turns it.

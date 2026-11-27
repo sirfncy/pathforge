@@ -425,20 +425,27 @@ func _fill_info_building(cell: Vector2i) -> void:
 	_info_box.add_child(header)
 
 	if b != null and b.construction > 0:
+		# One tall bar with the text inside it.
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(300, 16)
+		bar.custom_minimum_size = Vector2(300, 30)
 		bar.max_value = maxi(b.construction_total, 1)
 		bar.show_percentage = false
-		var lab := _small("", UiTheme.TEXT)
-		_info_box.add_child(_small("Under construction", UiTheme.GOLD))
+		var lab := Label.new()
+		lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lab.add_theme_font_size_override("font_size", 14)
+		lab.add_theme_color_override("font_color", Color.WHITE)
+		lab.add_theme_constant_override("outline_size", 4)
+		lab.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+		bar.add_child(lab)
 		_info_box.add_child(bar)
-		_info_box.add_child(lab)
 		_info_refresh = func(_h: String) -> void:
 			var bb: SimBuilding = _world.buildings.get(cell)
 			if bb == null:
 				return
 			bar.value = bb.construction_total - bb.construction
-			lab.text = "%d %%  ·  %.1f s left" % [roundi(100.0 * bar.value / bar.max_value), bb.construction / float(SimWorld.TICK_RATE)]
+			lab.text = "Under construction  ·  %d %%  ·  %.1f s left" % [roundi(100.0 * bar.value / bar.max_value), bb.construction / float(SimWorld.TICK_RATE)]
 		return
 	if b is SimFactory:
 		_fill_factory(cell, b)
@@ -736,9 +743,9 @@ func _fill_tower(t: SimTower) -> void:
 			wcol = UiTheme.TEXT_DIM
 		tst.prod = lerpf(tst.prod, 1.0 if firing else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
 		mid.update.call(word, wcol, tw.cooldown_ticks - tw.cooldown if firing else 0, tst.prod)
-		var dps_now := tw.damage * SimWorld.TICK_RATE / float(tw.cooldown_ticks) * tw.volley + tw.bonus_dps()
-		dmg_card.big.text = "%.0f" % dps_now
-		dmg_card.extra.text = "%d kills%s" % [tw.kills, ("  ·  %d %s" % [tw.special_ammo, BuildCatalog.ITEM_NAMES[tw.special_item()].to_lower()]) if tw.special_ammo > 0 else ""]
+		dmg_card.big.text = "%.0f" % tw.dps()
+		var lv_bonus := "  ·  +%d %% (level)" % (SimTower.LEVEL_DAMAGE_PCT * (tw.level() - 1)) if tw.level() > 1 else ""
+		dmg_card.extra.text = "%d kills%s%s" % [tw.kills, lv_bonus, ("  ·  %d %s" % [tw.special_ammo, BuildCatalog.ITEM_NAMES[tw.special_item()].to_lower()]) if tw.special_ammo > 0 else ""]
 		var lv := tw.level()
 		var lo := SimTower.kills_for_level(lv)
 		var hi := SimTower.kills_for_level(lv + 1)
@@ -773,7 +780,7 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name_l := _small("▲ " + info.name, UiTheme.TEXT)
+	var name_l := _small(info.name, UiTheme.TEXT)
 	name_l.add_theme_font_size_override("font_size", 15)
 	v.add_child(name_l)
 	var price := HBoxContainer.new()
@@ -798,59 +805,143 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 
 ## War Academy: one row per global tower upgrade, with its level, cost and a buy button.
 func _fill_academy() -> void:
-	# What has been delivered: research is paid from this, not from the storehouses.
-	var store := HBoxContainer.new()
-	store.add_theme_constant_override("separation", 6)
-	store.add_child(_small("In the academy:", UiTheme.GOLD))
-	var store_l := {}
-	for item in SimAcademy.ACCEPTS:
-		store.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
-		var n := _small("0", UiTheme.TEXT)
-		n.custom_minimum_size.x = 34
-		store.add_child(n)
-		store_l[item] = n
-	_info_box.add_child(store)
-	_info_box.add_child(_small("Run belts into the two intakes at the back (blue arrows).", UiTheme.TEXT_DIM))
-	var rows := {}
+	# A research tree like the MAM in Satisfactory: the academy is the root, three branches of
+	# five levels grow from it. Click the next node of a branch to research it; the academy
+	# then takes exactly what that node costs, and it completes once everything is delivered.
+	var tree := HBoxContainer.new()
+	tree.add_theme_constant_override("separation", 0)
+	var root_node := _tree_node("★", "War Academy – the start of every branch", false)
+	root_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_style_tree_node(root_node, "done")
+	tree.add_child(root_node)
+	tree.add_child(_tree_line(Vector2(14, 3)))
+	var trunk := ColorRect.new()  # the vertical line the three branches hang from
+	trunk.color = Color(UiTheme.GOLD, 0.6)
+	trunk.custom_minimum_size = Vector2(3, 0)
+	trunk.size_flags_vertical = Control.SIZE_FILL
+	var trunk_box := MarginContainer.new()  # from the middle of the first row to the last
+	trunk_box.add_theme_constant_override("margin_top", 21)
+	trunk_box.add_theme_constant_override("margin_bottom", 21)
+	trunk_box.add_child(trunk)
+	tree.add_child(trunk_box)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
+	var nodes := {}  # stat -> Array of node buttons
 	for stat in SimAcademy.ORDER:
 		var info: Dictionary = SimAcademy.STATS[stat]
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", -3)
-		col.custom_minimum_size.x = 210
-		col.add_child(_small(info.name, UiTheme.TEXT))
-		col.add_child(_small(info.desc))
-		row.add_child(col)
-		var lvl := _small("", UiTheme.GOLD)
-		lvl.custom_minimum_size.x = 60
-		row.add_child(lvl)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(150, 34)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 12)
-		var s: String = stat
-		btn.pressed.connect(func(): research_chosen.emit(s))
-		row.add_child(btn)
-		_info_box.add_child(row)
-		rows[stat] = [lvl, btn]
+		row.add_theme_constant_override("separation", 0)
+		row.add_child(_tree_line(Vector2(12, 3)))
+		var name_l := _small(info.name, UiTheme.TEXT)
+		name_l.custom_minimum_size.x = 104
+		name_l.add_theme_font_size_override("font_size", 13)
+		name_l.tooltip_text = info.desc
+		name_l.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.add_child(name_l)
+		var list := []
+		for lv in SimAcademy.MAX_LEVEL:
+			if lv > 0:
+				row.add_child(_tree_line(Vector2(10, 3)))
+			var n := _tree_node(["I", "II", "III", "IV", "V"][lv], "%s %d – %s" % [info.name, lv + 1, info.desc], true)
+			var s_stat: String = stat
+			n.pressed.connect(func(): research_chosen.emit(s_stat))
+			row.add_child(n)
+			list.append(n)
+		nodes[stat] = list
+		rows.add_child(row)
+	tree.add_child(rows)
+	_info_box.add_child(tree)
+	# The chosen research: what it does and what has been delivered toward it.
+	var target_l := _small("", UiTheme.TEXT)
+	target_l.add_theme_font_size_override("font_size", 15)
+	_info_box.add_child(target_l)
+	var deliver := HBoxContainer.new()
+	deliver.add_theme_constant_override("separation", 6)
+	var have := {}
+	for item in SimAcademy.ACCEPTS:
+		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 20)
+		deliver.add_child(ic)
+		var n := _small("", UiTheme.TEXT)
+		n.custom_minimum_size.x = 64
+		deliver.add_child(n)
+		have[item] = n
+	_info_box.add_child(deliver)
 	_info_refresh = func(_h: String) -> void:
 		var ac := _world.academy()
 		if ac == null:
 			return
-		for item in store_l:
-			(store_l[item] as Label).text = "%d" % ac.stock(item)
-		for stat in rows:
+		for stat in nodes:
 			var level: int = _world.research.get(stat, 0)
-			(rows[stat][0] as Label).text = "Lv %d / %d" % [level, SimAcademy.MAX_LEVEL]
-			var btn: Button = rows[stat][1]
-			if level >= SimAcademy.MAX_LEVEL:
-				btn.text = "Maxed"
-				btn.disabled = true
-				continue
-			var cost := SimAcademy.cost(level + 1)
-			btn.text = "%d wood · %d stone · %d min" % [cost[SimBuilding.Item.WOOD], cost[SimBuilding.Item.STONE], cost[SimBuilding.Item.MINERAL]]
-			btn.disabled = not ac.can_pay(cost) or ac.construction > 0
+			for lv in nodes[stat].size():
+				var state := "done" if lv < level else ("next" if lv == level else "locked")
+				if lv == level and ac.target == stat:
+					state = "target"
+				_style_tree_node(nodes[stat][lv], state)
+				(nodes[stat][lv] as Button).disabled = state != "next" or ac.construction > 0
+		deliver.visible = ac.target != ""
+		if ac.target == "":
+			target_l.text = "Click the next node of a branch to research it."
+			target_l.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+			return
+		var info: Dictionary = SimAcademy.STATS[ac.target]
+		target_l.text = "Researching %s %d – %s. Run belts into the intakes at the back." % [info.name, _world.research[ac.target] + 1, info.desc.to_lower()]
+		target_l.add_theme_color_override("font_color", UiTheme.TEXT)
+		for item in have:
+			var need: int = ac.target_cost.get(item, 0)
+			(have[item] as Label).text = "%d / %d" % [mini(ac.stock(item), need), need]
+			(have[item] as Label).add_theme_color_override("font_color", UiTheme.GOOD if ac.stock(item) >= need else UiTheme.TEXT)
+
+
+## A node in the research tree: a small square button with a label.
+func _tree_node(text: String, tip: String, clickable: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(40, 40)
+	b.add_theme_font_override("font", UiTheme.title_font())
+	b.add_theme_font_size_override("font_size", 16)
+	if not clickable:
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+	return b
+
+
+func _tree_line(size: Vector2) -> Control:
+	var c := CenterContainer.new()
+	var line := ColorRect.new()
+	line.color = Color(UiTheme.GOLD, 0.6)
+	line.custom_minimum_size = size
+	c.add_child(line)
+	return c
+
+
+## done: researched (filled accent) · target: being researched (bright outline) ·
+## next: can be chosen (outlined) · locked: later levels (faint).
+func _style_tree_node(b: Button, state: String) -> void:
+	if b.get_meta("state", "") == state:
+		return
+	b.set_meta("state", state)
+	var fill := Color(1, 1, 1, 0.04)
+	var border := Color(1, 1, 1, 0.12)
+	var text := UiTheme.TEXT_DIM
+	match state:
+		"done":
+			fill = Color(UiTheme.GOLD, 0.85)
+			border = UiTheme.GOLD
+			text = Color.WHITE
+		"target":
+			fill = Color(UiTheme.GOLD, 0.3)
+			border = Color(1.0, 0.85, 0.4)
+			text = Color.WHITE
+		"next":
+			fill = Color(1, 1, 1, 0.08)
+			border = Color(UiTheme.GOLD, 0.9)
+			text = UiTheme.TEXT
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := UiTheme.panel_box(fill.lightened(0.15) if st == "hover" and state == "next" else fill, border, 2)
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, text)
 
 
 ## Town Hall: current tier, what the next one unlocks and the upgrade button.
@@ -901,7 +992,7 @@ func _fill_town_hall() -> void:
 	_info_box.add_child(flow)
 	# A clear accent button, like "Start waves".
 	var btn := Button.new()
-	btn.text = "▲  Upgrade to Tier %d" % next
+	btn.text = "Upgrade to Tier %d" % next
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(0, 46)
 	btn.add_theme_font_override("font", UiTheme.title_font())
@@ -1005,7 +1096,7 @@ func _fill_miner(m: SimMiner) -> void:
 		var cost := m.upgrade_cost()
 		var item: int = cost.keys()[0]
 		up = Button.new()
-		up.text = "▲ Level 2: %d / min  (%d %s)" % [60 * SimWorld.TICK_RATE / SimMiner.INTERVAL_L2, cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()]
+		up.text = "Level 2: %d / min  (%d %s)" % [60 * SimWorld.TICK_RATE / SimMiner.INTERVAL_L2, cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()]
 		up.focus_mode = Control.FOCUS_NONE
 		up.add_theme_font_size_override("font_size", 13)
 		up.pressed.connect(func(): miner_upgrade.emit(cell))
@@ -1142,7 +1233,7 @@ func _fill_command_card() -> void:
 	_card_title.text = "Commands"
 	_card_grid.columns = 2
 	_card_grid.add_child(_command_button("build", "Build", "B", "Open the build menu", func(): open_build_menu(not _build_window.visible)))
-	_card_grid.add_child(_command_button("demolish", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
+	_card_grid.add_child(_command_button("trash", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
 
 
 # ------------------------------------------------------ hotkey bar and satchel

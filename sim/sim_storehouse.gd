@@ -4,7 +4,7 @@ extends SimBuilding
 ## front is its output, which hands stored items to whatever stands there (one kind after
 ## the other). Everything stored in storehouses is the player's funds.
 
-const CAPACITY := 500  ## per item type
+const CAPACITY := 100  ## per item type
 const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL]
 
 var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}

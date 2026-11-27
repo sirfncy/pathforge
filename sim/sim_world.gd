@@ -485,6 +485,13 @@ func _apply(cmd: Dictionary) -> void:
 					research[stat] = lvl + 1
 					for t in towers:
 						t.recompute()
+		"research_target":  # pick the academy's next research; deliveries then go toward it
+			var at := academy()
+			var ts: String = cmd.get("stat", "")
+			var tl: int = research.get(ts, -1)
+			if at != null and tl >= 0 and tl < SimAcademy.MAX_LEVEL:
+				at.target = ts
+				at.target_cost = SimAcademy.cost(tl + 1)
 		"upgrade_miner":
 			var mu: SimBuilding = buildings.get(cmd.cell)
 			if mu is SimMiner and mu.level < 2 and tier >= 2 and can_pay(mu.upgrade_cost()):  # needs Town Hall tier 2
@@ -496,10 +503,17 @@ func _apply(cmd: Dictionary) -> void:
 			if hall != null and hall.construction <= 0 and tier < SimTownHall.MAX_TIER and not tc.is_empty() and hall.can_pay(tc):
 				hall.pay(tc)  # paid from what has been delivered to the hall
 				tier += 1
+				hall.wants = next_tier_cost()  # nothing more to deliver until there is a next tier
+				reserve[SimBuilding.Item.MINERAL] = reserve.get(SimBuilding.Item.MINERAL, 0) + 1  # enough for a mineral miner
 				for b in buildings.values():
 					if b is SimTownHall:
 						events.append({"type": "tier_up", "tier": tier, "pos": cell_center(b.cell)})
 		"rotate":
+			if cmd.get("bridge", false):  # turn the raised belt, not the belt under it
+				var br: SimBelt = bridges.get(cmd.cell)
+				if br != null:
+					br.dir = posmod(cmd.dir, 4)
+				return
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			var new_dir := posmod(cmd.dir, 4)
 			if rb != null and not (rb is SimTower):
@@ -559,6 +573,11 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		var sp := SimSplitter.new(_new_id(), c, posmod(dir, 4))  # the player may have turned it
 		sp.item = old.item
 		sp.from_side = (old.dir + 2) % 4
+		for d in 4:  # on a curve the item came in from the side that feeds the belt
+			var feeder: SimBuilding = buildings.get(c + SimBuilding.DIRS[d])
+			if feeder is SimBelt and feeder.front() == c:
+				sp.from_side = d
+				break
 		sp.progress = SimWorld.UNIT / 2
 		buildings[c] = sp
 		grid.set_cell(c, kind)
@@ -600,6 +619,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimSplitter.new(_new_id(), c, dir)
 		SimGrid.Cell.TOWN_HALL:
 			b = SimTownHall.new(_new_id(), c, 0)  # never rotated: it covers 2×2 tiles
+			(b as SimTownHall).wants = next_tier_cost()
 		SimGrid.Cell.ARMORY:
 			b = SimArmory.new(_new_id(), c, dir)
 		SimGrid.Cell.ACADEMY:
@@ -626,6 +646,21 @@ func _tick_buildings() -> void:
 			br.construction -= 1
 			continue
 		br.tick(self)
+	_finish_research()
+
+
+## The academy's chosen research completes once everything it costs has been delivered.
+func _finish_research() -> void:
+	var ac := academy()
+	if ac == null or ac.target == "" or ac.construction > 0 or not ac.can_pay(ac.target_cost):
+		return
+	ac.pay(ac.target_cost)
+	research[ac.target] = research.get(ac.target, 0) + 1
+	for t in towers:
+		t.recompute()
+	events.append({"type": "research_done", "stat": ac.target, "level": research[ac.target], "pos": cell_center(ac.cell)})
+	ac.target = ""
+	ac.target_cost = {}
 
 
 func _start_construction(b: SimBuilding, kind: int) -> void:

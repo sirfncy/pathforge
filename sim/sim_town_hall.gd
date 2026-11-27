@@ -8,10 +8,12 @@ extends SimBuilding
 
 const MAX_TIER := 2
 const SIZE := 2  ## the hall covers SIZE × SIZE tiles; its cell is the top-left one
-const CAPACITY := 200  ## per item: tier upgrades are paid from what has been delivered here
 const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL]
 
 var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}
+## What the next tier still needs, {item: total}: the hall only takes these, up to the amount.
+## Empty at the highest tier – then it takes nothing. Set by the world (SimWorld.next_tier_cost).
+var wants := {}
 
 ## Cost to reach a tier, paid from the storehouses.
 const TIER_COSTS := {
@@ -42,7 +44,7 @@ func stock(item: int) -> int:
 
 ## Belts deliver from every side.
 func accept(item: int, from_cell: Vector2i) -> bool:
-	if construction > 0 or not item in ACCEPTS or from_cell in footprint() or stock(item) >= CAPACITY:
+	if construction > 0 or not wants.has(item) or from_cell in footprint() or stock(item) >= wants[item]:
 		return false
 	stored[item] = stock(item) + 1
 	return true

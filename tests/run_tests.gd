@@ -495,11 +495,11 @@ func _test_tower_needs_ammo() -> void:
 	(w2.buildings[Vector2i(4, 4)] as SimTower).ammo = 2
 	for i in 900:
 		w2.step()
-	_check(w2.killed == 3, "two arrows are worth three shots (60 arrows for 90 shots a minute), was %d" % w2.killed)
+	_check(w2.killed == 3, "two arrows are worth four shots (30 arrows for 60 shots a minute), was %d" % w2.killed)
 	var arrow := SimTower.new(1, Vector2i.ZERO, 0, "arrow")
 	var splash := SimTower.new(2, Vector2i.ZERO, 0, "splash")
-	_check(is_equal_approx(arrow.ammo_per_minute(), 60.0) and is_equal_approx(splash.ammo_per_minute(), 15.0),
-		"firing non-stop: an arrow tower uses 60 arrows a minute, a splash tower 15 boulders")
+	_check(is_equal_approx(arrow.ammo_per_minute(), 30.0) and is_equal_approx(splash.ammo_per_minute(), 15.0),
+		"firing non-stop: an arrow tower uses 30 arrows a minute, a splash tower 15 boulders")
 	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "the ammo should be used up")
 
 
@@ -662,15 +662,10 @@ func _test_kills_are_credited_to_the_tower() -> void:
 func _test_tower_levels_add_dps() -> void:
 	_check(SimTower.kills_for_level(2) == 10 and SimTower.kills_for_level(3) == 30, "levels at 10 and 30 kills")
 	var t := SimTower.new(1, Vector2i(3, 3), 0, "arrow")
-	_check(t.level() == 1 and t.bonus_dps() == 0 and t.shot_damage() == t.damage, "a new tower is level 1 with no bonus")
+	_check(t.level() == 1 and t.shot_damage() == t.damage, "a new tower is level 1 with no bonus")
 	t.kills = 30
-	_check(t.level() == 3 and t.bonus_dps() == 2, "30 kills -> level 3, +2 DPS")
-	# Over one second of shots the bonus adds exactly bonus_dps damage.
-	var shots := SimWorld.TICK_RATE * 2 / t.cooldown_ticks  # two seconds = a whole number of shots
-	var total := 0
-	for i in shots:
-		total += t.shot_damage() - t.damage
-	_check(total == 2 * t.bonus_dps(), "level bonus adds exactly +%d DPS (got %d over 2 s)" % [t.bonus_dps(), total])
+	_check(t.level() == 3 and t.shot_damage() == t.damage * (100 + 2 * SimTower.LEVEL_DAMAGE_PCT) / 100,
+		"30 kills -> level 3, +%d %% damage" % (2 * SimTower.LEVEL_DAMAGE_PCT))
 	t.set_type("volley")
 	_check(t.level() == 3, "upgrading keeps the level")
 	# Reaching a level sends an event.
@@ -1051,9 +1046,9 @@ func _test_armory_makes_special_ammo() -> void:
 	_check(a.accept(SimBuilding.Item.MINERAL, Vector2i(5, 5)) and a.accept(SimBuilding.Item.WOOD, Vector2i(5, 6)) \
 		and a.accept(SimBuilding.Item.WOOD, Vector2i(5, 6)), "inputs at the back of both tiles")
 	_check(not a.accept(SimBuilding.Item.WOOD, Vector2i(7, 5)), "not through the output")
-	for i in 60:
+	for i in SimRecipes.RECIPES.fire_arrows.ticks + 1:
 		a.tick(w)
-	_check(a.output == 4, "1 mineral + 2 wood -> 4 fire arrows")
+	_check(a.output == SimRecipes.RECIPES.fire_arrows.out_count, "1 mineral + 1 wood -> 2 fire arrows")
 	var t := SimTower.new(99, Vector2i(9, 9), 0, "arrow")
 	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers take fire arrows")
 	_check(not t.accept(SimBuilding.Item.HEAVY_BOULDER, Vector2i(8, 9)), "but not heavy boulders")
@@ -1079,8 +1074,15 @@ func _test_academy_research() -> void:
 	_check(w.research.damage == 0, "the storehouses do not pay for research")
 	var ac: SimAcademy = w.academy()
 	var intake: Vector2i = ac.input_cells()[1]
+	_check(not ac.accept(SimBuilding.Item.WOOD, intake), "without a chosen research the academy takes nothing")
+	w.queue_command({"type": "research_target", "stat": "speed"})
+	w.step()
 	_check(ac.accept(SimBuilding.Item.WOOD, intake) and not ac.accept(SimBuilding.Item.WOOD, ac.cell + SimBuilding.DIRS[ac.dir]),
-		"the academy takes resources through its intakes at the back only")
+		"the academy takes what its research needs, through its intakes at the back only")
+	ac.stored = SimAcademy.cost(1).duplicate()
+	w.step()
+	_check(w.research.speed == 1 and ac.target == "" and ac.stock(SimBuilding.Item.WOOD) == 0,
+		"the research completes by itself once everything is delivered")
 	ac.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
 	w.queue_command({"type": "research", "stat": "damage"})
 	w.step()

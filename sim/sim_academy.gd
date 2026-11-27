@@ -1,14 +1,16 @@
 class_name SimAcademy
 extends SimBuilding
 ## War Academy: researches upgrades that apply to every tower (SimWorld.research).
-## Each level costs more. Research is paid from the academy's own store, which belts fill
-## through its two intakes at the back (one per tile).
+## Each level costs more. Like the MAM in Satisfactory: the player picks a node to research
+## (target); the academy then takes only what that node costs, through its two intakes at
+## the back, and the research completes by itself once everything has been delivered.
 
 const MAX_LEVEL := 5
-const CAPACITY := 200  ## per item: enough for the dearest level
 const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL]
 
 var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}
+var target := ""            ## stat being researched ("" = none chosen)
+var target_cost := {}       ## what the target costs, {item: count}
 
 
 ## Two tiles side by side, like the Armory.
@@ -29,7 +31,7 @@ func stock(item: int) -> int:
 
 
 func accept(item: int, from_cell: Vector2i) -> bool:
-	if construction > 0 or not item in ACCEPTS or not from_cell in input_cells() or stock(item) >= CAPACITY:
+	if construction > 0 or not target_cost.has(item) or not from_cell in input_cells() or stock(item) >= target_cost[item]:
 		return false
 	stored[item] = stock(item) + 1
 	return true
@@ -48,7 +50,7 @@ func pay(cost: Dictionary) -> void:
 
 
 func state() -> Array:
-	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL)]
+	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL), target]
 
 const STATS := {
 	"damage": {"name": "Sharper Steel", "desc": "+10 % damage for all towers", "pct": 10},

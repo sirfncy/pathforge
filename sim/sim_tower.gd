@@ -3,13 +3,13 @@ extends SimBuilding
 ## A tower of a given type (see SimTowerTypes). Accepts its own kind of ammo from belts
 ## on all sides and fires one projectile per ammo at the monster closest to the exit.
 ## Without ammo it does not fire. It can be upgraded (keeping its ammo and kills) and it
-## levels up from kills: every level adds BONUS_DPS_PER_LEVEL damage per second.
+## levels up from kills: every level adds LEVEL_DAMAGE_PCT % damage.
 
 const AMMO_MAX := 10  ## the tower's own magazine; the rest queues on the belt
 ## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
-## (shot_cost 4) gets 1.5 shots from an arrow, and a splash volley costs one boulder.
-const CHARGE := 6
-const BONUS_DPS_PER_LEVEL := 1
+## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
+const CHARGE := 12
+const LEVEL_DAMAGE_PCT := 15  ## extra damage per level above 1
 const LEVEL_KILLS := 5   ## kills for level L: LEVEL_KILLS·L·(L−1) → 10, 30, 60, 100, …
 
 var type: String = "arrow"
@@ -27,7 +27,7 @@ var ammo: int = 0
 var kills: int = 0
 var special_ammo: int = 0  ## fire arrows / heavy boulders: fired first, hit harder
 var research: Dictionary = {}  ## the world's global upgrades (shared dict), applied in recompute()
-var damage_carry: int = 0  ## level bonus not yet dealt, in damage·ticks (keeps the bonus DPS exact)
+var special_credit: int = 0  ## like credit, for special ammo
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow") -> void:
@@ -62,7 +62,7 @@ func special_item() -> int:
 
 
 func has_ammo() -> bool:
-	return ammo > 0 or special_ammo > 0 or credit >= shot_cost
+	return ammo > 0 or special_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost
 
 
 ## Ammo items used per minute when firing non-stop.
@@ -73,8 +73,11 @@ func ammo_per_minute() -> float:
 ## Pays for one attack: a special item if there is one (returns true), else normal ammo
 ## through the credit.
 func use_ammo() -> bool:
-	if special_ammo > 0:
-		special_ammo -= 1
+	if special_ammo > 0 or special_credit >= shot_cost:
+		while special_credit < shot_cost and special_ammo > 0:
+			special_ammo -= 1
+			special_credit += CHARGE
+		special_credit = maxi(special_credit - shot_cost, 0)
 		return true
 	while credit < shot_cost and ammo > 0:
 		ammo -= 1
@@ -96,17 +99,14 @@ func level() -> int:
 
 
 ## Extra damage per second from levels.
-func bonus_dps() -> int:
-	return (level() - 1) * BONUS_DPS_PER_LEVEL
-
-
-## Damage for the next shot: base damage plus the level bonus spread over the shots.
-## The remainder is kept as damage·ticks (integers), so the bonus DPS is exact and deterministic.
+## Damage per hit at the tower's level.
 func shot_damage() -> int:
-	damage_carry += bonus_dps() * cooldown_ticks
-	var extra := damage_carry / SimWorld.TICK_RATE
-	damage_carry -= extra * SimWorld.TICK_RATE
-	return damage + extra
+	return damage * (100 + LEVEL_DAMAGE_PCT * (level() - 1)) / 100
+
+
+## Damage per second when firing non-stop (every boulder of a volley counted).
+func dps() -> float:
+	return shot_damage() * volley * SimWorld.TICK_RATE / float(cooldown_ticks)
 
 
 func accept(item: int, _from_cell: Vector2i) -> bool:
@@ -122,4 +122,4 @@ func accept(item: int, _from_cell: Vector2i) -> bool:
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, special_ammo, kills, damage_carry, credit]
+	return [id, cell, type, cooldown, ammo, special_ammo, kills, credit, special_credit]

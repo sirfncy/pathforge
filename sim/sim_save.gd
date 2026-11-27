@@ -16,13 +16,13 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for b in w.buildings.values():
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
-			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "carry": b.damage_carry, "special": b.special_ammo, "credit": b.credit})
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
-			e.merge({"kind": "academy", "stored": b.stored.duplicate()})
+			e.merge({"kind": "academy", "stored": b.stored.duplicate(), "target": b.target, "target_cost": b.target_cost.duplicate()})
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall", "stored": b.stored.duplicate()})
 		elif b is SimSplitter:
@@ -108,7 +108,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.ammo = e.ammo
 				t.credit = e.get("credit", 0)
 				t.kills = e.kills
-				t.damage_carry = e.carry
+				t.special_credit = e.get("special_credit", 0)
 				t.special_ammo = e.special
 				t.research = w.research
 				t.recompute()
@@ -130,6 +130,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 			"town_hall":
 				var th := SimTownHall.new(e.id, e.cell, e.dir)
 				th.stored = e.stored.duplicate()
+				th.wants = SimTownHall.TIER_COSTS.get(w.tier + 1, {})
 				b = th
 			"splitter":
 				var sp := SimSplitter.new(e.id, e.cell, e.dir)
@@ -147,6 +148,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 			"academy":
 				var ac := SimAcademy.new(e.id, e.cell, e.dir)
 				ac.stored = e.stored.duplicate()
+				ac.target = e.get("target", "")
+				ac.target_cost = e.get("target_cost", {}).duplicate()
 				b = ac
 			"factory", "armory":
 				var f: SimFactory = SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
