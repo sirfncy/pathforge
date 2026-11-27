@@ -701,6 +701,23 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 	return -1
 
 
+## A belt line dragged up to a splitter would point into it and become another input.
+## Splitters hand items out, so reverse such a line to lead away from the splitter.
+func _reverse_line_into_splitter() -> void:
+	var line: Array = _drag_cells.keys()
+	if line.size() < 2:
+		return
+	var last: Vector2i = line[-1]
+	var ahead: Vector2i = last + (last - line[-2])
+	if not (world.buildings.get(ahead) is SimSplitter):
+		return
+	# Rotate from the far end first so no two belts ever face each other on the way.
+	for i in line.size():
+		var c: Vector2i = line[i]
+		var to: Vector2i = (c + (c - line[1])) if i == 0 else line[i - 1]
+		world.queue_command({"type": "rotate", "cell": c, "dir": SimBuilding.DIRS.find(to - c)})
+
+
 ## A belt dropped into a hole in a line: something feeds into c and a belt (or a building
 ## that takes items) waits on another side. Point at that receiver so the line closes,
 ## whatever the selected rotation is. -1 when c is not such a gap.
@@ -823,6 +840,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_on_left_click()
 			else:
+				if _dragging and _build_id == "belt":
+					_reverse_line_into_splitter()
 				_dragging = false
 				_drag_last = null
 				_drag_head = null

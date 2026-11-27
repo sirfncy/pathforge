@@ -60,6 +60,7 @@ func _init() -> void:
 	_test_town_hall_tiers()
 	_test_splitter_on_curve_keeps_flowing()
 	_test_factory_outputs_to_side_belt()
+	_test_splitter_in_line_uses_all_outputs()
 	_test_construction_takes_time()
 	if _checks == 0:
 		_failures += 1
@@ -952,3 +953,31 @@ func _test_factory_outputs_to_side_belt() -> void:
 	w.step()
 	_check((w.buildings[Vector2i(5, 4)] as SimBelt).item == SimBuilding.Item.ARROW, "the product goes onto the side belt")
 	_check((w.buildings[Vector2i(4, 5)] as SimBelt).item == SimBuilding.Item.NONE, "never back onto the input belt")
+
+
+## A splitter dropped into a running line, with side belts leading away, uses all three outputs.
+func _test_splitter_in_line_uses_all_outputs() -> void:
+	var w := _w(20, 11)
+	var C := SimGrid.Cell
+	for y in range(9, 1, -1):  # a line going north along x = 6, from y = 9 to y = 2
+		_build(w, C.BELT, Vector2i(6, y), 3)
+	w.step()
+	w.queue_command({"type": "build", "kind": C.SPLITTER, "cell": Vector2i(6, 5)})
+	for x in [5, 4, 3]:
+		_build(w, C.BELT, Vector2i(x, 5), 2)   # west, leading away
+	for x in [7, 8, 9]:
+		_build(w, C.BELT, Vector2i(x, 5), 0)   # east, leading away
+	w.step()
+	var ends := {Vector2i(6, 2): 0, Vector2i(3, 5): 0, Vector2i(9, 5): 0}
+	for i in 900:
+		var first: SimBelt = w.buildings[Vector2i(6, 9)]
+		if first.item == SimBuilding.Item.NONE:
+			first.accept(SimBuilding.Item.WOOD, Vector2i(6, 10))
+		w.step()
+		for c in ends:
+			var b: SimBelt = w.buildings[c]
+			if b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT:
+				ends[c] += 1
+				b.item = SimBuilding.Item.NONE
+	var n: Array = ends.values()
+	_check(n.min() > 10 and n.max() - n.min() <= 3, "all three outputs get a fair share %s" % [n])

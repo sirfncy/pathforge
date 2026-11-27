@@ -650,6 +650,8 @@ func sync() -> void:
 			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else str(cell))
 			if b is SimFactory:
 				key += ":" + b.recipe
+			if b is SimSplitter:
+				key += ":%d" % splitter_mask(b)  # redraw when belts are connected
 			if b is SimTownHall:
 				key += ":%d" % _world.tier  # the hall grows with its tier
 			if b != null and b.construction > 0:
@@ -781,7 +783,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.STOREHOUSE:
 			return _make_storehouse()
 		SimGrid.Cell.SPLITTER:
-			return _make_splitter()
+			return _make_splitter(b as SimSplitter)
 		SimGrid.Cell.TOWN_HALL:
 			return _make_town_hall(1 if preview else _world.tier)
 	return Node3D.new()
@@ -916,36 +918,63 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 
 ## Splitter: a belt piece with a small timber housing, a turning cog and three glowing
 ## arrows for its outputs (front, left, right). Local +X is the belt's direction.
-func _make_splitter() -> Node3D:
+func _make_splitter(sp: SimSplitter) -> Node3D:
 	var root := Node3D.new()
-	var belt := MeshInstance3D.new()
-	belt.mesh = _belt_meshes[BeltShapes.STRAIGHT]
-	root.add_child(belt)
+	var inner := Node3D.new()  # world-aligned: undo the rotation sync() gives the node
+	inner.rotation.y = -dir_yaw(sp.dir) if sp != null else 0.0
+	root.add_child(inner)
 	if _splitter_box == null:
 		_splitter_box = BoxMesh.new()
-		_splitter_box.size = Vector3(0.5, 0.22, 0.5)
+		_splitter_box.size = Vector3(0.42, 0.24, 0.42)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
-		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.4)
+		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.6)
+	var mask := splitter_mask(sp) if sp != null else 0x15  # preview: in from the west... out the rest
+	for d in 4:
+		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input
+		if kind == 0:
+			continue
+		# Half a belt from the centre to that edge, running outward for outputs, inward for inputs.
+		var flow := d if kind == 1 else (d + 2) % 4
+		var stub := MeshInstance3D.new()
+		stub.mesh = _belt_meshes[BeltShapes.STRAIGHT]
+		var off := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.27
+		stub.transform = Transform3D(Basis(Vector3.UP, dir_yaw(flow)) * Basis.from_scale(Vector3(0.48, 1, 1)), off)
+		inner.add_child(stub)
+		if kind == 1:
+			var a := MeshInstance3D.new()
+			a.mesh = _arrow_mesh
+			a.material_override = _splitter_arrow_mat
+			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.6),
+				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.36 + Vector3(0, 0.2, 0))
+			inner.add_child(a)
 	var box := MeshInstance3D.new()
 	box.mesh = _splitter_box
-	box.position.y = 0.19
-	root.add_child(box)
+	box.position.y = 0.2
+	inner.add_child(box)
 	var cog := MeshInstance3D.new()
 	cog.mesh = _gear_mesh
-	cog.position.y = 0.34
-	cog.scale = Vector3.ONE * 0.8
-	root.add_child(cog)
+	cog.position.y = 0.36
+	cog.scale = Vector3.ONE * 0.75
+	inner.add_child(cog)
 	_spinners.append(cog)
-	for yaw in [0.0, -PI / 2.0, PI / 2.0]:  # front, local +Z, local -Z
-		var a := MeshInstance3D.new()
-		a.mesh = _arrow_mesh
-		a.material_override = _splitter_arrow_mat
-		var out := Vector3(0.36, 0.17, 0).rotated(Vector3.UP, yaw)
-		a.position = out
-		a.basis = Basis(Vector3.UP, yaw) * ARROW_FLAT
-		a.scale = Vector3.ONE * 0.55
-		root.add_child(a)
 	return root
+
+
+## Which sides of a splitter are connected: 2 bits per side (index in DIRS),
+## 1 = output (something there takes items from it), 2 = input (something feeds it).
+func splitter_mask(sp: SimSplitter) -> int:
+	var mask := 0
+	for d in 4:
+		var n: SimBuilding = _world.buildings.get(sp.cell + SimBuilding.DIRS[d])
+		if n == null:
+			continue
+		var kind := 0
+		if n is SimMiner or (not (n is SimTower) and n.front() == sp.cell):
+			kind = 2
+		elif n is SimBelt or n is SimTower or n is SimFactory or n is SimSplitter or n is SimStorehouse:
+			kind = 1
+		mask |= kind << (d * 2)
+	return mask
 
 
 var _splitter_box: BoxMesh
