@@ -439,6 +439,26 @@ func _add_scenery() -> void:
 			batch.add(list[(h >> 20) % list.size()], _xform(cell_to_world(c) + jitter, (h >> 4 & 255) / 40.0,
 				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
 	batch.build(self)
+	_add_edge_fade(g)
+
+
+## Black fade over the forest outside the map, so the edge of the world melts into darkness.
+func _add_edge_fade(g: SimGrid) -> void:
+	var pad := MARGIN + 12.0
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(g.width + pad * 2.0, g.height + pad * 2.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://view/shaders/edge_fade.gdshader")
+	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
+	mat.set_shader_parameter("fade_start", 0.5)
+	mat.set_shader_parameter("fade_end", MARGIN - 6.0)
+	mat.render_priority = 2
+	plane.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = plane
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(g.width / 2.0, 3.2, g.height / 2.0)  # above the treetops
+	add_child(mi)
 
 
 static func _xform(pos: Vector3, yaw: float, scale: float) -> Transform3D:

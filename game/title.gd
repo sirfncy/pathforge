@@ -49,11 +49,12 @@ func _ready() -> void:
 	gap.custom_minimum_size.y = 60
 	col.add_child(gap)
 
+	# Continue only when there is a saved game, and then first.
+	if SimSave.has_save():
+		_continue_btn = _menu_button("CONTINUE", _on_continue)
+		col.add_child(_continue_btn)
 	var play := _menu_button("PLAY", _on_play)
 	col.add_child(play)
-	_continue_btn = _menu_button("CONTINUE", _on_continue)
-	_continue_btn.disabled = not SimSave.has_save()
-	col.add_child(_continue_btn)
 	col.add_child(_menu_button("SETTINGS", _open_settings))
 	col.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
@@ -70,7 +71,7 @@ func _ready() -> void:
 	_audio = GameAudio.new()
 	add_child(_audio)
 	_audio.play_music("build")
-	play.grab_focus()
+	(_continue_btn if _continue_btn != null else play).grab_focus()
 
 
 func _menu_button(text: String, cb: Callable) -> Button:

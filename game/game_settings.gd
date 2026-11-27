@@ -74,7 +74,7 @@ static func apply(tree: SceneTree) -> void:
 ## Graphics quality: shadows, anti-aliasing, ambient occlusion and the 3D render scale.
 ## The 3D scene is rendered at a capped internal resolution (upscaled with FSR) so big
 ## windows (5K, Retina) stay fast – the interface is always drawn at full sharpness.
-const TARGET_PIXELS := {"low": 1600 * 900, "medium": 2304 * 1296, "high": 2880 * 1620}
+const TARGET_PIXELS := {"low": 1280 * 720, "medium": 1920 * 1080, "high": 2560 * 1440}
 static func apply_graphics(tree: SceneTree) -> void:
 	load_settings()
 	var vp := tree.root
@@ -96,6 +96,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		_:
+			shadow_size = 2048
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	var pixels := float(vp.size.x * vp.size.y)

@@ -47,6 +47,7 @@ var _build_scroll: ScrollContainer
 var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
 var _hotbar_slots := {}        # id -> Button
+var _hotbar_tip: Label         ## name of the hovered hotkey slot, shown above the bar
 
 # Overlays
 var _toast: Label
@@ -146,7 +147,10 @@ func _build_top_bar() -> void:
 	for key in ["item_wood", "item_stone", "item_mineral"]:
 		row.add_child(_resource_chip(key))
 	row.add_child(VSeparator.new())
-	row.add_child(_small_button("≡", "Menu [F10]", toggle_menu))
+	var menu_btn := _small_button("≡", "Menu [F10]", toggle_menu)
+	menu_btn.add_theme_font_size_override("font_size", 22)
+	menu_btn.custom_minimum_size = Vector2(34, 30)
+	row.add_child(menu_btn)
 
 	# Next wave, centred at the top.
 	_next_label = Label.new()
@@ -282,7 +286,8 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
-		_info_panel.custom_minimum_size = Vector2(0, 0) if key == "none" else Vector2(470, 180)
+		_info_panel.custom_minimum_size = Vector2(0, 70) if key == "none" else Vector2(470, 180)
+		_info_box.alignment = BoxContainer.ALIGNMENT_CENTER if key == "none" else BoxContainer.ALIGNMENT_BEGIN
 		# Shrink or grow from the bottom-left corner, keeping the same 10 px margin.
 		_info_panel.offset_top = _info_panel.offset_bottom
 		_info_panel.offset_right = _info_panel.offset_left
@@ -298,6 +303,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 func _fill_info_overview() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
+	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
 	var lives := _stat_chip("♥", Color(0.95, 0.3, 0.3), "lives left")
 	var kills := _stat_chip("☠", UiTheme.TEXT_DIM, "slain")
 	row.add_child(lives[0])
@@ -319,12 +325,15 @@ func _fill_info_overview() -> void:
 func _stat_chip(symbol: String, color: Color, caption: String) -> Array:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	var sym := Label.new()
+	sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sym.text = symbol
 	sym.add_theme_font_size_override("font_size", 22)
 	sym.add_theme_color_override("font_color", color)
 	box.add_child(sym)
 	var n := _title("0")
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(n)
 	var cap := _small(caption)
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -756,6 +765,9 @@ func _build_command_card() -> void:
 	_card_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_card_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var csb := UiTheme.panel_box()
+	csb.set_content_margin_all(5)  # same height as the hotkey bar
+	_card_panel.add_theme_stylebox_override("panel", csb)
 	add_child(_card_panel)
 	var v := VBoxContainer.new()
 	_card_panel.add_child(v)
@@ -769,6 +781,7 @@ func _build_command_card() -> void:
 	_mode_label = _small("", UiTheme.GOLD)
 	top.add_child(_mode_label)
 	v.add_child(top)
+	top.visible = false  # compact: same height as the hotkey bar
 	_card_grid = GridContainer.new()
 	_card_grid.columns = 3
 	_card_grid.add_theme_constant_override("h_separation", 6)
@@ -806,13 +819,31 @@ func _build_hotbar() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	bar.add_child(row)
+	_hotbar_tip = Label.new()
+	_hotbar_tip.anchor_left = 0.5
+	_hotbar_tip.anchor_right = 0.5
+	_hotbar_tip.anchor_top = 1.0
+	_hotbar_tip.anchor_bottom = 1.0
+	_hotbar_tip.offset_bottom = -88
+	_hotbar_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hotbar_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hotbar_tip.add_theme_font_override("font", UiTheme.title_font())
+	_hotbar_tip.add_theme_font_size_override("font_size", 22)
+	_hotbar_tip.add_theme_constant_override("outline_size", 8)
+	_hotbar_tip.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_hotbar_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_tip.visible = false
+	add_child(_hotbar_tip)
 	for id in BuildCatalog.HOTBAR:
 		var e := BuildCatalog.by_id(id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(60, 60)
 		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s  [%s]\n%s" % [e.name, OS.get_keycode_string(e.key), e.desc]
 		b.pressed.connect(func(): build_chosen.emit(id))
+		b.mouse_entered.connect(func():
+			_hotbar_tip.text = e.name
+			_hotbar_tip.visible = true)
+		b.mouse_exited.connect(func(): _hotbar_tip.visible = false)
 		var ic := _icon_rect(id, 50)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
@@ -887,7 +918,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 func _command_button(icon: String, text: String, key: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.tooltip_text = "%s  [%s]\n%s" % [text, key, tip]
-	b.custom_minimum_size = Vector2(96, 76)
+	b.custom_minimum_size = Vector2(72, 60)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	var v := VBoxContainer.new()
@@ -895,7 +926,7 @@ func _command_button(icon: String, text: String, key: String, tip: String, cb: C
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var glyph := GlyphIcon.new(icon, 34)
+	var glyph := GlyphIcon.new(icon, 24)
 	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(glyph)
 	var name_l := Label.new()

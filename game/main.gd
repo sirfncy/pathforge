@@ -328,12 +328,12 @@ func _setup_environment() -> void:
 	# Dystopian: overcast, cold light, low saturation and a thin grey haze over the map.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.05, 0.055, 0.05)
+	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.5, 0.54, 0.6)
-	env.ambient_light_energy = 0.3  # faint fill light so the shadows are visible
+	env.ambient_light_color = Color(0.45, 0.52, 0.66)  # cool fill: shadows lean blue
+	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = 0.95
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 1.8
@@ -346,9 +346,9 @@ func _setup_environment() -> void:
 	env.fog_density = 0.0035
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.62
-	env.adjustment_contrast = 1.12
-	env.adjustment_brightness = 1.03
+	env.adjustment_saturation = 0.72
+	env.adjustment_contrast = 1.16
+	env.adjustment_brightness = 1.02
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -357,10 +357,10 @@ func _setup_environment() -> void:
 	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, 30, 0)
-	sun.light_color = Color(0.85, 0.86, 0.9)
-	sun.light_energy = 1.15
+	sun.light_color = Color(1.0, 0.93, 0.84)  # low, warm sun against the cool fill
+	sun.light_energy = 1.4
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.92
+	sun.shadow_opacity = 0.85
 	sun.shadow_blur = 0.6
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 0.6

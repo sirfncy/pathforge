@@ -9,7 +9,7 @@ const TICK_RATE := 30  # ticks per second
 const TICK_SECONDS := 1.0 / TICK_RATE
 const UNIT := 1000  # position units per cell (fixed point, no floats in the simulation)
 
-const START_LIVES := 20
+const START_LIVES := 10
 
 enum Result { PLAYING, WON, LOST }
 

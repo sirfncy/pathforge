@@ -29,5 +29,10 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Wraith",   "hp": 750,  "speed": 105, "count": 20, "interval": 15},
 		{"name": "Titan",    "hp": 6600, "speed": 40,  "count": 5,  "interval": 80},
 		{"name": "Overlord", "hp": 3100, "speed": 55,  "count": 12, "interval": 50},
+		{"name": "Ravager",  "hp": 1500, "speed": 65,  "count": 20, "interval": 22},
+		{"name": "Behemoth", "hp": 8500, "speed": 35, "count": 5,  "interval": 90},
+		{"name": "Phantom",  "hp": 2200, "speed": 75,  "count": 20, "interval": 20},
+		{"name": "Juggernaut", "hp": 7200, "speed": 40, "count": 8, "interval": 70},
+		{"name": "Dread",    "hp": 4500, "speed": 55,  "count": 15, "interval": 40},
 	]
 

@@ -8,7 +8,6 @@ const RUST_DARK := Color(0.42, 0.17, 0.07)
 const STEEL := Color(0.85, 0.87, 0.9)
 
 var _name_label: Label
-var _tag_label: Label
 
 
 func _init(scale_factor := 1.0) -> void:
@@ -26,18 +25,11 @@ func _init(scale_factor := 1.0) -> void:
 	_name_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	_name_label.add_theme_constant_override("shadow_offset_x", int(3 * s))
 	_name_label.add_theme_constant_override("shadow_offset_y", int(4 * s))
-	_name_label.position = Vector2(162, 2) * s
+	# Centred vertically on the cog.
+	_name_label.position = Vector2(162, 0) * s
+	_name_label.size = Vector2(400, 150) * s
+	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_name_label)
-	var tag_font := FontVariation.new()
-	tag_font.base_font = UiTheme.title_font()
-	tag_font.spacing_glyph = int(9 * s)
-	_tag_label = Label.new()
-	_tag_label.text = "BUILD  ·  FORGE  ·  ENDURE"
-	_tag_label.add_theme_font_override("font", tag_font)
-	_tag_label.add_theme_font_size_override("font_size", int(24 * s))
-	_tag_label.add_theme_color_override("font_color", RUST)
-	_tag_label.position = Vector2(168, 108) * s
-	add_child(_tag_label)
 
 
 func _draw() -> void:

@@ -1,8 +1,8 @@
 class_name SimFlowField
 extends RefCounted
-## Distance field (Dijkstra) from the exit across the grid, 8 directions.
-## Straight steps cost 10, diagonal 14 (integers, ≈ 10·√2).
-## Diagonal steps may not cut corners: both adjacent straight cells must be free.
+## Distance field (Dijkstra) from the exit across the grid. Monsters walk whole tiles in
+## 4 directions only (no diagonal steps). Steps cost 10; the diagonal cost and corner
+## rule are kept for completeness but no diagonal direction is used.
 ## One shared field is enough for all monsters since they have the same goal.
 
 const UNREACHABLE := -1
@@ -11,7 +11,6 @@ const COST_DIAGONAL := 14
 ## A fixed neighbor order makes path choice deterministic on equal cost.
 const DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
-	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1),
 ]
 const _KEY := 1 << 20  # heap key = distance * _KEY + index
 

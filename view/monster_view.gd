@@ -154,7 +154,6 @@ func draw(alpha: float) -> void:
 
 func _play_death(node: Node3D) -> void:
 	node.get_child(1).visible = false
-	node.get_child(2).visible = false
 	var ap := _anim_player(node.get_child(0))
 	if ap != null and ap.has_animation("Death"):
 		ap.speed_scale = 1.0

@@ -178,10 +178,11 @@ func _test_cannot_fence_spawn_exit_or_monster() -> void:
 
 func _test_monsters_leak() -> void:
 	var w := _w(40, 30)
+	w.lives = 30  # more than the 15 test monsters
 	for i in 2000:
 		w.step()
 	_check(w.spawned == 15, "all test monsters should have spawned")
-	_check(w.leaked == 15 and w.lives == SimWorld.START_LIVES - 15, "all should leak and cost lives")
+	_check(w.leaked == 15 and w.lives == 30 - 15, "all should leak and cost lives")
 	_check(w.result == SimWorld.Result.WON, "a round with lives left should count as won")
 
 
@@ -203,8 +204,13 @@ func _test_diagonal_cost() -> void:
 	var g := SimGrid.new(5, 5)
 	var f := SimFlowField.new()
 	f.compute(g, Vector2i(4, 4))
-	_check(f.distance(Vector2i(0, 0)) == 56, "4 diagonal steps = 56, was %d" % f.distance(Vector2i(0, 0)))
-	_check(f.path_from(Vector2i(0, 0)).size() == 5, "diagonal path should be 5 cells")
+	_check(f.distance(Vector2i(0, 0)) == 80, "no diagonal steps: 8 straight steps = 80, was %d" % f.distance(Vector2i(0, 0)))
+	var path := f.path_from(Vector2i(0, 0))
+	var straight := path.size() == 9
+	for i in range(1, path.size()):
+		var d := path[i] - path[i - 1]
+		straight = straight and absi(d.x) + absi(d.y) == 1
+	_check(straight, "the path walks whole tiles, never diagonally")
 
 
 func _test_no_corner_cutting() -> void:
@@ -306,7 +312,7 @@ func _test_determinism_with_towers() -> void:
 
 func _test_wave_schedule() -> void:
 	var w := SimWorld.new(40, 30)  # real waves and real build time
-	_check(w.waves.size() == 10, "10 waves")
+	_check(w.waves.size() == 15, "15 waves")
 	var sizes := {}
 	for wave in w.waves:
 		sizes[wave.count] = true

@@ -147,3 +147,8 @@ Mac first. Single player now, multiplayer later.
     second before it drains away. Overlay text is white.
   - Graphics: the 3D render resolution is capped by pixel count per quality level (FSR
     upscaling), which keeps 5K windows fast. Icons are rendered with the game's muted light.
+- **Straight paths, 15 waves, 10 lives, look (2026-11-27):** monsters walk whole tiles in 4
+  directions (no diagonals). 15 waves (fast late waves were slowed after balancing), 10 lives.
+  Balance bot: strong loses in the final wave 15, medium in wave 9, weak in wave 4. Warm sun
+  against a cool fill light, more saturation; the forest outside the map fades into black
+  (`view/shaders/edge_fade.gdshader`). Medium quality renders 3D at ~1080p internally.
