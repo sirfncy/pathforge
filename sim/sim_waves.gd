@@ -8,7 +8,6 @@ extends RefCounted
 ## The look (color/size) is decided in the view based on the wave's index.
 
 const PREP_TICKS := 5 * 60 * 30  ## longest build time before the first wave (5 min at 30 ticks/s)
-const TOWERS_TO_START := 3  ## a real game: the first wave is called once this many towers stand
 const START_COUNTDOWN_TICKS := 30 * 30  ## ... and comes 30 s after that
 const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
 ## The first wave is also triggered early once the player is clearly ready:

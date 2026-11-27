@@ -43,10 +43,6 @@ var _drag_head: Variant = null   ## last tile the current belt/fence drag placed
 var _drag_cells := {}             ## tiles placed by the current drag
 
 
-## Temporary: no monsters at all in a real game, so every building can be tried in peace.
-const NO_MONSTERS := true
-
-
 func _ready() -> void:
 	GameSettings.apply(get_tree())
 	var args := OS.get_cmdline_user_args()
@@ -61,9 +57,7 @@ func _ready() -> void:
 		world = SimWorld.new(40, 30)
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
-		world.min_towers_to_start = SimWaves.TOWERS_TO_START  # no wave before two towers stand
-		if NO_MONSTERS:
-			world.min_towers_to_start = 1 << 30  # never enough towers: the waves never start
+		world.quests = true  # the quests lead the game; the first one calls the monsters
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
@@ -193,9 +187,6 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
-	_hud.start_waves_pressed.connect(func():
-		world.queue_command({"type": "start_waves"})
-		_audio.play("click"))
 	_hud.tier_up_pressed.connect(func():
 		var hall := world.town_hall()
 		if hall == null or not hall.can_pay(world.next_tier_cost()):
@@ -681,6 +672,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.ARMORY and world.tier < 2:
 		reason = "The Armory requires Tier 2 – upgrade your Town Hall."
+	elif e.kind == SimGrid.Cell.FENCE and world.quests and world.wall_count() >= SimWorld.MAX_WALLS:
+		reason = "You can't have more than %d walls." % SimWorld.MAX_WALLS
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
 		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):

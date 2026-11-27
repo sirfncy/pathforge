@@ -27,6 +27,7 @@ func _draw() -> void:
 			"build": _hammer(o, s, c, w_add)
 			"demolish": _pickaxe(o, s, c, w_add)
 			"trash": _trash(o, s, c, w_add)
+			"menu": _menu(o, s, c, w_add)
 			"rotate": _rotate(o, s, c, w_add)
 			"help": _help(o, s, c, w_add)
 			"back": _back(o, s, c, w_add)
@@ -111,6 +112,12 @@ func _pickaxe(o: Vector2, s: float, c: Color, w: float) -> void:
 		var a := lerpf(PI * 1.05, PI * 1.95, t)
 		pts.append(_p(o, s, 0.58, 0.62) + Vector2(cos(a), sin(a)) * s * 0.42)
 	draw_polyline(pts, c, s * 0.12 + w, true)
+
+
+## Menu: three rounded bars.
+func _menu(o: Vector2, s: float, c: Color, w: float) -> void:
+	for y: float in [0.25, 0.5, 0.75]:
+		draw_line(_p(o, s, 0.15, y), _p(o, s, 0.85, y), c, s * 0.12 + w, true)
 
 
 ## Trash can: lid with a handle, a tapered body with two slits.

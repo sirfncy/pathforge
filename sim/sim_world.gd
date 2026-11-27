@@ -309,6 +309,7 @@ func step() -> void:
 	for cmd in cmds:
 		_apply(cmd)
 	if result == Result.PLAYING:
+		_update_quests()
 		_check_start()
 		_spawn_waves()
 		_tick_buildings()
@@ -321,8 +322,8 @@ func step() -> void:
 
 
 func wave_start_tick(i: int) -> int:
-	if waves_begin_tick < 0 and min_towers_to_start > 0:
-		return 1 << 40  # not called yet: waiting for the towers
+	if waves_begin_tick < 0 and quests:
+		return 1 << 40  # not called yet: waiting for the first quest
 	var base := waves_begin_tick if waves_begin_tick >= 0 else prep_ticks
 	return base + i * wave_gap_ticks - wave_advance
 
@@ -336,34 +337,56 @@ func countdown_ticks() -> int:
 
 ## Starts the countdown to the first wave once the build phase is over:
 ## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
-## Finished towers needed before the first wave may begin. 0 in bare worlds (tests, the
-## balance bot); a real game sets SimWaves.TOWERS_TO_START.
-var min_towers_to_start := 0
+## A real game is led by quests (off in bare worlds: tests, the balance bot):
+##   0: build an arrow tower and a splash tower – done, the monsters come 30 s later;
+##   1: upgrade the Town Hall to tier 2 – it only takes deliveries once the monsters are here;
+##   2: all done.
+var quests := false
+var quest := 0
+const QUEST_COUNT := 2
+const MAX_WALLS := 30  ## walls standing at the same time
 
 
-func finished_towers() -> int:
-	var n := 0
+## Is a finished tower of this family (arrow / splash) standing?
+func has_finished_tower(base: String) -> bool:
 	for t in towers:
-		if t.construction <= 0:
-			n += 1
+		if t.construction <= 0 and SimTowerTypes.TYPES[t.type].get("base", t.type) == base:
+			return true
+	return false
+
+
+func _update_quests() -> void:
+	if not quests:
+		return
+	if quest == 0 and has_finished_tower("arrow") and has_finished_tower("splash"):
+		quest = 1
+		waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
+		events.append({"type": "quest_done", "quest": 0})
+		events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "quest"})
+	elif quest == 1 and tier >= 2:
+		quest = 2
+		events.append({"type": "quest_done", "quest": 1})
+	# The Town Hall takes deliveries for its next tier only once the monsters have come.
+	var hall := town_hall()
+	if hall != null:
+		var open := waves_begin_tick >= 0 and tick >= waves_begin_tick
+		hall.wants = next_tier_cost() if open else {}
+
+
+func wall_count() -> int:
+	var n := 0
+	for y in grid.height:
+		for x in grid.width:
+			if grid.get_cell(Vector2i(x, y)) == SimGrid.Cell.FENCE:
+				n += 1
 	return n
-
-
-## Build time is over (or the player is ready) but there are not enough towers yet.
-func waiting_for_towers() -> bool:
-	return waves_begin_tick < 0 and finished_towers() < min_towers_to_start
 
 
 func _check_start() -> void:
 	if waves_begin_tick >= 0:
 		return
-	# A real game has no build timer: the first wave is called 30 s after the player has
-	# enough towers standing.
-	if min_towers_to_start > 0:
-		if finished_towers() >= min_towers_to_start:
-			waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
-			events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "towers"})
-		return
+	if quests:
+		return  # the first quest calls the first wave (see _update_quests)
 	var reason := ""
 	if tick + SimWaves.COUNTDOWN_TICKS >= prep_ticks:
 		reason = "time"
@@ -408,6 +431,8 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
+	if kind == SimGrid.Cell.FENCE and quests and wall_count() >= MAX_WALLS:
+		return false
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
 		var under: SimBuilding = buildings.get(c)
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
@@ -453,11 +478,6 @@ func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
-		"start_waves":
-			# The player is ready: the first wave comes after the short countdown.
-			if waves_begin_tick < 0:
-				waves_begin_tick = tick + SimWaves.COUNTDOWN_TICKS
-				events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "player"})
 		"next_wave_now":
 			# The next wave starts this tick; all later waves move by the same amount.
 			if waves_begin_tick < 0 or tick < waves_begin_tick:

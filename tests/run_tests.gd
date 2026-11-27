@@ -69,7 +69,7 @@ func _init() -> void:
 	_test_construction_takes_time()
 	_test_bridge_lets_lines_cross()
 	_test_storehouse_output()
-	_test_start_waves_when_ready()
+	_test_academy_needs_tier2()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -1109,21 +1109,43 @@ func _test_demolish_refunds() -> void:
 
 
 
-## In a real game the first wave waits until two towers are finished.
+## A real game: quest 1 (an arrow and a splash tower) calls the first wave; the Town Hall
+## takes deliveries only once the monsters are here; quest 2 is tier 2. At most 30 walls.
 func _test_first_wave_waits_for_towers() -> void:
 	var w := SimWorld.new(40, 30)
-	w.min_towers_to_start = SimWaves.TOWERS_TO_START
+	w.quests = true
 	w.free_towers = true
 	w.instant_build = true
 	for i in SimWaves.PREP_TICKS + 30:
 		w.step()
-	_check(w.waves_begin_tick < 0 and w.waiting_for_towers(), "no timer: no wave before the towers stand")
-	for i in SimWaves.TOWERS_TO_START:
-		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10 + i * 2, 3), "tower": "arrow"})
+	_check(w.waves_begin_tick < 0 and w.quest == 0, "no timer: no wave before the first quest is done")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(20, 3)})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
-		"with enough towers the wave comes 30 s later")
+	_check(w.waves_begin_tick < 0, "one arrow tower is not enough")
+	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "the hall takes nothing before the monsters come")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
+	w.step()
+	w.step()
+	_check(w.quest == 1 and w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
+		"an arrow and a splash tower: the monsters come 30 s later")
+	for i in SimWaves.START_COUNTDOWN_TICKS + 2:
+		w.step()
+	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "once they are here the hall takes deliveries")
+	w.town_hall().stored = w.next_tier_cost().duplicate()
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	w.step()
+	_check(w.tier == 2 and w.quest == 2, "the second quest is tier 2")
+	var walls := SimWorld.new(40, 30)
+	walls.quests = true
+	walls.free_towers = true
+	walls.instant_build = true
+	for i in SimWorld.MAX_WALLS + 3:
+		walls.queue_command({"type": "place_fence", "cell": Vector2i(i % 38 + 1, 2 + 2 * (i / 38))})
+	walls.step()
+	_check(walls.wall_count() == SimWorld.MAX_WALLS, "at most %d walls (got %d)" % [SimWorld.MAX_WALLS, walls.wall_count()])
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south
@@ -1191,17 +1213,8 @@ func _test_storehouse_output() -> void:
 	_check((t1.buildings[Vector2i(3, 3)] as SimMiner).level == 1, "extractor upgrades need Town Hall tier 2")
 
 
-## The player can call the first wave at any time; it comes after the short countdown.
-func _test_start_waves_when_ready() -> void:
-	var w := _w(20, 11)
-	w.prep_ticks = 1 << 30
-	w.min_towers_to_start = 1 << 30
-	w.waves_begin_tick = -1
-	w.step()
-	_check(w.waves_begin_tick < 0, "no waves before the player is ready")
-	w.queue_command({"type": "start_waves"})
-	w.step()
-	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.COUNTDOWN_TICKS, "start waves begins the countdown")
+## The War Academy needs Town Hall tier 2.
+func _test_academy_needs_tier2() -> void:
 	var t1 := _w(20, 11)
 	t1.tier = 1
 	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 2")

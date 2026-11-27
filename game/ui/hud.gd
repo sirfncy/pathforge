@@ -24,7 +24,6 @@ signal save_pressed
 signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
-signal start_waves_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
 
@@ -33,7 +32,10 @@ var _thumbs: Thumbnails
 
 # Top bar
 var _next_label: Label
-var _start_btn: Button  ## "Start waves", shown until the first wave is called
+var _quest_panel: PanelContainer  ## the current quest, top right under the lives
+var _quest_box: VBoxContainer
+var _quest_key := ""
+var _time_label: Label
 var _top_lives: Array  ## [box, number] in the top-right bar
 var _top_kills: Array
 var _fps_label: Label
@@ -187,10 +189,31 @@ func _build_top_bar() -> void:
 	row.add_child(_top_lives[0])
 	row.add_child(_top_kills[0])
 	row.add_child(VSeparator.new())
-	var menu_btn := _small_button("≡", "Menu [F10]", toggle_menu)
-	menu_btn.add_theme_font_size_override("font_size", 22)
+	var menu_btn := _small_button("", "Menu [F10]", toggle_menu)
 	menu_btn.custom_minimum_size = Vector2(34, 30)
+	var mc := CenterContainer.new()  # the icon, centred in the button
+	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(GlyphIcon.new("menu", 18))
+	menu_btn.add_child(mc)
 	row.add_child(menu_btn)
+
+	# The quest panel, under the bar on the right.
+	_quest_panel = PanelContainer.new()
+	var qsb := UiTheme.panel_box()
+	qsb.set_content_margin_all(10)
+	_quest_panel.add_theme_stylebox_override("panel", qsb)
+	_quest_panel.anchor_left = 1.0
+	_quest_panel.anchor_right = 1.0
+	_quest_panel.offset_right = -6
+	_quest_panel.offset_top = 50
+	_quest_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_quest_panel.custom_minimum_size.x = 250
+	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_quest_panel)
+	_quest_box = VBoxContainer.new()
+	_quest_box.add_theme_constant_override("separation", 4)
+	_quest_panel.add_child(_quest_box)
 
 	# Next wave, centred at the top.
 	_next_label = Label.new()
@@ -204,26 +227,55 @@ func _build_top_bar() -> void:
 	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_next_label)
-	# Before the first wave: the player calls it when ready.
-	_start_btn = Button.new()
-	_start_btn.text = "Start waves"
-	_start_btn.tooltip_text = "Call the first wave when your defence is ready."
-	_start_btn.focus_mode = Control.FOCUS_NONE
-	_start_btn.custom_minimum_size = Vector2(170, 40)
-	_start_btn.add_theme_font_override("font", UiTheme.title_font())
-	_start_btn.add_theme_font_size_override("font_size", 20)
-	_start_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_start_btn.offset_top = 10
-	_start_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:  # the accent colour: it should stand out
-		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
-		bsb.set_content_margin_all(6)
-		_start_btn.add_theme_stylebox_override(st[0], bsb)
-	_start_btn.add_theme_color_override("font_color", Color.WHITE)
-	_start_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	_start_btn.pressed.connect(func(): start_waves_pressed.emit())
-	_start_btn.visible = false
-	add_child(_start_btn)
+
+
+## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
+func _update_quest_panel() -> void:
+	if not _world.quests or _world.quest >= SimWorld.QUEST_COUNT:
+		_quest_panel.visible = false
+		return
+	_quest_panel.visible = true
+	var steps := []  # [text, done]
+	var title := ""
+	var hint := ""
+	if _world.quest == 0:
+		title = "Prepare the defence"
+		steps.append(["Build an Arrow Tower", _world.has_finished_tower("arrow")])
+		steps.append(["Build a Splash Tower", _world.has_finished_tower("splash")])
+		hint = "The monsters come 30 s after both stand."
+	else:
+		title = "Grow your settlement"
+		var hall := _world.town_hall()
+		steps.append(["Build a Town Hall", hall != null])
+		var cost: Dictionary = SimTownHall.TIER_COSTS.get(2, {})
+		for item in cost:
+			var have: int = mini(hall.stock(item), cost[item]) if hall != null else 0
+			steps.append(["Deliver %s to it: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
+		steps.append(["Upgrade it to Tier 2", _world.tier >= 2])
+	var key := "%d|%s" % [_world.quest, str(steps)]
+	if key == _quest_key:
+		return
+	_quest_key = key
+	for c in _quest_box.get_children():
+		c.queue_free()
+	var head := _small("QUEST %d / %d" % [_world.quest + 1, SimWorld.QUEST_COUNT], UiTheme.GOLD)
+	head.add_theme_font_size_override("font_size", 11)
+	_quest_box.add_child(head)
+	var t := _title(title)
+	t.add_theme_font_size_override("font_size", 20)
+	_quest_box.add_child(t)
+	for st in steps:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var mark := _small("✓" if st[1] else "○", UiTheme.GOOD if st[1] else UiTheme.TEXT_DIM)
+		mark.custom_minimum_size.x = 14
+		row.add_child(mark)
+		row.add_child(_small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT))
+		_quest_box.add_child(row)
+	if hint != "":
+		var h := _small(hint, UiTheme.TEXT_DIM)
+		h.add_theme_font_size_override("font_size", 12)
+		_quest_box.add_child(h)
 
 
 ## FPS counter in the top-left corner.
@@ -236,6 +288,15 @@ func _build_time_control() -> void:
 	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
+	_time_label = Label.new()  # game time, under the FPS
+	_time_label.position = Vector2(10, 24)
+	_time_label.add_theme_font_size_override("font_size", 14)
+	_time_label.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.85))
+	_time_label.add_theme_constant_override("outline_size", 4)
+	_time_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_time_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_time_label.tooltip_text = "Game time"
+	add_child(_time_label)
 
 
 func _small_button(text: String, tip: String, cb: Callable) -> Button:
@@ -1850,9 +1911,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
-	_start_btn.visible = _world.waves_begin_tick < 0 and _world.result == SimWorld.Result.PLAYING
-	if _world.waiting_for_towers() and _world.min_towers_to_start > 0:
-		_next_label.visible = false
+	_update_quest_panel()
+	var played := _world.tick / SimWorld.TICK_RATE
+	_time_label.text = "%d:%02d" % [played / 60, played % 60]
+	if _world.quests and _world.waves_begin_tick < 0:
+		_next_label.visible = false  # the quest panel says what calls the monsters
 	elif next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		var wv: Dictionary = _world.waves[started]

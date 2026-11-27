@@ -261,3 +261,11 @@ Mac first. Single player now, multiplayer later.
 - Armory: fire arrows 1 mineral + 1 wood -> 2 every 2 s; heavy boulders 1 mineral + 2 stone
   -> 1 every 4 s. Storehouse holds 100 of each. 45 s between waves.
 - A bridge placed on a belt runs across it; a belt led into a bridge from the side turns it.
+
+### Quests
+- A real game is led by quests (SimWorld.quests). Quest 1: build an arrow and a splash tower;
+  when both stand the first wave comes 30 s later. Quest 2: upgrade the Town Hall to tier 2;
+  the hall only takes deliveries once the monsters have arrived. The quest panel sits under
+  the lives in the top right. "Start waves" and the tower-count start rule are gone.
+- At most 30 walls may stand at once (only said when the player hits it). Save v14.
+- Game time under the FPS; the menu button has a drawn, centred icon.
