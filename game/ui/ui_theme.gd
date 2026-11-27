@@ -17,11 +17,24 @@ const WOOD := Color(0.04, 0.05, 0.06, 0.84)   ## panel background
 const WOOD_LIGHT := Color(1, 1, 1, 0.06)      ## button background
 
 
+## Body text: Avenir Next – clean and readable (Segoe UI on Windows).
 static func font() -> Font:
 	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["SF Pro Text", "Helvetica Neue", "Inter", "Segoe UI", "Arial", "sans-serif"])
-	f.font_weight = 500
+	f.font_names = PackedStringArray(["Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
+	f.font_weight = 400
 	return f
+
+
+static var _title_font: Font
+
+## Headings and big numbers: DIN Condensed – narrow and industrial (Bahnschrift on Windows).
+static func title_font() -> Font:
+	if _title_font == null:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["DIN Condensed", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", "sans-serif"])
+		f.font_weight = 700
+		_title_font = f
+	return _title_font
 
 
 ## Flat panel. A border is only drawn when a width is given (e.g. for selection).

@@ -138,7 +138,8 @@ func _build_top_bar() -> void:
 	var waves := VBoxContainer.new()
 	waves.add_theme_constant_override("separation", -4)
 	_wave_label = Label.new()
-	_wave_label.add_theme_font_size_override("font_size", 14)
+	_wave_label.add_theme_font_override("font", UiTheme.title_font())
+	_wave_label.add_theme_font_size_override("font_size", 17)
 	_wave_label.add_theme_color_override("font_color", UiTheme.GOLD)
 	_next_label = Label.new()
 	_next_label.add_theme_font_size_override("font_size", 11)
@@ -277,7 +278,8 @@ func _icon_rect(key: String, size: float) -> TextureRect:
 func _title(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_font_override("font", UiTheme.title_font())
+	l.add_theme_font_size_override("font_size", 24)
 	l.add_theme_color_override("font_color", UiTheme.TEXT)
 	return l
 
@@ -690,7 +692,8 @@ func _build_overlays() -> void:
 	_wave_banner.offset_top = -180
 	_wave_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wave_banner.add_theme_font_size_override("font_size", 48)
+	_wave_banner.add_theme_font_override("font", UiTheme.title_font())
+	_wave_banner.add_theme_font_size_override("font_size", 64)
 	_wave_banner.add_theme_constant_override("outline_size", 10)
 	_wave_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	_wave_banner.add_theme_color_override("font_color", UiTheme.TEXT)
@@ -704,7 +707,8 @@ func _build_overlays() -> void:
 	_count_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_count_label.add_theme_font_size_override("font_size", 190)
+	_count_label.add_theme_font_override("font", UiTheme.title_font())
+	_count_label.add_theme_font_size_override("font_size", 230)
 	_count_label.add_theme_constant_override("outline_size", 18)
 	_count_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
 	_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -715,8 +719,9 @@ func _build_overlays() -> void:
 	_coming_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_coming_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_coming_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coming_label.text = "They are coming!"
-	_coming_label.add_theme_font_size_override("font_size", 84)
+	_coming_label.text = "THEY ARE COMING!"
+	_coming_label.add_theme_font_override("font", UiTheme.title_font())
+	_coming_label.add_theme_font_size_override("font_size", 110)
 	_coming_label.add_theme_constant_override("outline_size", 14)
 	_coming_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_coming_label.add_theme_color_override("font_color", UiTheme.BAD)
@@ -743,7 +748,7 @@ func _build_overlays() -> void:
 	ev.add_theme_constant_override("separation", 10)
 	ev.custom_minimum_size.x = 520
 	_end_title = _title("")
-	_end_title.add_theme_font_size_override("font_size", 72)
+	_end_title.add_theme_font_size_override("font_size", 96)
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ev.add_child(_end_title)
 	_end_sub = _small("", UiTheme.TEXT_DIM)
@@ -817,8 +822,8 @@ func show_intro() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 14)
 		v.custom_minimum_size.x = 620
-		var title := _title("Hold the pass")
-		title.add_theme_font_size_override("font_size", 34)
+		var title := _title("HOLD THE PASS")
+		title.add_theme_font_size_override("font_size", 44)
 		v.add_child(title)
 		var sub := _small("The monsters will not stop. Your factory has to keep up.", UiTheme.TEXT_DIM)
 		sub.add_theme_font_size_override("font_size", 16)
@@ -837,7 +842,8 @@ func show_intro() -> void:
 			var num := Label.new()
 			num.text = st[0]
 			num.custom_minimum_size = Vector2(30, 0)
-			num.add_theme_font_size_override("font_size", 24)
+			num.add_theme_font_override("font", UiTheme.title_font())
+			num.add_theme_font_size_override("font_size", 30)
 			num.add_theme_color_override("font_color", UiTheme.GOLD)
 			row.add_child(num)
 			var txt := Label.new()
@@ -848,9 +854,10 @@ func show_intro() -> void:
 			row.add_child(txt)
 			v.add_child(row)
 		var begin := Button.new()
-		begin.text = "Begin"
+		begin.text = "BEGIN"
+		begin.add_theme_font_override("font", UiTheme.title_font())
 		begin.custom_minimum_size = Vector2(220, 52)
-		begin.add_theme_font_size_override("font_size", 22)
+		begin.add_theme_font_size_override("font_size", 28)
 		begin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var accent := UiTheme.panel_box(UiTheme.GOLD)
 		accent.set_content_margin_all(8)
