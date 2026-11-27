@@ -144,9 +144,6 @@ func _ready() -> void:
 			_rig.camera.size = cam[2]
 		_paused = true  # resume when the player is ready
 		_hud.show_toast("Game loaded – press Space to continue", false)
-	elif not dev:
-		_paused = true
-		_hud.show_intro()
 	_audio.play_music("build")
 
 
@@ -384,7 +381,8 @@ func _process(delta: float) -> void:
 		elif _key_art_frames == 90:  # let shaders, particles and animations settle
 			_save_key_art()
 	var speed: int = SPEEDS[_speed_index]
-	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open():
+	# The game stops when it is won or lost (the end screen shows; nothing counts down).
+	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open() and world.result == SimWorld.Result.PLAYING:
 		_accum += delta * speed
 	var ticks := 0
 	var t0 := Time.get_ticks_usec()

@@ -760,7 +760,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.WATER:
 			return Node3D.new()  # drawn by the single lake plane (see _add_water)
 		SimGrid.Cell.FENCE:
-			return Models.fence(0 if preview else _fence_mask(c))
+			return Models.fence(0b0101 if preview else _fence_mask(c))  # preview: a straight wall
 		SimGrid.Cell.TOWER:
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:

@@ -48,19 +48,20 @@ func _logistics(o: Vector2, s: float, c: Color, w: float) -> void:
 		draw_polyline(PackedVector2Array([_p(o, s, x, 0.38), _p(o, s, x + 0.14, 0.5), _p(o, s, x, 0.62)]), c, s * 0.08 + w, true)
 
 
-## Production: a cog.
+## Production: a factory – sawtooth roof, a chimney and a puff of smoke.
 func _production(o: Vector2, s: float, c: Color, w: float) -> void:
-	var ctr := _p(o, s, 0.5, 0.5)
-	var pts := PackedVector2Array()
-	var teeth := 8
-	for i in teeth * 4:
-		var a := TAU * i / (teeth * 4.0)
-		var r := 0.42 if (i % 4 == 1 or i % 4 == 2) else 0.32
-		pts.append(ctr + Vector2(cos(a), sin(a)) * r * s)
+	var body := PackedVector2Array([_p(o, s, 0.08, 0.88), _p(o, s, 0.08, 0.5), _p(o, s, 0.3, 0.36),
+		_p(o, s, 0.3, 0.5), _p(o, s, 0.52, 0.36), _p(o, s, 0.52, 0.5), _p(o, s, 0.68, 0.5),
+		_p(o, s, 0.68, 0.14), _p(o, s, 0.82, 0.14), _p(o, s, 0.82, 0.5), _p(o, s, 0.92, 0.5),
+		_p(o, s, 0.92, 0.88)])
 	if w > 0.0:
-		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
-	draw_colored_polygon(pts, c)
-	draw_circle(ctr, s * 0.13, Color(0.08, 0.09, 0.1) if w == 0.0 else c)
+		draw_polyline(body + PackedVector2Array([body[0]]), c, w + 1.0, true)
+	draw_colored_polygon(body, c)
+	var dark := Color(0.08, 0.09, 0.1) if w == 0.0 else c
+	for x in [0.17, 0.39]:
+		draw_rect(Rect2(_p(o, s, x, 0.62), Vector2(0.1, 0.12) * s), dark)
+	draw_circle(_p(o, s, 0.8, 0.06), s * 0.05, c)
+	draw_circle(_p(o, s, 0.9, 0.0), s * 0.035, c)
 
 
 ## Defense: a shield.

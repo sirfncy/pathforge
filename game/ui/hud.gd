@@ -186,7 +186,7 @@ func _resource_chip(key: String) -> Control:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(18, 18)
+	icon.custom_minimum_size = Vector2(24, 24)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var symbol := Label.new()  # used until the icons exist, and for lives/kills
@@ -208,8 +208,17 @@ func _resource_chip(key: String) -> Control:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", 14)
 	label.custom_minimum_size.x = 26
-	box.add_child(icon)
+	# A light tile behind the picture so dark stone and minerals read against the dark bar.
+	var tile := PanelContainer.new()
+	var tsb := UiTheme.panel_box(Color(0.78, 0.8, 0.84, 0.32))
+	tsb.set_corner_radius_all(6)
+	tsb.set_content_margin_all(1)
+	tile.add_theme_stylebox_override("panel", tsb)
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(icon)
+	box.add_child(tile)
 	box.add_child(symbol)
+	label.add_theme_font_size_override("font_size", 16)
 	box.add_child(label)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_res[key] = {"icon": icon, "symbol": symbol, "label": label}
@@ -1355,6 +1364,7 @@ func _on_icons_ready() -> void:
 func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
+	_next_label.visible = _world.result == SimWorld.Result.PLAYING
 	if next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		_next_label.text = "%s in %s" % [_world.waves[started].name, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]

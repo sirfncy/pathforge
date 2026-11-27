@@ -20,7 +20,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
 	{"id": "tower", "name": "Tower", "kind": SimGrid.Cell.TOWER, "tower": "tower", "key": KEY_NONE, "category": "Defense",
 		"desc": "Defends the pass. Once built, choose what it becomes: Arrow Tower (arrows from wood) or Splash Tower (boulders from stone)."},
-	{"id": "fence", "name": "Fence", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
+	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
 
