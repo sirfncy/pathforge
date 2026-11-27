@@ -42,7 +42,7 @@ func draw(alpha: float) -> void:
 			var base: String = SimTowerTypes.TYPES.get(tt, {}).get("base", "arrow")
 			if base == "splash":
 				node = Models.make("td/weapon-ammo-boulder")
-				Models.tint(node, Color(0.62, 0.6, 0.57))
+				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 1.7)
 			else:
 				node = Models.make("td/weapon-ammo-arrow")

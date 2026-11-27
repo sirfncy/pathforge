@@ -8,7 +8,8 @@ extends RefCounted
 ## The look (color/size) is decided in the view based on the wave's index.
 
 const PREP_TICKS := 5 * 60 * 30  ## longest build time before the first wave (5 min at 30 ticks/s)
-const TOWERS_TO_START := 2  ## the first wave never comes before the player has this many finished towers
+const TOWERS_TO_START := 3  ## a real game: the first wave is called once this many towers stand
+const START_COUNTDOWN_TICKS := 30 * 30  ## ... and comes 30 s after that
 const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10
@@ -21,10 +22,10 @@ static func default_waves() -> Array[Dictionary]:
 	# before, so small waves are a few tough monsters and big waves many weak ones.
 	return [
 		{"name": "Crawler",  "hp": 35,   "speed": 40,  "count": 8,  "interval": 40},
-		{"name": "Runner",   "hp": 45,  "speed": 70,  "count": 14, "interval": 24},
-		{"name": "Shell",    "hp": 280,  "speed": 42,  "count": 7,  "interval": 55},
+		{"name": "Runner",   "hp": 60,  "speed": 70,  "count": 16, "interval": 22},
+		{"name": "Shell",    "hp": 190,  "speed": 42,  "count": 7,  "interval": 55},
 		{"name": "Swarm",    "hp": 80,  "speed": 85,  "count": 18, "interval": 14},
-		{"name": "Beast",    "hp": 1580, "speed": 40,  "count": 5,  "interval": 70},
+		{"name": "Beast",    "hp": 1150, "speed": 40,  "count": 5,  "interval": 70},
 		{"name": "Hunter",   "hp": 345,  "speed": 85,  "count": 20, "interval": 18},
 		{"name": "Colossus", "hp": 2635, "speed": 35,  "count": 6,  "interval": 80},
 		{"name": "Wraith",   "hp": 640,  "speed": 105, "count": 20, "interval": 15},

@@ -297,6 +297,8 @@ func step() -> void:
 
 
 func wave_start_tick(i: int) -> int:
+	if waves_begin_tick < 0 and min_towers_to_start > 0:
+		return 1 << 40  # not called yet: waiting for the towers
 	var base := waves_begin_tick if waves_begin_tick >= 0 else prep_ticks
 	return base + i * wave_gap_ticks - wave_advance
 
@@ -329,7 +331,14 @@ func waiting_for_towers() -> bool:
 
 
 func _check_start() -> void:
-	if waves_begin_tick >= 0 or finished_towers() < min_towers_to_start:
+	if waves_begin_tick >= 0:
+		return
+	# A real game has no build timer: the first wave is called 30 s after the player has
+	# enough towers standing.
+	if min_towers_to_start > 0:
+		if finished_towers() >= min_towers_to_start:
+			waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
+			events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "towers"})
 		return
 	var reason := ""
 	if tick + SimWaves.COUNTDOWN_TICKS >= prep_ticks:

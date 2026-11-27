@@ -56,13 +56,13 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 const WOOD := Color(0.5, 0.4, 0.31)
 const STONE := Color(0.66, 0.65, 0.63)
 const SLATE := Color(0.36, 0.36, 0.38)
-const BRICK := Color(0.66, 0.42, 0.3)  ## warm brown brick for walls and splash towers
+const BRICK := Color(0.56, 0.45, 0.36)  ## brown brick for walls and splash towers
 static var _natural_shader: Shader
 static var _natural_cache := {}
 
 
 ## Re-colours a model with its own shading but natural colours: desaturated, then tinted.
-static func naturalize(node: Node, tone: Color, saturation := 0.0) -> void:
+static func naturalize(node: Node, tone: Color, saturation := 0.0, variation := 0.0) -> void:
 	if _natural_shader == null:
 		_natural_shader = load("res://view/shaders/natural.gdshader")
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
@@ -71,7 +71,7 @@ static func naturalize(node: Node, tone: Color, saturation := 0.0) -> void:
 			var src := m.mesh.surface_get_material(i)
 			if not (src is StandardMaterial3D):
 				continue
-			var key := "%d|%s|%s" % [src.get_instance_id(), tone, saturation]
+			var key := "%d|%s|%s|%s" % [src.get_instance_id(), tone, saturation, variation]
 			if not _natural_cache.has(key):
 				var sm := src as StandardMaterial3D
 				var mat := ShaderMaterial.new()
@@ -81,6 +81,7 @@ static func naturalize(node: Node, tone: Color, saturation := 0.0) -> void:
 				mat.set_shader_parameter("tex", sm.albedo_texture)
 				mat.set_shader_parameter("tint", tone)
 				mat.set_shader_parameter("saturation", saturation)
+				mat.set_shader_parameter("variation", variation)
 				_natural_cache[key] = mat
 			m.set_surface_override_material(i, _natural_cache[key])
 
@@ -140,7 +141,7 @@ static func tower(type: String) -> Node3D:
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
 	if type != "arrow" and type != "volley" and type != "sniper":
-		naturalize(body, BRICK, 0.2)  # brown brick: alive, not toy-bright
+		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 	root.set_meta("weapon", weapon)
 	return root
 
@@ -186,7 +187,7 @@ static func fence(mask: int) -> Node3D:
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
 	root.scale = Vector3(1.0, 0.8, 1.0)
-	naturalize(root, BRICK, 0.2)
+	naturalize(root, BRICK, 0.1, 1.0)
 	return root
 
 

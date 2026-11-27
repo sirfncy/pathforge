@@ -11,10 +11,7 @@ func setup(world: SimWorld) -> void:
 	var mineral := BoxMesh.new()
 	mineral.size = Vector3(0.22, 0.22, 0.22)
 	mineral.material = _glow(Color(0.3, 0.9, 1.0), 1.5)
-	var arrow := CapsuleMesh.new()
-	arrow.radius = 0.06
-	arrow.height = 0.34
-	arrow.material = _glow(Color(0.85, 0.7, 0.45), 0.2)
+	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
 	var wood := CylinderMesh.new()
 	wood.top_radius = 0.08
 	wood.bottom_radius = 0.08
@@ -37,12 +34,39 @@ func setup(world: SimWorld) -> void:
 	_add(SimBuilding.Item.WOOD, wood)
 	_add(SimBuilding.Item.STONE, stone)
 	_add(SimBuilding.Item.BOULDER, boulder)
-	var fire := arrow.duplicate() as CapsuleMesh
-	fire.material = _glow(Color(1.0, 0.45, 0.15), 2.0)
+	var fire := _arrow_mesh(_glow(Color(0.5, 0.3, 0.15), 0.2), _glow(Color(1.0, 0.45, 0.12), 2.5))
 	_add(SimBuilding.Item.FIRE_ARROW, fire)
 	var heavy := boulder.duplicate() as SphereMesh
 	heavy.material = _glow(Color(0.35, 0.55, 0.9), 1.0)
 	_add(SimBuilding.Item.HEAVY_BOULDER, heavy)
+
+
+## An arrow lying along Y: wooden shaft, metal head (tip_mat) and feathers.
+func _arrow_mesh(shaft_mat: Material, tip_mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	var mesh := ArrayMesh.new()
+	var shaft := CylinderMesh.new()
+	shaft.top_radius = 0.018
+	shaft.bottom_radius = 0.018
+	shaft.height = 0.34
+	shaft.radial_segments = 6
+	st.append_from(shaft, 0, Transform3D(Basis(), Vector3(0, -0.02, 0)))
+	var fl := BoxMesh.new()
+	fl.size = Vector3(0.09, 0.08, 0.01)
+	st.append_from(fl, 0, Transform3D(Basis(), Vector3(0, -0.15, 0)))
+	st.append_from(fl, 0, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, -0.15, 0)))
+	st.set_material(shaft_mat)
+	st.commit(mesh)
+	st = SurfaceTool.new()
+	var head := CylinderMesh.new()
+	head.top_radius = 0.0
+	head.bottom_radius = 0.05
+	head.height = 0.09
+	head.radial_segments = 6
+	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 0.19, 0)))
+	st.set_material(tip_mat)
+	st.commit(mesh)
+	return mesh
 
 
 func _glow(c: Color, e: float) -> StandardMaterial3D:

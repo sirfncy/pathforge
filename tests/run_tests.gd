@@ -589,7 +589,7 @@ func _test_boulder_recipe() -> void:
 	w.step()
 	var wf: SimFactory = w.buildings[Vector2i(5, 5)]
 	wf.inputs[STONE] = 1
-	for i in 40:
+	for i in SimRecipes.RECIPES.boulders.ticks + 5:
 		w.step()
 	_check(wf.output == SimRecipes.RECIPES.boulders.out_count and wf.stock(STONE) == 0, "1 stone becomes boulders")
 
@@ -1079,14 +1079,15 @@ func _test_demolish_refunds() -> void:
 ## In a real game the first wave waits until two towers are finished.
 func _test_first_wave_waits_for_towers() -> void:
 	var w := SimWorld.new(40, 30)
-	w.min_towers_to_start = 2
+	w.min_towers_to_start = SimWaves.TOWERS_TO_START
 	w.free_towers = true
 	w.instant_build = true
 	for i in SimWaves.PREP_TICKS + 30:
 		w.step()
-	_check(w.waves_begin_tick < 0 and w.waiting_for_towers(), "no wave before two towers, even after the build time")
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 26), "tower": "splash"})
+	_check(w.waves_begin_tick < 0 and w.waiting_for_towers(), "no timer: no wave before the towers stand")
+	for i in SimWaves.TOWERS_TO_START:
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10 + i * 2, 3), "tower": "arrow"})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick >= 0, "with two towers the countdown starts")
+	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
+		"with enough towers the wave comes 30 s later")

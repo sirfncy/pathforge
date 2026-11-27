@@ -187,3 +187,5 @@ Mac first. Single player now, multiplayer later.
   needs Town Hall tier 2. Terrain has short rock clusters (a few longer ridges) and two streams
   that run from lakes out of the map and on into the forest. Walls and splash towers are brown
   brick; towers without ammo are greyed out; dragged belts join neighbouring lines at both ends.
+- **Start rule (2026-11-27):** no build timer in a real game – the first wave is called 30 s
+  after three towers stand. Ammo is slower to make (arrows 1 s, boulders ~1.8 s per batch).

@@ -1521,9 +1521,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
-	if _world.waiting_for_towers() and _world.tick + SimWaves.COUNTDOWN_TICKS >= _world.prep_ticks:
+	if _world.waiting_for_towers() and _world.min_towers_to_start > 0:
 		var have := _world.finished_towers()
-		_next_label.text = "Build %d more tower%s – then they come" % [_world.min_towers_to_start - have,
+		_next_label.text = "Build %d more tower%s – then they come in 30 s" % [_world.min_towers_to_start - have,
 			"" if _world.min_towers_to_start - have == 1 else "s"]
 	elif next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
@@ -1586,7 +1586,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
 	# Countdown before the first wave: big pulsing numbers, then "They are coming!".
 	var cd := _world.countdown_ticks()
-	_count_label.visible = cd > 0
+	_count_label.visible = cd > 0 and cd <= SimWaves.COUNTDOWN_TICKS  # big numbers only for the last 5 s
 	if cd > 0:
 		var secs := ceili(cd / float(SimWorld.TICK_RATE))
 		_count_label.text = str(secs)

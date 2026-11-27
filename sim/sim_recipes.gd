@@ -10,12 +10,12 @@ const RECIPES := {
 	"arrows": {
 		"name": "Arrows",
 		"inputs": {SimBuilding.Item.WOOD: 1},
-		"out": SimBuilding.Item.ARROW, "out_count": 4, "ticks": 20,
+		"out": SimBuilding.Item.ARROW, "out_count": 4, "ticks": 30,
 	},
 	"boulders": {
 		"name": "Boulders",
 		"inputs": {SimBuilding.Item.STONE: 1},
-		"out": SimBuilding.Item.BOULDER, "out_count": 2, "ticks": 30,
+		"out": SimBuilding.Item.BOULDER, "out_count": 2, "ticks": 55,
 	},
 	# Armory: special ammo from minerals.
 	"fire_arrows": {
