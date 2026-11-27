@@ -22,6 +22,9 @@ var _audio: GameAudio
 var _hover_cell: Variant = null
 var _overview := false
 var _last_countdown_sec := 0
+var _key_art := false
+var _key_art_frames := 0
+var _world_env: WorldEnvironment
 
 # Player mode: "none", "build" or "demolish".
 var _mode := "none"
@@ -91,6 +94,8 @@ func _ready() -> void:
 		world.wave_gap_ticks = 150  # a new wave every 5 seconds
 	if "--monster-gallery" in args:
 		_build_gallery()
+	if "--key-art" in args:
+		_build_key_art()
 	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
 		world.lives = 0
 	if "--open-build" in args:
@@ -179,6 +184,82 @@ func _build_demo() -> void:
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(13, 23), "recipe": "shell"})
 
 
+## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
+## A battle on the real map – towers on good spots, monsters from many waves on the
+## path – then a low perspective camera under a smoky sky. Run without --headless.
+func _build_key_art() -> void:
+	world.infinite_ammo = true
+	world.free_towers = true
+	world.wave_gap_ticks = 200
+	world.queue_command({"type": "next_wave_now"})
+	world.step()
+	var path := world.flow.path_from(world.spawn_cell)
+	var on_path := {}
+	for c in path:
+		on_path[c] = true
+	var spots := []
+	for i in range(6, path.size() - 6, 5):
+		for d in [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			var c: Vector2i = path[i] + d
+			if not on_path.has(c) and world.can_build(c, SimGrid.Cell.TOWER):
+				spots.append(c)
+				break
+	for i in spots.size():
+		var type := "cannon" if i % 3 == 1 else "gun"
+		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
+	for i in 30 * 30:  # let the battle develop
+		world.step()
+	_key_art = true
+
+
+func _setup_key_art_camera() -> void:
+	_hud.visible = false
+	_monster_view.show_bars = false
+	var path := world.flow.path_from(world.spawn_cell)
+	var near: Vector2i = path[path.size() / 5]
+	var far: Vector2i = path[path.size() * 3 / 4]
+	var look_at_pt := Vector3(far.x + 0.5, 0.0, far.y + 0.5).lerp(Vector3(near.x + 0.5, 0, near.y + 0.5), 0.55)
+	var cam := Camera3D.new()
+	cam.fov = 50
+	cam.far = 250
+	add_child(cam)
+	# Behind and above the near end of the path, looking along it toward the far end and the sky.
+	var along := (Vector3(far.x, 0, far.y) - Vector3(near.x, 0, near.y)).normalized()
+	cam.position = Vector3(near.x + 0.5, 0, near.y + 0.5) - along * 9.0 + Vector3(0, 7.5, 0)
+	cam.look_at(look_at_pt + Vector3(0, -1.0, 0), Vector3.UP)
+	cam.make_current()
+	# Low, orange back light from the far end for drama.
+	for child in get_children():
+		if child is DirectionalLight3D:
+			child.light_color = Color(1.0, 0.62, 0.4)
+			child.light_energy = 1.6
+			child.look_at_from_position(Vector3.ZERO, -along + Vector3(0, -0.35, 0), Vector3.UP)
+			child.rotation.x = deg_to_rad(-14)
+	# A smoky, burning sky for the key art.
+	var env := _world_env.environment
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.08, 0.08, 0.1)
+	sky_mat.sky_horizon_color = Color(0.55, 0.28, 0.14)
+	sky_mat.ground_horizon_color = Color(0.3, 0.18, 0.12)
+	sky_mat.ground_bottom_color = Color(0.05, 0.05, 0.05)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.fog_density = 0.04
+	env.fog_light_color = Color(0.5, 0.29, 0.18)
+	env.fog_sky_affect = 0.6
+	env.ambient_light_energy = 0.45
+
+
+func _save_key_art() -> void:
+	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui"))
+	img.save_png(ProjectSettings.globalize_path("res://assets/ui/title_backdrop.png"))
+	print("Saved key art to res://assets/ui/title_backdrop.png")
+	get_tree().quit()
+
+
 ## Developer aid: all ten monster types standing still in a row, for reviewing their looks.
 func _build_gallery() -> void:
 	world.prep_ticks = 1 << 30  # no waves
@@ -221,6 +302,7 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_world_env = we
 
 	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
 	var sun := DirectionalLight3D.new()
@@ -243,6 +325,12 @@ func _setup_environment() -> void:
 
 
 func _process(delta: float) -> void:
+	if _key_art:
+		_key_art_frames += 1
+		if _key_art_frames == 2:
+			_setup_key_art_camera()
+		elif _key_art_frames == 90:  # let shaders, particles and animations settle
+			_save_key_art()
 	var speed: int = SPEEDS[_speed_index]
 	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open():
 		_accum += delta * speed

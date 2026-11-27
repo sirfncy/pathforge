@@ -26,6 +26,8 @@ var _scenes := {}    # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
 var _bar_bg: QuadMesh
 var _bar_fg: QuadMesh
+## Health bars can be hidden (e.g. for the title-screen still).
+var show_bars := true
 
 
 func setup(world: SimWorld) -> void:
@@ -137,8 +139,8 @@ func draw(alpha: float) -> void:
 		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		var bg: Node3D = node.get_child(1)
 		var fg: Node3D = node.get_child(2)
-		bg.visible = frac < 1.0
-		fg.visible = frac < 1.0
+		bg.visible = frac < 1.0 and show_bars
+		fg.visible = frac < 1.0 and show_bars
 		fg.scale.x = maxf(frac, 0.001)
 	for id in _nodes.keys():
 		if alive.has(id):

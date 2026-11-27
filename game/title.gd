@@ -1,0 +1,98 @@
+extends Control
+## Title screen: the key-art still as backdrop, the logo, and Play / Continue / Quit.
+
+const GAME_SCENE := "res://game/main.tscn"
+
+var _audio: GameAudio
+var _continue_btn: Button
+
+
+func _ready() -> void:
+	theme = UiTheme.build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/ui/title_backdrop.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	# Darken toward the left so the logo and buttons read clearly.
+	var shade := TextureRect.new()
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.02, 0.02, 0.025, 0.92))
+	grad.set_color(1, Color(0.02, 0.02, 0.025, 0.0))
+	grad.add_point(0.45, Color(0.02, 0.02, 0.025, 0.6))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	shade.texture = gt
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+
+	var col := VBoxContainer.new()
+	col.position = Vector2(90, 150)
+	col.add_theme_constant_override("separation", 14)
+	add_child(col)
+	col.add_child(PathforgeLogo.new(0.9))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 60
+	col.add_child(gap)
+
+	var play := _menu_button("PLAY", _on_play)
+	col.add_child(play)
+	_continue_btn = _menu_button("CONTINUE", _on_continue)
+	_continue_btn.disabled = not SimSave.has_save()
+	col.add_child(_continue_btn)
+	col.add_child(_menu_button("QUIT", func(): get_tree().quit()))
+
+	var ver := Label.new()
+	ver.text = "Pathforge – early build"
+	ver.add_theme_font_size_override("font_size", 13)
+	ver.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(ver)
+
+	_audio = GameAudio.new()
+	add_child(_audio)
+	_audio.play_music("build")
+	play.grab_focus()
+
+
+func _menu_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(320, 58)
+	b.add_theme_font_override("font", UiTheme.title_font())
+	b.add_theme_font_size_override("font_size", 34)
+	var normal := UiTheme.panel_box(Color(0, 0, 0, 0.0))
+	normal.content_margin_left = 22
+	var hover := UiTheme.panel_box(Color(UiTheme.GOLD, 0.22))
+	hover.content_margin_left = 30
+	hover.border_width_left = 4
+	hover.border_color = UiTheme.GOLD
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("focus", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("disabled", normal)
+	b.pressed.connect(func():
+		_audio.play("click")
+		cb.call())
+	return b
+
+
+func _on_play() -> void:
+	GameSession.load_on_start = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+func _on_continue() -> void:
+	GameSession.load_on_start = true
+	get_tree().change_scene_to_file(GAME_SCENE)
