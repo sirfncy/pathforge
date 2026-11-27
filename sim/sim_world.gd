@@ -33,6 +33,11 @@ var prep_ticks: int = SimWaves.PREP_TICKS
 var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
 ## How many ticks the player has moved the wave schedule forward with "Next wave now".
 var wave_advance: int = 0
+## Tick when the first wave starts, or -1 while still in the calm build phase.
+## Set when 3 minutes are up, or earlier when the player has built enough (see _check_start).
+var waves_begin_tick: int = -1
+var fences_built: int = 0
+var belts_built: int = 0
 var lives: int = START_LIVES
 var result: Result = Result.PLAYING
 var spawned: int = 0
@@ -134,6 +139,7 @@ func step() -> void:
 	for cmd in cmds:
 		_apply(cmd)
 	if result == Result.PLAYING:
+		_check_start()
 		_spawn_waves()
 		_tick_buildings()
 		_move_monsters()
@@ -145,14 +151,45 @@ func step() -> void:
 
 
 func wave_start_tick(i: int) -> int:
-	return prep_ticks + i * wave_gap_ticks - wave_advance
+	var base := waves_begin_tick if waves_begin_tick >= 0 else prep_ticks
+	return base + i * wave_gap_ticks - wave_advance
+
+
+## Ticks left of the "5, 4, 3, 2, 1" countdown before the first wave, or -1 when not counting.
+func countdown_ticks() -> int:
+	if waves_begin_tick >= 0 and tick < waves_begin_tick:
+		return waves_begin_tick - tick
+	return -1
+
+
+## Starts the countdown to the first wave once the build phase is over:
+## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
+func _check_start() -> void:
+	if waves_begin_tick >= 0:
+		return
+	var reason := ""
+	if tick + SimWaves.COUNTDOWN_TICKS >= prep_ticks:
+		reason = "time"
+	elif fences_built >= SimWaves.FENCES_TO_START:
+		reason = "fences"
+	elif belts_built >= SimWaves.BELTS_TO_START:
+		reason = "belts"
+	elif not infinite_ammo:
+		for t in towers:
+			if t.ammo > 0:
+				reason = "ammo"
+				break
+	if reason == "":
+		return
+	waves_begin_tick = maxi(prep_ticks, tick) if reason == "time" else tick + SimWaves.COUNTDOWN_TICKS
+	events.append({"type": "countdown", "begin": waves_begin_tick, "reason": reason})
 
 
 ## Number of waves that have started (0 during the build time before the first wave).
 func waves_started() -> int:
-	if tick < prep_ticks - wave_advance:
+	if waves_begin_tick < 0 or tick < waves_begin_tick - wave_advance:
 		return 0
-	return mini(waves.size(), (tick - prep_ticks + wave_advance) / wave_gap_ticks + 1)
+	return mini(waves.size(), (tick - waves_begin_tick + wave_advance) / wave_gap_ticks + 1)
 
 
 ## Ticks left until the next wave starts, or -1 if all have started.
@@ -202,9 +239,12 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "gun"))
 		"next_wave_now":
 			# The next wave starts this tick; all later waves move by the same amount.
-			var n := waves_started()
-			if n < waves.size():
-				wave_advance += wave_start_tick(n) - tick
+			if waves_begin_tick < 0 or tick < waves_begin_tick:
+				waves_begin_tick = tick  # skip the rest of the build phase / countdown
+			else:
+				var n := waves_started()
+				if n < waves.size():
+					wave_advance += wave_start_tick(n) - tick
 		"rotate":
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			var new_dir := posmod(cmd.dir, 4)
@@ -243,6 +283,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "gun") ->
 		return
 	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
 		return
+	if kind == SimGrid.Cell.FENCE:
+		fences_built += 1
+	elif kind == SimGrid.Cell.BELT:
+		belts_built += 1
 	_pay(cost_of(kind, tower_type))
 	grid.set_cell(c, kind)
 	var b: SimBuilding = null
@@ -417,7 +461,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
+	var parts: Array = [tick, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.METAL)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

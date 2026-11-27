@@ -51,6 +51,7 @@ func _init() -> void:
 	_test_rotate_belt()
 	_test_next_wave_now()
 	_test_belts_never_face_each_other()
+	_test_first_wave_triggers()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -656,3 +657,45 @@ func _test_belts_never_face_each_other() -> void:
 	w.queue_command({"type": "rotate", "cell": Vector2i(6, 5), "dir": W})
 	w.step()
 	_check((w.buildings[Vector2i(6, 5)] as SimBelt).dir == E, "rotating into a head-on pair is rejected")
+
+
+func _test_first_wave_triggers() -> void:
+	# Time: the countdown starts 5 s before the 3-minute mark and the wave comes at 3:00.
+	var w := SimWorld.new(40, 30)
+	for i in SimWaves.PREP_TICKS - SimWaves.COUNTDOWN_TICKS + 1:
+		w.step()
+	_check(w.waves_begin_tick == SimWaves.PREP_TICKS, "countdown starts by itself near 3 minutes")
+	_check(w.countdown_ticks() == SimWaves.COUNTDOWN_TICKS - 1, "5 s countdown")
+	# Fences: the tenth fence starts the countdown.
+	var f := SimWorld.new(40, 30)
+	for i in SimWaves.FENCES_TO_START:
+		f.queue_command({"type": "place_fence", "cell": Vector2i(20, 2 + i)})
+	f.step()
+	_check(f.waves_begin_tick == f.tick - 1 + SimWaves.COUNTDOWN_TICKS, "10 fences start the countdown")
+	var countdown_events := 0
+	for e in f.events:
+		if e.type == "countdown":
+			countdown_events += 1
+	_check(countdown_events == 1, "a countdown event tells the view to show 5-4-3-2-1")
+	# Belts.
+	var b := SimWorld.new(40, 30)
+	for i in SimWaves.BELTS_TO_START - 1:
+		b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(2 + i, 1), "dir": 0})
+	b.step()
+	_check(b.waves_begin_tick < 0, "19 belts are not enough")
+	b.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(30, 1), "dir": 0})
+	b.step()
+	_check(b.waves_begin_tick > 0, "the 20th belt starts the countdown")
+	# A tower with ammo.
+	var t := SimWorld.new(40, 30)
+	t.free_towers = true
+	t.queue_command({"type": "place_tower", "cell": Vector2i(10, 10)})
+	t.step()
+	_check(t.waves_begin_tick < 0, "an empty tower does not start the waves")
+	(t.towers[0] as SimTower).ammo = 1
+	t.step()
+	_check(t.waves_begin_tick > 0, "the first tower with ammo starts the countdown")
+	_check(t.spawned == 0, "no monsters during the countdown")
+	for i in SimWaves.COUNTDOWN_TICKS:
+		t.step()
+	_check(t.spawned == 1, "the first monster comes when the countdown ends")

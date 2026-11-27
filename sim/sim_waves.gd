@@ -1,13 +1,17 @@
 class_name SimWaves
 extends RefCounted
 ## Wave data and schedule. Waves arrive on a timer regardless of what the player does:
-## wave i starts at PREP_TICKS + i * WAVE_GAP_TICKS, and can therefore overlap
+## wave i starts at (first wave) + i * WAVE_GAP_TICKS, and can therefore overlap
 ## the previous wave if it has not been cleared.
 ##
 ## Each wave: {name, hp, speed (units/tick), count, interval (ticks between monsters)}.
 ## The look (color/size) is decided in the view based on the wave's index.
 
-const PREP_TICKS := 30 * 30      ## build time before the first wave (30 s at 30 ticks/s)
+const PREP_TICKS := 3 * 60 * 30  ## longest build time before the first wave (3 min at 30 ticks/s)
+const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
+## The first wave is also triggered early once the player is clearly ready:
+const FENCES_TO_START := 10
+const BELTS_TO_START := 20
 const WAVE_GAP_TICKS := 35 * 30  ## time between wave starts (35 s)
 
 

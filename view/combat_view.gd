@@ -55,6 +55,8 @@ func draw(alpha: float) -> void:
 ## Called with the events from each tick.
 func play_events(events: Array[Dictionary]) -> void:
 	for e in events:
+		if not e.has("pos"):
+			continue  # e.g. the countdown event, which has no place on the map
 		var p: Vector2 = Vector2(e.pos) / SimWorld.UNIT
 		var at := Vector3(p.x, 0.35, p.y)
 		match e.type:

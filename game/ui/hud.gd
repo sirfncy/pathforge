@@ -48,6 +48,9 @@ var _mode_label: Label
 var _toast: Label
 var _toast_time := 0.0
 var _wave_banner: Label
+var _count_label: Label     ## big "5, 4, 3, 2, 1" before the first wave
+var _coming_label: Label    ## "They are coming!"
+var _coming_time := 0.0
 var _wave_banner_time := 0.0
 var _last_wave := 0
 var _end_panel: PanelContainer
@@ -310,7 +313,12 @@ func _fill_info_overview() -> void:
 		else:
 			head.text = "Final wave"
 			line.text = "Hold the line!"
-		hint.text = hover_text if hover_text != "" else "Build mines on the nodes, run belts to a factory and on to your towers. Click a building to inspect it."
+		if hover_text != "":
+			hint.text = hover_text
+		elif _world.waves_started() == 0 and _world.countdown_ticks() < 0:
+			hint.text = "Take your time. The first wave comes after 3 minutes, or sooner once you have built %d fences, %d belts or loaded a tower with ammo." % [SimWaves.FENCES_TO_START, SimWaves.BELTS_TO_START]
+		else:
+			hint.text = "Build mines on the nodes, run belts to a factory and on to your towers. Click a building to inspect it."
 
 
 func _speed_word(speed: int) -> String:
@@ -679,6 +687,32 @@ func _build_overlays() -> void:
 	_wave_banner.modulate.a = 0.0
 	add_child(_wave_banner)
 
+	_count_label = Label.new()
+	_count_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_count_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_count_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_count_label.add_theme_font_size_override("font_size", 190)
+	_count_label.add_theme_constant_override("outline_size", 18)
+	_count_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_count_label.visible = false
+	add_child(_count_label)
+	_coming_label = Label.new()
+	_coming_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_coming_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_coming_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_coming_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_coming_label.text = "They are coming!"
+	_coming_label.add_theme_font_size_override("font_size", 84)
+	_coming_label.add_theme_constant_override("outline_size", 14)
+	_coming_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_coming_label.add_theme_color_override("font_color", UiTheme.BAD)
+	_coming_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coming_label.modulate.a = 0.0
+	add_child(_coming_label)
+
 	_end_panel = _center_panel()
 	var ev := VBoxContainer.new()
 	ev.add_theme_constant_override("separation", 14)
@@ -763,7 +797,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_wave_label.text = "Build phase" if started == 0 else "Wave %d/%d · %s" % [started, _world.waves.size(), _world.waves[started - 1].name]
 	var next := _world.ticks_to_next_wave()
 	if next >= 0:
-		_next_label.text = "%s in %d s" % [_world.waves[started].name, ceili(next / float(SimWorld.TICK_RATE))]
+		var secs := ceili(next / float(SimWorld.TICK_RATE))
+		_next_label.text = "%s in %s" % [_world.waves[started].name, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
 		_next_label.add_theme_color_override("font_color", UiTheme.BAD if next < 5 * SimWorld.TICK_RATE else UiTheme.TEXT_DIM)
 	else:
 		_next_label.text = "Final wave"
@@ -810,10 +845,27 @@ func refresh(state: Dictionary, delta: float) -> void:
 	# Toast and wave banner fade out.
 	_toast_time = maxf(_toast_time - delta, 0.0)
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
+	# Countdown before the first wave: big pulsing numbers, then "They are coming!".
+	var cd := _world.countdown_ticks()
+	_count_label.visible = cd > 0
+	if cd > 0:
+		var secs := ceili(cd / float(SimWorld.TICK_RATE))
+		_count_label.text = str(secs)
+		var frac := float(cd % SimWorld.TICK_RATE) / SimWorld.TICK_RATE  # 1 -> 0 during each second
+		_count_label.pivot_offset = _count_label.size / 2.0
+		_count_label.scale = Vector2.ONE * (1.0 + 0.35 * frac)
+		_count_label.modulate.a = 0.35 + 0.65 * frac
+		_count_label.add_theme_color_override("font_color", UiTheme.BAD if secs <= 2 else UiTheme.TEXT)
 	if started > _last_wave:
+		if _last_wave == 0:
+			_coming_time = 2.6
 		_last_wave = started
 		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
-		_wave_banner_time = 3.0
+		_wave_banner_time = 3.0 if started > 1 else 0.0
+	_coming_time = maxf(_coming_time - delta, 0.0)
+	_coming_label.modulate.a = clampf(_coming_time / 0.6, 0.0, 1.0)
+	_coming_label.pivot_offset = _coming_label.size / 2.0
+	_coming_label.scale = Vector2.ONE * (1.0 + 0.08 * (2.6 - _coming_time))
 	_wave_banner_time = maxf(_wave_banner_time - delta, 0.0)
 	_wave_banner.modulate.a = clampf(_wave_banner_time / 0.8, 0.0, 1.0)
 

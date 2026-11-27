@@ -21,6 +21,7 @@ var _hud: GameHud
 var _audio: GameAudio
 var _hover_cell: Variant = null
 var _overview := false
+var _last_countdown_sec := 0
 
 # Player mode: "none", "build" or "demolish".
 var _mode := "none"
@@ -234,6 +235,12 @@ func _process(delta: float) -> void:
 	_combat_view.draw(alpha)
 	_item_view.draw(alpha)
 	_grid_view.draw()
+	# A tick sound for every second of the countdown.
+	var cd := world.countdown_ticks()
+	var cd_sec := ceili(cd / float(SimWorld.TICK_RATE)) if cd > 0 else 0
+	if cd_sec != _last_countdown_sec and cd_sec > 0:
+		_audio.play("click")
+	_last_countdown_sec = cd_sec
 	_audio.set_music_state("wave" if world.waves_started() > 0 and not world.monsters.is_empty() else "build")
 
 	var p = _rig.mouse_ground_point()
