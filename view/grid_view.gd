@@ -936,9 +936,9 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		# Half a belt from the centre to that edge, running outward for outputs, inward for inputs.
 		var flow := d if kind == 1 else (d + 2) % 4
 		var stub := MeshInstance3D.new()
-		stub.mesh = _belt_meshes[BeltShapes.STRAIGHT]
-		var off := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.27
-		stub.transform = Transform3D(Basis(Vector3.UP, dir_yaw(flow)) * Basis.from_scale(Vector3(0.48, 1, 1)), off)
+		stub.mesh = _railless_belt()
+		var off := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.25
+		stub.transform = Transform3D(Basis(Vector3.UP, dir_yaw(flow)) * Basis.from_scale(Vector3(0.5, 1, 1)), off)
 		inner.add_child(stub)
 		if kind == 1:
 			var a := MeshInstance3D.new()
@@ -975,6 +975,18 @@ func splitter_mask(sp: SimSplitter) -> int:
 			kind = 1
 		mask |= kind << (d * 2)
 	return mask
+
+
+var _belt_no_rails: ArrayMesh
+
+
+## The straight belt without its side rails, so splitter stubs flow seamlessly into the
+## belts next to them.
+func _railless_belt() -> ArrayMesh:
+	if _belt_no_rails == null:
+		_belt_no_rails = (_belt_meshes[BeltShapes.STRAIGHT] as ArrayMesh).duplicate() as ArrayMesh
+		_belt_no_rails.surface_remove(2)  # surface 2 = the rails
+	return _belt_no_rails
 
 
 var _splitter_box: BoxMesh
