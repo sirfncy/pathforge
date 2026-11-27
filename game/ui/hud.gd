@@ -19,6 +19,7 @@ signal demolish_selected
 signal restart_pressed
 signal quit_pressed
 signal next_wave_pressed
+signal begin_pressed
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -57,6 +58,7 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _menu_panel: PanelContainer
 var _help_panel: PanelContainer
+var _intro_panel: PanelContainer
 
 
 func setup(world: SimWorld, thumbs: Thumbnails) -> void:
@@ -758,6 +760,72 @@ Mouse wheel  zoom        M  sound on/off        F10  menu"""
 	close.add_theme_font_size_override("font_size", 17)
 	hv.add_child(close)
 	_help_panel.add_child(hv)
+
+
+## Intro shown when a new game starts: how the game works, and a Begin button.
+func show_intro() -> void:
+	if _intro_panel == null:
+		_intro_panel = _center_panel()
+		var sb := UiTheme.panel_box(Color(0.03, 0.035, 0.04, 0.94))
+		sb.set_content_margin_all(32)
+		_intro_panel.add_theme_stylebox_override("panel", sb)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 14)
+		v.custom_minimum_size.x = 620
+		var title := _title("Hold the pass")
+		title.add_theme_font_size_override("font_size", 34)
+		v.add_child(title)
+		var sub := _small("The monsters will not stop. Your factory has to keep up.", UiTheme.TEXT_DIM)
+		sub.add_theme_font_size_override("font_size", 16)
+		v.add_child(sub)
+		var steps := [
+			["1", "Monsters walk from the red portal to the green one. Every monster that gets through costs a life – you have %d." % SimWorld.START_LIVES],
+			["2", "Make their path long. Fences, rocks and water force them to walk around – but the path can never be fully blocked."],
+			["3", "Build mines on the crystal and metal nodes and run belts to a factory. The factory turns minerals into ammo."],
+			["4", "Run belts from the factory to your towers. A tower holds 10 shots; the rest waits on the belt."],
+			["5", "Towers are paid with minerals stored in your factories. Choose what to build with B, rotate with R."],
+			["6", "The first wave comes after 3 minutes – or sooner, once you have built %d fences, %d belts or loaded a tower." % [SimWaves.FENCES_TO_START, SimWaves.BELTS_TO_START]],
+		]
+		for st in steps:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 14)
+			var num := Label.new()
+			num.text = st[0]
+			num.custom_minimum_size = Vector2(30, 0)
+			num.add_theme_font_size_override("font_size", 24)
+			num.add_theme_color_override("font_color", UiTheme.GOLD)
+			row.add_child(num)
+			var txt := Label.new()
+			txt.text = st[1]
+			txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			txt.custom_minimum_size.x = 560
+			txt.add_theme_font_size_override("font_size", 16)
+			row.add_child(txt)
+			v.add_child(row)
+		var begin := Button.new()
+		begin.text = "Begin"
+		begin.custom_minimum_size = Vector2(220, 52)
+		begin.add_theme_font_size_override("font_size", 22)
+		begin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var accent := UiTheme.panel_box(UiTheme.GOLD)
+		accent.set_content_margin_all(8)
+		begin.add_theme_stylebox_override("normal", accent)
+		var accent_hover := accent.duplicate() as StyleBoxFlat
+		accent_hover.bg_color = UiTheme.GOLD.lightened(0.15)
+		begin.add_theme_stylebox_override("hover", accent_hover)
+		begin.add_theme_color_override("font_color", Color(0.02, 0.05, 0.1))
+		begin.add_theme_color_override("font_hover_color", Color(0.02, 0.05, 0.1))
+		begin.focus_mode = Control.FOCUS_NONE
+		begin.pressed.connect(func():
+			_intro_panel.visible = false
+			begin_pressed.emit())
+		v.add_child(begin)
+		_intro_panel.add_child(v)
+	_intro_panel.visible = true
+
+
+func is_intro_open() -> bool:
+	return _intro_panel != null and _intro_panel.visible
 
 
 func _help_from_menu() -> void:

@@ -98,6 +98,14 @@ func _ready() -> void:
 	add_child(_rig)
 	if _overview:
 		_rig.camera.size = 36.0
+	# A new game starts paused behind the intro (dev scenes skip it).
+	var dev := false
+	for a in args:
+		if a.begins_with("--"):
+			dev = true
+	if not dev:
+		_paused = true
+		_hud.show_intro()
 	_audio.play_music("build")
 
 
@@ -122,6 +130,9 @@ func _connect_hud() -> void:
 	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
 	_hud.quit_pressed.connect(func(): get_tree().quit())
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.begin_pressed.connect(func():
+		_paused = false
+		_audio.play("click"))
 
 
 ## Test maze with two ready-made production chains (node -> mine -> belt -> factory -> belt -> tower).
@@ -216,7 +227,7 @@ func _setup_environment() -> void:
 
 func _process(delta: float) -> void:
 	var speed: int = SPEEDS[_speed_index]
-	if not _paused and not _hud.is_menu_open():
+	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open():
 		_accum += delta * speed
 	var ticks := 0
 	while _accum >= SimWorld.TICK_SECONDS and ticks < MAX_TICKS_PER_FRAME:
