@@ -136,3 +136,16 @@ static func apply_cursor() -> void:
 	_cursor_set = true
 	if ResourceLoader.exists("res://assets/ui/cursor.png"):
 		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(6, 4))  # the fingertip
+
+
+static var _axe := false
+
+## Demolish mode shows an axe instead of the gauntlet.
+static func set_demolish_cursor(on: bool) -> void:
+	if on == _axe or DisplayServer.get_name() == "headless":
+		return
+	_axe = on
+	if on and ResourceLoader.exists("res://assets/ui/cursor_axe.png"):
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor_axe.png"), Input.CURSOR_ARROW, Vector2(10, 10))
+	elif ResourceLoader.exists("res://assets/ui/cursor.png"):
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(6, 4))

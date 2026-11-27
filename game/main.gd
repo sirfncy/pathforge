@@ -452,6 +452,7 @@ func _process(delta: float) -> void:
 	if _build_id in ["belt", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	_grid_view.demolish_mode = _mode == "demolish"
+	GameSettings.set_demolish_cursor(_mode == "demolish")
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
