@@ -3,8 +3,8 @@ extends Control
 ## The Pathforge logo, drawn in code: a rust-orange cog with a winding path that runs
 ## through a gate in its middle, next to the name in DIN Condensed.
 
-const RUST := Color(0.86, 0.42, 0.18)
-const RUST_DARK := Color(0.42, 0.17, 0.07)
+const RUST := Color(0.82, 0.15, 0.12)       ## the game's red
+const RUST_DARK := Color(0.36, 0.05, 0.04)
 const STEEL := Color(0.85, 0.87, 0.9)
 
 var _name_label: Label

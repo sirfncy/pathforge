@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_demolish_refunds()
 	_test_armory_makes_special_ammo()
 	_test_academy_research()
 	_test_town_hall_removed_from_any_tile()
@@ -1050,3 +1051,20 @@ func _test_academy_research() -> void:
 	w.step()
 	_check(w.research.damage == 1 and t.damage > base_damage, "damage research makes towers hit harder")
 	_check(w.stock(SimBuilding.Item.WOOD) == 60 and w.stock(SimBuilding.Item.MINERAL) == 12, "research is paid from the storehouses")
+
+
+## Demolishing gives the materials back to the storehouses.
+func _test_demolish_refunds() -> void:
+	var w := _w(20, 11)
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(15, 2))
+	w.step()
+	w.free_towers = false
+	(w.buildings[Vector2i(15, 2)] as SimStorehouse).stored = {SimBuilding.Item.WOOD: 3, SimBuilding.Item.STONE: 1}
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 4), "tower": "arrow"})
+	w.queue_command({"type": "place_fence", "cell": Vector2i(10, 8)})
+	w.step()
+	_check(w.stock(SimBuilding.Item.WOOD) == 0 and w.stock(SimBuilding.Item.STONE) == 0, "both were paid for")
+	w.queue_command({"type": "remove", "cell": Vector2i(8, 4)})
+	w.queue_command({"type": "remove", "cell": Vector2i(10, 8)})
+	w.step()
+	_check(w.stock(SimBuilding.Item.WOOD) == 3 and w.stock(SimBuilding.Item.STONE) == 1, "demolishing refunds the tower and the wall")

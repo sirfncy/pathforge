@@ -7,6 +7,7 @@ const SPEED := 67  ## units per tick, about 2 cells/s
 
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
+var passed: int = 0    ## items handed on so far (for throughput stats; not part of the game state)
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
@@ -27,6 +28,7 @@ func tick(world: SimWorld) -> void:
 	if progress >= SimWorld.UNIT and push_front(world, item):
 		item = Item.NONE
 		progress = 0
+		passed += 1
 
 
 func state() -> Array:

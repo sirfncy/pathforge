@@ -130,6 +130,7 @@ func _ready() -> void:
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
+	_hud.camera = _rig.camera
 	if _overview:
 		_rig.camera.size = 36.0
 	# A new game starts paused behind the intro (dev scenes skip it).
@@ -294,8 +295,9 @@ func _setup_key_art_camera() -> void:
 	add_child(cam)
 	# Behind and above the near end of the path, looking along it toward the far end and the sky.
 	var along := (Vector3(far.x, 0, far.y) - Vector3(near.x, 0, near.y)).normalized()
-	cam.position = Vector3(near.x + 0.5, 0, near.y + 0.5) - along * 9.0 + Vector3(0, 7.5, 0)
-	cam.look_at(look_at_pt + Vector3(0, -1.0, 0), Vector3.UP)
+	# Steep enough that no horizon shows: the battle fills the whole picture.
+	cam.position = Vector3(near.x + 0.5, 0, near.y + 0.5) - along * 6.0 + Vector3(0, 13.0, 0)
+	cam.look_at(look_at_pt + Vector3(0, -2.0, 0), Vector3.UP)
 	cam.make_current()
 	# Low, orange back light from the far end for drama.
 	for child in get_children():

@@ -276,13 +276,14 @@ func setup(world: SimWorld) -> void:
 	_add_marker(world.spawn_cell, Color(1.0, 0.3, 0.2))
 	_add_marker(world.exit_cell, Color(0.3, 1.0, 0.5))
 
-	# The path the monsters take, as small glowing dots.
-	var dot := PlaneMesh.new()
-	dot.size = Vector2(0.18, 0.18)
+	# The path the monsters take, shown while building: a faint line of arrows toward the exit.
+	var dot := _arrow_mesh.duplicate() as Mesh
 	var dmat := StandardMaterial3D.new()
 	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.albedo_color = Color(1.0, 0.75, 0.3) * 1.8
-	dot.material = dmat
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.albedo_color = Color(1.0, 0.25, 0.2, 0.55)
+	dmat.no_depth_test = true
+	(dot as PrimitiveMesh).material = dmat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = dot
@@ -738,7 +739,8 @@ func draw() -> void:
 		if t == null or not is_instance_valid(weapon):
 			_tower_tops.erase(c)
 			continue
-		var empty := t.ammo <= 0 and not _world.infinite_ammo
+		var empty := not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0
+		_empty_warning(c, empty)
 		if weapon.get_meta("empty", false) != empty:
 			weapon.set_meta("empty", empty)
 			Models.overlay(weapon, _tower_empty_mat if empty else null)
@@ -1204,6 +1206,33 @@ func _make_factory(recipe: String) -> Node3D:
 
 
 var _port_mats := {}
+var _warn_labels := {}  # tower cell -> Label3D "!" shown while the tower is out of ammo
+
+
+## A pulsing red "!" above a tower that has run out of ammo.
+func _empty_warning(c: Vector2i, on: bool) -> void:
+	var l: Label3D = _warn_labels.get(c)
+	if l == null:
+		if not on:
+			return
+		l = Label3D.new()
+		l.text = "!"
+		l.font_size = 96
+		l.outline_size = 18
+		l.modulate = Color(1.0, 0.2, 0.15)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.pixel_size = 0.006
+		l.position = cell_to_world(c) + Vector3(0, 2.6, 0)
+		add_child(l)
+		_warn_labels[c] = l
+	l.visible = on
+	if on:
+		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
+	if not on or not _world.buildings.has(c):
+		if not _world.buildings.has(c):
+			l.queue_free()
+			_warn_labels.erase(c)
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
@@ -1387,7 +1416,11 @@ func _rebuild_path() -> void:
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
 	for i in path.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), cell_to_world(path[i]) + Vector3(0, 0.02, 0)))
+		var nxt: Vector2i = path[mini(i + 1, path.size() - 1)]
+		var d := SimBuilding.DIRS.find(nxt - path[i])
+		var yaw := dir_yaw(d) if d >= 0 else 0.0
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.7),
+			cell_to_world(path[i]) + Vector3(0, 0.06, 0)))
 
 
 ## The terrain mask: path in the red channel, mineral in green, metal in blue.

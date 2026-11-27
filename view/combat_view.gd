@@ -76,7 +76,13 @@ func play_events(events: Array[Dictionary]) -> void:
 		var at := Vector3(p.x, 0.35, p.y)
 		match e.type:
 			"kill":
-				_burst(at, Color(1.0, 0.35, 0.1) * 4.0, 40, 3.0)
+				var wname: String = _world.waves[e.wave].name if e.has("wave") and e.wave < _world.waves.size() else ""
+				if wname in SPECTRAL:
+					# Spirits don't bleed: they fall apart in a puff of ash.
+					_burst(at, Color(0.55, 0.55, 0.58) * 1.5, 50, 2.2)
+				else:
+					_burst(at, Color(0.55, 0.02, 0.02) * 1.6, 45, 2.6)
+					_splat(Vector3(at.x, 0.02, at.z), e.id)
 			"splash":
 				var r: float = e.radius / float(SimWorld.UNIT)
 				_burst(at, Color(1.0, 0.45, 0.15) * 5.0, 50, r * 4.0)
@@ -91,6 +97,33 @@ func play_events(events: Array[Dictionary]) -> void:
 			"level_up":
 				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 40, 2.5)
 				_float_text(at + Vector3(0, 1.8, 0), "LEVEL %d" % e.level, Color(1.0, 0.82, 0.35))
+
+
+## Monsters that leave ash instead of blood.
+const SPECTRAL := ["Wraith", "Phantom", "Shade"]
+const SPLAT_SECONDS := 12.0
+var _splat_mesh: QuadMesh
+
+
+## A pool of blood on the ground that slowly fades away.
+func _splat(at: Vector3, seed_id: int) -> void:
+	if _splat_mesh == null:
+		_splat_mesh = QuadMesh.new()
+		_splat_mesh.size = Vector2(0.75, 0.75)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://view/shaders/blood_splat.gdshader")
+		_splat_mesh.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = _splat_mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var size := 0.7 + (seed_id % 7) * 0.08
+	mi.transform = Transform3D(Basis(Vector3.UP, seed_id * 1.7) * Basis(Vector3.RIGHT, -PI / 2.0) * Basis.from_scale(Vector3.ONE * size), at)
+	mi.set_instance_shader_parameter("seed", float(seed_id % 97))
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_interval(SPLAT_SECONDS * 0.6)
+	tw.tween_property(mi, "transparency", 1.0, SPLAT_SECONDS * 0.4)
+	tw.tween_callback(mi.queue_free)
 
 
 func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:

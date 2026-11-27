@@ -178,3 +178,8 @@ Mac first. Single player now, multiplayer later.
   (Warlord, Overlord) that cost 5 and 10 lives if they get through. Bigger splash radii.
   Hotkeys 1–4 open the categories (Production, Logistics, Defense, Special). New belts only
   join a line's start if nothing feeds it, so parallel lines can be laid side by side.
+- **Feedback pass (2026-11-27):** monsters bleed (a fading blood pool) or crumble to ash
+  (spirits); while building, the monsters' path shows as faint red arrows; demolishing refunds
+  the full cost (incl. upgrades) into the storehouses; belt panels show flow per minute and
+  time standing still, mines their idle time; towers out of ammo get a pulsing "!" and, when off
+  screen, a red marker at the screen edge. The game's accent colour is red (logo, hover, text).

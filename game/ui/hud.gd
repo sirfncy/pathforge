@@ -34,6 +34,8 @@ var _thumbs: Thumbnails
 var _next_label: Label
 var _res := {}   # key -> {"icon": TextureRect, "label": Label}
 var _fps_label: Label
+var camera: Camera3D        ## set by main; used to place markers for towers off screen
+var _edge_marks: Control    ## red markers at the screen edge pointing to empty towers
 
 # Bottom section
 var _info_panel: PanelContainer
@@ -89,6 +91,11 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_hotbar()
 	_build_window_panel()
 	_build_overlays()
+	_edge_marks = Control.new()
+	_edge_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_edge_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge_marks.draw.connect(_draw_edge_marks)
+	add_child(_edge_marks)
 	thumbs.ready_all.connect(_on_icons_ready)
 
 
@@ -96,6 +103,25 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 func is_mouse_over_ui() -> bool:
 	var hovered := get_viewport().gui_get_hovered_control()
 	return hovered != null and hovered != self
+
+
+## Towers without ammo that are off screen get a red arrow at the nearest screen edge.
+func _draw_edge_marks() -> void:
+	if camera == null or _world.infinite_ammo:
+		return
+	var rect := _edge_marks.get_rect().grow(-28.0)
+	var center := rect.get_center()
+	var col := Color(1.0, 0.22, 0.16, 0.6 + 0.4 * sin(Time.get_ticks_msec() / 150.0))
+	for t in _world.towers:
+		if t.has_ammo() or t.construction > 0:
+			continue
+		var p := camera.unproject_position(Vector3(t.cell.x + 0.5, 1.0, t.cell.y + 0.5)) / get_viewport().get_canvas_transform().get_scale()
+		if rect.has_point(p):
+			continue
+		var dir := (p - center).normalized()
+		var edge := Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y))
+		var side := dir.orthogonal()
+		_edge_marks.draw_colored_polygon(PackedVector2Array([edge + dir * 14.0, edge - dir * 8.0 + side * 11.0, edge - dir * 8.0 - side * 11.0]), col)
 
 
 func show_toast(text: String, bad := true) -> void:
@@ -435,12 +461,30 @@ func _fill_info_building(cell: Vector2i) -> void:
 				sl.text = "Next out: %s · Holding: %s" % [["east", "south", "west", "north"][sp.next_out],
 					BuildCatalog.ITEM_NAMES.get(sp.item, "nothing") if sp.item != SimBuilding.Item.NONE else "nothing"]
 	elif b is SimBelt:
-		var l := _small("")
+		# Throughput and how often the belt stands still (smoothed over the last ~10 s).
+		var l := _small("", UiTheme.TEXT)
+		var flow_l := _small("")
 		_info_box.add_child(l)
+		_info_box.add_child(flow_l)
+		var st := {"passed": -1, "t": 0.0, "rate": 0.0, "stall": 0.0}
 		_info_refresh = func(_h: String) -> void:
 			var belt := _world.buildings.get(cell) as SimBelt
-			if belt != null:
-				l.text = "Carrying: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "nothing") if belt.item != SimBuilding.Item.NONE else "nothing")
+			if belt == null:
+				return
+			l.text = "Carrying: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "nothing") if belt.item != SimBuilding.Item.NONE else "nothing")
+			var dt := get_process_delta_time()
+			if st.passed < 0:
+				st.passed = belt.passed
+			st.t += dt
+			if st.t >= 1.0:  # sample once a second
+				var per_min: float = (belt.passed - st.passed) * 60.0 / st.t
+				st.rate = lerpf(st.rate, per_min, 0.3)
+				st.passed = belt.passed
+				st.t = 0.0
+			var stuck: bool = belt.item != SimBuilding.Item.NONE and belt.progress >= SimWorld.UNIT
+			st.stall = lerpf(st.stall, 1.0 if stuck else 0.0, clampf(dt / 10.0, 0.0, 1.0))
+			flow_l.text = "Flow %.0f items / min  ·  standing still %d %% of the time" % [st.rate, roundi(st.stall * 100.0)]
+			flow_l.add_theme_color_override("font_color", UiTheme.BAD if st.stall > 0.5 else UiTheme.TEXT_DIM)
 
 
 ## Factory like in Satisfactory: recipe choice on top, inputs on the left, product on the right.
@@ -866,6 +910,7 @@ func _fill_miner(m: SimMiner) -> void:
 	_info_box.add_child(row)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
+	var mst := {"idle": 0.0}  # share of time the mine stands idle because its storage is full
 	_info_refresh = func(_h: String) -> void:
 		var mn := _world.buildings.get(cell) as SimMiner
 		if mn == null:
@@ -874,6 +919,9 @@ func _fill_miner(m: SimMiner) -> void:
 			if c is Button:
 				(c as Button).disabled = not _world.can_pay(mn.upgrade_cost())
 		buf.text = "Stored: %d / %d" % [mn.buffer, SimMiner.BUFFER_MAX]
+		var full: bool = mn.buffer >= SimMiner.BUFFER_MAX
+		mst.idle = lerpf(mst.idle, 1.0 if full else 0.0, clampf(get_process_delta_time() / 10.0, 0.0, 1.0))
+		buf.text += "  ·  idle %d %% of the time" % roundi(mst.idle * 100.0)
 		warn.text = "Storage full – nothing accepts items in front of the mine." if mn.buffer >= SimMiner.BUFFER_MAX else ""
 
 
@@ -1486,6 +1534,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_res.item_stone.label.text = str(_world.stock(SimBuilding.Item.STONE))
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+	_edge_marks.queue_redraw()
 
 	match state.mode:
 		"build":

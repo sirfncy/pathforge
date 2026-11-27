@@ -225,6 +225,44 @@ func _pay(cost: Dictionary) -> void:
 				amount -= take
 
 
+## Demolishing gives back everything the building cost: its build cost and any upgrades.
+## The materials go into the storehouses (as far as they have room).
+func _refund_building(c: Vector2i) -> void:
+	if not grid.in_bounds(c) or grid.is_terrain(c):
+		return
+	var b := building_at(c)
+	var refund := {}
+	if b is SimTower:
+		var base: String = SimTowerTypes.TYPES[b.type].get("base", b.type)
+		_add_cost(refund, cost_of(SimGrid.Cell.TOWER, base))
+		if b.type != base:
+			_add_cost(refund, upgrade_cost(b.type))
+	elif b is SimMiner:
+		if b.level >= 2:
+			_add_cost(refund, b.upgrade_cost())
+	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
+		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
+	_deposit(refund)
+
+
+static func _add_cost(into: Dictionary, cost: Dictionary) -> void:
+	for item in cost:
+		into[item] = into.get(item, 0) + cost[item]
+
+
+## Puts materials into the storehouses, filling them in build order.
+func _deposit(items: Dictionary) -> void:
+	for item in items:
+		var left: int = items[item]
+		for b in buildings.values():
+			if left <= 0:
+				break
+			if b is SimStorehouse and item in SimStorehouse.ACCEPTS:
+				var put := mini(SimStorehouse.CAPACITY - b.stock(item), left)
+				b.stored[item] = b.stock(item) + put
+				left -= put
+
+
 static func cell_center(c: Vector2i) -> Vector2i:
 	return c * UNIT + Vector2i(UNIT / 2, UNIT / 2)
 
@@ -408,6 +446,7 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
+			_refund_building(c)
 			var big := building_at(c) if grid.in_bounds(c) else null
 			if big != null and big.footprint().size() > 1:
 				for f in big.footprint():
@@ -662,7 +701,7 @@ func _remove_dead() -> void:
 			alive.append(m)
 		else:
 			killed += 1
-			events.append({"type": "kill", "pos": m.pos, "id": m.id})
+			events.append({"type": "kill", "pos": m.pos, "id": m.id, "wave": m.wave})
 	monsters = alive
 
 

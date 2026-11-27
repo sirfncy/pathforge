@@ -7,7 +7,7 @@ extends RefCounted
 ## The constant names are kept from the earlier theme so the HUD code does not change:
 ## GOLD is now the accent colour and GOLD_DIM a subtle hairline.
 
-const GOLD := Color(0.29, 0.66, 1.0)          ## accent (#4aa8ff)
+const GOLD := Color(0.88, 0.2, 0.17)          ## accent: the game's red (#e0332b)
 const GOLD_DIM := Color(1, 1, 1, 0.12)        ## hairlines and subtle frames
 const TEXT := Color(0.93, 0.95, 0.97)
 const TEXT_DIM := Color(0.6, 0.64, 0.69)
