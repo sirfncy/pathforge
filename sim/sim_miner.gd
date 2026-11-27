@@ -5,19 +5,31 @@ extends SimBuilding
 ## Its rotation does not matter. Outputs take turns (round robin) so several belts share
 ## the output fairly, and the order is deterministic.
 
-const INTERVAL := 45   ## ticks per mineral = 40 per minute
-const BUFFER_MAX := 5
+const INTERVAL := 45   ## ticks per item at level 1 = 40 per minute
+const INTERVAL_L2 := 30  ## level 2 = 60 per minute
+const BUFFER_MAX := 20
+## Cost of upgrading to level 2: harvesters pay wood, mines pay stone.
+const UPGRADE_COST := 40
 
 var buffer: int = 0
 var item: int = Item.MINERAL  ## set from the node when the miner is built
 var timer: int = 0
+var level: int = 1
 var next_side: int = 0         ## which side gets the next item first (0..3, index in DIRS)
+
+
+func interval() -> int:
+	return INTERVAL_L2 if level >= 2 else INTERVAL
+
+
+func upgrade_cost() -> Dictionary:
+	return {Item.WOOD if self is SimHarvester else Item.STONE: UPGRADE_COST}
 
 
 func tick(world: SimWorld) -> void:
 	if buffer < BUFFER_MAX:
 		timer += 1
-		if timer >= INTERVAL:
+		if timer >= interval():
 			timer = 0
 			buffer += 1
 	if buffer <= 0:
@@ -32,4 +44,4 @@ func tick(world: SimWorld) -> void:
 
 
 func state() -> Array:
-	return [id, cell, dir, item, buffer, timer, next_side]
+	return [id, cell, dir, item, buffer, timer, next_side, level]

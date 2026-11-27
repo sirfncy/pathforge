@@ -26,7 +26,7 @@ const TYPES := {
 		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone).",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.BOULDER,
-		"range": 4000, "damage": 45, "cooldown": 50, "projectile_speed": 180, "splash": 1300,
+		"range": 4000, "damage": 45, "cooldown": 50, "projectile_speed": 180, "splash": 1700,
 	},
 	# Upgrades of the arrow tower.
 	"sniper": {
@@ -49,13 +49,13 @@ const TYPES := {
 		"desc": "Hurls huge boulders across the map. Slow, devastating.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
 		"ammo_item": SimBuilding.Item.BOULDER,
-		"range": 7500, "damage": 120, "cooldown": 110, "projectile_speed": 150, "splash": 1800,
+		"range": 7500, "damage": 120, "cooldown": 110, "projectile_speed": 150, "splash": 2200,
 	},
 	"rockfall": {
 		"name": "Rockfall Tower", "base": "splash", "upgrades": [],
 		"desc": "Short range, but each boulder shatters over a wide area.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
 		"ammo_item": SimBuilding.Item.BOULDER,
-		"range": 3000, "damage": 60, "cooldown": 40, "projectile_speed": 220, "splash": 2300,
+		"range": 3000, "damage": 60, "cooldown": 40, "projectile_speed": 220, "splash": 2800,
 	},
 }

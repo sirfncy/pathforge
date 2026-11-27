@@ -21,6 +21,10 @@ var _range_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
 var _build_tower: String = "arrow"
 var _gun_range: float
+var demolish_mode := false   ## set by main: the building under the mouse turns red
+var _red_node: Node3D        ## building currently tinted red for demolishing
+var _red_mat: StandardMaterial3D
+var _hole_mat: StandardMaterial3D
 var _cannon_top_mesh: SphereMesh
 var _cannon_base_mesh: CylinderMesh
 var _build_dir: int = 0
@@ -595,7 +599,30 @@ static func is_directional(kind: int) -> bool:
 	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY, SimGrid.Cell.SPLITTER]  # mines and storehouses work on every side
 
 
+## In demolish mode the whole building under the mouse turns red.
+func _update_demolish_highlight(c: Variant) -> void:
+	var target: Node3D = null
+	if demolish_mode and c != null and _world.grid.in_bounds(c):
+		var b := _world.building_at(c)
+		var at: Vector2i = b.cell if b != null else c
+		if _world.grid.get_cell(at) != SimGrid.Cell.EMPTY and not _world.grid.is_terrain(at):
+			target = _cell_nodes.get(at)
+	if target == _red_node:
+		return
+	if _red_node != null and is_instance_valid(_red_node):
+		Models.overlay(_red_node, null)
+	_red_node = target
+	if _red_node != null:
+		if _red_mat == null:
+			_red_mat = StandardMaterial3D.new()
+			_red_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_red_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_red_mat.albedo_color = Color(1.0, 0.12, 0.08, 0.6)
+		Models.overlay(_red_node, _red_mat)
+
+
 func set_hover(c: Variant) -> void:
+	_update_demolish_highlight(c)
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
 		_ghost_arrow.visible = false
@@ -720,7 +747,7 @@ func draw() -> void:
 			if best == null or rem < best_rem:
 				best = m
 				best_rem = rem
-		if best != null:
+		if best != null and (t.has_ammo() or _world.infinite_ammo):  # no ammo: the weapon stays still
 			var dir := Vector2(best.pos - origin)
 			var target_yaw := atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET
 			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 0.25)
@@ -766,6 +793,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
 				_tower_tops[c] = t.get_meta("weapon")
+				_add_intake_holes(t, [0, 1, 2, 3], 0.4)
 			return t
 		SimGrid.Cell.BELT:
 			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
@@ -983,7 +1011,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	root.add_child(inner)
 	if _splitter_box == null:
 		_splitter_box = BoxMesh.new()
-		_splitter_box.size = Vector3(0.6, 0.34, 0.6)
+		_splitter_box.size = Vector3(0.64, 0.24, 0.64)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
 		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.6)
 	var mask := splitter_mask(sp) if sp != null else 0x15  # preview: in from the west... out the rest
@@ -1004,12 +1032,19 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 			var a := MeshInstance3D.new()
 			a.mesh = _arrow_mesh
 			a.material_override = _splitter_arrow_mat
-			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.8),
+			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.25),
 				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.36 + Vector3(0, 0.49, 0))
 			inner.add_child(a)
+	var tunnel := MeshInstance3D.new()  # dark inside of the housing: items vanish into it
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.56, 0.2, 0.56)
+	tunnel.mesh = tm
+	tunnel.material_override = _hole()
+	tunnel.position.y = 0.22
+	inner.add_child(tunnel)
 	var box := MeshInstance3D.new()
 	box.mesh = _splitter_box
-	box.position.y = 0.3  # raised: items run in underneath and come out the other side
+	box.position.y = 0.42  # raised: items run in underneath and come out the other side
 	inner.add_child(box)
 	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 		var post := MeshInstance3D.new()  # corner posts carry the housing over the belt
@@ -1124,7 +1159,7 @@ func _make_factory(recipe: String) -> Node3D:
 	var out_arrow := MeshInstance3D.new()
 	out_arrow.mesh = _arrow_mesh
 	out_arrow.material_override = _port_mats.out
-	out_arrow.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1), Vector3(0.56, 0.22, 0))
+	out_arrow.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.7), Vector3(0.6, 0.24, 0))
 	root.add_child(out_arrow)
 	# Inputs (back and sides): a hopper at the back and small blue arrows pointing in.
 	var hopper := MeshInstance3D.new()
@@ -1136,18 +1171,40 @@ func _make_factory(recipe: String) -> Node3D:
 	hopper.material_override = _port_mats.chute
 	hopper.position = Vector3(-0.42, 0.5, 0)
 	root.add_child(hopper)
+	_add_intake_holes(root, [2], 0.44)  # local -X: the input at the back
 	for side in [Vector2(-1, 0)]:  # the single input port, at the back
 		var a := MeshInstance3D.new()
 		a.mesh = _arrow_mesh
 		a.material_override = _port_mats["in"]
 		var yaw := atan2(side.y, -side.x)  # point from that side toward the centre
-		a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.75),
-			Vector3(side.x * 0.56, 0.22, side.y * 0.56))
+		a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.4),
+			Vector3(side.x * 0.6, 0.24, side.y * 0.6))
 		root.add_child(a)
 	return root
 
 
 var _port_mats := {}
+
+
+func _hole() -> StandardMaterial3D:
+	if _hole_mat == null:
+		_hole_mat = StandardMaterial3D.new()
+		_hole_mat.albedo_color = Color(0.02, 0.02, 0.02)
+		_hole_mat.roughness = 1.0
+	return _hole_mat
+
+
+## Dark openings low on the given sides (DIRS indices), where belts deliver into a building.
+func _add_intake_holes(node: Node3D, sides: Array, dist: float) -> void:
+	var m := BoxMesh.new()
+	m.size = Vector3(0.08, 0.17, 0.3)
+	for d in sides:
+		var hole := MeshInstance3D.new()
+		hole.mesh = m
+		hole.material_override = _hole()
+		var v := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+		hole.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)), v * dist + Vector3(0, 0.1, 0))
+		node.add_child(hole)
 
 
 ## Armory: two dark stone halls side by side (the second tile is local +Z), a mineral-blue
@@ -1183,7 +1240,7 @@ func _make_armory(recipe: String) -> Node3D:
 	var a := MeshInstance3D.new()
 	a.mesh = _arrow_mesh
 	a.material_override = _port_mats["in"]
-	a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.75), Vector3(-0.56, 0.22, 1.0))
+	a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.4), Vector3(-0.6, 0.24, 1.0))
 	root.add_child(a)
 	var glow := _mat(Color(0.35, 0.7, 1.0), 2.5)
 	for z in [0.0, 1.0]:

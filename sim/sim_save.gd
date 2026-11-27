@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 7  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo
+const FORMAT_VERSION := 8  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -20,7 +20,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
-			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
 			e.merge({"kind": "academy"})
 		elif b is SimTownHall:
@@ -110,6 +110,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.buffer = e.buffer
 				m.timer = e.timer
 				m.next_side = e.get("next_side", 0)
+				m.level = e.level
 				b = m
 			"town_hall":
 				b = SimTownHall.new(e.id, e.cell, e.dir)

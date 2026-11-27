@@ -49,6 +49,7 @@ static func save_settings() -> void:
 static func apply(tree: SceneTree) -> void:
 	load_settings()
 	apply_graphics(tree)
+	apply_cursor()  # uses assets/ui/cursor.png when present (e.g. from Kenney's Cursor Pack)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			# Developer runs (renders, demos): a plain window so --resolution is exact.
@@ -124,3 +125,14 @@ static func apply_graphics(tree: SceneTree) -> void:
 
 static func _on_window_resized(tree: SceneTree) -> void:
 	apply_graphics(tree)
+
+
+static var _cursor_set := false
+
+## The game's mouse pointer: assets/ui/cursor.png if it exists, otherwise the system pointer.
+static func apply_cursor() -> void:
+	if _cursor_set or DisplayServer.get_name() == "headless":
+		return
+	_cursor_set = true
+	if ResourceLoader.exists("res://assets/ui/cursor.png"):
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(2, 2))

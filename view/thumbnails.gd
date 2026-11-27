@@ -80,7 +80,7 @@ func generate(grid_view: GridView) -> void:
 	for job in jobs:
 		var node: Node3D = job[1]
 		_stage.add_child(node)
-		_frame(node)
+		_frame(node, ICON_ZOOM.get(job[0], 1.0))
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
@@ -98,7 +98,11 @@ func _item(model: String, tint: Color) -> Node3D:
 
 
 ## Place the camera at an angle from above so the model fills the image.
-func _frame(node: Node3D) -> void:
+## Icons that read too small (or off centre) get zoomed in a little.
+const ICON_ZOOM := {"harvester": 0.72, "armory": 0.85, "town_hall": 0.9}
+
+
+func _frame(node: Node3D, zoom := 1.0) -> void:
 	var box := AABB()
 	var first := true
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
@@ -109,7 +113,7 @@ func _frame(node: Node3D) -> void:
 		first = false
 	var center := box.get_center()
 	var radius := box.size.length() * 0.5
-	_camera.size = radius * 2.1
+	_camera.size = radius * 2.1 * zoom
 	var dir := Vector3(1.0, 0.9, 1.2).normalized()
 	_camera.position = center + dir * 10.0
 	_camera.look_at(center, Vector3.UP)

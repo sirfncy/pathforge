@@ -25,6 +25,7 @@ signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
 signal research_chosen(stat: String)
+signal miner_upgrade(cell: Vector2i)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -293,6 +294,10 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 	if selected != null and _world.grid.in_bounds(selected) and _world.grid.get_cell(selected) != SimGrid.Cell.EMPTY:
 		var b: SimBuilding = _world.buildings.get(selected)
 		key = "%s:%s:%s" % [selected, BuildCatalog.id_for(_world, selected), b.recipe if b is SimFactory else ""]
+		if b != null and b.construction > 0:
+			key += ":building"
+		if b is SimMiner:
+			key += ":L%d" % b.level
 		if b is SimTower:
 			key += ":%d:%d" % [b.level(), _world.tier]
 		elif b is SimTownHall:
@@ -300,7 +305,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
-		_info_panel.custom_minimum_size = Vector2(0, 70) if key == "none" else Vector2(470, 180)
+		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else Vector2(470, 180)
 		_info_box.alignment = BoxContainer.ALIGNMENT_CENTER if key == "none" else BoxContainer.ALIGNMENT_BEGIN
 		# Shrink or grow from the bottom-left corner, keeping the same 10 px margin.
 		_info_panel.offset_top = _info_panel.offset_bottom
@@ -318,8 +323,8 @@ func _fill_info_overview() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	var lives := _stat_chip("♥", Color(0.95, 0.3, 0.3), "lives left")
-	var kills := _stat_chip("☠", UiTheme.TEXT_DIM, "slain")
+	var lives := _stat_chip("♥", Color(0.95, 0.3, 0.3), "")
+	var kills := _stat_chip("☠", UiTheme.TEXT_DIM, "")
 	row.add_child(lives[0])
 	row.add_child(kills[0])
 	_info_box.add_child(row)
@@ -343,12 +348,15 @@ func _stat_chip(symbol: String, color: Color, caption: String) -> Array:
 	var sym := Label.new()
 	sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sym.text = symbol
-	sym.add_theme_font_size_override("font_size", 22)
+	sym.add_theme_font_size_override("font_size", 18)
 	sym.add_theme_color_override("font_color", color)
 	box.add_child(sym)
 	var n := _title("0")
+	n.add_theme_font_size_override("font_size", 20)
 	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(n)
+	if caption == "":
+		return [box, n]
 	var cap := _small(caption)
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(cap)
@@ -397,6 +405,22 @@ func _fill_info_building(cell: Vector2i) -> void:
 	header.add_child(demolish)
 	_info_box.add_child(header)
 
+	if b != null and b.construction > 0:
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(300, 16)
+		bar.max_value = maxi(b.construction_total, 1)
+		bar.show_percentage = false
+		var lab := _small("", UiTheme.TEXT)
+		_info_box.add_child(_small("Under construction", UiTheme.GOLD))
+		_info_box.add_child(bar)
+		_info_box.add_child(lab)
+		_info_refresh = func(_h: String) -> void:
+			var bb: SimBuilding = _world.buildings.get(cell)
+			if bb == null:
+				return
+			bar.value = bb.construction_total - bb.construction
+			lab.text = "%d %%  ·  %.1f s left" % [roundi(100.0 * bar.value / bar.max_value), bb.construction / float(SimWorld.TICK_RATE)]
+		return
 	if b is SimFactory:
 		_fill_factory(cell, b)
 	elif b is SimTower:
@@ -832,8 +856,17 @@ func _fill_miner(m: SimMiner) -> void:
 	row.add_theme_constant_override("separation", 10)
 	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[m.item], 40))
 	var col := VBoxContainer.new()
-	col.add_child(_small("Mining %s · %d / min" % [BuildCatalog.ITEM_NAMES[m.item].to_lower(),
-		60 * SimWorld.TICK_RATE / SimMiner.INTERVAL], UiTheme.TEXT))
+	col.add_child(_small("Level %d · %s %d / min" % [m.level, BuildCatalog.ITEM_NAMES[m.item].to_lower(),
+		60 * SimWorld.TICK_RATE / m.interval()], UiTheme.TEXT))
+	if m.level < 2:
+		var cost := m.upgrade_cost()
+		var item: int = cost.keys()[0]
+		var up := Button.new()
+		up.text = "▲ Level 2: %d / min  (%d %s)" % [60 * SimWorld.TICK_RATE / SimMiner.INTERVAL_L2, cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()]
+		up.focus_mode = Control.FOCUS_NONE
+		up.add_theme_font_size_override("font_size", 13)
+		up.pressed.connect(func(): miner_upgrade.emit(cell))
+		col.add_child(up)
 	var buf := _small("")
 	col.add_child(buf)
 	row.add_child(col)
@@ -844,6 +877,9 @@ func _fill_miner(m: SimMiner) -> void:
 		var mn := _world.buildings.get(cell) as SimMiner
 		if mn == null:
 			return
+		for c in col.get_children():
+			if c is Button:
+				(c as Button).disabled = not _world.can_pay(mn.upgrade_cost())
 		buf.text = "Stored: %d / %d" % [mn.buffer, SimMiner.BUFFER_MAX]
 		warn.text = "Storage full – nothing accepts items in front of the mine." if mn.buffer >= SimMiner.BUFFER_MAX else ""
 
@@ -915,7 +951,7 @@ func _build_hotbar() -> void:
 	bar.add_child(row)
 	for i in BuildCatalog.CATEGORIES.size():
 		var cat: String = BuildCatalog.CATEGORIES[i]
-		var b := _slot_button("", "", cat, cat.to_lower())
+		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
 		b.custom_minimum_size = Vector2(76, 60)
 		b.pressed.connect(func(): open_category(cat))
 		_cat_btns[cat] = b
@@ -991,7 +1027,7 @@ func open_category(cat: String) -> void:
 	var entries := BuildCatalog.in_category(cat)
 	for i in entries.size():
 		var e: Dictionary = entries[i]
-		var b := _slot_button(e.id, str(i + 1), e.name)
+		var b := _slot_button(e.id, "", e.name)
 		var id: String = e.id
 		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
@@ -1421,7 +1457,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
 	if next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
-		_next_label.text = "%s in %s" % [_world.waves[started].name, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
+		var wv: Dictionary = _world.waves[started]
+		var who: String = wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
+		_next_label.text = "%s in %s" % [who, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
 		_next_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_next_label.text = "Final wave"

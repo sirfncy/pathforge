@@ -31,7 +31,7 @@ const ENTRIES: Array[Dictionary] = [
 ]
 
 ## Build menu sections, in order.
-const CATEGORIES: Array[String] = ["Logistics", "Production", "Defense", "Special"]
+const CATEGORIES: Array[String] = ["Production", "Logistics", "Defense", "Special"]
 ## The hotkey bar at the bottom shows the categories (keys 1–4); picking one opens a row
 ## with its buildings above the bar.
 const CATEGORY_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]

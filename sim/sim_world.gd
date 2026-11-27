@@ -116,7 +116,13 @@ func minerals() -> int:
 
 
 ## Cost as {item: count}. Building is free (towers included); upgrades cost minerals.
-func cost_of(_kind: int, _tower_type: String = "arrow") -> Dictionary:
+## Build cost: walls and towers cost stone (and wood); everything else is free.
+func cost_of(kind: int, _tower_type: String = "arrow") -> Dictionary:
+	if free_towers:
+		return {}
+	match kind:
+		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
+		SimGrid.Cell.TOWER: return {SimBuilding.Item.STONE: 3, SimBuilding.Item.WOOD: 1}
 	return {}
 
 
@@ -368,6 +374,11 @@ func _apply(cmd: Dictionary) -> void:
 					research[stat] = lvl + 1
 					for t in towers:
 						t.recompute()
+		"upgrade_miner":
+			var mu: SimBuilding = buildings.get(cmd.cell)
+			if mu is SimMiner and mu.level < 2 and can_pay(mu.upgrade_cost()):
+				_pay(mu.upgrade_cost())
+				mu.level = 2
 		"tier_up":
 			var tc := next_tier_cost()
 			if has_town_hall() and tier < SimTownHall.MAX_TIER and not tc.is_empty() and can_pay(tc):
@@ -545,7 +556,7 @@ func _move_monsters() -> void:
 		m.update_pos()
 		if done:
 			leaked += 1
-			lives = maxi(lives - 1, 0)
+			lives = maxi(lives - waves[m.wave].get("lives", 1) if m.wave < waves.size() else lives - 1, 0)  # a boss costs more
 			events.append({"type": "leak", "pos": m.pos, "id": m.id})
 		else:
 			survivors.append(m)

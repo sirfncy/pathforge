@@ -318,7 +318,7 @@ func _test_determinism_with_towers() -> void:
 
 func _test_wave_schedule() -> void:
 	var w := SimWorld.new(40, 30)  # real waves and real build time
-	_check(w.waves.size() == 15, "15 waves")
+	_check(w.waves.size() == 20 and w.waves[9].get("boss", false) and w.waves[19].get("boss", false), "20 waves, bosses on 10 and 20")
 	var sizes := {}
 	for wave in w.waves:
 		sizes[wave.count] = true
@@ -521,15 +521,23 @@ const STONE := SimBuilding.Item.STONE
 
 
 func _test_building_is_free() -> void:
+	# Logistics are free; walls cost 1 stone and towers 3 stone + 1 wood from the storehouses.
 	var w := _factory_world()
 	w.free_towers = false
-	for spec in [[SimGrid.Cell.TOWER, Vector2i(6, 6), "arrow"], [SimGrid.Cell.TOWER, Vector2i(9, 6), "splash"],
-			[SimGrid.Cell.FACTORY, Vector2i(3, 8), ""], [SimGrid.Cell.STOREHOUSE, Vector2i(12, 8), ""],
+	for spec in [[SimGrid.Cell.TOWER, Vector2i(6, 6), "arrow"], [SimGrid.Cell.FACTORY, Vector2i(3, 8), ""],
 			[SimGrid.Cell.FENCE, Vector2i(15, 2), ""], [SimGrid.Cell.BELT, Vector2i(15, 8), ""]]:
 		w.queue_command({"type": "build", "kind": spec[0], "cell": spec[1], "tower": spec[2]})
 	w.step()
-	_check(w.towers.size() == 2 and w.buildings.size() == 5, "towers and logistics are free to build")
-	_check(w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE, "fences are free")
+	_check(w.towers.is_empty() and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.EMPTY, "no walls or towers without stone")
+	_check(w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "factories and belts are free")
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(12, 8))
+	w.step()
+	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 4, SimBuilding.Item.WOOD: 1}
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(6, 6), "tower": "arrow"})
+	w.queue_command({"type": "place_fence", "cell": Vector2i(15, 2)})
+	w.step()
+	_check(w.towers.size() == 1 and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE and w.stock(SimBuilding.Item.STONE) == 0,
+		"a tower costs 3 stone + 1 wood, a wall 1 stone")
 
 
 func _test_storehouse_is_the_bank() -> void:
@@ -603,10 +611,10 @@ func _test_towers_take_their_own_ammo() -> void:
 
 func _test_upgrade_costs_minerals_and_keeps_state() -> void:
 	var w := _factory_world()
-	w.free_towers = false
 	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(2, 2))
 	w.step()
+	w.free_towers = false  # the tower is built; the upgrade itself must be paid
 	var t: SimTower = w.buildings[Vector2i(6, 6)]
 	t.ammo = 7
 	t.kills = 3
@@ -724,6 +732,7 @@ func _test_first_wave_triggers() -> void:
 	_check(w.countdown_ticks() == SimWaves.COUNTDOWN_TICKS - 1, "5 s countdown")
 	# Fences: the tenth fence starts the countdown.
 	var f := SimWorld.new(40, 30)
+	f.free_towers = true  # walls cost stone; this test is about the trigger
 	for i in SimWaves.FENCES_TO_START:
 		f.queue_command({"type": "place_fence", "cell": Vector2i(20, 2 + i)})
 	f.step()

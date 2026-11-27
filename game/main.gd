@@ -177,6 +177,15 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
+	_hud.miner_upgrade.connect(func(cell: Vector2i):
+		var m := world.buildings.get(cell) as SimMiner
+		if m == null or m.level >= 2:
+			return
+		if not world.can_pay(m.upgrade_cost()):
+			_hud.show_toast("Not enough resources in your storehouses.")
+			return
+		world.queue_command({"type": "upgrade_miner", "cell": cell})
+		_audio.play("build"))
 	_hud.research_chosen.connect(func(stat: String):
 		var lvl: int = world.research.get(stat, 0)
 		if lvl >= SimAcademy.MAX_LEVEL:
@@ -442,6 +451,7 @@ func _process(delta: float) -> void:
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
 	if _build_id in ["belt", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
+	_grid_view.demolish_mode = _mode == "demolish"
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
@@ -484,8 +494,7 @@ func _hover_info() -> String:
 	if id != "":
 		return "%s – click for details." % BuildCatalog.info(id).name
 	match world.grid.get_cell(c):
-		SimGrid.Cell.ROCK: return "Rock – monsters must go around it."
-		SimGrid.Cell.WATER: return "Water – monsters must go around it."
+		SimGrid.Cell.ROCK, SimGrid.Cell.WATER: return ""
 	match world.grid.get_resource(c):
 		SimGrid.Ore.MINERAL:
 			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
@@ -768,8 +777,8 @@ func _gap_belt_dir(c: Vector2i) -> int:
 			continue
 		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
 		var score := 0
-		if b is SimBelt and b.front() != c and not world.belt_faces_belt(c, d):
-			score = 3 if b.dir == d else 2   # a belt carrying on the same way is the best fit
+		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):
+			score = 3 if b.dir == d else 2   # the start of a line carrying on the same way fits best
 		elif b is SimTower or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
 			score = 1
 		if score > best_score:
@@ -943,9 +952,7 @@ func _handle_key(event: InputEventKey) -> void:
 		KEY_F9:
 			_load_game()
 		_:
-			# 1, 2, 3 ... pick a building in the open hotbar category.
-			var n := event.keycode - KEY_1
-			if n >= 0 and n < 9:
-				var id: String = _hud.category_building(n)
-				if id != "":
-					_choose_build(id)
+			# 1–4 open the hotbar categories.
+			var ci := BuildCatalog.CATEGORY_KEYS.find(event.keycode)
+			if ci >= 0:
+				_hud.open_category(BuildCatalog.CATEGORIES[ci])
