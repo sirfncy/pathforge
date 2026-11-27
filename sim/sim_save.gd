@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 11  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store
+const FORMAT_VERSION := 12  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -28,7 +28,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimSplitter:
 			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited})
 		elif b is SimStorehouse:
-			e.merge({"kind": "storehouse", "stored": b.stored.duplicate()})
+			e.merge({"kind": "storehouse", "stored": b.stored.duplicate(), "next_item": b.next_item})
 		elif b is SimFactory:
 			e.merge({"kind": "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
@@ -139,6 +139,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 			"storehouse":
 				var sh := SimStorehouse.new(e.id, e.cell, e.dir)
 				sh.stored = e.stored.duplicate()
+				sh.next_item = e.get("next_item", 0)
 				b = sh
 			"academy":
 				var ac := SimAcademy.new(e.id, e.cell, e.dir)

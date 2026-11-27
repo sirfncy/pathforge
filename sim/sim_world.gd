@@ -479,7 +479,7 @@ func _apply(cmd: Dictionary) -> void:
 						t.recompute()
 		"upgrade_miner":
 			var mu: SimBuilding = buildings.get(cmd.cell)
-			if mu is SimMiner and mu.level < 2 and can_pay(mu.upgrade_cost()):
+			if mu is SimMiner and mu.level < 2 and tier >= 2 and can_pay(mu.upgrade_cost()):  # needs Town Hall tier 2
 				_pay(mu.upgrade_cost())
 				mu.level = 2
 		"tier_up":

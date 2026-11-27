@@ -220,3 +220,14 @@ Mac first. Single player now, multiplayer later.
   wood, stone and minerals). Research is paid only from that store, so resources must be
   belted in first. Demolishing it returns the store to the storehouses. Save v11.
 - Selecting a large building rings its whole footprint.
+
+### Storehouse output, unlocks, panels
+- The storehouse is directional: back and sides are inputs, the front is an output that hands
+  stored items out one kind after the other (save v12).
+- Extractor level 2 needs Town Hall tier 2 (button hidden before).
+- Buildings with "tier": 2 in the catalog (Armory, Belt Bridge) are hidden until that tier;
+  when unlocked during a game they get a NEW tag until first picked.
+- Miner and tower panels follow the factory layout: node/ammo card, work column, output card.
+  The tower's input card shows the ammo it uses per minute when firing non-stop.
+- All port arrows share one size (the storehouse's); blue = in, orange = out.
+- Demolished buildings tip, sink and vanish in dust.

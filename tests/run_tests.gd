@@ -68,6 +68,7 @@ func _init() -> void:
 	_test_splitter_in_line_uses_all_outputs()
 	_test_construction_takes_time()
 	_test_bridge_lets_lines_cross()
+	_test_storehouse_output()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -1146,3 +1147,30 @@ func _test_bridge_lets_lines_cross() -> void:
 	t1.queue_command({"type": "build", "kind": C.BELT, "cell": Vector2i(3, 3), "dir": E})
 	t1.step()
 	_check(not t1.can_build(Vector2i(3, 3), C.BRIDGE), "bridges need Town Hall tier 2")
+
+
+## A storehouse takes in from the back and sides and hands items out through its front.
+func _test_storehouse_output() -> void:
+	var w := _factory_world()
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(5, 5), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(6, 5), E)
+	w.step()
+	var sh: SimStorehouse = w.buildings[Vector2i(5, 5)]
+	_check(not sh.accept(SimBuilding.Item.WOOD, Vector2i(6, 5)) and sh.accept(SimBuilding.Item.WOOD, Vector2i(4, 5)),
+		"nothing goes in through the storehouse's output")
+	sh.stored[SimBuilding.Item.STONE] = 2
+	w.step()
+	_check((w.buildings[Vector2i(6, 5)] as SimBelt).item != SimBuilding.Item.NONE and sh.stock(SimBuilding.Item.WOOD) + sh.stock(SimBuilding.Item.STONE) == 2,
+		"the storehouse puts an item on the belt in front")
+	var t1 := _w(20, 11)
+	t1.tier = 1
+	t1.free_towers = false
+	t1.grid.set_resource(Vector2i(3, 3), SimGrid.Ore.WOOD)
+	t1.reserve[SimBuilding.Item.MINERAL] = 5
+	_build(t1, SimGrid.Cell.HARVESTER, Vector2i(3, 3))
+	t1.step()
+	(t1.buildings[Vector2i(3, 3)] as SimMiner).buffer = 0
+	t1.reserve[SimBuilding.Item.WOOD] = 100
+	t1.queue_command({"type": "upgrade_miner", "cell": Vector2i(3, 3)})
+	t1.step()
+	_check((t1.buildings[Vector2i(3, 3)] as SimMiner).level == 1, "extractor upgrades need Town Hall tier 2")

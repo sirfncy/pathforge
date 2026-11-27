@@ -80,6 +80,7 @@ var _load_btn: Button
 func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_world = world
 	_thumbs = thumbs
+	_shown_tier = world.tier
 	theme = UiTheme.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -671,32 +672,22 @@ func _fill_tower(t: SimTower) -> void:
 			choice.add_child(_upgrade_button(cell, to))
 		_info_box.add_child(choice)
 		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[t.ammo_item], 36))
-	var col := VBoxContainer.new()
-	var ammo_l := _small("", UiTheme.TEXT)
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(180, 14)
-	bar.show_percentage = false
-	bar.max_value = SimTower.AMMO_MAX
-	col.add_child(ammo_l)
-	col.add_child(bar)
-	row.add_child(col)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(sp)
-	# Kill counter.
-	var kills_col := VBoxContainer.new()
-	kills_col.add_theme_constant_override("separation", -6)
-	var kills_n := _title("0")
-	kills_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kills_col.add_child(kills_n)
-	var kills_cap := _small("KILLS")
-	kills_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kills_col.add_child(kills_cap)
-	row.add_child(kills_col)
-	_info_box.add_child(row)
+	# Like the factory: the ammo it needs on the left, the attack in the middle, what it
+	# deals on the right.
+	var per_min := 60.0 * SimWorld.TICK_RATE / t.cooldown_ticks * t.volley  # ammo used firing non-stop
+	var flow := HBoxContainer.new()
+	flow.add_theme_constant_override("separation", 8)
+	flow.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ammo_card := _rate_card(t.ammo_item, per_min, SimTower.AMMO_MAX)
+	flow.add_child(_framed(ammo_card.root, "INPUT"))
+	flow.add_child(_flow_arrow())
+	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE),
+		"  ·  %d shots" % t.volley if t.volley > 1 else ""], t.cooldown_ticks)
+	flow.add_child(mid.root)
+	flow.add_child(_flow_arrow())
+	var dmg_card := _info_card(t.type, "Damage", "0", "per second")
+	flow.add_child(_framed(dmg_card.root, "OUTPUT"))
+	_info_box.add_child(flow)
 	# Level: progress to the next one, and stats as "default (+bonus from levels)".
 	var lvl_row := HBoxContainer.new()
 	lvl_row.add_theme_constant_override("separation", 8)
@@ -729,15 +720,24 @@ func _fill_tower(t: SimTower) -> void:
 			up_row.add_child(btn)
 		_info_box.add_child(up_row)
 
+	var tst := {"prod": 0.0}
 	_info_refresh = func(_h: String) -> void:
 		var tw := _world.buildings.get(cell) as SimTower
 		if tw == null:
 			return
-		ammo_l.text = "%s: %d / %d" % [BuildCatalog.ITEM_NAMES[tw.ammo_item], tw.ammo, SimTower.AMMO_MAX]
-		if tw.special_ammo > 0:
-			ammo_l.text += "  ·  %s: %d" % [BuildCatalog.ITEM_NAMES[tw.special_item()], tw.special_ammo]
-		bar.value = tw.ammo
-		kills_n.text = str(tw.kills)
+		ammo_card.fill.call(tw.ammo)
+		var empty: bool = not tw.has_ammo() and not _world.infinite_ammo
+		var firing: bool = tw.cooldown > 0
+		var word := "Firing" if firing else ("No ammo" if empty else "Waiting for monsters")
+		var wcol := UiTheme.GOOD if firing else (UiTheme.BAD if empty else UiTheme.TEXT_DIM)
+		if tw.construction > 0:
+			word = "Building"
+			wcol = UiTheme.TEXT_DIM
+		tst.prod = lerpf(tst.prod, 1.0 if firing else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
+		mid.update.call(word, wcol, tw.cooldown_ticks - tw.cooldown if firing else 0, tst.prod)
+		var dps_now := tw.damage * SimWorld.TICK_RATE / float(tw.cooldown_ticks) * tw.volley + tw.bonus_dps()
+		dmg_card.big.text = "%.0f" % dps_now
+		dmg_card.extra.text = "%d kills%s" % [tw.kills, ("  ·  %d %s" % [tw.special_ammo, BuildCatalog.ITEM_NAMES[tw.special_item()].to_lower()]) if tw.special_ammo > 0 else ""]
 		var lv := tw.level()
 		var lo := SimTower.kills_for_level(lv)
 		var hi := SimTower.kills_for_level(lv + 1)
@@ -941,40 +941,115 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 
 func _fill_miner(m: SimMiner) -> void:
 	var cell := m.cell
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[m.item], 40))
-	var col := VBoxContainer.new()
-	col.add_child(_small("Level %d · %s %d / min" % [m.level, BuildCatalog.ITEM_NAMES[m.item].to_lower(),
-		60 * SimWorld.TICK_RATE / m.interval()], UiTheme.TEXT))
-	if m.level < 2:
+	# Like the factory: the node on the left, extraction in the middle, the output on the right.
+	var flow := HBoxContainer.new()
+	flow.add_theme_constant_override("separation", 8)
+	flow.alignment = BoxContainer.ALIGNMENT_CENTER
+	var node_col := _info_card(BuildCatalog.ITEM_ICON[m.item], "%s node" % BuildCatalog.ITEM_NAMES[m.item], "∞", "never runs out")
+	flow.add_child(_framed(node_col.root, "NODE"))
+	flow.add_child(_flow_arrow())
+	var mid := _work_column("%.2f s / item" % (m.interval() / float(SimWorld.TICK_RATE)), m.interval())
+	flow.add_child(mid.root)
+	flow.add_child(_flow_arrow())
+	var out_card := _rate_card(m.item, 60.0 * SimWorld.TICK_RATE / m.interval(), SimMiner.BUFFER_MAX)
+	flow.add_child(_framed(out_card.root, "OUTPUT"))
+	_info_box.add_child(flow)
+	var up: Button = null
+	if m.level < 2 and _world.tier >= 2:  # extractor upgrades come with Town Hall tier 2
 		var cost := m.upgrade_cost()
 		var item: int = cost.keys()[0]
-		var up := Button.new()
+		up = Button.new()
 		up.text = "▲ Level 2: %d / min  (%d %s)" % [60 * SimWorld.TICK_RATE / SimMiner.INTERVAL_L2, cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()]
 		up.focus_mode = Control.FOCUS_NONE
 		up.add_theme_font_size_override("font_size", 13)
 		up.pressed.connect(func(): miner_upgrade.emit(cell))
-		col.add_child(up)
-	var buf := _small("")
-	col.add_child(buf)
-	row.add_child(col)
-	_info_box.add_child(row)
-	var warn := _small("", UiTheme.BAD)
-	_info_box.add_child(warn)
-	var mst := {"idle": 0.0}  # share of time the mine stands idle because its storage is full
+		_info_box.add_child(up)
+	var st := {"prod": 0.0}
 	_info_refresh = func(_h: String) -> void:
 		var mn := _world.buildings.get(cell) as SimMiner
 		if mn == null:
 			return
-		for c in col.get_children():
-			if c is Button:
-				(c as Button).disabled = not _world.can_pay(mn.upgrade_cost())
-		buf.text = "Stored: %d / %d" % [mn.buffer, SimMiner.BUFFER_MAX]
+		if up != null:
+			up.disabled = not _world.can_pay(mn.upgrade_cost())
+		out_card.fill.call(mn.buffer)
 		var full: bool = mn.buffer >= SimMiner.BUFFER_MAX
-		mst.idle = lerpf(mst.idle, 1.0 if full else 0.0, clampf(get_process_delta_time() / 10.0, 0.0, 1.0))
-		buf.text += "  ·  idle %d %% of the time" % roundi(mst.idle * 100.0)
-		warn.text = "Storage full – nothing accepts items in front of the mine." if mn.buffer >= SimMiner.BUFFER_MAX else ""
+		var word := "Extracting"
+		var col := UiTheme.GOOD
+		if mn.construction > 0:
+			word = "Building"
+			col = UiTheme.TEXT_DIM
+		elif full:
+			word = "Output full"
+			col = UiTheme.BAD
+		st.prod = lerpf(st.prod, 0.0 if full or mn.construction > 0 else 1.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
+		mid.update.call(word, col, mn.timer, st.prod)
+
+
+## A card like the factory's item cards, but with fixed text (icon, name, big value, caption).
+func _info_card(icon_id: String, name: String, big_text: String, caption: String) -> Dictionary:
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.custom_minimum_size.x = 130
+	col.add_theme_constant_override("separation", 2)
+	var ic := _icon_rect(icon_id, 52)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(ic)
+	var name_l := _small(name, UiTheme.TEXT)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(name_l)
+	var big := _title(big_text)
+	big.add_theme_font_size_override("font_size", 26)
+	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(big)
+	var cap := _small(caption)
+	cap.add_theme_font_size_override("font_size", 11)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(cap)
+	var extra := _small("")
+	extra.add_theme_font_size_override("font_size", 11)
+	extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(extra)
+	return {"root": col, "big": big, "extra": extra}
+
+
+## The middle column of a production panel: status word, cycle bar, cycle time and the
+## productivity. update(word, colour, bar value, productivity 0..1).
+func _work_column(cycle_text: String, bar_max: int) -> Dictionary:
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.custom_minimum_size.x = 130
+	mid.add_theme_constant_override("separation", 3)
+	var status := _small("")
+	status.add_theme_font_size_override("font_size", 13)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(status)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(120, 12)
+	bar.show_percentage = false
+	bar.max_value = maxi(bar_max, 1)
+	mid.add_child(bar)
+	var cycle := _small(cycle_text)
+	cycle.add_theme_font_size_override("font_size", 12)
+	cycle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(cycle)
+	var prod_l := _title("0 %")
+	prod_l.add_theme_font_size_override("font_size", 24)
+	prod_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(prod_l)
+	var prod_cap := _small("PRODUCTIVITY")
+	prod_cap.add_theme_font_size_override("font_size", 10)
+	prod_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(prod_cap)
+	var box := PanelContainer.new()
+	var msb := UiTheme.panel_box(Color(0, 0, 0, 0.25))
+	msb.set_content_margin_all(14)
+	box.add_theme_stylebox_override("panel", msb)
+	box.add_child(mid)
+	return {"root": box, "update": func(word: String, col: Color, value: float, prod: float) -> void:
+		status.text = word
+		status.add_theme_color_override("font_color", col)
+		bar.value = value
+		prod_l.text = "%d %%" % roundi(prod * 100.0)}
 
 
 # -------------------------------------------------------------- command panel
@@ -1145,11 +1220,12 @@ func open_category(cat: String) -> void:
 	for c in _cat_row.get_children():
 		c.queue_free()
 	_hotbar_slots.clear()
-	var entries := BuildCatalog.in_category(cat)
+	var entries := BuildCatalog.in_category(cat, _world.tier)
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		var b := _slot_button(e.id, "", e.name)
 		_add_slot_price(b, _world.cost_of(e.kind, e.tower))
+		_set_new_badge(b, _new_ids.has(e.id))
 		var id: String = e.id
 		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
@@ -1164,7 +1240,7 @@ func open_category(cat: String) -> void:
 func category_building(n: int) -> String:
 	if not _cat_panel.visible:
 		return ""
-	var entries := BuildCatalog.in_category(_open_cat)
+	var entries := BuildCatalog.in_category(_open_cat, _world.tier)
 	return entries[n].id if n < entries.size() else ""
 
 
@@ -1227,8 +1303,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 		grid.columns = 5
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
-		for e in BuildCatalog.ENTRIES:
-			if e.category == cat:
+		for e in BuildCatalog.in_category(cat, _world.tier):
 				var card := _build_card(e)
 				_build_cards[e.id] = card
 				grid.add_child(card)
@@ -1569,7 +1644,67 @@ func _on_icons_ready() -> void:
 # -------------------------------------------------------------- update
 
 ## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
+var _shown_tier := 1   ## the tier the build lists were made for
+var _new_ids := {}     ## buildings unlocked during this game that the player hasn't picked yet
+
+
+## A small "NEW" tag in the top-left corner of a slot (or none).
+func _set_new_badge(b: Button, on: bool) -> void:
+	var old := b.get_node_or_null("NewBadge")
+	if old != null:
+		old.free()
+	if not on:
+		return
+	var tag := PanelContainer.new()
+	tag.name = "NewBadge"
+	var sb := UiTheme.panel_box(UiTheme.GOLD, UiTheme.GOLD, 0)
+	sb.set_content_margin_all(1)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	tag.add_theme_stylebox_override("panel", sb)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.anchor_left = 0.5  # centred on the top edge: clear of the hotkey number and the price
+	tag.anchor_right = 0.5
+	tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tag.offset_top = -9
+	var l := Label.new()
+	l.text = "NEW"
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	tag.add_child(l)
+	b.add_child(tag)
+
+
+## New tier: the buildings it unlocks appear in the lists, tagged NEW.
+func _on_tier_changed() -> void:
+	for e in BuildCatalog.ENTRIES:
+		if e.get("tier", 1) > _shown_tier and e.get("tier", 1) <= _world.tier:
+			_new_ids[e.id] = true
+	_shown_tier = _world.tier
+	_update_new_badges()
+	_fill_build_window(_build_list)
+	if _cat_panel.visible:
+		var cat := _open_cat
+		_open_cat = ""
+		open_category(cat)
+
+
+func _update_new_badges() -> void:
+	for cat in _cat_btns:
+		var any := false
+		for e in BuildCatalog.in_category(cat, _world.tier):
+			any = any or _new_ids.has(e.id)
+		_set_new_badge(_cat_btns[cat], any)
+	for id in _hotbar_slots:
+		_set_new_badge(_hotbar_slots[id], _new_ids.has(id))
+
+
 func refresh(state: Dictionary, delta: float) -> void:
+	if _world.tier != _shown_tier:
+		_on_tier_changed()
+	if state.get("mode", "") == "build" and _new_ids.has(state.get("build_id", "")):
+		_new_ids.erase(state.build_id)  # seen: the player picked it
+		_update_new_badges()
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING

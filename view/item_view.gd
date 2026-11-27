@@ -64,15 +64,34 @@ func _arrow_mesh(shaft_mat: Material, tip_mat: Material) -> ArrayMesh:
 	return mesh
 
 
-## Raw stone: two tilted, flat-sided blocks so it reads as a broken rock, not a ball.
+## Raw stone: a lumpy, faceted chunk – a low-poly ball pushed in and out at every corner,
+## squashed and with a flat underside, so it lies on the belt like a broken rock.
 func _rock_mesh(mat: Material) -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.13
+	sphere.height = 0.26
+	sphere.radial_segments = 7
+	sphere.rings = 4
+	var arrays := sphere.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		var v := verts[i]
+		# The same corner (seam duplicates too) always moves the same way.
+		var k := hash(Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0)))
+		var f := 0.72 + (k & 255) / 255.0 * 0.5
+		v = Vector3(v.x * f * 1.15, v.y * f * 0.62, v.z * f * 0.9)
+		v.y = maxf(v.y, -0.05)  # flat underside
+		verts[i] = v + Vector3(0, -0.04, 0)  # rests on the belt surface
+	arrays[Mesh.ARRAY_VERTEX] = verts
 	var st := SurfaceTool.new()
-	var big := BoxMesh.new()
-	big.size = Vector3(0.2, 0.12, 0.16)
-	st.append_from(big, 0, Transform3D(Basis.from_euler(Vector3(0.35, 0.6, 0.25)), Vector3(0, 0.02, 0)))
-	var small := BoxMesh.new()
-	small.size = Vector3(0.11, 0.09, 0.1)
-	st.append_from(small, 0, Transform3D(Basis.from_euler(Vector3(-0.5, 1.2, 0.4)), Vector3(0.07, 0.05, -0.05)))
+	var src := ArrayMesh.new()
+	arrays[Mesh.ARRAY_NORMAL] = null
+	arrays[Mesh.ARRAY_TANGENT] = null
+	src.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	st.create_from(src, 0)
+	st.deindex()
+	st.set_smooth_group(-1)  # faceted
+	st.generate_normals()
 	st.set_material(mat)
 	return st.commit()
 
@@ -112,7 +131,9 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0),
+			var sb := Basis(Vector3.UP, heading) if b.item == SimBuilding.Item.STONE \
+				else Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
+			per_item[b.item].append(Transform3D(sb,
 				Vector3(b.cell.x + 0.5 + off.x, 0.17, b.cell.y + 0.5 + off.y)))
 			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
@@ -127,6 +148,8 @@ func draw(alpha: float) -> void:
 			var y := 0.17 + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
 			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
 			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
+			if b.item == SimBuilding.Item.STONE:  # a rock lies flat, each one turned its own way
+				basis = Basis(Vector3.UP, heading + (b.id % 7) * 0.9)
 			per_item[b.item].append(Transform3D(basis, p))
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]

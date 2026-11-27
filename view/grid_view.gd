@@ -617,7 +617,7 @@ static func dir_yaw(dir: int) -> float:
 
 
 static func is_directional(kind: int) -> bool:
-	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY, SimGrid.Cell.SPLITTER]  # mines and storehouses work on every side
+	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY, SimGrid.Cell.SPLITTER, SimGrid.Cell.STOREHOUSE]  # mines work on every side
 
 
 ## In demolish mode the whole building under the mouse turns red.
@@ -729,7 +729,10 @@ func sync() -> void:
 				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER and cell != SimGrid.Cell.HARVESTER
 			var node: Node3D = _cell_nodes.get(c)
 			if node != null and node.get_meta("key") != key:
-				node.queue_free()
+				if cell == SimGrid.Cell.EMPTY:
+					_collapse(node)  # demolished: it caves in before it disappears
+				else:
+					node.queue_free()
 				_cell_nodes.erase(c)
 				_tower_tops.erase(c)
 				node = null
@@ -751,13 +754,61 @@ func sync() -> void:
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
 
 
+## A demolished building tips over a little and sinks into a puff of dust, then is removed.
+func _collapse(node: Node3D) -> void:
+	if node == _red_node:
+		_red_node = null
+	Models.overlay(node, null)
+	var k := hash(node.position)
+	var tilt := Vector3(((k & 255) / 255.0 - 0.5) * 0.5, 0, (((k >> 8) & 255) / 255.0 - 0.5) * 0.5)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(node, "rotation", node.rotation + tilt, 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(node, "position:y", node.position.y - 1.1, 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(node, "scale:y", node.scale.y * 0.4, 0.6).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(node.queue_free)
+	var dust := CPUParticles3D.new()
+	dust.one_shot = true
+	dust.emitting = true
+	dust.amount = 26
+	dust.lifetime = 1.1
+	dust.explosiveness = 0.85
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(0.45, 0.1, 0.45)
+	dust.direction = Vector3.UP
+	dust.spread = 70.0
+	dust.initial_velocity_min = 0.4
+	dust.initial_velocity_max = 1.1
+	dust.gravity = Vector3(0, -0.6, 0)
+	dust.scale_amount_min = 0.6
+	dust.scale_amount_max = 1.4
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.22, 0.22)
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dm.vertex_color_use_as_albedo = true
+	qm.material = dm
+	dust.mesh = qm
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.5, 0.44, 0.7))
+	ramp.set_color(1, Color(0.55, 0.5, 0.44, 0.0))
+	dust.color_ramp = ramp
+	dust.position = Vector3(node.position.x, 0.15, node.position.z)
+	add_child(dust)
+	get_tree().create_timer(1.6).timeout.connect(dust.queue_free)
+
+
 ## Raised belts live in their own layer (SimWorld.bridges), drawn above the ground belts.
 func _sync_bridges() -> void:
 	for c in _bridge_nodes.keys():
 		var br: SimBelt = _world.bridges.get(c)
 		var node: Node3D = _bridge_nodes[c]
 		if br == null or node.get_meta("key") != "%d:%d" % [br.id, 1 if br.construction > 0 else 0]:
-			node.queue_free()
+			if br == null:
+				_collapse(node)
+			else:
+				node.queue_free()
 			_bridge_nodes.erase(c)
 	for c in _world.bridges:
 		if _bridge_nodes.has(c):
@@ -1018,17 +1069,24 @@ func _make_storehouse() -> Node3D:
 	var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
 	stones.position += Vector3(-0.25, 0, -0.3)
 	Models.tint(stones, Color(0.62, 0.62, 0.6))
-	# Small blue arrows on every side: belts can deliver from any side, nothing comes out.
-	_ensure_port_mats()
-	for d in 4:
-		var v := Vector2(SimBuilding.DIRS[d])
-		var a := MeshInstance3D.new()
-		a.mesh = _arrow_mesh
-		a.material_override = _port_mats["in"]
-		a.transform = Transform3D(Basis(Vector3.UP, atan2(v.y, -v.x)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
-			Vector3(v.x * 0.58, 0.12, v.y * 0.58))
-		root.add_child(a)
+	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
+	_port_arrow(root, Vector2(1, 0), false)
+	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		_port_arrow(root, side, true)
 	return root
+
+
+## The standard input/output marker: a flat arrow at the edge of the tile on `side` (local
+## x/z), pointing in (blue) or out (orange). z_off moves it to a building's second tile.
+func _port_arrow(parent: Node3D, side: Vector2, inward: bool, z_off := 0.0) -> void:
+	_ensure_port_mats()
+	var a := MeshInstance3D.new()
+	a.mesh = _arrow_mesh
+	a.material_override = _port_mats["in" if inward else "out"]
+	var yaw := atan2(side.y, -side.x) + (0.0 if inward else PI)
+	a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
+		Vector3(side.x * 0.58, 0.12, side.y * 0.58 + z_off))
+	parent.add_child(a)
 
 
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
@@ -1156,7 +1214,6 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		_splitter_box = BoxMesh.new()
 		_splitter_box.size = Vector3(0.64, 0.24, 0.64)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
-		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.6)
 	# Preview: input at the back (local -X), outputs front, left and right.
 	var mask := splitter_mask(sp) if sp != null else (1 | (1 << 2) | (2 << 4) | (1 << 6))
 	for d in 4:
@@ -1176,8 +1233,9 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 			# Input: an arrow out on the incoming belt, pointing in.
 			var ia := MeshInstance3D.new()
 			ia.mesh = _arrow_mesh
-			ia.material_override = _port_mats.get("in", _splitter_arrow_mat)
-			ia.transform = Transform3D(Basis(Vector3.UP, dir_yaw((d + 2) % 4)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.25),
+			_ensure_port_mats()
+			ia.material_override = _port_mats["in"]
+			ia.transform = Transform3D(Basis(Vector3.UP, dir_yaw((d + 2) % 4)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
 				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.72 + Vector3(0, 0.3, 0))
 			inner.add_child(ia)
 		# Half a belt from the centre to that edge, running outward for outputs, inward for inputs.
@@ -1192,8 +1250,9 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		if kind == 1:
 			var a := MeshInstance3D.new()
 			a.mesh = _arrow_mesh
-			a.material_override = _splitter_arrow_mat
-			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.25),
+			_ensure_port_mats()
+			a.material_override = _port_mats.out
+			a.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
 				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.36 + Vector3(0, 0.49, 0))
 			inner.add_child(a)
 	var tunnel := MeshInstance3D.new()  # dark inside of the housing: items vanish into it
@@ -1254,7 +1313,6 @@ func _railless_belt() -> ArrayMesh:
 
 
 var _splitter_box: BoxMesh
-var _splitter_arrow_mat: StandardMaterial3D
 
 
 ## Harvester: a lumber camp – a chopping stump with a spinning saw blade and stacked logs.
@@ -1339,11 +1397,7 @@ func _make_factory(recipe: String) -> Node3D:
 	chute.material_override = _port_mats.chute
 	chute.position = Vector3(0.47, 0.06, 0)
 	root.add_child(chute)
-	var out_arrow := MeshInstance3D.new()
-	out_arrow.mesh = _arrow_mesh
-	out_arrow.material_override = _port_mats.out
-	out_arrow.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.7), Vector3(0.6, 0.24, 0))
-	root.add_child(out_arrow)
+	_port_arrow(root, Vector2(1, 0), false)
 	# Inputs (back and sides): a hopper at the back and small blue arrows pointing in.
 	var hopper := MeshInstance3D.new()
 	var hm := CylinderMesh.new()
@@ -1355,14 +1409,7 @@ func _make_factory(recipe: String) -> Node3D:
 	hopper.position = Vector3(-0.42, 0.5, 0)
 	root.add_child(hopper)
 	_add_intake_holes(root, [2], 0.44)  # local -X: the input at the back
-	for side in [Vector2(-1, 0)]:  # the single input port, at the back
-		var a := MeshInstance3D.new()
-		a.mesh = _arrow_mesh
-		a.material_override = _port_mats["in"]
-		var yaw := atan2(side.y, -side.x)  # point from that side toward the centre
-		a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.4),
-			Vector3(side.x * 0.6, 0.24, side.y * 0.6))
-		root.add_child(a)
+	_port_arrow(root, Vector2(-1, 0), true)  # the single input port, at the back
 	return root
 
 
@@ -1473,11 +1520,7 @@ func _make_armory(recipe: String) -> Node3D:
 	hopper.material_override = _port_mats.chute
 	hopper.position = Vector3(-0.42, 0.5, 1.0)
 	root.add_child(hopper)
-	var a := MeshInstance3D.new()
-	a.mesh = _arrow_mesh
-	a.material_override = _port_mats["in"]
-	a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.4), Vector3(-0.6, 0.24, 1.0))
-	root.add_child(a)
+	_port_arrow(root, Vector2(-1, 0), true, 1.0)
 	var glow := _mat(Color(0.35, 0.7, 1.0), 2.5)
 	for z in [0.0, 1.0]:
 		var f := MeshInstance3D.new()
@@ -1546,11 +1589,7 @@ func _make_academy() -> Node3D:
 		hopper.material_override = _port_mats.chute
 		hopper.position = Vector3(-0.4, 0.42, 0)
 		intake.add_child(hopper)
-		var a := MeshInstance3D.new()
-		a.mesh = _arrow_mesh
-		a.material_override = _port_mats["in"]
-		a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.9), Vector3(-0.66, 0.2, 0))
-		intake.add_child(a)
+		_port_arrow(intake, Vector2(-1, 0), true)
 	return root
 
 

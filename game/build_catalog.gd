@@ -10,7 +10,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},
-	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics",
+	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 2,
 		"desc": "A raised belt built on top of a belt, so two lines can cross. Belts that run into it get a ramp. Requires Town Hall Tier 2."},
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
@@ -18,7 +18,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Built on a stone or mineral node. Extracts it and feeds belts and buildings on every side."},
 	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
-	{"id": "armory", "name": "Armory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production",
+	{"id": "armory", "name": "Armory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → fire arrows, minerals + stone → heavy boulders. Special ammo hits 70 % harder."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special",
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
@@ -39,10 +39,11 @@ const CATEGORIES: Array[String] = ["Production", "Logistics", "Defense", "Specia
 const CATEGORY_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
 
 
-static func in_category(cat: String) -> Array[Dictionary]:
+## The buildings of a category that are unlocked at this Town Hall tier (locked ones are hidden).
+static func in_category(cat: String, tier: int = 99) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e in ENTRIES:
-		if e.category == cat:
+		if e.category == cat and e.get("tier", 1) <= tier:
 			out.append(e)
 	return out
 
