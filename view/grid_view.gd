@@ -755,7 +755,7 @@ func sync() -> void:
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
-				key += ":%d:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), "p" if _path_cells.has(c) else ""]
+				key += ":%d:%d:%d" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1)]
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
@@ -787,36 +787,61 @@ func sync() -> void:
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
 var _path_cells := {}    ## cells on the monsters' current path
 var _gravel_mesh: PlaneMesh
+var _pebble_mesh: BoxMesh
 
 
-## A thin, patchy layer of path gravel lying over a belt where the monsters walk across it.
-func _path_gravel() -> MeshInstance3D:
+## Where the monsters' path crosses a belt: a strip of light path dirt along the path, soft at
+## its edges and thin enough for the belt to show through, with a scatter of small stones.
+## path_dir: the path's direction here; belt_dir: the belt's (the node is turned by it).
+func _path_gravel(c: Vector2i, path_dir: int, belt_dir: int) -> Node3D:
 	if _gravel_mesh == null:
-		var noise := FastNoiseLite.new()
-		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-		noise.frequency = 0.09
-		var tex := NoiseTexture2D.new()
+		var fade := Gradient.new()  # across the strip: soft edges, solid middle
+		fade.set_color(0, Color(1, 1, 1, 0.0))
+		fade.set_color(1, Color(1, 1, 1, 0.0))
+		fade.add_point(0.25, Color(1, 1, 1, 0.62))
+		fade.add_point(0.75, Color(1, 1, 1, 0.62))
+		var tex := GradientTexture2D.new()
+		tex.gradient = fade
 		tex.width = 64
-		tex.height = 64
-		tex.noise = noise
-		tex.seamless = true
-		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.42, 0.35, 0.27, 0.95))
-		ramp.set_color(1, Color(0.3, 0.25, 0.19, 0.0))
-		ramp.add_point(0.55, Color(0.36, 0.3, 0.23, 0.75))
-		tex.color_ramp = ramp
+		tex.height = 4
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = tex
+		m.albedo_color = Color(0.62, 0.54, 0.43)  # the path's dirt, as light as it looks on the ground
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.roughness = 1.0
 		_gravel_mesh = PlaneMesh.new()
-		_gravel_mesh.size = Vector2(1.0, 1.0)
+		_gravel_mesh.size = Vector2(0.95, 1.0)  # x: across the path (faded), z: along it
 		_gravel_mesh.material = m
-	var g := MeshInstance3D.new()
-	g.mesh = _gravel_mesh
-	g.position.y = 0.155
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return g
+		_pebble_mesh = BoxMesh.new()
+		_pebble_mesh.size = Vector3(0.05, 0.025, 0.04)
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color(0.5, 0.46, 0.4)
+		pm.roughness = 1.0
+		_pebble_mesh.material = pm
+	var root := Node3D.new()
+	root.rotation.y = dir_yaw(path_dir) + PI / 2.0 - dir_yaw(belt_dir)  # strip along the path
+	var strip := MeshInstance3D.new()
+	strip.mesh = _gravel_mesh
+	strip.position.y = 0.152
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(strip)
+	# Small stones, scattered the same way every time for this tile.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _pebble_mesh
+	mm.instance_count = 9
+	for i in 9:
+		var k := hash(Vector3i(c.x, c.y, i))
+		var px := ((k & 255) / 255.0 - 0.5) * 0.55
+		var pz := (((k >> 8) & 255) / 255.0 - 0.5) * 0.9
+		var sc := 0.7 + ((k >> 16) & 15) / 15.0 * 0.7
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ((k >> 20) & 63) / 10.0).scaled(Vector3.ONE * sc),
+			Vector3(px, 0.162, pz)))
+	var pebbles := MultiMeshInstance3D.new()
+	pebbles.multimesh = mm
+	pebbles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pebbles)
+	return root
 
 
 ## A demolished building shudders, then sinks straight into the ground while chunks of it
@@ -1130,7 +1155,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			mi.mesh = _belt_meshes[shape]
 			belt.add_child(mi)
 			if b != null and not preview and _path_cells.has(c):
-				belt.add_child(_path_gravel())  # the monsters' path runs over it
+				belt.add_child(_path_gravel(c, _path_cells[c], b.dir))  # the monsters' path runs over it
 			if b != null and not preview:
 				_moving_belts[mi] = b
 			return belt
@@ -1853,8 +1878,11 @@ func _make_tower(type: String) -> Node3D:
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
 	_path_cells.clear()
-	for pc in path:
-		_path_cells[pc] = true
+	for i in path.size():  # cell -> direction the path runs there
+		var to: Vector2i = path[mini(i + 1, path.size() - 1)] - path[i]
+		if to == Vector2i.ZERO and i > 0:
+			to = path[i] - path[i - 1]
+		_path_cells[path[i]] = maxi(SimBuilding.DIRS.find(to), 0)
 	_update_mask(path)
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
