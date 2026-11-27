@@ -1,5 +1,5 @@
-// Monster health bar, always facing the camera. Green = health left, yellow = damage taken
-// in the last moment (it drains away after a second), dark = lost earlier.
+// Monster health bar, always facing the camera. Red = health left, yellow = damage taken
+// in the last moment (it drains away quickly), dark = lost earlier. Health is red.
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, cull_disabled, shadows_disabled;
 
@@ -15,7 +15,7 @@ void fragment() {
 	float x = UV.x;
 	vec3 col = vec3(0.05);
 	if (x < hp) {
-		col = vec3(0.3, 1.0, 0.4);
+		col = vec3(0.92, 0.12, 0.1);
 	} else if (x < lag) {
 		col = vec3(1.0, 0.85, 0.2);
 	}
