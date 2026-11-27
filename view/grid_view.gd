@@ -671,7 +671,7 @@ func set_hover(c: Variant) -> void:
 		_range_ring.scale = Vector3.ONE * (SimTowerTypes.TYPES[range_type].range / float(SimWorld.UNIT)) / _gun_range
 	_range_ring.position = cell_to_world(rc) + Vector3(0, 0.03, 0)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
-	_ghost_arrow.visible = empty and is_directional(_build_kind)
+	_ghost_arrow.visible = false  # the buildings show their own input and output markers
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 2.0)
 	var ok := not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
