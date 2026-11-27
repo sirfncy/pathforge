@@ -40,6 +40,31 @@ func setup(world: SimWorld) -> void:
 	_bar.material = mat
 
 
+## Grim palette for the monsters: charcoal, blood red, ember orange, ash grey – one per wave,
+## mixed with the model's own shading so eyes and details still read.
+const PALETTE := [Color(0.3, 0.27, 0.26), Color(0.55, 0.16, 0.1), Color(0.72, 0.36, 0.12),
+	Color(0.42, 0.42, 0.44), Color(0.2, 0.17, 0.17), Color(0.62, 0.22, 0.14), Color(0.5, 0.45, 0.4)]
+var _dark_mats := {}  # "wave|material id" -> darkened material, shared by all monsters of a wave
+
+
+func _darken(model: Node, wave: int) -> void:
+	var tone: Color = PALETTE[wave % PALETTE.size()]
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.get_active_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			var key := "%d|%d" % [wave, src.get_instance_id()]
+			if not _dark_mats.has(key):
+				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var lum: float = (src as StandardMaterial3D).albedo_color.get_luminance()
+				mat.albedo_color = tone * (0.45 + lum * 0.9)
+				mat.albedo_color.a = (src as StandardMaterial3D).albedo_color.a
+				_dark_mats[key] = mat
+			m.set_surface_override_material(i, _dark_mats[key])
+
+
 func _scene(model: String) -> PackedScene:
 	if not _scenes.has(model):
 		var scene: PackedScene = load("res://assets/monsters/%s.gltf" % model)
@@ -77,6 +102,7 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	var look: Dictionary = LOOKS[wave % LOOKS.size()]
 	var root := Node3D.new()
 	var model: Node3D = _scene(look.model).instantiate()
+	_darken(model, wave)
 	var h := _model_height(look.model, model)
 	model.scale = Vector3.ONE * (look.height / h)
 	model.position.y = look.get("fly", 0.0)

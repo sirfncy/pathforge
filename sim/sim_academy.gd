@@ -5,6 +5,11 @@ extends SimBuilding
 
 const MAX_LEVEL := 5
 
+
+## Two tiles side by side, like the Armory.
+func footprint() -> Array[Vector2i]:
+	return SimArmory.footprint_at(cell, dir)
+
 const STATS := {
 	"damage": {"name": "Sharper Steel", "desc": "+10 % damage for all towers", "pct": 10},
 	"speed": {"name": "Drilled Crews", "desc": "All towers fire 8 % faster", "pct": 8},

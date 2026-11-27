@@ -48,6 +48,7 @@ func generate(grid_view: GridView) -> void:
 	we.environment = env
 	_viewport.add_child(we)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation_degrees = Vector3(-45, 35, 0)
 	sun.light_energy = 1.05
 	sun.light_color = Color(0.85, 0.86, 0.9)
@@ -68,7 +69,9 @@ func generate(grid_view: GridView) -> void:
 		jobs.append([e.id, grid_view.make_preview(e.id, 1)])
 	jobs.append(["item_mineral", grid_view.mineral_preview()])
 	jobs.append(["item_wood", _item("nature/log_stack", Color(1, 1, 1))])
-	jobs.append(["item_stone", grid_view.stone_preview()])
+	var stone := grid_view.stone_preview()
+	Models.tint(stone, Color(0.72, 0.71, 0.68))  # light grey stone, not coal
+	jobs.append(["item_stone", stone])
 	jobs.append(["item_arrow", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
 	jobs.append(["item_boulder", _item("td/weapon-ammo-boulder", Color(1, 1, 1))])
 	jobs.append(["item_fire_arrow", _item("td/weapon-ammo-arrow", Color(1.0, 0.45, 0.15))])
@@ -81,6 +84,7 @@ func generate(grid_view: GridView) -> void:
 		var node: Node3D = job[1]
 		_stage.add_child(node)
 		_frame(node, ICON_ZOOM.get(job[0], 1.0))
+		_sun.light_energy = 1.05 * ICON_LIGHT.get(job[0], 1.0)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
@@ -99,7 +103,10 @@ func _item(model: String, tint: Color) -> Node3D:
 
 ## Place the camera at an angle from above so the model fills the image.
 ## Icons that read too small (or off centre) get zoomed in a little.
-const ICON_ZOOM := {"harvester": 0.72, "armory": 0.85, "town_hall": 0.9}
+const ICON_ZOOM := {"harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
+## Dark icons get more light so they read on the dark UI.
+const ICON_LIGHT := {"belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 1.6}
+var _sun: DirectionalLight3D
 
 
 func _frame(node: Node3D, zoom := 1.0) -> void:

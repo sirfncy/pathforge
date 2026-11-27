@@ -231,6 +231,7 @@ func setup(world: SimWorld) -> void:
 
 	_ghost_arrow = MeshInstance3D.new()
 	_ghost_arrow.mesh = _arrow_mesh
+	_ghost_arrow.material_override = _mat(Color(1.0, 0.82, 0.3), 2.2)
 	_ghost_arrow.visible = false
 	add_child(_ghost_arrow)
 
@@ -583,9 +584,13 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 	if _ghost == null:
 		return
 	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
+	# A splitter may also be placed onto a belt: show it there too, lifted above the belt.
+	var on_belt: bool = c != null and _build_kind == SimGrid.Cell.SPLITTER and _world.grid.in_bounds(c) \
+		and _world.buildings.get(c) is SimBelt
+	empty = empty or on_belt
 	_ghost.visible = empty
 	if empty:
-		_ghost.position = cell_to_world(c)
+		_ghost.position = cell_to_world(c) + (Vector3(0, 0.05, 0) if on_belt else Vector3.ZERO)
 		if _ghost.get_meta("bad", null) != (not ok):
 			_ghost.set_meta("bad", not ok)
 			Models.overlay(_ghost, null if ok else _ghost_bad_mat)
@@ -653,8 +658,8 @@ func set_hover(c: Variant) -> void:
 	_range_ring.position = cell_to_world(rc) + Vector3(0, 0.03, 0)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	_ghost_arrow.visible = empty and is_directional(_build_kind)
-	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
-	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
+	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
+	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 2.0)
 	var ok := not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
 		and not (_build_kind == SimGrid.Cell.BELT and _world.belt_faces_belt(c, _build_dir)))
 	_update_ghost(c, ok)
@@ -699,6 +704,8 @@ func sync() -> void:
 				node = null
 			if node == null and cell != SimGrid.Cell.EMPTY:
 				node = _make_building(cell, c, b)
+				if b != null and cell in FOUNDATION_KINDS:
+					node.add_child(_foundation(b.footprint().size()))
 				if b != null and b.construction > 0:
 					node = _under_construction(node, b)
 				node.set_meta("key", key)
@@ -819,6 +826,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				return Node3D.new()  # second tile: drawn by the first
 			return _make_armory(b.recipe if b is SimFactory else "fire_arrows")
 		SimGrid.Cell.ACADEMY:
+			if b == null and not preview:
+				return Node3D.new()  # second tile: drawn by the first
 			return _make_academy()
 		SimGrid.Cell.TOWN_HALL:
 			if b == null and not preview:
@@ -1144,6 +1153,17 @@ func _make_factory(recipe: String) -> Node3D:
 	smoke.process_material = _smoke_process
 	smoke.position = Vector3(-0.25, 1.35, -0.25)
 	root.add_child(smoke)
+	# Lit factory windows on both long sides and a skylight strip: it should read as a works.
+	var win_mat := _mat(Color(1.0, 0.78, 0.4), 1.8)
+	var wm := BoxMesh.new()
+	wm.size = Vector3(0.16, 0.13, 0.02)
+	for side in [-1.0, 1.0]:
+		for x in [-0.18, 0.12]:
+			var wi := MeshInstance3D.new()
+			wi.mesh = wm
+			wi.material_override = win_mat
+			wi.position = Vector3(x, 0.42, side * 0.43)
+			root.add_child(wi)
 	# Output port (front, +X): a chute with a glowing arrow pointing out.
 	if _port_mats.is_empty():
 		_port_mats["chute"] = _mat(Color(0.12, 0.11, 0.1), 0.0)
@@ -1184,6 +1204,25 @@ func _make_factory(recipe: String) -> Node3D:
 
 
 var _port_mats := {}
+
+## Buildings that stand on a stone foundation.
+const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER]
+var _foundation_mat: StandardMaterial3D
+
+
+## A low stone slab under a building; tiles = 2 for the wide ones (second tile is local +Z).
+func _foundation(tiles: int) -> MeshInstance3D:
+	if _foundation_mat == null:
+		_foundation_mat = _mat(Color(0.36, 0.35, 0.33), 0.0)
+		_foundation_mat.roughness = 0.95
+	var m := BoxMesh.new()
+	m.size = Vector3(0.98, 0.07, 0.98 + (tiles - 1))
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = _foundation_mat
+	mi.position = Vector3(0, 0.035, (tiles - 1) * 0.5)
+	return mi
 
 
 func _hole() -> StandardMaterial3D:
@@ -1254,19 +1293,43 @@ func _make_armory(recipe: String) -> Node3D:
 	return root
 
 
-## War Academy: a tall stone hall with a door, a high roof and banners.
+## War Academy: a war school over two tiles – a long lecture hall with windows and a door,
+## a bell tower with a banner at one end, and a small training yard with archery targets.
 func _make_academy() -> Node3D:
 	var root := Node3D.new()
-	var body := Node3D.new()
-	body.scale = Vector3.ONE * 0.85
-	root.add_child(body)
-	Models.stack(body, "castle/tower-square-base", 0.0)
-	Models.stack(body, "castle/tower-square-mid-door", 1.0)
-	Models.stack(body, "castle/tower-square-top-roof-high", 2.0)
-	for side in [-1.0, 1.0]:
-		var f := Models.stack(body, "castle/flag-banner-short", 1.4, 0.9)
-		f.position += Vector3(0.52, 0, side * 0.3)
-	Models.tint(body, Color(0.62, 0.6, 0.66))
+	var hall := Node3D.new()
+	hall.position.z = 0.5  # centre of the two tiles (the second is local +Z)
+	root.add_child(hall)
+	for z in [-0.42, 0.0, 0.42]:
+		var part := Models.stack(hall, "castle/tower-square-mid-windows", 0.0)
+		part.scale = Vector3(0.7, 0.75, 0.46)
+		part.position.z = z
+	var door := Models.stack(hall, "castle/tower-square-mid-door", 0.0)
+	door.scale = Vector3(0.72, 0.75, 0.3)
+	var roof := Models.stack(hall, "castle/tower-square-top-roof", 0.75)
+	roof.scale = Vector3(0.75, 0.55, 1.35)
+	var bell := Node3D.new()
+	bell.position = Vector3(-0.1, 0, 0.62)
+	bell.scale = Vector3.ONE * 0.45
+	hall.add_child(bell)
+	Models.stack(bell, "castle/tower-square-base", 0.0)
+	Models.stack(bell, "castle/tower-square-mid-windows", 1.0)
+	Models.stack(bell, "castle/tower-square-mid-windows", 2.0)
+	Models.stack(bell, "castle/tower-square-top-roof-high", 3.0)
+	Models.stack(bell, "castle/flag-banner-long", 4.4, 1.3)
+	Models.tint(hall, Color(0.66, 0.62, 0.58))
+	var target_mat := _mat(Color(0.85, 0.25, 0.2), 0.3)
+	for z in [-0.3, 1.3]:
+		var t := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.1
+		tm.bottom_radius = 0.1
+		tm.height = 0.03
+		t.mesh = tm
+		t.material_override = target_mat
+		t.position = Vector3(0.44, 0.2, z)
+		t.rotation.z = PI / 2.0
+		root.add_child(t)
 	return root
 
 

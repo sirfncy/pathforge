@@ -244,6 +244,8 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "arrow"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(9, 22), "recipe": "boulders"})
 	world.queue_command({"type": "build", "kind": C.TOWN_HALL, "cell": Vector2i(4, 15)})
+	world.queue_command({"type": "build", "kind": C.ACADEMY, "cell": Vector2i(16, 14), "dir": 0})
+	world.queue_command({"type": "build", "kind": C.ARMORY, "cell": Vector2i(16, 18), "dir": 0})
 	world.instant_build = true  # the demo starts finished; what the player builds takes time
 	world.step()
 	world.instant_build = false

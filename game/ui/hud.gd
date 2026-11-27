@@ -211,14 +211,7 @@ func _resource_chip(key: String) -> Control:
 	label.add_theme_font_size_override("font_size", 14)
 	label.custom_minimum_size.x = 26
 	# A light tile behind the picture so dark stone and minerals read against the dark bar.
-	var tile := PanelContainer.new()
-	var tsb := UiTheme.panel_box(Color(0.78, 0.8, 0.84, 0.32))
-	tsb.set_corner_radius_all(6)
-	tsb.set_content_margin_all(1)
-	tile.add_theme_stylebox_override("panel", tsb)
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(icon)
-	box.add_child(tile)
+	box.add_child(icon)
 	box.add_child(symbol)
 	label.add_theme_font_size_override("font_size", 16)
 	box.add_child(label)
@@ -724,7 +717,7 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 		price.add_child(_small("Locked – requires Tier %d" % need_tier, UiTheme.TEXT_DIM))
 		cost = {}
 	elif cost.is_empty():
-		price.add_child(_small("Free", UiTheme.GOOD))
+		pass  # nothing shown: free
 	for item in cost:
 		var pic := _icon_rect(BuildCatalog.ITEM_ICON[item], 18)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1014,6 +1007,34 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 	return b
 
 
+## Small, subtle price in the slot's bottom-right corner (nothing when free).
+func _add_slot_price(b: Button, cost: Dictionary) -> void:
+	if cost.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 1)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.anchor_left = 1.0
+	row.anchor_right = 1.0
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.offset_right = -3
+	row.offset_bottom = -1
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	for item in cost:
+		var n := Label.new()
+		n.text = str(cost[item])
+		n.add_theme_font_size_override("font_size", 10)
+		n.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.75))
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(n)
+		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 12)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+	b.add_child(row)
+
+
 ## Opens the row of buildings for a category above the bar (or closes it if it is open).
 func open_category(cat: String) -> void:
 	if _open_cat == cat and _cat_panel.visible:
@@ -1028,6 +1049,7 @@ func open_category(cat: String) -> void:
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		var b := _slot_button(e.id, "", e.name)
+		_add_slot_price(b, _world.cost_of(e.kind, e.tower))
 		var id: String = e.id
 		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
@@ -1179,10 +1201,6 @@ func _build_card(e: Dictionary) -> Button:
 	price.alignment = BoxContainer.ALIGNMENT_CENTER
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost := _world.cost_of(e.kind, e.tower)
-	if cost.is_empty():
-		var free := _small("Free", UiTheme.GOOD)
-		free.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		price.add_child(free)
 	for item in cost:
 		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 18)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1496,6 +1514,10 @@ func refresh(state: Dictionary, delta: float) -> void:
 
 	for id in _hotbar_slots:
 		var hb: Button = _hotbar_slots[id]
+		# What you can build stands out; what you can't (cost, or only one allowed) fades back.
+		var be := BuildCatalog.by_id(id)
+		var can: bool = _world.can_afford(be.kind, be.tower) and not (be.kind == SimGrid.Cell.TOWN_HALL and _world.has_town_hall())
+		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
 			hb.add_theme_stylebox_override("normal", _selected_box())
 		else:

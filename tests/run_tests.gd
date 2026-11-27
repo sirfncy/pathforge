@@ -532,12 +532,13 @@ func _test_building_is_free() -> void:
 	_check(w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "factories and belts are free")
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(12, 8))
 	w.step()
-	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 4, SimBuilding.Item.WOOD: 1}
+	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 1, SimBuilding.Item.WOOD: 3}
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(6, 6), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(15, 2)})
 	w.step()
-	_check(w.towers.size() == 1 and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE and w.stock(SimBuilding.Item.STONE) == 0,
-		"a tower costs 3 stone + 1 wood, a wall 1 stone")
+	_check(w.towers.size() == 1 and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE and w.stock(SimBuilding.Item.STONE) == 0 \
+		and w.stock(SimBuilding.Item.WOOD) == 0,
+		"an arrow tower costs 3 wood, a wall 1 stone")
 
 
 func _test_storehouse_is_the_bank() -> void:

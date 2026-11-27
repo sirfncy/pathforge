@@ -117,12 +117,14 @@ func minerals() -> int:
 
 ## Cost as {item: count}. Building is free (towers included); upgrades cost minerals.
 ## Build cost: walls and towers cost stone (and wood); everything else is free.
-func cost_of(kind: int, _tower_type: String = "arrow") -> Dictionary:
+func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 	if free_towers:
 		return {}
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
-		SimGrid.Cell.TOWER: return {SimBuilding.Item.STONE: 3, SimBuilding.Item.WOOD: 1}
+		SimGrid.Cell.TOWER:
+			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
+				else {SimBuilding.Item.WOOD: 3}
 	return {}
 
 
@@ -314,6 +316,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.ARMORY:
 		return _can_build_area(SimArmory.footprint_at(c, dir))
+	if kind == SimGrid.Cell.ACADEMY:
+		return _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE

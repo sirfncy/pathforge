@@ -95,10 +95,13 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
 			weapon = stack(body, "td/tower-round-top-a", 1.2)
-		_:  # arrow
+		_:  # arrow: a timber watchtower
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-top-a", 1.2)
+			tint(body, Color(0.62, 0.44, 0.28))  # weathered wood
+			var frame := stack(body, "td/wood-structure-high", 0.0)
+			frame.scale = Vector3(1.05, 1.2, 1.05)
 			weapon = stack(body, "td/weapon-ballista", 1.7)
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
