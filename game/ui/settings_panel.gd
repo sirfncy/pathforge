@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelContainer
-## Settings dialog: window mode, window resolution and interface size. Changes apply at once
+## Settings dialog: window mode, window resolution, interface size and graphics quality. Changes apply at once
 ## and are saved.
 
 signal closed
@@ -34,6 +34,11 @@ func _ready() -> void:
 	for s in GameSettings.UI_SCALES:
 		scale_names.append("%d %%" % roundi(s * 100))
 	var ui := _option(v, "Interface size", scale_names, GameSettings.UI_SCALES.find(GameSettings.ui_scale))
+	var gfx := _option(v, "Graphics", GameSettings.QUALITY_NAMES, GameSettings.QUALITIES.find(GameSettings.quality))
+	gfx.item_selected.connect(func(i: int):
+		GameSettings.quality = GameSettings.QUALITIES[i]
+		GameSettings.apply_graphics(get_tree())
+		GameSettings.save_settings())
 
 	res.disabled = GameSettings.window_mode != "windowed"
 	mode.item_selected.connect(func(i: int):

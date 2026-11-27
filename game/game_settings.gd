@@ -9,10 +9,13 @@ const MODE_NAMES := ["Window", "Maximized window", "Fullscreen"]
 const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
 	Vector2i(2560, 1440), Vector2i(3200, 1800)]
 const UI_SCALES := [0.85, 1.0, 1.15, 1.3, 1.5]
+const QUALITIES := ["low", "medium", "high"]
+const QUALITY_NAMES := ["Low (fastest)", "Medium", "High"]
 
 static var window_mode := "maximized"
 static var resolution := Vector2i(1920, 1080)
 static var ui_scale := 1.0
+static var quality := "medium"
 static var _loaded := false
 
 
@@ -26,6 +29,7 @@ static func load_settings() -> void:
 	window_mode = cfg.get_value("display", "window_mode", window_mode)
 	resolution = cfg.get_value("display", "resolution", resolution)
 	ui_scale = cfg.get_value("display", "ui_scale", ui_scale)
+	quality = cfg.get_value("graphics", "quality", quality)
 
 
 static func save_settings() -> void:
@@ -33,12 +37,14 @@ static func save_settings() -> void:
 	cfg.set_value("display", "window_mode", window_mode)
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "ui_scale", ui_scale)
+	cfg.set_value("graphics", "quality", quality)
 	cfg.save(PATH)
 
 
 ## Applies the settings to the window. Skipped for developer runs (they pass their own --resolution).
 static func apply(tree: SceneTree) -> void:
 	load_settings()
+	apply_graphics(tree)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			# Developer runs (renders, demos): a plain window so --resolution is exact.
@@ -59,3 +65,49 @@ static func apply(tree: SceneTree) -> void:
 			DisplayServer.window_set_size(size)
 			DisplayServer.window_set_position(screen.position + (screen.size - size) / 2)
 	tree.root.content_scale_factor = ui_scale
+
+
+## Graphics quality: shadows, anti-aliasing, ambient occlusion and the 3D render scale.
+## The 3D scene is rendered at a lower internal resolution (upscaled with FSR) on high-DPI
+## screens below "high" – the interface stays sharp.
+static func apply_graphics(tree: SceneTree) -> void:
+	load_settings()
+	var vp := tree.root
+	var hidpi := DisplayServer.get_name() != "headless" and DisplayServer.screen_get_scale() > 1.0
+	var shadow_size := 4096
+	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
+	var splits := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	var ssao := true
+	var scale := 1.0
+	match quality:
+		"high":
+			soft = RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+			splits = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			vp.msaa_3d = Viewport.MSAA_4X
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"low":
+			shadow_size = 2048
+			soft = RenderingServer.SHADOW_QUALITY_HARD
+			ssao = false
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			scale = 0.6 if hidpi else 0.8
+		_:
+			vp.msaa_3d = Viewport.MSAA_2X
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			scale = 0.75 if hidpi else 1.0
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = scale
+	RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	var scene := tree.current_scene
+	if scene == null:
+		return
+	for we in scene.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = (we as WorldEnvironment).environment
+		if env != null:
+			env.ssao_enabled = ssao
+	for sun in scene.find_children("*", "DirectionalLight3D", true, false):
+		var l := sun as DirectionalLight3D
+		l.directional_shadow_mode = splits
+		l.light_angular_distance = 0.5 if quality == "high" else 0.0  # PCSS soft shadows are costly

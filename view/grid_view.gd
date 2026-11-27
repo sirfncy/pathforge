@@ -397,6 +397,13 @@ func _add_scenery() -> void:
 		"nature/stump_old", "nature/log_stack", "nature/plant_bushDetailed"]
 	var small := ["nature/grass_large", "nature/plant_bush", "nature/plant_bushSmall", "nature/rock_smallA",
 		"nature/grass_large", "nature/mushroom_redGroup"]
+	# Everything outside the map (and the terrain rocks) never changes: draw it batched.
+	var batch := StaticBatch.new()
+	for y in g.height:
+		for x in g.width:
+			var rc := Vector2i(x, y)
+			if g.get_cell(rc) == SimGrid.Cell.ROCK:
+				_batch_rock(batch, rc)
 	for y in range(-MARGIN, g.height + MARGIN):
 		for x in range(-MARGIN, g.width + MARGIN):
 			var c := Vector2i(x, y)
@@ -419,23 +426,23 @@ func _add_scenery() -> void:
 			var chance := clampi((dist - 1) * 22, 0, 85)
 			if (h >> 16) % 100 >= chance:
 				if (h >> 24) % 100 < 18:
-					var bush := Models.make(small[(h >> 20) % small.size()])
-					bush.position = cell_to_world(c) + jitter
-					bush.scale = Vector3.ONE * 1.4
-					add_child(bush)
+					batch.add(small[(h >> 20) % small.size()], _xform(cell_to_world(c) + jitter, 0.0, 1.4))
 				continue
 			var is_rock := (h >> 24) % 100 < 12
 			var list: Array = rocks if is_rock else trees
-			var t := Models.make(list[(h >> 20) % list.size()])
+			var tint: Variant = null
 			if not is_rock:
 				# Kenney's trees are light mint green; tint them toward the darker, painted terrain.
 				# Dark, grey, almost dead trees.
 				var shade := 0.55 + ((h >> 28) & 3) * 0.05
-				Models.tint(t, Color(0.48 * shade, 0.55 * shade, 0.42 * shade))
-			t.position = cell_to_world(c) + jitter
-			t.rotation.y = (h >> 4 & 255) / 40.0
-			t.scale = Vector3.ONE * ((1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0)
-			add_child(t)
+				tint = Color(0.48 * shade, 0.55 * shade, 0.42 * shade)
+			batch.add(list[(h >> 20) % list.size()], _xform(cell_to_world(c) + jitter, (h >> 4 & 255) / 40.0,
+				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
+	batch.build(self)
+
+
+static func _xform(pos: Vector3, yaw: float, scale: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * scale), pos)
 
 
 ## Portal at the entrance and exit: a stone pad with a glowing ring and rising sparks.
@@ -715,7 +722,7 @@ func make_preview(id: String, dir: int = 0) -> Node3D:
 func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) -> Node3D:
 	match kind:
 		SimGrid.Cell.ROCK:
-			return _make_rock(c)
+			return Node3D.new()  # drawn by the static batch (see _add_scenery)
 		SimGrid.Cell.WATER:
 			return Node3D.new()  # drawn by the single lake plane (see _add_water)
 		SimGrid.Cell.FENCE:
@@ -780,18 +787,14 @@ func _noise_texture(seed_value: int, freq: float, normal: bool) -> NoiseTexture2
 
 
 ## Natural rock: a weathered boulder or crag, varied per cell from a hash.
-func _make_rock(c: Vector2i) -> Node3D:
+## Terrain rock on a cell, added to the static batch (rocks never change during a game).
+func _batch_rock(batch: StaticBatch, c: Vector2i) -> void:
 	var models := ["nature/rock_tallA", "nature/rock_tallC", "nature/stone_tallA", "nature/stone_tallC",
 		"castle/rocks-large", "nature/stone_tallB"]
 	var h := hash(Vector3i(c.x, c.y, 91))
-	var root := Node3D.new()
-	var rock := Models.make(models[h % models.size()])
 	var shade := 0.42 + ((h >> 8) & 7) * 0.025
-	Models.tint(rock, Color(shade, shade * 0.98, shade * 0.95))
-	rock.scale = Vector3.ONE * (1.05 + ((h >> 12) & 7) / 14.0)
-	rock.rotation.y = ((h >> 16) & 255) / 40.0
-	root.add_child(rock)
-	return root
+	batch.add(models[h % models.size()], _xform(cell_to_world(c), ((h >> 16) & 255) / 40.0,
+		1.05 + ((h >> 12) & 7) / 14.0), Color(shade, shade * 0.98, shade * 0.95))
 
 
 ## Storehouse: a timber shed with stacked logs and stone.

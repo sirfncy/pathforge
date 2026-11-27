@@ -11,6 +11,9 @@ const MAP_SEED := 1337
 
 var world: SimWorld
 var _accum := 0.0
+var _profile := false
+var _prof := {}        ## part -> microseconds summed since the last report
+var _prof_frames := 0
 var _rig: CameraRig
 var _grid_view: GridView
 var _monster_view: MonsterView
@@ -54,6 +57,7 @@ func _ready() -> void:
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
 	_setup_environment()
+	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
 	_grid_view = GridView.new()
 	add_child(_grid_view)
@@ -97,6 +101,16 @@ func _ready() -> void:
 		_build_gallery()
 	if "--key-art" in args:
 		_build_key_art()
+	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
+		_build_key_art(false)
+		world.wave_gap_ticks = 300
+	_profile = "--profile" in args
+	if _profile:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # see the real frame rate
+	for arg in args:
+		if arg.begins_with("--quality="):  # dev: try a graphics quality without changing settings
+			GameSettings.quality = arg.trim_prefix("--quality=")
 	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
 		world.lives = 0
 	if "--veteran" in args:  # dev: every tower starts with 35 kills (level 3), to look at levels
@@ -203,7 +217,7 @@ func _build_demo() -> void:
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
 ## A battle on the real map – towers on good spots, monsters from many waves on the
 ## path – then a low perspective camera under a smoky sky. Run without --headless.
-func _build_key_art() -> void:
+func _build_key_art(for_key_art := true) -> void:
 	world.infinite_ammo = true
 	world.free_towers = true
 	world.wave_gap_ticks = 200
@@ -225,7 +239,7 @@ func _build_key_art() -> void:
 		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
 	for i in 30 * 30:  # let the battle develop
 		world.step()
-	_key_art = true
+	_key_art = for_key_art
 
 
 func _setup_key_art_camera() -> void:
@@ -288,6 +302,7 @@ func _build_gallery() -> void:
 
 func _exit_tree() -> void:
 	Models.clear_cache()
+	StaticBatch.clear_cache()
 
 
 func _setup_environment() -> void:
@@ -351,22 +366,41 @@ func _process(delta: float) -> void:
 	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open():
 		_accum += delta * speed
 	var ticks := 0
+	var t0 := Time.get_ticks_usec()
+	var t_events := 0
 	while _accum >= SimWorld.TICK_SECONDS and ticks < MAX_TICKS_PER_FRAME:
 		world.step()
+		var te := Time.get_ticks_usec()
 		_combat_view.play_events(world.events)
 		_monster_view.note_events(world.events)
 		_audio.play_events(world.events)
+		t_events += Time.get_ticks_usec() - te
 		_accum -= SimWorld.TICK_SECONDS
 		ticks += 1
 	if ticks == MAX_TICKS_PER_FRAME:
 		_accum = 0.0
+	if _profile:
+		_prof["max_ticks"] = maxi(_prof.get("max_ticks", 0), ticks * 120000)
+	var t1 := Time.get_ticks_usec()
+	_prof_add("sim", t1 - t0 - t_events)
+	_prof_add("events", t_events)
 	if ticks > 0:
 		_grid_view.sync()
+	var t2 := Time.get_ticks_usec()
+	_prof_add("grid_sync", t2 - t1)
 	var alpha := clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0)
 	_monster_view.draw(alpha)
+	var t3 := Time.get_ticks_usec()
+	_prof_add("monsters", t3 - t2)
 	_combat_view.draw(alpha)
+	var t4 := Time.get_ticks_usec()
+	_prof_add("combat", t4 - t3)
 	_item_view.draw(alpha)
+	var t5 := Time.get_ticks_usec()
+	_prof_add("items", t5 - t4)
 	_grid_view.draw()
+	var t6 := Time.get_ticks_usec()
+	_prof_add("grid_draw", t6 - t5)
 	# A tick sound for every second of the countdown.
 	var cd := world.countdown_ticks()
 	var cd_sec := ceili(cd / float(SimWorld.TICK_RATE)) if cd > 0 else 0
@@ -381,11 +415,35 @@ func _process(delta: float) -> void:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
+	var t7 := Time.get_ticks_usec()
 	_hud.refresh({
 		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode,
 		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
 		"hover_text": _hover_info(),
 	}, delta)
+	_prof_add("hud", Time.get_ticks_usec() - t7)
+	if _profile:
+		_prof["worst_frame"] = maxi(_prof.get("worst_frame", 0), int(delta * 1000000.0 * 120))
+		_prof_frames += 1
+		if _prof_frames == 120:
+			var parts := []
+			for k in _prof:
+				parts.append("%s %.2f" % [k, _prof[k] / 120000.0])
+			print("PROFILE gpu %.2f ms  fps %d  draw_calls %d  objects %d  monsters %d  ms/frame: %s" % [
+				RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+				Engine.get_frames_per_second(),
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+				world.monsters.size(), "  ".join(parts)])
+			print("  nodes: grid %d  monsters %d  combat %d  total %d" % [_grid_view.get_child_count(),
+				_monster_view.get_child_count(), _combat_view.get_child_count(), get_tree().get_node_count()])
+			_prof.clear()
+			_prof_frames = 0
+
+
+func _prof_add(part: String, usec: int) -> void:
+	if _profile:
+		_prof[part] = _prof.get(part, 0) + usec
 
 
 ## Short text about the tile under the mouse, when nothing is selected.

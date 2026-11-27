@@ -97,6 +97,21 @@ func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
 	ps.amount = amount
 	ps.lifetime = 0.5
 	ps.draw_pass_1 = _spark_mesh
+	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ps.process_material = _burst_material(color, speed)
+	ps.position = at
+	add_child(ps)
+	ps.emitting = true
+	# Freed on a timer: `finished` is not reliable for emitters that end up off screen.
+	get_tree().create_timer(ps.lifetime + 0.3, false).timeout.connect(ps.queue_free)
+
+
+var _burst_mats := {}  # "color|speed" -> ParticleProcessMaterial, shared by all bursts of that kind
+
+func _burst_material(color: Color, speed: float) -> ParticleProcessMaterial:
+	var key := "%s|%s" % [color, speed]
+	if _burst_mats.has(key):
+		return _burst_mats[key]
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 180.0
@@ -112,11 +127,8 @@ func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
 	pm.color_ramp = ramp
-	ps.process_material = pm
-	ps.position = at
-	add_child(ps)
-	ps.emitting = true
-	ps.finished.connect(ps.queue_free)
+	_burst_mats[key] = pm
+	return pm
 
 
 ## Text that rises and fades out, e.g. when a monster leaks through.
