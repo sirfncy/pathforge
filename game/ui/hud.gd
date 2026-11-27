@@ -23,8 +23,6 @@ signal begin_pressed
 signal save_pressed
 signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
-signal relic_equip(cell: Vector2i, stash_index: int)
-signal relic_unequip(cell: Vector2i, slot: int)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -51,10 +49,6 @@ var _build_list: VBoxContainer
 var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
 var _hotbar_slots := {}        # id -> Button
-var _stash_panel: PanelContainer
-var _stash_row: HBoxContainer
-var _stash_key := ""
-var _selected_cell: Variant = null
 
 # Overlays
 var _toast: Label
@@ -315,7 +309,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		var b: SimBuilding = _world.buildings.get(selected)
 		key = "%s:%s:%s" % [selected, BuildCatalog.id_for(_world, selected), b.recipe if b is SimFactory else ""]
 		if b is SimTower:
-			key += ":%s" % [b.relics]
+			key += ":%d" % b.level()
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
@@ -380,6 +374,16 @@ func _fill_info_building(cell: Vector2i) -> void:
 	demolish.text = "Demolish"
 	demolish.tooltip_text = "Demolish this building [Delete]"
 	demolish.focus_mode = Control.FOCUS_NONE
+	demolish.custom_minimum_size = Vector2(104, 40)
+	demolish.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	demolish.add_theme_color_override("font_color", UiTheme.BAD)
+	demolish.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	var dh := UiTheme.panel_box(Color(UiTheme.BAD, 0.35), UiTheme.BAD, 1)
+	dh.set_content_margin_all(6)
+	demolish.add_theme_stylebox_override("hover", dh)
+	var dn := UiTheme.panel_box(Color(UiTheme.BAD, 0.1), Color(UiTheme.BAD, 0.6), 1)
+	dn.set_content_margin_all(6)
+	demolish.add_theme_stylebox_override("normal", dn)
 	demolish.pressed.connect(func(): demolish_selected.emit())
 	header.add_child(demolish)
 	_info_box.add_child(header)
@@ -528,13 +532,23 @@ func _fill_tower(t: SimTower) -> void:
 	kills_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kills_col.add_child(kills_cap)
 	row.add_child(kills_col)
-	# Relic slots: click a filled one to take the item back.
-	for i in SimRelics.SLOTS:
-		row.add_child(_relic_slot(t, i))
 	_info_box.add_child(row)
-	var stats := _small("Damage %d%s · Range %.1f tiles · %.1f shots/s" % [
-		t.damage, " (area)" if t.splash > 0 else "", t.range_units / float(SimWorld.UNIT),
-		SimWorld.TICK_RATE / float(t.cooldown_ticks)], UiTheme.TEXT)
+	# Level: progress to the next one, and stats as "default (+bonus from levels)".
+	var lvl_row := HBoxContainer.new()
+	lvl_row.add_theme_constant_override("separation", 8)
+	var lvl_l := _small("", UiTheme.GOLD)
+	lvl_l.add_theme_font_override("font", UiTheme.title_font())
+	lvl_l.add_theme_font_size_override("font_size", 18)
+	lvl_row.add_child(lvl_l)
+	var lvl_bar := ProgressBar.new()
+	lvl_bar.custom_minimum_size = Vector2(150, 8)
+	lvl_bar.show_percentage = false
+	lvl_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lvl_row.add_child(lvl_bar)
+	var lvl_next := _small("")
+	lvl_row.add_child(lvl_next)
+	_info_box.add_child(lvl_row)
+	var stats := _small("", UiTheme.TEXT)
 	_info_box.add_child(stats)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
@@ -558,31 +572,30 @@ func _fill_tower(t: SimTower) -> void:
 		ammo_l.text = "%s: %d / %d" % [BuildCatalog.ITEM_NAMES[tw.ammo_item], tw.ammo, SimTower.AMMO_MAX]
 		bar.value = tw.ammo
 		kills_n.text = str(tw.kills)
+		var lv := tw.level()
+		var lo := SimTower.kills_for_level(lv)
+		var hi := SimTower.kills_for_level(lv + 1)
+		lvl_l.text = "LEVEL %d" % lv
+		lvl_bar.max_value = hi - lo
+		lvl_bar.value = tw.kills - lo
+		lvl_next.text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
+		var shots := SimWorld.TICK_RATE / float(tw.cooldown_ticks)
+		var bonus := tw.bonus_dps()
+		var bonus_hit := bonus / shots
+		stats.text = "DPS %.1f%s · Damage %d%s%s · Range %.1f tiles · %.1f shots/s" % [
+			tw.damage * shots, _bonus(bonus), tw.damage, _bonus(bonus_hit),
+			" (area)" if tw.splash > 0 else "", tw.range_units / float(SimWorld.UNIT), shots]
 		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
 		for to in up_btns:
 			var ok := _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
 
 
-func _relic_slot(t: SimTower, i: int) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(46, 46)
-	b.focus_mode = Control.FOCUS_NONE
-	if i < t.relics.size():
-		var kind: String = t.relics[i]
-		var info: Dictionary = SimRelics.TYPES[kind]
-		b.tooltip_text = "%s\n%s\nClick to take it back." % [info.name, info.desc]
-		var ic := _icon_rect("relic_" + kind, 38)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
-		b.add_child(ic)
-		var cell := t.cell
-		b.pressed.connect(func(): relic_unequip.emit(cell, i))
-	else:
-		b.text = "+"
-		b.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.5))
-		b.tooltip_text = "Empty item slot.\nMonsters sometimes drop items – pick them up,\nthen click one in your satchel while this tower is selected."
-	return b
+## " (+1.5)" for a level bonus, or nothing when there is none yet.
+func _bonus(v: float) -> String:
+	if v <= 0.0:
+		return ""
+	return " (+%s)" % (str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v)
 
 
 func _upgrade_button(cell: Vector2i, to: String) -> Button:
@@ -591,7 +604,7 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(225, 58)
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and items." % [info.name, info.desc]
+	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and level." % [info.name, info.desc]
 	b.pressed.connect(func(): upgrade_chosen.emit(cell, to))
 	var h := HBoxContainer.new()
 	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
@@ -755,62 +768,6 @@ func _build_hotbar() -> void:
 		b.add_child(k)
 		_hotbar_slots[id] = b
 		row.add_child(b)
-
-	# The satchel: relics picked up from the battlefield, shown just above the hotkey bar.
-	_stash_panel = PanelContainer.new()
-	var ssb := UiTheme.panel_box()
-	ssb.set_content_margin_all(4)
-	_stash_panel.add_theme_stylebox_override("panel", ssb)
-	_stash_panel.anchor_left = 0.5
-	_stash_panel.anchor_right = 0.5
-	_stash_panel.anchor_top = 1.0
-	_stash_panel.anchor_bottom = 1.0
-	_stash_panel.offset_bottom = -88
-	_stash_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_stash_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_stash_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_stash_panel.visible = false
-	add_child(_stash_panel)
-	_stash_row = HBoxContainer.new()
-	_stash_row.add_theme_constant_override("separation", 4)
-	_stash_panel.add_child(_stash_row)
-
-
-func _refresh_stash() -> void:
-	var key := "%s|%s" % [_world.stash, _selected_cell]
-	if key == _stash_key:
-		return
-	_stash_key = key
-	for c in _stash_row.get_children():
-		c.queue_free()
-	_stash_panel.visible = not _world.stash.is_empty()
-	if _world.stash.is_empty():
-		return
-	var tower_sel: bool = _selected_cell != null and _world.buildings.get(_selected_cell) is SimTower
-	var cap := _small("SATCHEL" if not tower_sel else "EQUIP ›", UiTheme.GOLD if tower_sel else UiTheme.TEXT_DIM)
-	cap.add_theme_font_size_override("font_size", 11)
-	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_stash_row.add_child(cap)
-	for i in _world.stash.size():
-		var kind: String = _world.stash[i]
-		var info: Dictionary = SimRelics.TYPES[kind]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(42, 42)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s\n%s\n%s" % [info.name, info.desc,
-			"Click to put it in the selected tower." if tower_sel else "Select a tower, then click this to equip it."]
-		var ic := _icon_rect("relic_" + kind, 34)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
-		b.add_child(ic)
-		var idx := i
-		b.pressed.connect(func():
-			if _selected_cell != null and _world.buildings.get(_selected_cell) is SimTower:
-				relic_equip.emit(_selected_cell, idx)
-			else:
-				show_toast("Select a tower first, then click the item."))
-		_stash_row.add_child(b)
-
 
 # ------------------------------------------------------------ build window
 
@@ -1199,7 +1156,6 @@ func _on_icons_ready() -> void:
 			_res[key].icon.texture = t
 			_res[key].symbol.visible = false
 	_info_key = ""   # rebuild the panels with icons
-	_stash_key = ""
 	for id in _hotbar_slots:
 		for c in _hotbar_slots[id].get_children():
 			if c is TextureRect:
@@ -1265,8 +1221,6 @@ func refresh(state: Dictionary, delta: float) -> void:
 			hb.add_theme_stylebox_override("normal", _selected_box())
 		else:
 			hb.remove_theme_stylebox_override("normal")
-	_selected_cell = state.selected
-	_refresh_stash()
 
 	_update_info(state.selected, state.hover_text)
 

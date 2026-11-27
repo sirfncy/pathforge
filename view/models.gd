@@ -109,49 +109,6 @@ static func _stone_base(body: Node3D, height: float) -> void:
 	top.scale = Vector3(0.95, 1.0, 0.95)
 
 
-## A relic lying on the ground or shown as an icon: a small glowing object per kind.
-static func relic(kind: String) -> Node3D:
-	var root := Node3D.new()
-	var mi := MeshInstance3D.new()
-	var col := Color(1, 1, 1)
-	match kind:
-		"whetstone":
-			var m := BoxMesh.new()
-			m.size = Vector3(0.36, 0.1, 0.16)
-			mi.mesh = m
-			col = Color(0.55, 0.75, 1.0)
-		"oiled_gears":
-			var m := TorusMesh.new()
-			m.inner_radius = 0.08
-			m.outer_radius = 0.17
-			m.ring_segments = 6
-			mi.mesh = m
-			mi.rotation.x = PI / 2.0
-			col = Color(1.0, 0.75, 0.3)
-		"spyglass":
-			var m := CylinderMesh.new()
-			m.top_radius = 0.05
-			m.bottom_radius = 0.08
-			m.height = 0.4
-			mi.mesh = m
-			mi.rotation.z = PI / 2.0
-			col = Color(0.85, 0.65, 0.35)
-		_:
-			var m := PrismMesh.new()
-			m.size = Vector3(0.22, 0.34, 0.22)
-			mi.mesh = m
-			col = Color(0.8, 0.45, 1.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 1.6
-	mi.material_override = mat
-	mi.position.y = 0.2
-	root.add_child(mi)
-	return root
-
-
 ## Fence: wooden panels along the axes that have neighboring fences.
 ## mask: bit 0 = neighbor along x, bit 1 = neighbor along z.
 static func fence(mask: int) -> Node3D:

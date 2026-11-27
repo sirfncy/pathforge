@@ -2,10 +2,12 @@ class_name SimTower
 extends SimBuilding
 ## A tower of a given type (see SimTowerTypes). Accepts its own kind of ammo from belts
 ## on all sides and fires one projectile per ammo at the monster closest to the exit.
-## Without ammo it does not fire. It can be upgraded (keeping its ammo, kills and relics)
-## and carries up to SimRelics.SLOTS relics that boost its stats.
+## Without ammo it does not fire. It can be upgraded (keeping its ammo and kills) and it
+## levels up from kills: every level adds BONUS_DPS_PER_LEVEL damage per second.
 
 const AMMO_MAX := 10  ## the tower's own magazine; the rest queues on the belt
+const BONUS_DPS_PER_LEVEL := 1
+const LEVEL_KILLS := 5   ## kills for level L: LEVEL_KILLS·L·(L−1) → 10, 30, 60, 100, …
 
 var type: String = "arrow"
 var ammo_item: int
@@ -17,7 +19,7 @@ var splash: int          ## radius of area damage, 0 = target only
 var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 var kills: int = 0
-var relics: Array[String] = []
+var damage_carry: int = 0  ## level bonus not yet dealt, in damage·ticks (keeps the bonus DPS exact)
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow") -> void:
@@ -25,13 +27,13 @@ func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow"
 	set_type(p_type)
 
 
-## Switch to another tower type (used for upgrades). Ammo, kills and relics are kept.
+## Switch to another tower type (used for upgrades). Ammo, kills and level are kept.
 func set_type(p_type: String) -> void:
 	type = p_type if SimTowerTypes.TYPES.has(p_type) else "arrow"
 	recompute()
 
 
-## Effective stats: the type's base values with the relics applied.
+## Stats from the tower type.
 func recompute() -> void:
 	var t: Dictionary = SimTowerTypes.TYPES[type]
 	ammo_item = t.ammo_item
@@ -40,13 +42,32 @@ func recompute() -> void:
 	cooldown_ticks = t.cooldown
 	projectile_speed = t.projectile_speed
 	splash = t.splash
-	for r in relics:
-		var e: Dictionary = SimRelics.TYPES.get(r, {})
-		damage = damage * e.get("damage_pct", 100) / 100
-		cooldown_ticks = maxi(2, cooldown_ticks * e.get("cooldown_pct", 100) / 100)
-		range_units += e.get("range_add", 0)
-		if e.has("splash_pct"):
-			splash = maxi(splash * e.splash_pct / 100, e.get("splash_min", 0))
+
+
+static func kills_for_level(level: int) -> int:
+	return LEVEL_KILLS * level * (level - 1)
+
+
+## Level 1 when built; rises with kills.
+func level() -> int:
+	var l := 1
+	while kills >= kills_for_level(l + 1):
+		l += 1
+	return l
+
+
+## Extra damage per second from levels.
+func bonus_dps() -> int:
+	return (level() - 1) * BONUS_DPS_PER_LEVEL
+
+
+## Damage for the next shot: base damage plus the level bonus spread over the shots.
+## The remainder is kept as damage·ticks (integers), so the bonus DPS is exact and deterministic.
+func shot_damage() -> int:
+	damage_carry += bonus_dps() * cooldown_ticks
+	var extra := damage_carry / SimWorld.TICK_RATE
+	damage_carry -= extra * SimWorld.TICK_RATE
+	return damage + extra
 
 
 func accept(item: int, _from_cell: Vector2i) -> bool:
@@ -57,4 +78,4 @@ func accept(item: int, _from_cell: Vector2i) -> bool:
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, kills, relics]
+	return [id, cell, type, cooldown, ammo, kills, damage_carry]

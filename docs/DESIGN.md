@@ -105,18 +105,17 @@ Mac first. Single player now, multiplayer later.
     which hurls a big stone and damages everything around the impact).
   - The **storehouse** is the bank: belts deliver wood, stone and minerals into it (500 capacity).
     Upgrades are paid from what the storehouses hold.
-  - **Upgrades** cost minerals and branch two ways, keeping the base tower's ammo, kills and items:
+  - **Upgrades** cost minerals and branch two ways, keeping the base tower's ammo, kills and level:
     Arrow Tower → Sniper Spire (long range, heavy bolt) or Volley Tower (very fast, light hits);
     Splash Tower → Trebuchet (huge range, slow, devastating) or Rockfall Tower (short range, wide
     impact). Defined in `sim/sim_tower_types.gd`.
   - Each tower counts its **kills** (shown when the tower is selected).
-  - **Relics:** a killed monster has a 6 % chance to drop an item (deterministic roll). It lies
-    glowing on the ground for a minute; clicking it puts it in the player's satchel (8 max). A tower
-    has 2 item slots: select it and click an item in the satchel to equip; click a slot to take it
-    back. Items: Whetstone (+35 % damage), Oiled Gears (fires 30 % faster), Spyglass (+1.5 tiles
-    range), Shatter Rune (+60 % splash, arrows get a small splash). Defined in `sim/sim_relics.gd`.
+  - **Levels (replaces relics, which were removed again):** towers level up from kills – level 2
+    at 10 kills, 3 at 30, 4 at 60, 5 at 100 (5·L·(L−1)). Every level adds +1 DPS, spread exactly
+    over the shots in integer math. The tower panel shows base values with the bonus in
+    parentheses, e.g. "DPS 37.5 (+2) · Damage 25 (+1.3)", plus a Demolish button.
   - **UI:** Build (B) opens a window in the middle of the screen with every building grouped in
     categories (Logistics, Defense) in a scrollable list. A hotkey bar at the bottom centre holds
-    1 Belt, 2 Mine, 3 Factory, 4 Arrow Tower, 5 Splash Tower. The satchel sits just above it.
+    1 Belt, 2 Mine, 3 Factory, 4 Arrow Tower, 5 Splash Tower.
   - Balance (bot assumes ~1.5 towers per mine and 60/40 wood/stone mines): strong wins with all
     20 lives, medium loses in wave 10, weak in wave 6.

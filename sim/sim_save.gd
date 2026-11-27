@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 2  # 2: wood/stone/storehouses, tower kills, upgrades
+const FORMAT_VERSION := 3  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -16,7 +16,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for b in w.buildings.values():
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir}
 		if b is SimTower:
-			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "relics": b.relics.duplicate()})
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "carry": b.damage_carry})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
@@ -47,7 +47,6 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
-		"drops": w.drops.duplicate(true), "stash": w.stash.duplicate(),
 	}
 
 
@@ -85,9 +84,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.cooldown = e.cooldown
 				t.ammo = e.ammo
 				t.kills = e.kills
-				for r in e.relics:
-					t.relics.append(r)
-				t.recompute()
+				t.damage_carry = e.carry
 				w.towers.append(t)
 				b = t
 			"belt":
@@ -131,10 +128,6 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		p.source_id = e.source
 		p.prev_pos = e.prev
 		w.projectiles.append(p)
-	for dr in d.drops:
-		w.drops.append(dr)
-	for st in d.stash:
-		w.stash.append(st)
 	w._recompute_flow()
 	return w
 

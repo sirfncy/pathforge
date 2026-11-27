@@ -47,7 +47,7 @@ func _init() -> void:
 	_test_towers_take_their_own_ammo()
 	_test_upgrade_costs_minerals_and_keeps_state()
 	_test_kills_are_credited_to_the_tower()
-	_test_relic_drop_pickup_and_equip()
+	_test_tower_levels_add_dps()
 	_test_splash_hits_group()
 	_test_rotate_belt()
 	_test_next_wave_now()
@@ -613,42 +613,33 @@ func _test_kills_are_credited_to_the_tower() -> void:
 	_check((w.towers[0] as SimTower).kills == w.killed and w.killed > 0, "the tower counts its kills (%d of %d)" % [(w.towers[0] as SimTower).kills, w.killed])
 
 
-func _test_relic_drop_pickup_and_equip() -> void:
-	var w := _w(20, 11)
-	# Find a monster id/tick pair that drops (the roll is deterministic).
-	var m := SimMonster.new(1, Vector2i(5, 5), 0)
-	var found := false
-	for t in 5000:
-		w.tick = t
-		m.id = t + 1
-		var before := w.drops.size()
-		w._maybe_drop(m)
-		if w.drops.size() > before:
-			found = true
-			break
-	_check(found, "monsters sometimes drop relics")
-	var drop_id: int = w.drops[0].id
-	var kind: String = w.drops[0].kind
-	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
-	w.queue_command({"type": "pickup", "drop": drop_id})
-	w.step()
-	_check(w.stash == [kind] and w.drops.is_empty(), "picking up moves the relic to the stash")
-	var t: SimTower = w.buildings[Vector2i(8, 4)]
-	var base_damage := t.damage
-	var base_cooldown := t.cooldown_ticks
-	var base_range := t.range_units
-	w.queue_command({"type": "equip", "cell": Vector2i(8, 4), "slot": 0})
-	w.step()
-	_check(t.relics == [kind] and w.stash.is_empty(), "the relic is now in the tower")
-	_check(t.damage != base_damage or t.cooldown_ticks != base_cooldown or t.range_units != base_range or t.splash > 0, "the relic changes the tower's stats")
-	w.queue_command({"type": "unequip", "cell": Vector2i(8, 4), "slot": 0})
-	w.step()
-	_check(t.relics.is_empty() and t.damage == base_damage and t.range_units == base_range, "taking it out restores the stats")
-	# Relics on the ground vanish after a while.
-	w.drops.append({"id": 999, "kind": "spyglass", "pos": Vector2i(500, 500), "expires": w.tick + 2})
-	for i in 3:
+func _test_tower_levels_add_dps() -> void:
+	_check(SimTower.kills_for_level(2) == 10 and SimTower.kills_for_level(3) == 30, "levels at 10 and 30 kills")
+	var t := SimTower.new(1, Vector2i(3, 3), 0, "arrow")
+	_check(t.level() == 1 and t.bonus_dps() == 0 and t.shot_damage() == t.damage, "a new tower is level 1 with no bonus")
+	t.kills = 30
+	_check(t.level() == 3 and t.bonus_dps() == 2, "30 kills -> level 3, +2 DPS")
+	# Over one second of shots the bonus adds exactly bonus_dps damage.
+	var shots := SimWorld.TICK_RATE * 2 / t.cooldown_ticks  # two seconds = a whole number of shots
+	var total := 0
+	for i in shots:
+		total += t.shot_damage() - t.damage
+	_check(total == 2 * t.bonus_dps(), "level bonus adds exactly +%d DPS (got %d over 2 s)" % [t.bonus_dps(), total])
+	t.set_type("volley")
+	_check(t.level() == 3, "upgrading keeps the level")
+	# Reaching a level sends an event.
+	var weak := {"name": "W", "hp": 10, "speed": 30, "count": 12, "interval": 20}
+	var waves: Array[Dictionary] = [weak]
+	var w := _w(20, 11, waves)
+	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 4))
+	var ups := 0
+	for i in 2400:
 		w.step()
-	_check(w.drops.is_empty(), "dropped relics expire")
+		for e in w.events:
+			if e.type == "level_up":
+				ups += 1
+	var tw := w.towers[0] as SimTower
+	_check(tw.kills >= 10 and ups == tw.level() - 1, "level-up events (%d kills, level %d, %d events)" % [tw.kills, tw.level(), ups])
 
 
 func _test_splash_hits_group() -> void:

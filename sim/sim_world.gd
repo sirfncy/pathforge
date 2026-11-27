@@ -38,10 +38,6 @@ var wave_advance: int = 0
 var waves_begin_tick: int = -1
 var fences_built: int = 0
 var belts_built: int = 0
-## Relics lying on the ground: {id, kind, pos (units), expires (tick)}.
-var drops: Array[Dictionary] = []
-## Relics the player carries, waiting to be put into a tower.
-var stash: Array[String] = []
 var lives: int = START_LIVES
 var result: Result = Result.PLAYING
 var spawned: int = 0
@@ -161,7 +157,6 @@ func step() -> void:
 		_apply(cmd)
 	if result == Result.PLAYING:
 		_check_start()
-		_expire_drops()
 		_spawn_waves()
 		_tick_buildings()
 		_move_monsters()
@@ -267,27 +262,6 @@ func _apply(cmd: Dictionary) -> void:
 				var n := waves_started()
 				if n < waves.size():
 					wave_advance += wave_start_tick(n) - tick
-		"pickup":
-			if stash.size() < SimRelics.STASH_MAX:
-				for i in drops.size():
-					if drops[i].id == cmd.drop:
-						stash.append(drops[i].kind)
-						drops.remove_at(i)
-						break
-		"equip":
-			var et: SimBuilding = buildings.get(cmd.cell)
-			var si: int = cmd.slot
-			if et is SimTower and si >= 0 and si < stash.size() and et.relics.size() < SimRelics.SLOTS:
-				et.relics.append(stash[si])
-				stash.remove_at(si)
-				et.recompute()
-		"unequip":
-			var ut2: SimBuilding = buildings.get(cmd.cell)
-			var ri: int = cmd.slot
-			if ut2 is SimTower and ri >= 0 and ri < ut2.relics.size() and stash.size() < SimRelics.STASH_MAX:
-				stash.append(ut2.relics[ri])
-				ut2.relics.remove_at(ri)
-				ut2.recompute()
 		"upgrade":
 			var ut: SimBuilding = buildings.get(cmd.cell)
 			if ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []):
@@ -480,7 +454,7 @@ func _fire_towers() -> void:
 				best = m
 				best_rem = rem
 		if best != null:
-			var shot := SimProjectile.new(_new_id(), origin, best.id, t.damage, t.projectile_speed)
+			var shot := SimProjectile.new(_new_id(), origin, best.id, t.shot_damage(), t.projectile_speed)
 			events.append({"type": "shot", "pos": origin, "tower": t.type})
 			shot.splash = t.splash
 			shot.source_id = t.id
@@ -499,31 +473,10 @@ func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 		for t in towers:
 			if t.id == source_id:
 				t.kills += 1
+				if t.kills == SimTower.kills_for_level(t.level()):
+					events.append({"type": "level_up", "id": t.id, "level": t.level(),
+						"pos": Vector2i(t.cell.x * UNIT + UNIT / 2, t.cell.y * UNIT + UNIT / 2)})
 				break
-
-
-## Deterministic dice roll from integers only (same result on every machine).
-static func roll(a: int, b: int) -> int:
-	var h := (a * 73856093) ^ (b * 19349663) ^ 0x5bd1e995
-	h = (h ^ (h >> 13)) * 0x5bd1e995
-	return absi(h ^ (h >> 15))
-
-
-func _maybe_drop(m: SimMonster) -> void:
-	var r := roll(m.id, tick)
-	if r % 1000 >= SimRelics.DROP_CHANCE_PERMILLE:
-		return
-	var kind: String = SimRelics.ORDER[(r / 1000) % SimRelics.ORDER.size()]
-	drops.append({"id": _new_id(), "kind": kind, "pos": m.pos, "expires": tick + SimRelics.DROP_LIFETIME_TICKS})
-	events.append({"type": "drop", "pos": m.pos, "kind": kind})
-
-
-func _expire_drops() -> void:
-	var keep: Array[Dictionary] = []
-	for d in drops:
-		if d.expires > tick:
-			keep.append(d)
-	drops = keep
 
 
 func _remove_dead() -> void:
@@ -534,7 +487,6 @@ func _remove_dead() -> void:
 		else:
 			killed += 1
 			events.append({"type": "kill", "pos": m.pos, "id": m.id})
-			_maybe_drop(m)
 	monsters = alive
 
 
@@ -558,5 +510,4 @@ func checksum() -> int:
 		parts.append(b.state())
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
-	parts.append([stash, drops])
 	return hash(parts)

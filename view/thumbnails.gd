@@ -67,8 +67,6 @@ func generate(grid_view: GridView) -> void:
 	for t in SimTowerTypes.TYPES:
 		if SimTowerTypes.TYPES[t].base != t:
 			jobs.append([t, Models.tower(t)])  # icons for the upgrades
-	for r in SimRelics.ORDER:
-		jobs.append(["relic_" + r, Models.relic(r)])
 
 	for job in jobs:
 		var node: Node3D = job[1]
