@@ -5,6 +5,9 @@ extends Node3D
 const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging (enough for 3x speed)
 const SPEEDS := [1, 2, 3]
 const DIR_NAMES := ["east", "south", "west", "north"]
+## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
+const MAP_SIZE := Vector2i(40, 60)
+const MAP_SEED := 1337
 
 var world: SimWorld
 var _accum := 0.0
@@ -33,7 +36,12 @@ var _drag_cells := {}             ## tiles placed by the current drag
 
 
 func _ready() -> void:
-	world = SimWorld.new(40, 30)
+	var args := OS.get_cmdline_user_args()
+	# The dev scenes (demo maze, monster gallery) use the small 40x30 map without terrain.
+	if "--demo-maze" in args or "--monster-gallery" in args:
+		world = SimWorld.new(40, 30)
+	else:
+		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
 	_setup_environment()
 
 	_grid_view = GridView.new()
@@ -68,7 +76,6 @@ func _ready() -> void:
 	_thumbs.generate(_grid_view)
 
 	# Developer aids: `godot --path . -- --demo-maze [--fast-waves] [--overview] [--monster-gallery]`
-	var args := OS.get_cmdline_user_args()
 	if "--demo-maze" in args:
 		_build_demo()
 	if "--overview" in args:
@@ -250,6 +257,9 @@ func _hover_info() -> String:
 	var id := BuildCatalog.id_for(world, c)
 	if id != "":
 		return "%s – click for details." % BuildCatalog.by_id(id).name
+	match world.grid.get_cell(c):
+		SimGrid.Cell.ROCK: return "Rock – monsters must go around it."
+		SimGrid.Cell.WATER: return "Water – monsters must go around it."
 	match world.grid.get_resource(c):
 		SimGrid.Ore.MINERAL: return "Mineral node – build a mine here."
 		SimGrid.Ore.METAL: return "Metal node – build a mine here."
@@ -320,6 +330,11 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	var e := BuildCatalog.by_id(_build_id)
 	if e.is_empty() or not world.grid.in_bounds(c):
 		return false
+	if world.grid.is_terrain(c):
+		if not quiet:
+			_hud.show_toast("You can't build on rock or water.")
+			_audio.play("error")
+		return false
 	if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var reason := ""
@@ -345,7 +360,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 
 
 func _demolish(c: Vector2i) -> void:
-	if world.grid.in_bounds(c) and world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+	if world.grid.in_bounds(c) and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 		world.queue_command({"type": "remove", "cell": c})
 		_audio.play("demolish")
 
@@ -478,7 +493,7 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
-			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it
 				_set_mode("none")
 				return
@@ -494,7 +509,7 @@ func _on_left_click() -> void:
 			_dragging = true
 			_drag_last = c
 		_:
-			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
+			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)
 				_audio.play("click")
 			else:

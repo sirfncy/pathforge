@@ -3,7 +3,7 @@ extends RefCounted
 ## The game board grid. Pure data, no nodes.
 ## Coordinates are integers (Vector2i). Cell (0,0) is in the corner.
 
-enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5 }
+enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5, ROCK = 6, WATER = 7 }
 enum Ore { NONE = 0, MINERAL = 1, METAL = 2 }
 
 var width: int
@@ -45,6 +45,12 @@ func get_resource(c: Vector2i) -> int:
 
 func set_resource(c: Vector2i, value: int) -> void:
 	_resources[c.y * width + c.x] = value
+
+
+## Natural terrain (rock, water): blocks monsters, can't be built on or removed.
+func is_terrain(c: Vector2i) -> bool:
+	var v := get_cell(c)
+	return v == Cell.ROCK or v == Cell.WATER
 
 
 func is_walkable(c: Vector2i) -> bool:

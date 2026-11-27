@@ -29,6 +29,7 @@ var _arrow_mesh: PrismMesh
 var _belt_mesh: BoxMesh
 var _rail_mesh: BoxMesh
 var _belt_meshes := {}  ## BeltShapes shape -> ArrayMesh
+var _water_mesh: PlaneMesh
 var _drill_mesh: CylinderMesh
 var _gear_mesh: TorusMesh
 var _chimney_mesh: CylinderMesh
@@ -130,6 +131,12 @@ func setup(world: SimWorld) -> void:
 
 	_belt_mesh = BoxMesh.new()
 	_belt_mesh.size = Vector3(0.98, 0.08, 0.7)
+	_water_mesh = PlaneMesh.new()
+	_water_mesh.size = Vector2(1.02, 1.02)  # slight overlap so tiles join without seams
+	var wmat := ShaderMaterial.new()
+	wmat.shader = preload("res://view/shaders/water.gdshader")
+	_water_mesh.material = wmat
+
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://view/shaders/belt.gdshader")
 	surface.set_shader_parameter("speed", SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT))
@@ -590,7 +597,7 @@ func sync() -> void:
 			var b: SimBuilding = _world.buildings.get(c)
 			# Key: the building's id (new id = new building, even if the type is the same).
 			# Factories are rebuilt when the recipe changes, so the color follows.
-			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else "")
+			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else str(cell))
 			if b is SimFactory:
 				key += ":" + b.recipe
 			if cell == SimGrid.Cell.FENCE:
@@ -684,6 +691,16 @@ func make_preview(id: String, dir: int = 0) -> Node3D:
 
 func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) -> Node3D:
 	match kind:
+		SimGrid.Cell.ROCK:
+			return _make_rock(c)
+		SimGrid.Cell.WATER:
+			var water := MeshInstance3D.new()
+			water.mesh = _water_mesh
+			water.position.y = 0.03
+			water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var root := Node3D.new()
+			root.add_child(water)
+			return root
 		SimGrid.Cell.FENCE:
 			return Models.fence(0 if preview else _fence_mask(c))
 		SimGrid.Cell.TOWER:
@@ -703,6 +720,21 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.FACTORY:
 			return _make_factory(b.recipe if b is SimFactory else "ammo")
 	return Node3D.new()
+
+
+## Natural rock: a weathered boulder or crag, varied per cell from a hash.
+func _make_rock(c: Vector2i) -> Node3D:
+	var models := ["nature/rock_tallA", "nature/rock_tallC", "nature/stone_tallA", "nature/stone_tallC",
+		"castle/rocks-large", "nature/stone_tallB"]
+	var h := hash(Vector3i(c.x, c.y, 91))
+	var root := Node3D.new()
+	var rock := Models.make(models[h % models.size()])
+	var shade := 0.42 + ((h >> 8) & 7) * 0.025
+	Models.tint(rock, Color(shade, shade * 0.98, shade * 0.95))
+	rock.scale = Vector3.ONE * (1.05 + ((h >> 12) & 7) / 14.0)
+	rock.rotation.y = ((h >> 16) & 255) / 40.0
+	root.add_child(rock)
+	return root
 
 
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
@@ -818,6 +850,12 @@ func _update_mask(path: Array[Vector2i]) -> void:
 				_mask_img.set_pixel(x, y, Color(0, 1, 0, 1))
 			elif ore == SimGrid.Ore.METAL:
 				_mask_img.set_pixel(x, y, Color(0, 0, 1, 1))
+			# Alpha marks natural terrain: 0.5 = rock, 0 = water (1 = open ground).
+			var cell := g.get_cell(Vector2i(x, y))
+			if cell == SimGrid.Cell.WATER or cell == SimGrid.Cell.ROCK:
+				var px := _mask_img.get_pixel(x, y)
+				px.a = 0.0 if cell == SimGrid.Cell.WATER else 0.5
+				_mask_img.set_pixel(x, y, px)
 	for c in path:
 		var px := _mask_img.get_pixelv(c)
 		px.r = 1.0

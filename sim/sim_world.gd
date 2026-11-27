@@ -48,12 +48,15 @@ var _next_id: int = 1
 var _pending: Array[Dictionary] = []
 
 
-func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionary] = SimWaves.default_waves()) -> void:
+func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionary] = SimWaves.default_waves(),
+		terrain_seed: int = 0) -> void:
 	waves = p_waves
 	grid = SimGrid.new(grid_width, grid_height)
 	spawn_cell = Vector2i(0, grid_height / 2)
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
 	_place_default_nodes()
+	if terrain_seed != 0:
+		SimTerrain.generate(self, terrain_seed)
 	_recompute_flow()
 
 
@@ -219,7 +222,7 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
-			if grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY:
+			if grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
 				if grid.get_cell(c) == SimGrid.Cell.TOWER:
 					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
 				buildings.erase(c)

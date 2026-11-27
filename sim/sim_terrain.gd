@@ -1,0 +1,82 @@
+class_name SimTerrain
+extends RefCounted
+## Natural terrain: rock ridges, boulders and lakes. They block monsters like fences do,
+## so the player can use them as free walls when building a maze.
+##
+## Generation is deterministic (seeded RandomNumberGenerator), so every player in a future
+## multiplayer game gets the same map. Each feature is only kept if the monsters can
+## still walk from the entrance to the exit.
+
+const SPAWN_CLEARANCE := 4   ## no terrain this close to the entrance or exit
+const NODE_CLEARANCE := 1    ## keep a ring around resource nodes free for mines and belts
+
+
+static func generate(world: SimWorld, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var g := world.grid
+	# Ridges: long walls across the running direction, with a gap somewhere along them.
+	var ridges := 4 + g.height / 20
+	for i in ridges:
+		var x := rng.randi_range(5, g.width - 6)
+		var length := rng.randi_range(g.height / 4, g.height / 2)
+		var y0 := rng.randi_range(0, g.height - length)
+		var cells: Array[Vector2i] = []
+		var wobble := 0
+		for y in range(y0, y0 + length):
+			if rng.randf() < 0.25:
+				wobble = clampi(wobble + rng.randi_range(-1, 1), -2, 2)
+			cells.append(Vector2i(x + wobble, y))
+			if rng.randf() < 0.4:
+				cells.append(Vector2i(x + wobble + 1, y))
+		_try_place(world, cells, SimGrid.Cell.ROCK)
+	# Lakes: rough ellipses of water.
+	for i in 2 + g.height / 30:
+		var c := Vector2i(rng.randi_range(6, g.width - 7), rng.randi_range(3, g.height - 4))
+		var rx := rng.randf_range(2.0, 3.8)
+		var ry := rng.randf_range(1.6, 3.2)
+		var cells: Array[Vector2i] = []
+		for y in range(c.y - 4, c.y + 5):
+			for x in range(c.x - 4, c.x + 5):
+				var d := pow((x - c.x) / rx, 2) + pow((y - c.y) / ry, 2)
+				if d <= 1.0 + rng.randf_range(-0.25, 0.15):
+					cells.append(Vector2i(x, y))
+		_try_place(world, cells, SimGrid.Cell.WATER)
+	# Boulders: small clusters of rock.
+	for i in g.width * g.height / 120:
+		var c := Vector2i(rng.randi_range(3, g.width - 4), rng.randi_range(0, g.height - 1))
+		var cells: Array[Vector2i] = [c]
+		if rng.randf() < 0.5:
+			cells.append(c + Vector2i(1, 0))
+		if rng.randf() < 0.3:
+			cells.append(c + Vector2i(0, 1))
+		_try_place(world, cells, SimGrid.Cell.ROCK)
+
+
+## Place a feature on the free cells it covers, unless that would cut the path.
+static func _try_place(world: SimWorld, cells: Array[Vector2i], kind: int) -> void:
+	var g := world.grid
+	var placed: Array[Vector2i] = []
+	for c in cells:
+		if not g.in_bounds(c) or g.get_cell(c) != SimGrid.Cell.EMPTY or not _allowed(world, c):
+			continue
+		g.set_cell(c, kind)
+		placed.append(c)
+	if placed.is_empty():
+		return
+	var test := SimFlowField.new()
+	test.compute(g, world.exit_cell)
+	if not test.reachable(world.spawn_cell):
+		for c in placed:
+			g.set_cell(c, SimGrid.Cell.EMPTY)
+
+
+static func _allowed(world: SimWorld, c: Vector2i) -> bool:
+	var g := world.grid
+	if (c - world.spawn_cell).length() < SPAWN_CLEARANCE or (c - world.exit_cell).length() < SPAWN_CLEARANCE:
+		return false
+	for dy in range(-NODE_CLEARANCE, NODE_CLEARANCE + 1):
+		for dx in range(-NODE_CLEARANCE, NODE_CLEARANCE + 1):
+			if g.get_resource(c + Vector2i(dx, dy)) != SimGrid.Ore.NONE:
+				return false
+	return true
