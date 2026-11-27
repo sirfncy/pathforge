@@ -13,6 +13,7 @@ func _ready() -> void:
 		if arg.begins_with("--"):
 			get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
 			return
+	GameSettings.apply(get_tree())
 	theme = UiTheme.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -53,14 +54,17 @@ func _ready() -> void:
 	_continue_btn = _menu_button("CONTINUE", _on_continue)
 	_continue_btn.disabled = not SimSave.has_save()
 	col.add_child(_continue_btn)
+	col.add_child(_menu_button("SETTINGS", _open_settings))
 	col.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
 	var ver := Label.new()
 	ver.text = "Pathforge – early build"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.anchor_top = 1.0
+	ver.anchor_bottom = 1.0
+	ver.offset_left = 20
+	ver.offset_top = -36
 	add_child(ver)
 
 	_audio = GameAudio.new()
@@ -91,6 +95,12 @@ func _menu_button(text: String, cb: Callable) -> Button:
 		_audio.play("click")
 		cb.call())
 	return b
+
+
+func _open_settings() -> void:
+	var p := SettingsPanel.new()
+	add_child(p)
+	p.closed.connect(p.queue_free)
 
 
 func _on_play() -> void:

@@ -779,7 +779,8 @@ func _build_overlays() -> void:
 	mv.add_theme_constant_override("separation", 10)
 	mv.add_child(_title("Menu"))
 	for spec in [["Resume", toggle_menu], ["Save game", func(): save_pressed.emit()],
-			["Load game", func(): load_pressed.emit()], ["Restart", func(): restart_pressed.emit()],
+			["Load game", func(): load_pressed.emit()], ["Settings", _open_settings],
+			["Restart", func(): restart_pressed.emit()],
 			["Shortcuts", _help_from_menu],
 			["Quit to title", func(): quit_pressed.emit()]]:
 		var b := _small_button(spec[0], "", spec[1])
@@ -878,6 +879,15 @@ func show_intro() -> void:
 
 func is_intro_open() -> bool:
 	return _intro_panel != null and _intro_panel.visible
+
+
+func _open_settings() -> void:
+	_menu_panel.visible = false
+	var p := SettingsPanel.new()
+	add_child(p)
+	p.closed.connect(func():
+		p.queue_free()
+		_menu_panel.visible = true)
 
 
 func _help_from_menu() -> void:
