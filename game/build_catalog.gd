@@ -16,10 +16,16 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
 	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Click it to choose the recipe."},
+	{"id": "armory", "name": "Armory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production",
+		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → fire arrows, minerals + stone → heavy boulders. Special ammo hits 70 % harder."},
+	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special",
+		"desc": "Research upgrades for every tower: damage, attack speed and range."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
-	{"id": "tower", "name": "Tower", "kind": SimGrid.Cell.TOWER, "tower": "tower", "key": KEY_NONE, "category": "Defense",
-		"desc": "Defends the pass. Once built, choose what it becomes: Arrow Tower (arrows from wood) or Splash Tower (boulders from stone)."},
+	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
+		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood) or fire arrows."},
+	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_NONE, "category": "Defense",
+		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or heavy boulders."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
@@ -41,11 +47,13 @@ static func in_category(cat: String) -> Array[Dictionary]:
 const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
 	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",
+	SimBuilding.Item.FIRE_ARROW: "Fire Arrows", SimBuilding.Item.HEAVY_BOULDER: "Heavy Boulders",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
 	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.WOOD: "item_wood", SimBuilding.Item.STONE: "item_stone",
 	SimBuilding.Item.ARROW: "item_arrow", SimBuilding.Item.BOULDER: "item_boulder",
+	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
 }
 
 
@@ -84,6 +92,8 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.STOREHOUSE: return "storehouse"
 		SimGrid.Cell.SPLITTER: return "splitter"
 		SimGrid.Cell.TOWN_HALL: return "town_hall"
+		SimGrid.Cell.ARMORY: return "armory"
+		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"
 		SimGrid.Cell.MINER: return "miner"

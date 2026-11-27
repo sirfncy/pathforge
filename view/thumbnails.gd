@@ -71,6 +71,8 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_stone", grid_view.stone_preview()])
 	jobs.append(["item_arrow", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
 	jobs.append(["item_boulder", _item("td/weapon-ammo-boulder", Color(1, 1, 1))])
+	jobs.append(["item_fire_arrow", _item("td/weapon-ammo-arrow", Color(1.0, 0.45, 0.15))])
+	jobs.append(["item_heavy_boulder", _item("td/weapon-ammo-boulder", Color(0.4, 0.6, 0.95))])
 	for t in SimTowerTypes.TYPES:
 		if BuildCatalog.by_id(t).is_empty():
 			jobs.append([t, Models.tower(t)])  # icons for the upgrades

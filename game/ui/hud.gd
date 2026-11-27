@@ -24,6 +24,7 @@ signal save_pressed
 signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
+signal research_chosen(stat: String)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -406,6 +407,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_storehouse(b)
 	elif b is SimTownHall:
 		_fill_town_hall()
+	elif b is SimAcademy:
+		_fill_academy()
 	elif b is SimSplitter:
 		var sl := _small("")
 		_info_box.add_child(sl)
@@ -428,7 +431,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	var recipes := HBoxContainer.new()
 	recipes.add_theme_constant_override("separation", 6)
 	recipes.add_child(_small("Recipe:"))
-	for rid in SimRecipes.ORDER:
+	for rid in f.recipe_ids():
 		var r: Dictionary = SimRecipes.RECIPES[rid]
 		var btn := Button.new()
 		btn.text = r.name
@@ -636,6 +639,8 @@ func _fill_tower(t: SimTower) -> void:
 		if tw == null:
 			return
 		ammo_l.text = "%s: %d / %d" % [BuildCatalog.ITEM_NAMES[tw.ammo_item], tw.ammo, SimTower.AMMO_MAX]
+		if tw.special_ammo > 0:
+			ammo_l.text += "  ·  %s: %d" % [BuildCatalog.ITEM_NAMES[tw.special_item()], tw.special_ammo]
 		bar.value = tw.ammo
 		kills_n.text = str(tw.kills)
 		var lv := tw.level()
@@ -707,6 +712,45 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	h.add_child(v)
 	b.add_child(h)
 	return b
+
+
+## War Academy: one row per global tower upgrade, with its level, cost and a buy button.
+func _fill_academy() -> void:
+	var rows := {}
+	for stat in SimAcademy.ORDER:
+		var info: Dictionary = SimAcademy.STATS[stat]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", -3)
+		col.custom_minimum_size.x = 210
+		col.add_child(_small(info.name, UiTheme.TEXT))
+		col.add_child(_small(info.desc))
+		row.add_child(col)
+		var lvl := _small("", UiTheme.GOLD)
+		lvl.custom_minimum_size.x = 60
+		row.add_child(lvl)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(150, 34)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_font_size_override("font_size", 12)
+		var s: String = stat
+		btn.pressed.connect(func(): research_chosen.emit(s))
+		row.add_child(btn)
+		_info_box.add_child(row)
+		rows[stat] = [lvl, btn]
+	_info_refresh = func(_h: String) -> void:
+		for stat in rows:
+			var level: int = _world.research.get(stat, 0)
+			(rows[stat][0] as Label).text = "Lv %d / %d" % [level, SimAcademy.MAX_LEVEL]
+			var btn: Button = rows[stat][1]
+			if level >= SimAcademy.MAX_LEVEL:
+				btn.text = "Maxed"
+				btn.disabled = true
+				continue
+			var cost := SimAcademy.cost(level + 1)
+			btn.text = "%d wood · %d stone · %d min" % [cost[SimBuilding.Item.WOOD], cost[SimBuilding.Item.STONE], cost[SimBuilding.Item.MINERAL]]
+			btn.disabled = not _world.can_pay(cost)
 
 
 ## Town Hall: current tier, what the next one unlocks and the upgrade button.
@@ -871,7 +915,7 @@ func _build_hotbar() -> void:
 	bar.add_child(row)
 	for i in BuildCatalog.CATEGORIES.size():
 		var cat: String = BuildCatalog.CATEGORIES[i]
-		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
+		var b := _slot_button("", "", cat, cat.to_lower())
 		b.custom_minimum_size = Vector2(76, 60)
 		b.pressed.connect(func(): open_category(cat))
 		_cat_btns[cat] = b
@@ -944,8 +988,10 @@ func open_category(cat: String) -> void:
 	for c in _cat_row.get_children():
 		c.queue_free()
 	_hotbar_slots.clear()
-	for e in BuildCatalog.in_category(cat):
-		var b := _slot_button(e.id, "", e.name)
+	var entries := BuildCatalog.in_category(cat)
+	for i in entries.size():
+		var e: Dictionary = entries[i]
+		var b := _slot_button(e.id, str(i + 1), e.name)
 		var id: String = e.id
 		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
@@ -954,6 +1000,14 @@ func open_category(cat: String) -> void:
 	_cat_panel.offset_left = 0
 	_cat_panel.offset_right = 0
 	_cat_panel.visible = true
+
+
+## The n-th building (0-based) in the open hotbar category, or "".
+func category_building(n: int) -> String:
+	if not _cat_panel.visible:
+		return ""
+	var entries := BuildCatalog.in_category(_open_cat)
+	return entries[n].id if n < entries.size() else ""
 
 
 func close_category() -> void:
@@ -1232,7 +1286,7 @@ func _build_overlays() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_child(_title("Shortcuts"))
 	var txt := Label.new()
-	txt.text = """B  build menu        1–6  hotkey bar                N  call next wave
+	txt.text = """B  build menu        1–9  building in open category             N  call next wave
 R  rotate  (Shift+R the other way)
 Drag with left mouse  build belts/fences in a line
 X  demolish mode        Delete  demolish selected building

@@ -628,7 +628,7 @@ func set_hover(c: Variant) -> void:
 	_ghost_arrow.visible = empty and is_directional(_build_kind)
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.12, 0)
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT
-	var ok := not empty or (_world.can_build(c, _build_kind) and _world.can_afford(_build_kind, _build_tower) \
+	var ok := not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
 		and not (_build_kind == SimGrid.Cell.BELT and _world.belt_faces_belt(c, _build_dir)))
 	_update_ghost(c, ok)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
@@ -786,6 +786,12 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			return _make_storehouse()
 		SimGrid.Cell.SPLITTER:
 			return _make_splitter(b as SimSplitter)
+		SimGrid.Cell.ARMORY:
+			if b == null and not preview:
+				return Node3D.new()  # second tile: drawn by the first
+			return _make_armory(b.recipe if b is SimFactory else "fire_arrows")
+		SimGrid.Cell.ACADEMY:
+			return _make_academy()
 		SimGrid.Cell.TOWN_HALL:
 			if b == null and not preview:
 				return Node3D.new()  # the other tiles of the hall: drawn by its top-left tile
@@ -1130,7 +1136,7 @@ func _make_factory(recipe: String) -> Node3D:
 	hopper.material_override = _port_mats.chute
 	hopper.position = Vector3(-0.42, 0.5, 0)
 	root.add_child(hopper)
-	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+	for side in [Vector2(-1, 0)]:  # the single input port, at the back
 		var a := MeshInstance3D.new()
 		a.mesh = _arrow_mesh
 		a.material_override = _port_mats["in"]
@@ -1142,6 +1148,69 @@ func _make_factory(recipe: String) -> Node3D:
 
 
 var _port_mats := {}
+
+
+## Armory: two dark stone halls side by side (the second tile is local +Z), a mineral-blue
+## furnace glow, hoppers at the back of both tiles and the output chute at the front of the first.
+func _make_armory(recipe: String) -> Node3D:
+	var root := _make_factory(recipe)  # first tile: a factory body with its ports
+	for c in root.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).material_override == _port_mats.get("in"):
+			if c.position.z != 0.0 or c.position.x > 0.0:
+				c.queue_free()  # side inputs: the armory's inputs are at the back of both tiles
+	var hall := Models.stack(root, "castle/tower-square-base", 0.0)
+	hall.scale = Vector3(0.85, 0.85, 0.85)
+	hall.position.z = 1.0
+	var roof := Models.stack(root, "castle/tower-square-top-roof-high", 0.85)
+	roof.scale = Vector3(0.9, 0.5, 0.9)
+	roof.position.z = 1.0
+	var bridge := MeshInstance3D.new()  # joins the two halls into one building
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.7, 0.55, 0.4)
+	bridge.mesh = bm
+	bridge.material_override = _port_mats.chute
+	bridge.position = Vector3(0, 0.28, 0.5)
+	root.add_child(bridge)
+	var hopper := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.2
+	hm.bottom_radius = 0.09
+	hm.height = 0.22
+	hopper.mesh = hm
+	hopper.material_override = _port_mats.chute
+	hopper.position = Vector3(-0.42, 0.5, 1.0)
+	root.add_child(hopper)
+	var a := MeshInstance3D.new()
+	a.mesh = _arrow_mesh
+	a.material_override = _port_mats["in"]
+	a.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.75), Vector3(-0.56, 0.22, 1.0))
+	root.add_child(a)
+	var glow := _mat(Color(0.35, 0.7, 1.0), 2.5)
+	for z in [0.0, 1.0]:
+		var f := MeshInstance3D.new()
+		f.mesh = _furnace_mesh
+		f.material_override = glow
+		f.position = Vector3(0.44, 0.22, z)
+		f.rotation.y = PI / 2.0
+		root.add_child(f)
+	Models.tint(hall, Color(0.45, 0.45, 0.5))
+	return root
+
+
+## War Academy: a tall stone hall with a door, a high roof and banners.
+func _make_academy() -> Node3D:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	body.scale = Vector3.ONE * 0.85
+	root.add_child(body)
+	Models.stack(body, "castle/tower-square-base", 0.0)
+	Models.stack(body, "castle/tower-square-mid-door", 1.0)
+	Models.stack(body, "castle/tower-square-top-roof-high", 2.0)
+	for side in [-1.0, 1.0]:
+		var f := Models.stack(body, "castle/flag-banner-short", 1.4, 0.9)
+		f.position += Vector3(0.52, 0, side * 0.3)
+	Models.tint(body, Color(0.62, 0.6, 0.66))
+	return root
 
 
 ## Builds a node from [mesh, height] pairs plus a direction arrow at height arrow_y.

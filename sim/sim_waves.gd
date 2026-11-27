@@ -19,10 +19,10 @@ static func default_waves() -> Array[Dictionary]:
 	# Sizes vary from 5 to 20 monsters; total HP (hp × count) follows the same curve as
 	# before, so small waves are a few tough monsters and big waves many weak ones.
 	return [
-		{"name": "Crawler",  "hp": 130,  "speed": 50,  "count": 15, "interval": 30},
-		{"name": "Runner",   "hp": 105,  "speed": 80,  "count": 20, "interval": 20},
-		{"name": "Shell",    "hp": 640,  "speed": 45,  "count": 8,  "interval": 50},
-		{"name": "Swarm",    "hp": 150,  "speed": 90,  "count": 20, "interval": 12},
+		{"name": "Crawler",  "hp": 85,  "speed": 50,  "count": 15, "interval": 30},
+		{"name": "Runner",   "hp": 75,  "speed": 80,  "count": 20, "interval": 20},
+		{"name": "Shell",    "hp": 460,  "speed": 45,  "count": 8,  "interval": 50},
+		{"name": "Swarm",    "hp": 120,  "speed": 90,  "count": 20, "interval": 12},
 		{"name": "Beast",    "hp": 1860, "speed": 40,  "count": 5,  "interval": 70},
 		{"name": "Hunter",   "hp": 405,  "speed": 85,  "count": 20, "interval": 18},
 		{"name": "Colossus", "hp": 3100, "speed": 35,  "count": 6,  "interval": 80},

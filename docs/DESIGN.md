@@ -163,3 +163,12 @@ Mac first. Single player now, multiplayer later.
   (tower, wall) on keys 1–4; picking one opens a row of its buildings above the bar. The Town
   Hall covers 2×2 tiles (a walled keep with corner towers). Fences look like stone walls with a
   tower at each end of a wall line and pillars at corners.
+- **Armory, Academy, separate towers (2026-11-27):** factories have exactly one input (back)
+  and one output (front). Arrow Tower and Splash Tower are separate buildings again. Number
+  keys pick the n-th building of the open hotbar category; categories have no key.
+  **Armory** (Production, 2 tiles wide, two back inputs, one output): minerals + 2 wood →
+  4 fire arrows, minerals + 2 stone → 2 heavy boulders. Towers hold up to 10 special shots
+  besides their normal ammo, fire them first, and they deal 170 % damage.
+  **War Academy** (Special): global research for all towers – damage +10 %/level, attack
+  speed +8 %/level, range +0.3 tiles/level, 5 levels each, costing wood, stone and minerals.
+  Early waves have less HP; fresh damage on HP bars fades after 0.35 s.

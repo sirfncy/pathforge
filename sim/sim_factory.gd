@@ -1,15 +1,25 @@
 class_name SimFactory
 extends SimBuilding
-## Factory with a recipe (see SimRecipes). Accepts the items the recipe needs
-## from every side except the front, stores them, produces and passes the product forward.
+## Factory with a recipe (see SimRecipes). One input port at the back, one output port at
+## the front (opposite sides). Stores raw materials, produces and passes the product on.
 
 const INPUT_MAX := 100   ## per item type
 const OUTPUT_MAX := 30
 
 var recipe: String = "arrows"
-var inputs := {Item.WOOD: 0, Item.STONE: 0}  ## stock per raw material
+var inputs := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}  ## stock per raw material
 var output: int = 0      ## finished products waiting to be handed out
 var progress: int = 0
+
+
+## Recipes this building can run.
+func recipe_ids() -> Array[String]:
+	return SimRecipes.ORDER
+
+
+## Tiles items may come in from.
+func input_cells() -> Array[Vector2i]:
+	return [back()]
 
 
 func get_recipe() -> Dictionary:
@@ -18,7 +28,7 @@ func get_recipe() -> Dictionary:
 
 ## Switches recipe. Raw materials stay in storage; finished products of the old kind are discarded.
 func set_recipe(name: String) -> void:
-	if not SimRecipes.RECIPES.has(name) or name == recipe:
+	if not name in recipe_ids() or name == recipe:
 		return
 	recipe = name
 	output = 0
@@ -32,7 +42,7 @@ func stock(item: int) -> int:
 func accept(item: int, from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
-	if from_cell == front() or not get_recipe().inputs.has(item):
+	if not from_cell in input_cells() or not get_recipe().inputs.has(item):
 		return false
 	if stock(item) >= INPUT_MAX:
 		return false
@@ -62,7 +72,7 @@ func tick(world: SimWorld) -> void:
 
 ## Products leave through the output port: the front. Inputs come in on the other sides.
 func _push_out(world: SimWorld, item: int) -> bool:
-	var target: SimBuilding = world.buildings.get(front())
+	var target: SimBuilding = world.building_at(front())
 	return target != null and target.accept(item, cell)
 
 

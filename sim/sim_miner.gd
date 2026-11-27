@@ -24,7 +24,7 @@ func tick(world: SimWorld) -> void:
 		return
 	for i in 4:
 		var side := (next_side + i) % 4
-		var target: SimBuilding = world.buildings.get(cell + DIRS[side])
+		var target: SimBuilding = world.building_at(cell + DIRS[side])
 		if target != null and not (target is SimTower) and target.accept(item, cell):
 			buffer -= 1
 			next_side = (side + 1) % 4

@@ -3,7 +3,8 @@ extends RefCounted
 ## Factory recipes. One recipe per factory; the player switches by clicking the factory.
 ## inputs: item -> count per batch. out/out_count: what comes out.
 
-const ORDER: Array[String] = ["arrows", "boulders"]
+const ORDER: Array[String] = ["arrows", "boulders"]           ## factory
+const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders"]  ## armory
 
 const RECIPES := {
 	"arrows": {
@@ -16,7 +17,22 @@ const RECIPES := {
 		"inputs": {SimBuilding.Item.STONE: 1},
 		"out": SimBuilding.Item.BOULDER, "out_count": 2, "ticks": 30,
 	},
+	# Armory: special ammo from minerals.
+	"fire_arrows": {
+		"name": "Fire Arrows",
+		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.WOOD: 2},
+		"out": SimBuilding.Item.FIRE_ARROW, "out_count": 4, "ticks": 40,
+	},
+	"heavy_boulders": {
+		"name": "Heavy Boulders",
+		"inputs": {SimBuilding.Item.MINERAL: 1, SimBuilding.Item.STONE: 2},
+		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 2, "ticks": 50,
+	},
 }
+
+## Special ammo hits harder than the normal kind.
+const SPECIAL_DAMAGE_PCT := 170
+const SPECIAL_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.FIRE_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.HEAVY_BOULDER}
 
 
 static func next_recipe(current: String) -> String:

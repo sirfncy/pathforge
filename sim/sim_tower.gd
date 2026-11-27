@@ -19,6 +19,8 @@ var splash: int          ## radius of area damage, 0 = target only
 var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 var kills: int = 0
+var special_ammo: int = 0  ## fire arrows / heavy boulders: fired first, hit harder
+var research: Dictionary = {}  ## the world's global upgrades (shared dict), applied in recompute()
 var damage_carry: int = 0  ## level bonus not yet dealt, in damage·ticks (keeps the bonus DPS exact)
 
 
@@ -42,6 +44,17 @@ func recompute() -> void:
 	cooldown_ticks = t.cooldown
 	projectile_speed = t.projectile_speed
 	splash = t.splash
+	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
+	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
+	range_units += 300 * research.get("range", 0)
+
+
+func special_item() -> int:
+	return SimRecipes.SPECIAL_OF.get(ammo_item, Item.NONE)
+
+
+func has_ammo() -> bool:
+	return ammo > 0 or special_ammo > 0
 
 
 static func kills_for_level(level: int) -> int:
@@ -73,11 +86,14 @@ func shot_damage() -> int:
 func accept(item: int, _from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
-	if item != ammo_item or ammo >= AMMO_MAX:
-		return false
-	ammo += 1
-	return true
+	if item == ammo_item and ammo < AMMO_MAX:
+		ammo += 1
+		return true
+	if item != Item.NONE and item == special_item() and special_ammo < AMMO_MAX:
+		special_ammo += 1
+		return true
+	return false
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, kills, damage_carry]
+	return [id, cell, type, cooldown, ammo, special_ammo, kills, damage_carry]

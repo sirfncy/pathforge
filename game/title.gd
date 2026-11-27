@@ -23,6 +23,14 @@ func _ready() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	# Always cover the whole window, also after it is maximized or resized.
+	var fit := func() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		size = get_viewport_rect().size
+		bg.position = Vector2.ZERO
+		bg.size = size
+	get_viewport().size_changed.connect(fit)
+	fit.call_deferred()
 
 	# Darken toward the left so the logo and buttons read clearly.
 	var shade := TextureRect.new()
@@ -65,6 +73,7 @@ func _ready() -> void:
 	ver.anchor_top = 1.0
 	ver.anchor_bottom = 1.0
 	ver.offset_left = 20
+	ver.offset_right = 420
 	ver.offset_top = -36
 	add_child(ver)
 

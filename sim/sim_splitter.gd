@@ -11,10 +11,6 @@ var next_out: int = 0       ## side that gets the next item first
 var progress: int = 0       ## items cross the splitter at belt speed: 0 = entering, UNIT = leaving
 
 
-func back() -> Vector2i:
-	return cell - DIRS[dir]
-
-
 func accept(p_item: int, from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
@@ -33,7 +29,7 @@ func accept(p_item: int, from_cell: Vector2i) -> bool:
 func predicted_out(world: SimWorld) -> int:
 	for i in 4:
 		var side := (next_out + i) % 4
-		if side != from_side and world.buildings.get(cell + DIRS[side]) != null:
+		if side != from_side and world.building_at(cell + DIRS[side]) != null:
 			return side
 	return (from_side + 2) % 4
 
@@ -56,7 +52,7 @@ func tick(world: SimWorld) -> void:
 		var side := (next_out + i) % 4
 		if side == from_side:
 			continue
-		var target: SimBuilding = world.buildings.get(cell + DIRS[side])
+		var target: SimBuilding = world.building_at(cell + DIRS[side])
 		if target != null and target.accept(item, cell):
 			item = Item.NONE
 			next_out = (side + 1) % 4

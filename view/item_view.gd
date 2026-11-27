@@ -37,6 +37,12 @@ func setup(world: SimWorld) -> void:
 	_add(SimBuilding.Item.WOOD, wood)
 	_add(SimBuilding.Item.STONE, stone)
 	_add(SimBuilding.Item.BOULDER, boulder)
+	var fire := arrow.duplicate() as CapsuleMesh
+	fire.material = _glow(Color(1.0, 0.45, 0.15), 2.0)
+	_add(SimBuilding.Item.FIRE_ARROW, fire)
+	var heavy := boulder.duplicate() as SphereMesh
+	heavy.material = _glow(Color(0.35, 0.55, 0.9), 1.0)
+	_add(SimBuilding.Item.HEAVY_BOULDER, heavy)
 
 
 func _glow(c: Color, e: float) -> StandardMaterial3D:

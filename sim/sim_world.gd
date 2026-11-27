@@ -33,6 +33,10 @@ const DEFAULT_BUILD_SECONDS := 3.0
 var free_towers := false
 ## Town Hall tier (see SimTownHall). Starts at 1; tier 2 unlocks mineral mines and tower upgrades.
 var tier: int = 1
+## Global tower upgrades bought at the Academy: stat -> level (see SimAcademy).
+var research := {"damage": 0, "speed": 0, "range": 0}
+## Extra tiles of buildings that cover several (Town Hall, Armory) -> the building.
+var _footprint := {}
 var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
@@ -123,11 +127,8 @@ func upgrade_cost(to_type: String) -> Dictionary:
 	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
 
 
-## The Town Hall covers 2×2 tiles: all must be free, off nodes, and the path must stay open.
-func _can_build_hall(c: Vector2i) -> bool:
-	if has_town_hall():
-		return false
-	var cells := SimTownHall.footprint_at(c)
+## Large buildings: every tile must be free and off nodes, and the path must stay open.
+func _can_build_area(cells: Array[Vector2i]) -> bool:
 	for f in cells:
 		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY \
 				or grid.get_resource(f) != SimGrid.Ore.NONE or f == spawn_cell or f == exit_cell:
@@ -151,10 +152,33 @@ func _can_build_hall(c: Vector2i) -> bool:
 
 ## The Town Hall covering a tile, or null.
 func town_hall_at(c: Vector2i) -> SimTownHall:
+	return building_at(c) as SimTownHall
+
+
+## The building on a tile, including the extra tiles of large buildings.
+func building_at(c: Vector2i) -> SimBuilding:
+	var b: SimBuilding = buildings.get(c)
+	return b if b != null else _footprint.get(c)
+
+
+func _register_footprint(b: SimBuilding) -> void:
+	for f in b.footprint():
+		if f != b.cell:
+			_footprint[f] = b
+
+
+## Recreates the extra-tile map (after loading a save).
+func rebuild_footprints() -> void:
+	_footprint.clear()
 	for b in buildings.values():
-		if b is SimTownHall and c in b.footprint():
-			return b
-	return null
+		_register_footprint(b)
+
+
+func has_academy() -> bool:
+	for b in buildings.values():
+		if b is SimAcademy:
+			return true
+	return false
 
 
 func has_town_hall() -> bool:
@@ -279,9 +303,11 @@ func total_monsters() -> int:
 ## Can one build here? All buildings block and may never close the path completely,
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
-func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
+func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
 	if kind == SimGrid.Cell.TOWN_HALL:
-		return _can_build_hall(c)
+		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
+	if kind == SimGrid.Cell.ARMORY:
+		return _can_build_area(SimArmory.footprint_at(c, dir))
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
@@ -332,6 +358,16 @@ func _apply(cmd: Dictionary) -> void:
 				if can_pay(cost):
 					_pay(cost)
 					ut.set_type(cmd.to)
+		"research":
+			var stat: String = cmd.get("stat", "")
+			var lvl: int = research.get(stat, -1)
+			if has_academy() and lvl >= 0 and lvl < SimAcademy.MAX_LEVEL:
+				var rc := SimAcademy.cost(lvl + 1)
+				if can_pay(rc):
+					_pay(rc)
+					research[stat] = lvl + 1
+					for t in towers:
+						t.recompute()
 		"tier_up":
 			var tc := next_tier_cost()
 			if has_town_hall() and tier < SimTownHall.MAX_TIER and not tc.is_empty() and can_pay(tc):
@@ -357,13 +393,13 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
-			if grid.in_bounds(c) and grid.get_cell(c) == SimGrid.Cell.TOWN_HALL:
-				var hall := town_hall_at(c)
-				if hall != null:
-					for f in hall.footprint():
-						grid.set_cell(f, SimGrid.Cell.EMPTY)
-					buildings.erase(hall.cell)
-					_recompute_flow()
+			var big := building_at(c) if grid.in_bounds(c) else null
+			if big != null and big.footprint().size() > 1:
+				for f in big.footprint():
+					grid.set_cell(f, SimGrid.Cell.EMPTY)
+					_footprint.erase(f)
+				buildings.erase(big.cell)
+				_recompute_flow()
 			elif grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
 				if grid.get_cell(c) == SimGrid.Cell.TOWER:
 					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
@@ -392,7 +428,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
 		return
-	if not can_build(c, kind) or not can_afford(kind, tower_type):
+	if not can_build(c, kind, dir) or not can_afford(kind, tower_type):
 		return
 	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
 		return
@@ -406,6 +442,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 	match kind:
 		SimGrid.Cell.TOWER:
 			var t := SimTower.new(_new_id(), c, dir, tower_type)
+			t.research = research
+			t.recompute()
 			towers.append(t)
 			b = t
 		SimGrid.Cell.BELT:
@@ -426,10 +464,15 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimSplitter.new(_new_id(), c, dir)
 		SimGrid.Cell.TOWN_HALL:
 			b = SimTownHall.new(_new_id(), c, 0)  # never rotated: it covers 2×2 tiles
-			for f in SimTownHall.footprint_at(c):
-				grid.set_cell(f, kind)
+		SimGrid.Cell.ARMORY:
+			b = SimArmory.new(_new_id(), c, dir)
+		SimGrid.Cell.ACADEMY:
+			b = SimAcademy.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
+		for f in b.footprint():
+			grid.set_cell(f, kind)
+		_register_footprint(b)
 		_start_construction(b, kind)
 	_recompute_flow()
 
@@ -549,7 +592,7 @@ func _fire_towers() -> void:
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
-		if (t.ammo <= 0 and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
+		if (not t.has_ammo() and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
 			continue  # no ammo, or a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
 		var best: SimMonster = null
@@ -566,13 +609,19 @@ func _fire_towers() -> void:
 				best = m
 				best_rem = rem
 		if best != null:
-			var shot := SimProjectile.new(_new_id(), origin, best.id, t.shot_damage(), t.projectile_speed)
+			var special := t.special_ammo > 0
+			var dmg := t.shot_damage()
+			if special:
+				dmg = dmg * SimRecipes.SPECIAL_DAMAGE_PCT / 100
+			var shot := SimProjectile.new(_new_id(), origin, best.id, dmg, t.projectile_speed)
 			events.append({"type": "shot", "pos": origin, "tower": t.type})
 			shot.splash = t.splash
 			shot.source_id = t.id
 			projectiles.append(shot)
 			t.cooldown = t.cooldown_ticks
-			if not infinite_ammo:
+			if special:
+				t.special_ammo -= 1
+			elif not infinite_ammo:
 				t.ammo -= 1
 
 
@@ -615,7 +664,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, tier, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
+	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

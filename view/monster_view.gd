@@ -25,7 +25,7 @@ var _killed := {}    # monster id -> true, from events; decides whether to play 
 var _scenes := {}    # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
 var _bar: QuadMesh
-const DAMAGE_SHOW_SECONDS := 1.0  ## damage stays yellow this long before it drains away
+const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays yellow this long before it drains away
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 
@@ -134,7 +134,7 @@ func draw(alpha: float) -> void:
 		if frac < shown:
 			node.set_meta("hit_time", now)
 		if now - float(node.get_meta("hit_time", -10.0)) > DAMAGE_SHOW_SECONDS:
-			lag = move_toward(lag, frac, get_process_delta_time() * 1.5)
+			lag = move_toward(lag, frac, get_process_delta_time() * 5.0)
 		lag = maxf(lag, frac)
 		node.set_meta("hp", frac)
 		node.set_meta("lag", lag)

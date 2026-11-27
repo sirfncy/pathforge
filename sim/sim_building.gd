@@ -7,7 +7,7 @@ extends RefCounted
 ## to the cell in front of it, and the receiver answers whether it takes it.
 
 ## ARROW is ammo for arrow towers, BOULDER for splash towers. (3 was metal, now removed.)
-enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6 }
+enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6, FIRE_ARROW = 7, HEAVY_BOULDER = 8 }
 
 ## Directions in the same order as rotation index 0..3: east, south, west, north.
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
@@ -29,6 +29,15 @@ func front() -> Vector2i:
 	return cell + DIRS[dir]
 
 
+func back() -> Vector2i:
+	return cell - DIRS[dir]
+
+
+## Tiles the building covers (most cover one).
+func footprint() -> Array[Vector2i]:
+	return [cell]
+
+
 ## Does the building accept the item from cell from_cell? Returns true if it took it.
 func accept(_item: int, _from_cell: Vector2i) -> bool:
 	return false
@@ -40,7 +49,7 @@ func tick(_world: SimWorld) -> void:
 
 ## Hand an item to the building in front. Returns true if it succeeded.
 func push_front(world: SimWorld, item: int) -> bool:
-	var target: SimBuilding = world.buildings.get(front())
+	var target: SimBuilding = world.building_at(front())
 	return target != null and target.accept(item, cell)
 
 

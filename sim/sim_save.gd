@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 6  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters
+const FORMAT_VERSION := 7  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -16,11 +16,13 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for b in w.buildings.values():
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
-			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "carry": b.damage_carry})
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "carry": b.damage_carry, "special": b.special_ammo})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+		elif b is SimAcademy:
+			e.merge({"kind": "academy"})
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall"})
 		elif b is SimSplitter:
@@ -28,7 +30,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate()})
 		elif b is SimFactory:
-			e.merge({"kind": "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
+			e.merge({"kind": "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
 		buildings.append(e)
 	var monsters := []
@@ -48,7 +50,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
-		"tier": w.tier, "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"tier": w.tier, "research": w.research.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
 	}
@@ -72,6 +74,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
 	w.tier = d.tier
+	w.research = d.research.duplicate()
 	w.lives = d.lives
 	w.result = d.result
 	w.spawned = d.spawned
@@ -91,6 +94,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.ammo = e.ammo
 				t.kills = e.kills
 				t.damage_carry = e.carry
+				t.special_ammo = e.special
+				t.research = w.research
+				t.recompute()
 				w.towers.append(t)
 				b = t
 			"belt":
@@ -118,8 +124,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				var sh := SimStorehouse.new(e.id, e.cell, e.dir)
 				sh.stored = e.stored.duplicate()
 				b = sh
-			"factory":
-				var f := SimFactory.new(e.id, e.cell, e.dir)
+			"academy":
+				b = SimAcademy.new(e.id, e.cell, e.dir)
+			"factory", "armory":
+				var f: SimFactory = SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
 				f.recipe = e.recipe
 				f.inputs = e.inputs.duplicate()
 				f.output = e.output
@@ -145,6 +153,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		p.source_id = e.source
 		p.prev_pos = e.prev
 		w.projectiles.append(p)
+	w.rebuild_footprints()
 	w._recompute_flow()
 	return w
 

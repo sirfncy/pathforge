@@ -177,6 +177,16 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
+	_hud.research_chosen.connect(func(stat: String):
+		var lvl: int = world.research.get(stat, 0)
+		if lvl >= SimAcademy.MAX_LEVEL:
+			return
+		if not world.can_pay(SimAcademy.cost(lvl + 1)):
+			_hud.show_toast("Not enough resources in your storehouses.")
+			return
+		world.queue_command({"type": "research", "stat": stat})
+		_hud.show_toast("%s – level %d" % [SimAcademy.STATS[stat].name, lvl + 1], false)
+		_audio.play("build"))
 	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
 		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
 			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
@@ -521,10 +531,10 @@ func _cancel() -> void:
 
 
 func _select(c: Variant) -> void:
-	if c != null and world.grid.in_bounds(c) and world.grid.get_cell(c) == SimGrid.Cell.TOWN_HALL:
-		var hall := world.town_hall_at(c)
-		if hall != null:
-			c = hall.cell  # any tile of the hall selects the hall
+	if c != null and world.grid.in_bounds(c):
+		var big := world.building_at(c)
+		if big != null:
+			c = big.cell  # any tile of a large building selects the building
 	_selected = c
 
 
@@ -608,7 +618,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):
 		reason = "Not enough resources in your factories."
-	elif not world.can_build(c, e.kind):
+	elif not world.can_build(c, e.kind, dir):
 		reason = "That would block the monsters' path."
 	elif e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):
 		reason = "Belts can't point into each other."
@@ -622,7 +632,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		# A belt line that ends next to the new building turns to feed it.
 		for d in 4:
 			var n: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
-			if n is SimBelt and n.front() != c and world.buildings.get(n.front()) == null:
+			if n is SimBelt and n.front() != c and world.building_at(n.front()) == null:
 				world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
 	if e.kind == SimGrid.Cell.BELT:
 		# A belt leading away from a factory whose output port is free becomes its output:
@@ -713,7 +723,7 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.buildings.get(n)
-		if b is SimTower or (b is SimFactory and b.front() != c):
+		if b is SimTower or (b is SimFactory and c in b.input_cells()):
 			return d
 	return -1
 
@@ -760,7 +770,7 @@ func _gap_belt_dir(c: Vector2i) -> int:
 		var score := 0
 		if b is SimBelt and b.front() != c and not world.belt_faces_belt(c, d):
 			score = 3 if b.dir == d else 2   # a belt carrying on the same way is the best fit
-		elif b is SimTower or b is SimFactory or b is SimSplitter:
+		elif b is SimTower or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
 			score = 1
 		if score > best_score:
 			best = d
@@ -933,6 +943,9 @@ func _handle_key(event: InputEventKey) -> void:
 		KEY_F9:
 			_load_game()
 		_:
-			var ci := BuildCatalog.CATEGORY_KEYS.find(event.keycode)
-			if ci >= 0:
-				_hud.open_category(BuildCatalog.CATEGORIES[ci])
+			# 1, 2, 3 ... pick a building in the open hotbar category.
+			var n := event.keycode - KEY_1
+			if n >= 0 and n < 9:
+				var id: String = _hud.category_building(n)
+				if id != "":
+					_choose_build(id)

@@ -58,6 +58,8 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_armory_makes_special_ammo()
+	_test_academy_research()
 	_test_town_hall_removed_from_any_tile()
 	_test_splitter_on_curve_keeps_flowing()
 	_test_factory_outputs_to_side_belt()
@@ -998,3 +1000,43 @@ func _test_town_hall_removed_from_any_tile() -> void:
 	for f in SimTownHall.footprint_at(Vector2i(10, 6)):
 		clear = clear and w.grid.get_cell(f) == SimGrid.Cell.EMPTY
 	_check(clear and not w.has_town_hall(), "demolishing any tile removes the whole hall")
+
+
+## The Armory covers two tiles, takes minerals + wood through either back input and its
+## fire arrows are fired first by arrow towers, hitting harder.
+func _test_armory_makes_special_ammo() -> void:
+	var w := _w(20, 11)
+	var C := SimGrid.Cell
+	_build(w, C.ARMORY, Vector2i(6, 5), 0)  # output east; second tile south (6, 6)
+	w.step()
+	var a := w.building_at(Vector2i(6, 6)) as SimArmory
+	_check(a != null and w.grid.get_cell(Vector2i(6, 6)) == C.ARMORY, "the armory covers two tiles")
+	_check(a.accept(SimBuilding.Item.MINERAL, Vector2i(5, 5)) and a.accept(SimBuilding.Item.WOOD, Vector2i(5, 6)) \
+		and a.accept(SimBuilding.Item.WOOD, Vector2i(5, 6)), "inputs at the back of both tiles")
+	_check(not a.accept(SimBuilding.Item.WOOD, Vector2i(7, 5)), "not through the output")
+	for i in 60:
+		a.tick(w)
+	_check(a.output == 4, "1 mineral + 2 wood -> 4 fire arrows")
+	var t := SimTower.new(99, Vector2i(9, 9), 0, "arrow")
+	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers take fire arrows")
+	_check(not t.accept(SimBuilding.Item.HEAVY_BOULDER, Vector2i(8, 9)), "but not heavy boulders")
+	w.queue_command({"type": "remove", "cell": Vector2i(6, 6)})
+	w.step()
+	_check(w.building_at(Vector2i(6, 5)) == null and w.grid.get_cell(Vector2i(6, 5)) == C.EMPTY, "removing either tile removes the armory")
+
+
+## The Academy's research raises every tower's stats.
+func _test_academy_research() -> void:
+	var w := _w(20, 11)
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
+	_build(w, SimGrid.Cell.ACADEMY, Vector2i(14, 8))
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(15, 2))
+	w.step()
+	var t: SimTower = w.buildings[Vector2i(8, 4)]
+	var base_damage := t.damage
+	var sh: SimStorehouse = w.buildings[Vector2i(15, 2)]
+	sh.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
+	w.queue_command({"type": "research", "stat": "damage"})
+	w.step()
+	_check(w.research.damage == 1 and t.damage > base_damage, "damage research makes towers hit harder")
+	_check(w.stock(SimBuilding.Item.WOOD) == 60 and w.stock(SimBuilding.Item.MINERAL) == 12, "research is paid from the storehouses")
