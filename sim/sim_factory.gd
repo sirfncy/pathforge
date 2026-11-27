@@ -30,6 +30,8 @@ func stock(item: int) -> int:
 
 
 func accept(item: int, from_cell: Vector2i) -> bool:
+	if construction > 0:
+		return false  # still being built
 	if from_cell == front() or not get_recipe().inputs.has(item):
 		return false
 	if stock(item) >= INPUT_MAX:

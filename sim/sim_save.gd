@@ -7,20 +7,20 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 5  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier
+const FORMAT_VERSION := 6  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters
 const DEFAULT_PATH := "user://savegame.save"
 
 
 static func to_dict(w: SimWorld) -> Dictionary:
 	var buildings := []
 	for b in w.buildings.values():
-		var e := {"id": b.id, "cell": b.cell, "dir": b.dir}
+		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "carry": b.damage_carry})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
-			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall"})
 		elif b is SimSplitter:
@@ -49,7 +49,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
-		"infinite_ammo": w.infinite_ammo, "free_towers": w.free_towers,
+		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
 	}
 
@@ -78,6 +78,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.leaked = d.leaked
 	w.killed = d.killed
 	w.infinite_ammo = d.infinite_ammo
+	w.instant_build = d.instant_build
 	w.free_towers = d.free_towers
 	w.buildings = {}
 	w.towers = []
@@ -97,8 +98,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				belt.item = e.item
 				belt.progress = e.progress
 				b = belt
-			"miner":
-				var m := SimMiner.new(e.id, e.cell, e.dir)
+			"miner", "harvester":
+				var m: SimMiner = SimHarvester.new(e.id, e.cell, e.dir) if e.kind == "harvester" else SimMiner.new(e.id, e.cell, e.dir)
 				m.item = e.item
 				m.buffer = e.buffer
 				m.timer = e.timer
@@ -122,6 +123,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				f.output = e.output
 				f.progress = e.progress
 				b = f
+		b.construction = e.construction
+		b.construction_total = e.construction_total
 		w.buildings[e.cell] = b
 	w.monsters = []
 	for e in d.monsters:

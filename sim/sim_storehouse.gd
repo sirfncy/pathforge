@@ -14,6 +14,8 @@ func stock(item: int) -> int:
 
 
 func accept(item: int, _from_cell: Vector2i) -> bool:
+	if construction > 0:
+		return false  # still being built
 	if not item in ACCEPTS or stock(item) >= CAPACITY:
 		return false
 	stored[item] = stock(item) + 1

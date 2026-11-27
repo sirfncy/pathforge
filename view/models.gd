@@ -91,6 +91,10 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-top-a", 1.2)
 			weapon = stack(body, "td/weapon-turret", 1.7, 1.1)
+		"tower":  # not specialised yet: the stone body with an empty platform
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-a", 0.6)
+			weapon = stack(body, "td/tower-round-top-a", 1.2)
 		_:  # arrow
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)

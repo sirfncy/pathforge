@@ -36,6 +36,7 @@ func _init() -> void:
 func _run(s: Dictionary) -> void:
 	var w := SimWorld.new(40, 60, SimWaves.default_waves(), 1337)  # the real map with terrain
 	w.free_towers = true  # upgrades are paid from the bot's own pool
+	w.instant_build = true
 	if s.maze:
 		_build_maze(w)
 	w.step()

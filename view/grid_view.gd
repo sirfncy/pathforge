@@ -632,6 +632,8 @@ func sync() -> void:
 				key += ":" + b.recipe
 			if b is SimTownHall:
 				key += ":%d" % _world.tier  # the hall grows with its tier
+			if b != null and b.construction > 0:
+				key += ":building"
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
@@ -639,7 +641,7 @@ func sync() -> void:
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
-				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER
+				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER and cell != SimGrid.Cell.HARVESTER
 			var node: Node3D = _cell_nodes.get(c)
 			if node != null and node.get_meta("key") != key:
 				node.queue_free()
@@ -648,6 +650,8 @@ func sync() -> void:
 				node = null
 			if node == null and cell != SimGrid.Cell.EMPTY:
 				node = _make_building(cell, c, b)
+				if b != null and b.construction > 0:
+					node = _under_construction(node, b)
 				node.set_meta("key", key)
 				node.position = cell_to_world(c)
 				if b != null and not (b is SimTower):
@@ -659,6 +663,13 @@ func sync() -> void:
 ## Updated every frame: things that change without the building being replaced.
 func draw() -> void:
 	_update_selection()
+	for model in _constructing.keys():
+		var b: SimBuilding = _constructing[model]
+		if not is_instance_valid(model) or b.construction <= 0:
+			_constructing.erase(model)
+			continue
+		var p := 1.0 - b.construction / float(maxi(b.construction_total, 1))
+		model.scale = Vector3(1.0, maxf(p, 0.04), 1.0)
 	for i in range(_spinners.size() - 1, -1, -1):
 		if not is_instance_valid(_spinners[i]):
 			_spinners.remove_at(i)
@@ -743,6 +754,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			return belt
 		SimGrid.Cell.MINER:
 			return _make_miner()
+		SimGrid.Cell.HARVESTER:
+			return _make_harvester()
 		SimGrid.Cell.FACTORY:
 			return _make_factory(b.recipe if b is SimFactory else "arrows")
 		SimGrid.Cell.STOREHOUSE:
@@ -861,6 +874,26 @@ func _make_town_hall(tier: int) -> Node3D:
 	return root
 
 
+var _constructing := {}  # rising model -> SimBuilding
+
+
+## A building under construction: dark scaffolding with the building rising inside it.
+func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
+	var root := Node3D.new()
+	var rising := Node3D.new()
+	rising.add_child(model)
+	rising.scale = Vector3(1.0, 0.04, 1.0)
+	root.add_child(rising)
+	_constructing[rising] = b
+	var scaffold := Models.stack(root, "td/wood-structure-high", 0.0)
+	scaffold.scale = Vector3(1.0, 1.1, 1.0)
+	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
+	# The scaffolding stands in world space, so undo the building's own rotation for it.
+	if not (b is SimTower):
+		scaffold.rotation.y = -dir_yaw(b.dir)
+	return root
+
+
 ## Splitter: a belt piece with a small timber housing, a turning cog and three glowing
 ## arrows for its outputs (front, left, right). Local +X is the belt's direction.
 func _make_splitter() -> Node3D:
@@ -897,6 +930,27 @@ func _make_splitter() -> Node3D:
 
 var _splitter_box: BoxMesh
 var _splitter_arrow_mat: StandardMaterial3D
+
+
+## Harvester: a lumber camp – a chopping stump with a spinning saw blade and stacked logs.
+func _make_harvester() -> Node3D:
+	var root := Node3D.new()
+	var frame := Models.stack(root, "td/wood-structure", 0.0)
+	frame.scale = Vector3(0.8, 0.55, 0.8)
+	Models.stack(root, "nature/stump_old", 0.0, 1.1)
+	var saw := MeshInstance3D.new()
+	saw.mesh = _gear_mesh
+	saw.position = Vector3(0, 0.45, 0)
+	saw.rotation.x = PI / 2.0
+	var pivot := Node3D.new()
+	pivot.add_child(saw)
+	root.add_child(pivot)
+	_spinners.append(pivot)
+	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.8)
+	logs.position += Vector3(0.28, 0, -0.3)
+	var logs2 := Models.stack(root, "nature/log_stack", 0.0, 0.6)
+	logs2.position += Vector3(-0.3, 0, 0.3)
+	return root
 
 
 ## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.

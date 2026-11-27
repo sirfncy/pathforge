@@ -16,6 +16,8 @@ func back() -> Vector2i:
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
+	if construction > 0:
+		return false  # still being built
 	if item != Item.NONE or from_cell != back():
 		return false  # one item at a time, and only from behind
 	item = p_item

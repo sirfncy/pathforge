@@ -25,6 +25,10 @@ var towers: Array[SimTower] = []
 var buildings := {}
 ## Sandbox/tests: towers fire without ammo.
 var infinite_ammo := false
+## Buildings take a few seconds to build. Tests and dev scenes can switch that off.
+var instant_build := false
+const BUILD_SECONDS := {SimGrid.Cell.BELT: 0.5, SimGrid.Cell.SPLITTER: 1.0, SimGrid.Cell.TOWN_HALL: 6.0}
+const DEFAULT_BUILD_SECONDS := 3.0
 ## Sandbox/tests: towers cost nothing.
 var free_towers := false
 ## Town Hall tier (see SimTownHall). Starts at 1; tier 2 unlocks mineral mines and tower upgrades.
@@ -245,7 +249,11 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
-	if (kind == SimGrid.Cell.MINER) != on_node:
+	var extractor: bool = kind == SimGrid.Cell.MINER or kind == SimGrid.Cell.HARVESTER
+	if extractor != on_node:
+		return false
+	# Harvesters take wood; mines take stone and minerals.
+	if on_node and (kind == SimGrid.Cell.HARVESTER) != (grid.get_resource(c) == SimGrid.Ore.WOOD):
 		return false
 	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.MINERAL and tier < 2:
 		return false  # mining minerals needs Town Hall tier 2
@@ -282,7 +290,8 @@ func _apply(cmd: Dictionary) -> void:
 					wave_advance += wave_start_tick(n) - tick
 		"upgrade":
 			var ut: SimBuilding = buildings.get(cmd.cell)
-			if tier >= 2 and ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []):
+			if ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []) \
+					and tier >= SimTowerTypes.TYPES[cmd.to].get("tier", 2):
 				var cost := upgrade_cost(cmd.to)
 				if can_pay(cost):
 					_pay(cost)
@@ -336,6 +345,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		sp.item = old.item
 		buildings[c] = sp
 		grid.set_cell(c, kind)
+		_start_construction(sp, kind)
 		return
 	if not can_build(c, kind) or not can_afford(kind, tower_type):
 		return
@@ -355,6 +365,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = t
 		SimGrid.Cell.BELT:
 			b = SimBelt.new(_new_id(), c, dir)
+		SimGrid.Cell.HARVESTER:
+			var hv := SimHarvester.new(_new_id(), c, dir)
+			hv.item = ore_item(grid.get_resource(c))
+			b = hv
 		SimGrid.Cell.MINER:
 			var m := SimMiner.new(_new_id(), c, dir)
 			m.item = ore_item(grid.get_resource(c))
@@ -369,12 +383,25 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimTownHall.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
+		_start_construction(b, kind)
 	_recompute_flow()
 
 
 func _tick_buildings() -> void:
 	for b in buildings.values():
+		if b.construction > 0:
+			b.construction -= 1
+			if b.construction == 0:
+				events.append({"type": "built", "pos": cell_center(b.cell)})
+			continue
 		b.tick(self)
+
+
+func _start_construction(b: SimBuilding, kind: int) -> void:
+	if instant_build:
+		return
+	b.construction = int(BUILD_SECONDS.get(kind, DEFAULT_BUILD_SECONDS) * TICK_RATE)
+	b.construction_total = b.construction
 
 
 func _new_id() -> int:
@@ -475,8 +502,8 @@ func _fire_towers() -> void:
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
-		if t.ammo <= 0 and not infinite_ammo:
-			continue
+		if (t.ammo <= 0 and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
+			continue  # no ammo, or a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
 		var best: SimMonster = null
 		var best_rem := 0
@@ -545,7 +572,7 @@ func checksum() -> int:
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():
-		parts.append(b.state())
+		parts.append([b.state(), b.construction])
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
 	return hash(parts)

@@ -15,6 +15,8 @@ const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), 
 var id: int
 var cell: Vector2i
 var dir: int = 0  ## 0..3, index into DIRS
+var construction: int = 0        ## ticks of building work left; it does nothing until 0
+var construction_total: int = 0  ## how long the work took in all (for the progress shown)
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:

@@ -10,6 +10,8 @@ var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
+	if construction > 0:
+		return false  # still being built
 	if item != Item.NONE or from_cell == front():
 		return false  # occupied, or an attempt to feed in from the back
 	item = p_item

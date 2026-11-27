@@ -71,6 +71,8 @@ func shot_damage() -> int:
 
 
 func accept(item: int, _from_cell: Vector2i) -> bool:
+	if construction > 0:
+		return false  # still being built
 	if item != ammo_item or ammo >= AMMO_MAX:
 		return false
 	ammo += 1

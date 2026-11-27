@@ -6,14 +6,24 @@ extends RefCounted
 const ORDER: Array[String] = ["arrow", "splash"]
 
 const TYPES := {
+	# Every tower is built as a plain "tower" and then specialised (free) into arrow or splash.
+	"tower": {
+		"name": "Tower", "base": "tower", "upgrades": ["arrow", "splash"], "tier": 1,
+		"desc": "Choose what it becomes: an Arrow Tower or a Splash Tower.",
+		"cost": {},
+		"ammo_item": SimBuilding.Item.NONE,
+		"range": 3500, "damage": 0, "cooldown": 20, "projectile_speed": 300, "splash": 0,
+	},
 	"arrow": {
-		"name": "Arrow Tower", "base": "arrow", "upgrades": ["sniper", "volley"],
+		"name": "Arrow Tower", "base": "arrow", "upgrades": ["sniper", "volley"], "tier": 1,
+		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood).",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.ARROW,
 		"range": 3500, "damage": 25, "cooldown": 20, "projectile_speed": 300, "splash": 0,
 	},
 	"splash": {
-		"name": "Splash Tower", "base": "splash", "upgrades": ["trebuchet", "rockfall"],
+		"name": "Splash Tower", "base": "splash", "upgrades": ["trebuchet", "rockfall"], "tier": 1,
+		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone).",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.BOULDER,
 		"range": 4000, "damage": 45, "cooldown": 50, "projectile_speed": 180, "splash": 1300,

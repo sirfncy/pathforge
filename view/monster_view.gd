@@ -24,31 +24,20 @@ var _nodes := {}     # monster id -> Node3D (child 0: model, 1: hp_bg, 2: hp_fg)
 var _killed := {}    # monster id -> true, from events; decides whether to play the death animation
 var _scenes := {}    # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
-var _bar_bg: QuadMesh
-var _bar_fg: QuadMesh
+var _bar: QuadMesh
+const DAMAGE_SHOW_SECONDS := 1.0  ## damage stays yellow this long before it drains away
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	_bar_bg = _bar_mesh(Color(0.05, 0.05, 0.05, 0.8), 0)
-	_bar_fg = _bar_mesh(Color(0.3, 1.0, 0.4), 1)
-
-
-func _bar_mesh(color: Color, priority: int) -> QuadMesh:
-	var q := QuadMesh.new()
-	q.size = Vector2(0.9, 0.12)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.billboard_keep_scale = true
-	m.no_depth_test = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.render_priority = priority
-	m.albedo_color = color
-	q.material = m
-	return q
+	_bar = QuadMesh.new()
+	_bar.size = Vector2(0.9, 0.12)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://view/shaders/hp_bar.gdshader")
+	mat.render_priority = 1
+	_bar.material = mat
 
 
 func _scene(model: String) -> PackedScene:
@@ -93,12 +82,11 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	model.position.y = look.get("fly", 0.0)
 	root.add_child(model)
 	var top: float = look.height + look.get("fly", 0.0) + 0.2
-	for q in [_bar_bg, _bar_fg]:
-		var bar := MeshInstance3D.new()
-		bar.mesh = q
-		bar.position.y = top
-		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(bar)
+	var bar := MeshInstance3D.new()
+	bar.mesh = _bar
+	bar.position.y = top
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(bar)
 	var ap := _anim_player(model)
 	if ap != null and ap.has_animation(look.walk):
 		ap.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
@@ -137,11 +125,21 @@ func draw(alpha: float) -> void:
 			var model: Node3D = node.get_child(0)
 			model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.y), 0.3)  # the models face +Z
 		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
-		var bg: Node3D = node.get_child(1)
-		var fg: Node3D = node.get_child(2)
-		bg.visible = frac < 1.0 and show_bars
-		fg.visible = frac < 1.0 and show_bars
-		fg.scale.x = maxf(frac, 0.001)
+		var bar: MeshInstance3D = node.get_child(1)
+		bar.visible = frac < 1.0 and show_bars
+		# Damage shows yellow for a second, then the yellow part drains down to the health.
+		var now := Time.get_ticks_msec() / 1000.0
+		var shown: float = node.get_meta("hp", 1.0)
+		var lag: float = node.get_meta("lag", 1.0)
+		if frac < shown:
+			node.set_meta("hit_time", now)
+		if now - float(node.get_meta("hit_time", -10.0)) > DAMAGE_SHOW_SECONDS:
+			lag = move_toward(lag, frac, get_process_delta_time() * 1.5)
+		lag = maxf(lag, frac)
+		node.set_meta("hp", frac)
+		node.set_meta("lag", lag)
+		bar.set_instance_shader_parameter("hp", frac)
+		bar.set_instance_shader_parameter("lag", lag)
 	for id in _nodes.keys():
 		if alive.has(id):
 			continue

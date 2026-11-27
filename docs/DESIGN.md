@@ -133,3 +133,17 @@ Mac first. Single player now, multiplayer later.
   Tier 2 costs 150 wood + 150 stone from the storehouses and unlocks mines on the mineral node
   and tower upgrades (before that the upgrade buttons are greyed out). Tier 2 is the maximum for
   now. `sim/sim_town_hall.gd`. An FPS counter sits under the speed buttons in the top left.
+- **Towers, harvesters, build time, UI pass (2026-11-27):**
+  - One **Tower** is built and then given a role for free: Arrow Tower or Splash Tower (tier 1);
+    their upgrades still need tier 2. A plain tower does not fire.
+  - **Harvester** = a mine for wood nodes; mines now work only on stone and minerals.
+  - Buildings take time to build (belt 0.5 s, splitter 1 s, Town Hall 6 s, others 3 s) and do
+    nothing until done; the view shows dark scaffolding with the building rising inside.
+  - Waves vary from 5 to 20 monsters with total HP kept on the old curve. Balance unchanged:
+    strong wins with 20 lives, medium loses in wave 10, weak in wave 6.
+  - Hotkeys: 1 Mine, 2 Belt, 3 Splitter, 4 Factory, 5 Tower. Top bar: next wave centred,
+    resources and menu at the right; lives and kills bottom left; no pause/speed buttons
+    (Space still pauses); sound on/off in Settings. HP bars show fresh damage in yellow for a
+    second before it drains away. Overlay text is white.
+  - Graphics: the 3D render resolution is capped by pixel count per quality level (FSR
+    upscaling), which keeps 5K windows fast. Icons are rendered with the game's muted light.

@@ -23,6 +23,8 @@ var _music := {}      # "build"/"wave" -> AudioStream
 
 
 func _ready() -> void:
+	add_to_group("game_audio")
+	muted = GameSettings.muted
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -113,6 +115,8 @@ func set_music_state(state: String) -> void:
 
 func toggle_mute() -> void:
 	muted = not muted
+	GameSettings.muted = muted
+	GameSettings.save_settings()
 	if muted:
 		_music_a.stop()
 	elif _music_a.stream != null:

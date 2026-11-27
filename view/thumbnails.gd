@@ -35,15 +35,22 @@ func generate(grid_view: GridView) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.7, 0.72, 0.8)
-	env.ambient_light_energy = 0.6
+	# Same muted, cold look as the game so the icons don't stand out as bright and cheerful.
+	env.ambient_light_color = Color(0.55, 0.58, 0.65)
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.85
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.5
+	env.adjustment_brightness = 0.85
+	env.adjustment_contrast = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_viewport.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-45, 35, 0)
-	sun.light_energy = 1.3
+	sun.light_energy = 1.05
+	sun.light_color = Color(0.85, 0.86, 0.9)
 	_viewport.add_child(sun)
 
 	_camera = Camera3D.new()
@@ -65,7 +72,7 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_arrow", _item("td/weapon-ammo-arrow", Color(1, 1, 1))])
 	jobs.append(["item_boulder", _item("td/weapon-ammo-boulder", Color(1, 1, 1))])
 	for t in SimTowerTypes.TYPES:
-		if SimTowerTypes.TYPES[t].base != t:
+		if BuildCatalog.by_id(t).is_empty():
 			jobs.append([t, Models.tower(t)])  # icons for the upgrades
 
 	for job in jobs:

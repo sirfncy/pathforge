@@ -34,6 +34,13 @@ func _ready() -> void:
 	for s in GameSettings.UI_SCALES:
 		scale_names.append("%d %%" % roundi(s * 100))
 	var ui := _option(v, "Interface size", scale_names, GameSettings.UI_SCALES.find(GameSettings.ui_scale))
+	var snd := _option(v, "Sound", ["On", "Off"], 1 if GameSettings.muted else 0)
+	snd.item_selected.connect(func(i: int):
+		GameSettings.muted = i == 1
+		for a in get_tree().get_nodes_in_group("game_audio"):
+			if a.muted != GameSettings.muted:
+				a.toggle_mute()
+		GameSettings.save_settings())
 	var gfx := _option(v, "Graphics", GameSettings.QUALITY_NAMES, GameSettings.QUALITIES.find(GameSettings.quality))
 	gfx.item_selected.connect(func(i: int):
 		GameSettings.quality = GameSettings.QUALITIES[i]

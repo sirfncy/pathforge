@@ -16,6 +16,8 @@ static var window_mode := "maximized"
 static var resolution := Vector2i(1920, 1080)
 static var ui_scale := 1.0
 static var quality := "medium"
+static var muted := false
+static var _resize_hooked := false
 static var _loaded := false
 
 
@@ -30,6 +32,7 @@ static func load_settings() -> void:
 	resolution = cfg.get_value("display", "resolution", resolution)
 	ui_scale = cfg.get_value("display", "ui_scale", ui_scale)
 	quality = cfg.get_value("graphics", "quality", quality)
+	muted = cfg.get_value("audio", "muted", muted)
 
 
 static func save_settings() -> void:
@@ -38,6 +41,7 @@ static func save_settings() -> void:
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "ui_scale", ui_scale)
 	cfg.set_value("graphics", "quality", quality)
+	cfg.set_value("audio", "muted", muted)
 	cfg.save(PATH)
 
 
@@ -68,12 +72,12 @@ static func apply(tree: SceneTree) -> void:
 
 
 ## Graphics quality: shadows, anti-aliasing, ambient occlusion and the 3D render scale.
-## The 3D scene is rendered at a lower internal resolution (upscaled with FSR) on high-DPI
-## screens below "high" – the interface stays sharp.
+## The 3D scene is rendered at a capped internal resolution (upscaled with FSR) so big
+## windows (5K, Retina) stay fast – the interface is always drawn at full sharpness.
+const TARGET_PIXELS := {"low": 1600 * 900, "medium": 2304 * 1296, "high": 2880 * 1620}
 static func apply_graphics(tree: SceneTree) -> void:
 	load_settings()
 	var vp := tree.root
-	var hidpi := DisplayServer.get_name() != "headless" and DisplayServer.screen_get_scale() > 1.0
 	var shadow_size := 4096
 	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 	var splits := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -91,11 +95,15 @@ static func apply_graphics(tree: SceneTree) -> void:
 			ssao = false
 			vp.msaa_3d = Viewport.MSAA_DISABLED
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-			scale = 0.6 if hidpi else 0.8
 		_:
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-			scale = 0.75 if hidpi else 1.0
+	var pixels := float(vp.size.x * vp.size.y)
+	if pixels > 0.0:
+		scale = clampf(sqrt(TARGET_PIXELS.get(quality, TARGET_PIXELS.medium) / pixels), 0.4, 1.0)
+	if not _resize_hooked:
+		_resize_hooked = true
+		vp.size_changed.connect(_on_window_resized.bind(tree))
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)
@@ -111,3 +119,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 		var l := sun as DirectionalLight3D
 		l.directional_shadow_mode = splits
 		l.light_angular_distance = 0.5 if quality == "high" else 0.0  # PCSS soft shadows are costly
+
+
+static func _on_window_resized(tree: SceneTree) -> void:
+	apply_graphics(tree)

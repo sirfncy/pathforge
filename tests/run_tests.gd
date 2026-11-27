@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_construction_takes_time()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -77,6 +78,7 @@ func _w(w: int = 40, h: int = 30, waves: Array[Dictionary] = [TEST_WAVE]) -> Sim
 	world.infinite_ammo = true
 	world.free_towers = true
 	world.tier = 2  # everything unlocked; _test_town_hall_tiers checks the locks
+	world.instant_build = true  # _test_construction_takes_time checks build times
 	for y in h:  # no nodes in test worlds unless the test places them itself
 		for x in w:
 			world.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
@@ -305,7 +307,10 @@ func _test_determinism_with_towers() -> void:
 func _test_wave_schedule() -> void:
 	var w := SimWorld.new(40, 30)  # real waves and real build time
 	_check(w.waves.size() == 10, "10 waves")
-	_check(w.total_monsters() == 150, "15 monsters per wave")
+	var sizes := {}
+	for wave in w.waves:
+		sizes[wave.count] = true
+	_check(sizes.has(5) and sizes.has(20), "wave sizes vary from 5 to 20")
 	for i in SimWaves.PREP_TICKS:
 		w.step()
 	_check(w.spawned == 0, "no monsters during build time")
@@ -425,7 +430,7 @@ func _test_belt_rejects_from_front() -> void:
 ## Node -> miner -> belt -> factory -> belt -> tower.
 func _make_chain(w: SimWorld) -> void:
 	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.WOOD)
-	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2), E)
+	_build(w, SimGrid.Cell.HARVESTER, Vector2i(2, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(3, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(4, 2), E)
 	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 2), E)
@@ -541,7 +546,7 @@ func _test_wood_and_stone_nodes() -> void:
 	var w := _factory_world()
 	w.grid.set_resource(Vector2i(2, 2), SimGrid.Ore.WOOD)
 	w.grid.set_resource(Vector2i(2, 6), SimGrid.Ore.STONE)
-	_build(w, SimGrid.Cell.MINER, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.HARVESTER, Vector2i(2, 2))
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 6))
 	w.step()
 	_check((w.buildings[Vector2i(2, 2)] as SimMiner).item == WOOD, "a mine on a wood node yields wood")
@@ -881,3 +886,21 @@ func _test_town_hall_tiers() -> void:
 	_check(w.tier == SimTownHall.MAX_TIER, "tier 2 is the highest for now")
 	var again := SimSave.from_dict(SimSave.to_dict(w))
 	_check(again.tier == 2 and again.has_town_hall() and again.checksum() == w.checksum(), "tier and hall survive save and load")
+
+
+## New buildings need a few seconds of work before they do anything.
+func _test_construction_takes_time() -> void:
+	var w := _w(20, 11)
+	w.instant_build = false
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
+	w.step()
+	var t: SimTower = w.buildings[Vector2i(8, 4)]
+	_check(t.construction > 0 and t.construction == t.construction_total - 1, "a new tower is under construction")
+	_check(not t.accept(t.ammo_item, Vector2i(7, 4)), "no ammo while it is being built")
+	var built := false
+	for i in int(SimWorld.DEFAULT_BUILD_SECONDS * SimWorld.TICK_RATE) + 2:
+		w.step()
+		for e in w.events:
+			if e.type == "built":
+				built = true
+	_check(built and t.construction == 0 and t.accept(t.ammo_item, Vector2i(7, 4)), "after a few seconds it is done")

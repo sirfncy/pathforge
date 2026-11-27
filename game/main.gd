@@ -179,7 +179,7 @@ func _connect_hud() -> void:
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
 	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
-		if world.tier < 2:
+		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
 			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
 			return
 		var cost := world.upgrade_cost(to)
@@ -209,15 +209,15 @@ func _build_demo() -> void:
 		[C.MINER, Vector2i(7, 22), 0], [C.BELT, Vector2i(8, 22), 0], [C.FACTORY, Vector2i(9, 22), 3],
 		[C.BELT, Vector2i(9, 21), 3],
 		# Wood -> arrow factory ...
-		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
+		[C.HARVESTER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
 		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1],
 		# ... through a splitter to three arrow towers.
 		[C.SPLITTER, Vector2i(8, 10), 1], [C.TOWER, Vector2i(8, 11), 0], [C.BELT, Vector2i(9, 10), 0],
 		[C.TOWER, Vector2i(10, 10), 0], [C.TOWER, Vector2i(7, 10), 0],
 		# Two wood mines feeding one arrow factory.
-		[C.MINER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
+		[C.HARVESTER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
 		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
-		[C.MINER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
+		[C.HARVESTER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
 		[C.BELT, Vector2i(15, 25), 2], [C.BELT, Vector2i(14, 25), 3], [C.BELT, Vector2i(14, 24), 3],
 		[C.BELT, Vector2i(14, 23), 2], [C.BELT, Vector2i(12, 23), 1],
 	]:
@@ -226,12 +226,16 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "arrow"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(9, 22), "recipe": "boulders"})
 	world.queue_command({"type": "build", "kind": C.TOWN_HALL, "cell": Vector2i(4, 15)})
+	world.instant_build = true  # the demo starts finished; what the player builds takes time
+	world.step()
+	world.instant_build = false
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
 ## A battle on the real map – towers on good spots, monsters from many waves on the
 ## path – then a low perspective camera under a smoky sky. Run without --headless.
 func _build_key_art(for_key_art := true) -> void:
+	world.instant_build = true
 	world.infinite_ammo = true
 	world.free_towers = true
 	world.wave_gap_ticks = 200
@@ -253,6 +257,7 @@ func _build_key_art(for_key_art := true) -> void:
 		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
 	for i in 30 * 30:  # let the battle develop
 		world.step()
+	world.instant_build = false
 	_key_art = for_key_art
 
 
@@ -326,9 +331,9 @@ func _setup_environment() -> void:
 	env.background_color = Color(0.05, 0.055, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.5, 0.54, 0.6)
-	env.ambient_light_energy = 0.22  # faint fill light so the shadows are visible
+	env.ambient_light_energy = 0.3  # faint fill light so the shadows are visible
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.8
+	env.tonemap_exposure = 0.92
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 1.8
@@ -343,7 +348,7 @@ func _setup_environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.62
 	env.adjustment_contrast = 1.12
-	env.adjustment_brightness = 0.96
+	env.adjustment_brightness = 1.03
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -475,7 +480,7 @@ func _hover_info() -> String:
 		SimGrid.Ore.MINERAL:
 			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
 				else "Minerals – mining them requires Town Hall Tier 2."
-		SimGrid.Ore.WOOD: return "Wood – build a mine here (wood → arrows)."
+		SimGrid.Ore.WOOD: return "Wood – build a harvester here (wood → arrows)."
 		SimGrid.Ore.STONE: return "Stone – build a mine here (stone → boulders)."
 	return ""
 
@@ -581,10 +586,16 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		return false
 	var reason := ""
 	var on_node := world.grid.get_resource(c) != SimGrid.Ore.NONE
-	if e.kind == SimGrid.Cell.MINER and not on_node:
-		reason = "Mines must be built on a node."
-	elif e.kind != SimGrid.Cell.MINER and on_node:
-		reason = "Nodes are reserved for mines."
+	var extractor: bool = e.kind == SimGrid.Cell.MINER or e.kind == SimGrid.Cell.HARVESTER
+	var wood := world.grid.get_resource(c) == SimGrid.Ore.WOOD
+	if extractor and not on_node:
+		reason = "%s must be built on a node." % ("Harvesters" if e.kind == SimGrid.Cell.HARVESTER else "Mines")
+	elif not extractor and on_node:
+		reason = "Nodes are reserved for mines and harvesters."
+	elif e.kind == SimGrid.Cell.MINER and wood:
+		reason = "Wood needs a Harvester, not a mine."
+	elif e.kind == SimGrid.Cell.HARVESTER and not wood:
+		reason = "Harvesters only work on wood – use a mine here."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.MINERAL and world.tier < 2:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
@@ -798,10 +809,6 @@ func _handle_key(event: InputEventKey) -> void:
 				_select(null)
 		KEY_SPACE, KEY_P:
 			_toggle_pause()
-		KEY_PLUS, KEY_KP_ADD, KEY_EQUAL:
-			_cycle_speed(1)
-		KEY_MINUS, KEY_KP_SUBTRACT:
-			_cycle_speed(-1)
 		KEY_M:
 			_audio.toggle_mute()
 		KEY_N:

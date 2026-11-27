@@ -29,14 +29,9 @@ var _world: SimWorld
 var _thumbs: Thumbnails
 
 # Top bar
-var _wave_label: Label
 var _next_label: Label
 var _res := {}   # key -> {"icon": TextureRect, "label": Label}
-var _pause_glyph: GlyphIcon
-var _speed_btns: Array[Button] = []
 var _fps_label: Label
-var _mute_btn: Button
-var _next_wave_btn: Button
 
 # Bottom section
 var _info_panel: PanelContainer
@@ -48,6 +43,7 @@ var _card_grid: GridContainer
 var _card_title: Label
 var _build_window: PanelContainer
 var _build_list: VBoxContainer
+var _build_scroll: ScrollContainer
 var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
 var _hotbar_slots := {}        # id -> Button
@@ -116,6 +112,8 @@ func is_menu_open() -> bool:
 
 
 func open_build_menu(open: bool) -> void:
+	# As tall as the window allows (up to 640 px of list).
+	_build_scroll.custom_minimum_size.y = clampf(get_viewport_rect().size.y - 260.0, 240.0, 640.0)
 	_build_window.visible = open
 
 
@@ -145,70 +143,29 @@ func _build_top_bar() -> void:
 	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
 
-	var waves := VBoxContainer.new()
-	waves.add_theme_constant_override("separation", -4)
-	_wave_label = Label.new()
-	_wave_label.add_theme_font_override("font", UiTheme.title_font())
-	_wave_label.add_theme_font_size_override("font_size", 17)
-	_wave_label.add_theme_color_override("font_color", UiTheme.GOLD)
-	_next_label = Label.new()
-	_next_label.add_theme_font_size_override("font_size", 11)
-	_next_label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
-	waves.add_child(_wave_label)
-	waves.add_child(_next_label)
-	row.add_child(waves)
-	_next_wave_btn = _small_button("»", "Call the next wave now [N]", func(): next_wave_pressed.emit())
-	row.add_child(_next_wave_btn)
-	row.add_child(VSeparator.new())
-	for key in ["item_wood", "item_stone", "item_mineral", "lives", "kills"]:
+	for key in ["item_wood", "item_stone", "item_mineral"]:
 		row.add_child(_resource_chip(key))
 	row.add_child(VSeparator.new())
-	_mute_btn = _small_button("♪", "Sound on/off [M]", func(): mute_toggled.emit())
-	var help := _small_button("?", "Shortcuts [H]", toggle_help)
-	var menu := _small_button("≡", "Menu [F10]", toggle_menu)
-	for b in [_mute_btn, help, menu]:
-		row.add_child(b)
+	row.add_child(_small_button("≡", "Menu [F10]", toggle_menu))
+
+	# Next wave, centred at the top.
+	_next_label = Label.new()
+	_next_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_next_label.offset_top = 8
+	_next_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_next_label.add_theme_font_override("font", UiTheme.title_font())
+	_next_label.add_theme_font_size_override("font_size", 26)
+	_next_label.add_theme_constant_override("outline_size", 8)
+	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_next_label)
 
 
-## Time control in the top-left corner: pause/play and 1×/2×/3× speed.
+## FPS counter in the top-left corner.
 func _build_time_control() -> void:
-	var panel := PanelContainer.new()
-	var sb := UiTheme.panel_box()
-	sb.set_content_margin_all(4)
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(6, 6)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(panel)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	panel.add_child(row)
-	var pause := Button.new()
-	pause.custom_minimum_size = Vector2(30, 26)
-	pause.tooltip_text = "Pause / resume  [Space]"
-	pause.focus_mode = Control.FOCUS_NONE
-	pause.pressed.connect(func(): pause_toggled.emit())
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pause_glyph = GlyphIcon.new("pause", 16)
-	center.add_child(_pause_glyph)
-	pause.add_child(center)
-	row.add_child(pause)
-	var group := ButtonGroup.new()
-	for i in 3:
-		var b := Button.new()
-		b.text = "%d×" % (i + 1)
-		b.toggle_mode = true
-		b.button_group = group
-		b.custom_minimum_size = Vector2(30, 26)
-		b.add_theme_font_size_override("font_size", 13)
-		b.tooltip_text = "Game speed %d×  [+ / −]" % (i + 1)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func(): speed_selected.emit(i + 1))
-		row.add_child(b)
-		_speed_btns.append(b)
 	_fps_label = Label.new()
-	_fps_label.position = Vector2(10, 40)
+	_fps_label.position = Vector2(10, 8)
 	_fps_label.add_theme_font_size_override("font_size", 12)
 	_fps_label.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
 	_fps_label.add_theme_constant_override("outline_size", 4)
@@ -235,11 +192,11 @@ func _resource_chip(key: String) -> Control:
 			symbol.text = "☠"
 			box.tooltip_text = "Monsters killed"
 		"item_mineral":
-			box.tooltip_text = "Minerals in your storehouses. Pay for tower upgrades."
+			box.tooltip_text = "Minerals stored"
 		"item_wood":
-			box.tooltip_text = "Wood in your storehouses."
+			box.tooltip_text = "Wood stored"
 		"item_stone":
-			box.tooltip_text = "Stone in your storehouses."
+			box.tooltip_text = "Stone stored"
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", 14)
 	label.custom_minimum_size.x = 26
@@ -325,6 +282,10 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 	if key != _info_key:
 		_info_key = key
 		_clear_info()
+		_info_panel.custom_minimum_size = Vector2(0, 0) if key == "none" else Vector2(470, 180)
+		# Shrink or grow from the bottom-left corner, keeping the same 10 px margin.
+		_info_panel.offset_top = _info_panel.offset_bottom
+		_info_panel.offset_right = _info_panel.offset_left
 		if key == "none":
 			_fill_info_overview()
 		else:
@@ -333,29 +294,42 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		_info_refresh.call(hover_text)
 
 
+## Nothing selected: lives left and monsters slain (and what the mouse is over).
 func _fill_info_overview() -> void:
-	var head := _title("Pathforge")
-	var line := _small("")
-	var hint := _small("", UiTheme.TEXT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	var lives := _stat_chip("♥", Color(0.95, 0.3, 0.3), "lives left")
+	var kills := _stat_chip("☠", UiTheme.TEXT_DIM, "slain")
+	row.add_child(lives[0])
+	row.add_child(kills[0])
+	_info_box.add_child(row)
+	var hint := _small("", UiTheme.TEXT_DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info_box.add_child(head)
-	_info_box.add_child(line)
+	hint.custom_minimum_size.x = 260
 	_info_box.add_child(hint)
 	_info_refresh = func(hover_text: String) -> void:
-		var started := _world.waves_started()
-		if started < _world.waves.size():
-			var w: Dictionary = _world.waves[started]
-			head.text = "Next wave: %s" % w.name
-			line.text = "%d monsters · %d HP · %s" % [w.count, w.hp, _speed_word(w.speed)]
-		else:
-			head.text = "Final wave"
-			line.text = "Hold the line!"
-		if hover_text != "":
-			hint.text = hover_text
-		elif _world.waves_started() == 0 and _world.countdown_ticks() < 0:
-			hint.text = "Take your time. The first wave comes after 3 minutes, or sooner once you have built %d fences, %d belts or loaded a tower with ammo." % [SimWaves.FENCES_TO_START, SimWaves.BELTS_TO_START]
-		else:
-			hint.text = "Build mines on the nodes, run belts to a factory and on to your towers. Click a building to inspect it."
+		(lives[1] as Label).text = str(_world.lives)
+		(lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
+		(kills[1] as Label).text = str(_world.killed)
+		hint.text = hover_text
+		hint.visible = hover_text != ""
+
+
+## [box, number label]
+func _stat_chip(symbol: String, color: Color, caption: String) -> Array:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var sym := Label.new()
+	sym.text = symbol
+	sym.add_theme_font_size_override("font_size", 22)
+	sym.add_theme_color_override("font_color", color)
+	box.add_child(sym)
+	var n := _title("0")
+	box.add_child(n)
+	var cap := _small(caption)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(cap)
+	return [box, n]
 
 
 func _speed_word(speed: int) -> String:
@@ -529,6 +503,15 @@ func _framed(content: Control, caption: String) -> Control:
 
 func _fill_tower(t: SimTower) -> void:
 	var cell := t.cell
+	if t.ammo_item == SimBuilding.Item.NONE:
+		# A plain tower: pick its role.
+		_info_box.add_child(_small("Choose what this tower becomes:", UiTheme.GOLD))
+		var choice := HBoxContainer.new()
+		choice.add_theme_constant_override("separation", 6)
+		for to in SimTowerTypes.TYPES[t.type].upgrades:
+			choice.add_child(_upgrade_button(cell, to))
+		_info_box.add_child(choice)
+		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[t.ammo_item], 36))
@@ -609,7 +592,7 @@ func _fill_tower(t: SimTower) -> void:
 			" (area)" if tw.splash > 0 else "", tw.range_units / float(SimWorld.UNIT), shots]
 		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
 		for to in up_btns:
-			var ok := _world.tier >= 2 and _world.can_pay(_world.upgrade_cost(to))
+			var ok: bool = _world.tier >= SimTowerTypes.TYPES[to].get("tier", 2) and _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
 
 
@@ -627,8 +610,9 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	b.custom_minimum_size = Vector2(225, 58)
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and level." % [info.name, info.desc]
-	if _world.tier < 2:
-		b.tooltip_text = "Upgrade to %s\nRequires Town Hall Tier 2." % info.name
+	var need_tier: int = info.get("tier", 2)
+	if _world.tier < need_tier:
+		b.tooltip_text = "Upgrade to %s\nRequires Town Hall Tier %d." % [info.name, need_tier]
 		b.modulate = Color(1, 1, 1, 0.45)
 	b.pressed.connect(func(): upgrade_chosen.emit(cell, to))
 	var h := HBoxContainer.new()
@@ -646,8 +630,8 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	v.add_child(name_l)
 	var price := HBoxContainer.new()
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _world.tier < 2:
-		price.add_child(_small("Locked – requires Tier 2", UiTheme.TEXT_DIM))
+	if _world.tier < need_tier:
+		price.add_child(_small("Locked – requires Tier %d" % need_tier, UiTheme.TEXT_DIM))
 		cost = {}
 	elif cost.is_empty():
 		price.add_child(_small("Free", UiTheme.GOOD))
@@ -800,8 +784,6 @@ func _fill_command_card() -> void:
 	_card_grid.columns = 2
 	_card_grid.add_child(_command_button("build", "Build", "B", "Open the build menu", func(): open_build_menu(not _build_window.visible)))
 	_card_grid.add_child(_command_button("demolish", "Demolish", "X", "Demolish buildings: click or drag over them", func(): demolish_toggled.emit()))
-	_card_grid.add_child(_command_button("rotate", "Rotate", "R", "Rotate the next building (Shift+R the other way)", func(): rotate_pressed.emit()))
-	_card_grid.add_child(_command_button("help", "Help", "H", "Show shortcuts", toggle_help))
 
 
 # ------------------------------------------------------ hotkey bar and satchel
@@ -848,7 +830,7 @@ func _build_hotbar() -> void:
 ## into categories, in a scrollable list.
 func _build_window_panel() -> void:
 	_build_window = _center_panel()
-	_build_window.custom_minimum_size = Vector2(560, 0)
+	_build_window.custom_minimum_size = Vector2(800, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	_build_window.add_child(v)
@@ -868,7 +850,8 @@ func _build_window_panel() -> void:
 	top.add_child(close)
 	v.add_child(top)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(540, 340)
+	_build_scroll = scroll
+	scroll.custom_minimum_size = Vector2(780, 640)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	_build_list = VBoxContainer.new()
@@ -888,7 +871,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 		head.add_theme_font_size_override("font_size", 18)
 		list.add_child(head)
 		var grid := GridContainer.new()
-		grid.columns = 4
+		grid.columns = 5
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		for e in BuildCatalog.ENTRIES:
@@ -1009,7 +992,7 @@ func _build_overlays() -> void:
 	_wave_banner.add_theme_font_size_override("font_size", 64)
 	_wave_banner.add_theme_constant_override("outline_size", 10)
 	_wave_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_wave_banner.add_theme_color_override("font_color", UiTheme.TEXT)
+	_wave_banner.add_theme_color_override("font_color", Color.WHITE)
 	_wave_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_banner.modulate.a = 0.0
 	add_child(_wave_banner)
@@ -1037,7 +1020,7 @@ func _build_overlays() -> void:
 	_coming_label.add_theme_font_size_override("font_size", 110)
 	_coming_label.add_theme_constant_override("outline_size", 14)
 	_coming_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_coming_label.add_theme_color_override("font_color", UiTheme.BAD)
+	_coming_label.add_theme_color_override("font_color", Color.WHITE)
 	_coming_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_coming_label.modulate.a = 0.0
 	add_child(_coming_label)
@@ -1113,7 +1096,7 @@ R  rotate  (Shift+R the other way)
 Drag with left mouse  build belts/fences in a line
 X  demolish mode        Delete  demolish selected building
 Right click / Esc  cancel building or selection
-Space  pause        +  /  −  game speed (also top-left)
+Space  pause
 WASD / arrows / mouse at screen edge / middle mouse  move camera
 Mouse wheel  zoom        M  sound on/off        F10  menu
 F5  quick save        F9  quick load"""
@@ -1143,12 +1126,9 @@ func show_intro() -> void:
 		sub.add_theme_font_size_override("font_size", 16)
 		v.add_child(sub)
 		var steps := [
-			["1", "Monsters walk from the red portal to the green one. Every monster that gets through costs a life – you have %d." % SimWorld.START_LIVES],
-			["2", "Make their path long. Fences, rocks and water force them to walk around – but the path can never be fully blocked."],
-			["3", "Build mines on the crystal and metal nodes and run belts to a factory. The factory turns minerals into ammo."],
-			["4", "Run belts from the factory to your towers. A tower holds 10 shots; the rest waits on the belt."],
-			["5", "Towers are paid with minerals stored in your factories. Choose what to build with B, rotate with R."],
-			["6", "The first wave comes after 3 minutes – or sooner, once you have built %d fences, %d belts or loaded a tower." % [SimWaves.FENCES_TO_START, SimWaves.BELTS_TO_START]],
+			["1", "Monsters walk from the red portal to the green one. Each one that gets through costs a life."],
+			["2", "Harvest wood and mine stone, turn them into ammo in a factory and run belts to your towers."],
+			["3", "Make their path long with fences – it can never be fully blocked."],
 		]
 		for st in steps:
 			var row := HBoxContainer.new()
@@ -1241,28 +1221,18 @@ func _on_icons_ready() -> void:
 ## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
 func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
-	_wave_label.text = "Build phase" if started == 0 else "Wave %d/%d · %s" % [started, _world.waves.size(), _world.waves[started - 1].name]
 	var next := _world.ticks_to_next_wave()
 	if next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		_next_label.text = "%s in %s" % [_world.waves[started].name, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
-		_next_label.add_theme_color_override("font_color", UiTheme.BAD if next < 5 * SimWorld.TICK_RATE else UiTheme.TEXT_DIM)
+		_next_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_next_label.text = "Final wave"
 	_res.item_mineral.label.text = str(_world.stock(SimBuilding.Item.MINERAL))
 	_res.item_wood.label.text = str(_world.stock(SimBuilding.Item.WOOD))
 	_res.item_stone.label.text = str(_world.stock(SimBuilding.Item.STONE))
-	_res.lives.label.text = "%d" % _world.lives
-	_res.lives.label.add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
-	_res.kills.label.text = str(_world.killed)
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
-	_pause_glyph.kind = "play" if state.paused else "pause"
-	_pause_glyph.queue_redraw()
-	for i in _speed_btns.size():
-		_speed_btns[i].button_pressed = (i + 1) == state.speed
-	_next_wave_btn.disabled = next < 0 or _world.result != SimWorld.Result.PLAYING
-	_mute_btn.text = "×" if state.muted else "♪"
 
 	match state.mode:
 		"build":
@@ -1311,7 +1281,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_count_label.pivot_offset = _count_label.size / 2.0
 		_count_label.scale = Vector2.ONE * (1.0 + 0.35 * frac)
 		_count_label.modulate.a = 0.35 + 0.65 * frac
-		_count_label.add_theme_color_override("font_color", UiTheme.BAD if secs <= 2 else UiTheme.TEXT)
+		_count_label.add_theme_color_override("font_color", Color.WHITE)
 	if started > _last_wave:
 		if _last_wave == 0:
 			_coming_time = 2.6
