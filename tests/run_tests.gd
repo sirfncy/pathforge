@@ -944,19 +944,19 @@ func _test_splitter_on_curve_keeps_flowing() -> void:
 	_check(arrived > 20, "items pass a splitter placed on a curve (%d arrived)" % arrived)
 
 
-## A factory with its front facing nowhere still delivers to a belt on another side.
+## A factory delivers through its output port (the front) only.
 func _test_factory_outputs_to_side_belt() -> void:
 	var w := _w(20, 11)
 	var C := SimGrid.Cell
-	_build(w, C.FACTORY, Vector2i(5, 5), 0)          # front east: empty
-	_build(w, C.BELT, Vector2i(5, 4), 3)             # north, leading away
-	_build(w, C.BELT, Vector2i(4, 5), 0)             # west, feeding in
+	_build(w, C.FACTORY, Vector2i(5, 5), 0)          # output east
+	_build(w, C.BELT, Vector2i(5, 4), 3)             # north side, leading away
+	_build(w, C.BELT, Vector2i(6, 5), 0)             # the output belt
 	w.step()
 	var f: SimFactory = w.buildings[Vector2i(5, 5)]
 	f.output = 3
 	w.step()
-	_check((w.buildings[Vector2i(5, 4)] as SimBelt).item == SimBuilding.Item.ARROW, "the product goes onto the side belt")
-	_check((w.buildings[Vector2i(4, 5)] as SimBelt).item == SimBuilding.Item.NONE, "never back onto the input belt")
+	_check((w.buildings[Vector2i(6, 5)] as SimBelt).item == SimBuilding.Item.ARROW, "products leave through the output port")
+	_check((w.buildings[Vector2i(5, 4)] as SimBelt).item == SimBuilding.Item.NONE, "never out of a side")
 
 
 ## A splitter dropped into a running line, with side belts leading away, uses all three outputs.

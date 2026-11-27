@@ -625,6 +625,11 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			if n is SimBelt and n.front() != c and world.buildings.get(n.front()) == null:
 				world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
 	if e.kind == SimGrid.Cell.BELT:
+		# A belt leading away from a factory whose output port is free becomes its output:
+		# the factory turns to face it.
+		var src: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[dir])
+		if src is SimFactory and world.buildings.get(src.front()) == null:
+			world.queue_command({"type": "rotate", "cell": src.cell, "dir": dir})
 		# The belt behind a new belt joins it if it was the dead end of a line.
 		var prev: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[dir])
 		if prev is SimBelt and prev.dir != dir and world.buildings.get(prev.front()) == null:
@@ -713,15 +718,17 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 	return -1
 
 
-## A belt line dragged up to a splitter would point into it and become another input.
-## Splitters hand items out, so reverse such a line to lead away from the splitter.
+## A belt line dragged up to a splitter (or to a factory's output port) would point into
+## it. Those hand items out, so reverse such a line to lead away instead.
 func _reverse_line_into_splitter() -> void:
 	var line: Array = _drag_cells.keys()
 	if line.size() < 2:
 		return
 	var last: Vector2i = line[-1]
 	var ahead: Vector2i = last + (last - line[-2])
-	if not (world.buildings.get(ahead) is SimSplitter):
+	var target: SimBuilding = world.buildings.get(ahead)
+	# Into a splitter, or into a factory's output port: the line must lead away instead.
+	if not (target is SimSplitter or (target is SimFactory and target.front() == last)):
 		return
 	# Rotate from the far end first so no two belts ever face each other on the way.
 	for i in line.size():

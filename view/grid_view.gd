@@ -649,7 +649,7 @@ func sync() -> void:
 			# Factories are rebuilt when the recipe changes, so the color follows.
 			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else str(cell))
 			if b is SimFactory:
-				key += ":" + b.recipe
+				key += ":%s:%d" % [b.recipe, b.dir]  # recipe colour and output side
 			if b is SimSplitter:
 				key += ":%d" % splitter_mask(b)  # redraw when belts are connected
 			if b is SimTownHall:
@@ -1103,7 +1103,45 @@ func _make_factory(recipe: String) -> Node3D:
 	smoke.process_material = _smoke_process
 	smoke.position = Vector3(-0.25, 1.35, -0.25)
 	root.add_child(smoke)
+	# Output port (front, +X): a chute with a glowing arrow pointing out.
+	if _port_mats.is_empty():
+		_port_mats["chute"] = _mat(Color(0.12, 0.11, 0.1), 0.0)
+		_port_mats["out"] = _mat(Color(1.0, 0.7, 0.25), 2.0)
+		_port_mats["in"] = _mat(Color(0.45, 0.75, 1.0), 1.4)
+	var chute := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.22, 0.1, 0.42)
+	chute.mesh = cm
+	chute.material_override = _port_mats.chute
+	chute.position = Vector3(0.47, 0.06, 0)
+	root.add_child(chute)
+	var out_arrow := MeshInstance3D.new()
+	out_arrow.mesh = _arrow_mesh
+	out_arrow.material_override = _port_mats.out
+	out_arrow.transform = Transform3D(ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1), Vector3(0.56, 0.22, 0))
+	root.add_child(out_arrow)
+	# Inputs (back and sides): a hopper at the back and small blue arrows pointing in.
+	var hopper := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.2
+	hm.bottom_radius = 0.09
+	hm.height = 0.22
+	hopper.mesh = hm
+	hopper.material_override = _port_mats.chute
+	hopper.position = Vector3(-0.42, 0.5, 0)
+	root.add_child(hopper)
+	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var a := MeshInstance3D.new()
+		a.mesh = _arrow_mesh
+		a.material_override = _port_mats["in"]
+		var yaw := atan2(side.y, -side.x)  # point from that side toward the centre
+		a.transform = Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.75),
+			Vector3(side.x * 0.56, 0.22, side.y * 0.56))
+		root.add_child(a)
 	return root
+
+
+var _port_mats := {}
 
 
 ## Builds a node from [mesh, height] pairs plus a direction arrow at height arrow_y.
