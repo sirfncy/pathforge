@@ -24,6 +24,7 @@ signal save_pressed
 signal load_pressed
 signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
+signal start_waves_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
 
@@ -32,6 +33,7 @@ var _thumbs: Thumbnails
 
 # Top bar
 var _next_label: Label
+var _start_btn: Button  ## "Start waves", shown until the first wave is called
 var _res := {}   # key -> {"icon": TextureRect, "label": Label}
 var _fps_label: Label
 var camera: Camera3D        ## set by main; used to place markers for towers off screen
@@ -196,6 +198,26 @@ func _build_top_bar() -> void:
 	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_next_label)
+	# Before the first wave: the player calls it when ready.
+	_start_btn = Button.new()
+	_start_btn.text = "Start waves"
+	_start_btn.tooltip_text = "Call the first wave when your defence is ready."
+	_start_btn.focus_mode = Control.FOCUS_NONE
+	_start_btn.custom_minimum_size = Vector2(170, 40)
+	_start_btn.add_theme_font_override("font", UiTheme.title_font())
+	_start_btn.add_theme_font_size_override("font_size", 20)
+	_start_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_start_btn.offset_top = 10
+	_start_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:  # the accent colour: it should stand out
+		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
+		bsb.set_content_margin_all(6)
+		_start_btn.add_theme_stylebox_override(st[0], bsb)
+	_start_btn.add_theme_color_override("font_color", Color.WHITE)
+	_start_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	_start_btn.pressed.connect(func(): start_waves_pressed.emit())
+	_start_btn.visible = false
+	add_child(_start_btn)
 
 
 ## FPS counter in the top-left corner.
@@ -1721,6 +1743,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
+	_start_btn.visible = _world.waves_begin_tick < 0 and _world.result == SimWorld.Result.PLAYING
 	if _world.waiting_for_towers() and _world.min_towers_to_start > 0:
 		_next_label.visible = false
 	elif next >= 0:

@@ -186,6 +186,9 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.start_waves_pressed.connect(func():
+		world.queue_command({"type": "start_waves"})
+		_audio.play("click"))
 	_hud.tier_up_pressed.connect(func():
 		if not world.can_pay(world.next_tier_cost()):
 			_hud.show_toast("Not enough resources in your storehouses.")
@@ -918,6 +921,15 @@ func _auto_output_dir(c: Vector2i, kind: int) -> int:
 	return best
 
 
+## Direction that puts a building's back to a belt ending at c (the belt's own direction), or -1.
+func _auto_intake_dir(c: Vector2i) -> int:
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		if b is SimBelt and not b.elevated and b.front() == c:
+			return b.dir
+	return -1
+
+
 ## A splitter follows the belt it is built on, or the belt that ends at c.
 func _auto_splitter_dir(c: Vector2i) -> int:
 	var here: SimBuilding = world.buildings.get(c)
@@ -935,7 +947,16 @@ func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
 		"belt": auto = _auto_belt_dir(c)
-		"factory": auto = _auto_output_dir(c, SimGrid.Cell.FACTORY)
+		"factory":
+			auto = _auto_intake_dir(c)  # a belt ending here feeds the factory's input at the back
+			if auto < 0:
+				auto = _auto_output_dir(c, SimGrid.Cell.FACTORY)
+		"storehouse":
+			# Output toward a belt leading away (but never back into the incoming belt),
+			# otherwise straight on, so the incoming belt arrives at the back.
+			var feed := _auto_intake_dir(c)
+			var out := _auto_output_dir(c, SimGrid.Cell.STOREHOUSE)
+			auto = out if out >= 0 and (feed < 0 or out != (feed + 2) % 4) else feed
 		"splitter": auto = _auto_splitter_dir(c)
 	return auto if auto >= 0 else _build_dir
 

@@ -69,6 +69,7 @@ func _init() -> void:
 	_test_construction_takes_time()
 	_test_bridge_lets_lines_cross()
 	_test_storehouse_output()
+	_test_start_waves_when_ready()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -1174,3 +1175,19 @@ func _test_storehouse_output() -> void:
 	t1.queue_command({"type": "upgrade_miner", "cell": Vector2i(3, 3)})
 	t1.step()
 	_check((t1.buildings[Vector2i(3, 3)] as SimMiner).level == 1, "extractor upgrades need Town Hall tier 2")
+
+
+## The player can call the first wave at any time; it comes after the short countdown.
+func _test_start_waves_when_ready() -> void:
+	var w := _w(20, 11)
+	w.prep_ticks = 1 << 30
+	w.min_towers_to_start = 1 << 30
+	w.waves_begin_tick = -1
+	w.step()
+	_check(w.waves_begin_tick < 0, "no waves before the player is ready")
+	w.queue_command({"type": "start_waves"})
+	w.step()
+	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.COUNTDOWN_TICKS, "start waves begins the countdown")
+	var t1 := _w(20, 11)
+	t1.tier = 1
+	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 2")

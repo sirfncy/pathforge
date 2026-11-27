@@ -20,7 +20,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
 	{"id": "armory", "name": "Armory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → fire arrows, minerals + stone → heavy boulders. Special ammo hits 70 % harder."},
-	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special",
+	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 2,
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},

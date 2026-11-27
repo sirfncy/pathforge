@@ -412,8 +412,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
-	if kind == SimGrid.Cell.ACADEMY:
-		return _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
+	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 2
+		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
@@ -450,6 +450,11 @@ func _apply(cmd: Dictionary) -> void:
 	match cmd.get("type", ""):
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
+		"start_waves":
+			# The player is ready: the first wave comes after the short countdown.
+			if waves_begin_tick < 0:
+				waves_begin_tick = tick + SimWaves.COUNTDOWN_TICKS
+				events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "player"})
 		"next_wave_now":
 			# The next wave starts this tick; all later waves move by the same amount.
 			if waves_begin_tick < 0 or tick < waves_begin_tick:
