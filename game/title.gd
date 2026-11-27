@@ -71,7 +71,6 @@ func _ready() -> void:
 	_audio = GameAudio.new()
 	add_child(_audio)
 	_audio.play_music("build")
-	(_continue_btn if _continue_btn != null else play).grab_focus()
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
@@ -89,7 +88,8 @@ func _menu_button(text: String, cb: Callable) -> Button:
 	hover.border_color = UiTheme.GOLD
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("focus", hover)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())  # highlight only on hover
+	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_stylebox_override("pressed", hover)
 	b.add_theme_stylebox_override("disabled", normal)
 	b.pressed.connect(func():
