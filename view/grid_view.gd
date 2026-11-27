@@ -685,6 +685,7 @@ func sync() -> void:
 ## Updated every frame: things that change without the building being replaced.
 func draw() -> void:
 	_update_selection()
+	_scroll_belts()
 	for model in _constructing.keys():
 		var b: SimBuilding = _constructing[model]
 		if not is_instance_valid(model) or b.construction <= 0:
@@ -772,6 +773,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var mi := MeshInstance3D.new()
 			mi.mesh = _belt_meshes[shape]
 			belt.add_child(mi)
+			if b != null and not preview:
+				_moving_belts[mi] = b
 			return belt
 		SimGrid.Cell.MINER:
 			return _make_miner()
@@ -917,6 +920,32 @@ func _make_town_hall(tier: int) -> Node3D:
 
 
 var _constructing := {}  # rising model -> SimBuilding
+var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
+var _belt_scroll := {}   # MeshInstance3D -> how far it has scrolled (cells)
+var _last_tick := -1
+var _last_tick_time := 0.0
+
+
+## Belts scroll only while the game runs and their item is moving; a belt whose item is
+## stuck at its end (nothing takes it) stands still.
+func _scroll_belts() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if _world.tick != _last_tick:
+		_last_tick = _world.tick
+		_last_tick_time = now
+	var running := now - _last_tick_time < 0.12  # ticks are arriving: not paused or over
+	var step := get_process_delta_time() * SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT)
+	for mi in _moving_belts.keys():
+		if not is_instance_valid(mi):
+			_moving_belts.erase(mi)
+			_belt_scroll.erase(mi)
+			continue
+		var b = _moving_belts[mi]
+		var stuck: bool = b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT
+		if running and not stuck:
+			var v: float = _belt_scroll.get(mi, 0.0) + step
+			_belt_scroll[mi] = fmod(v, 100.0)
+			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _belt_scroll[mi])
 
 
 ## A building under construction: dark scaffolding with the building rising inside it.
@@ -960,6 +989,8 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		var flow := d if kind == 1 else (d + 2) % 4
 		var stub := MeshInstance3D.new()
 		stub.mesh = _railless_belt()
+		if sp != null:
+			_moving_belts[stub] = sp
 		var off := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.25
 		stub.transform = Transform3D(Basis(Vector3.UP, dir_yaw(flow)) * Basis.from_scale(Vector3(0.5, 1, 1)), off)
 		inner.add_child(stub)
