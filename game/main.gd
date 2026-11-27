@@ -667,6 +667,10 @@ func _drag_to(c: Vector2i) -> void:
 ## 2. Next to something that takes items from c (tower, factory input): point into it.
 ## `came_from` is excluded (the previous belt of a drag). Returns -1 when nothing applies.
 func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> int:
+	if came_from == null:
+		var gap := _gap_belt_dir(c)
+		if gap >= 0:
+			return gap
 	if sources:
 		for d in 4:
 			var n := c + SimBuilding.DIRS[d]
@@ -687,6 +691,37 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if b is SimTower or (b is SimFactory and b.front() != c):
 			return d
 	return -1
+
+
+## A belt dropped into a hole in a line: something feeds into c and a belt (or a building
+## that takes items) waits on another side. Point at that receiver so the line closes,
+## whatever the selected rotation is. -1 when c is not such a gap.
+func _gap_belt_dir(c: Vector2i) -> int:
+	var feeder := -1
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		if b == null or b is SimTower:
+			continue
+		if b.front() == c or b is SimMiner or (b is SimSplitter and c in b.outputs()):
+			feeder = d
+			break
+	if feeder < 0:
+		return -1
+	var best := -1
+	var best_score := 0
+	for d in 4:
+		if d == feeder:
+			continue
+		var b: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+		var score := 0
+		if b is SimBelt and b.front() != c and not world.belt_faces_belt(c, d):
+			score = 3 if b.dir == d else 2   # a belt carrying on the same way is the best fit
+		elif b is SimTower or b is SimFactory or b is SimSplitter:
+			score = 1
+		if score > best_score:
+			best = d
+			best_score = score
+	return best
 
 
 ## Automatic direction for a mine or factory placed at c: face something that can take

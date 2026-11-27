@@ -58,6 +58,8 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_splitter_on_curve_keeps_flowing()
+	_test_factory_outputs_to_side_belt()
 	_test_construction_takes_time()
 	if _checks == 0:
 		_failures += 1
@@ -828,13 +830,12 @@ func _test_splitter_shares_three_ways() -> void:
 				got[c] += 1
 				b.item = SimBuilding.Item.NONE
 	_check(got.values() == [1, 1, 1], "three items go to three different outputs (%s)" % [got.values()])
-	_check(not sp.accept(SimBuilding.Item.WOOD, Vector2i(6, 4)), "the splitter does not take items from its outputs")
 	# A full output is skipped.
 	(w.buildings[Vector2i(7, 5)] as SimBelt).item = SimBuilding.Item.STONE
-	var front_next := sp.next_out == 0
+	var east_next := sp.next_out == 0
 	sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
 	sp.tick(w)
-	_check(front_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 4)] as SimBelt).item == SimBuilding.Item.WOOD,
+	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
 
 
@@ -910,3 +911,44 @@ func _test_construction_takes_time() -> void:
 			if e.type == "built":
 				built = true
 	_check(built and t.construction == 0 and t.accept(t.ammo_item, Vector2i(7, 4)), "after a few seconds it is done")
+
+
+## A splitter dropped onto the corner of a belt line keeps items moving.
+func _test_splitter_on_curve_keeps_flowing() -> void:
+	var w := _w(20, 11)
+	var C := SimGrid.Cell
+	# East along y=5 to (6,5), then the corner (6,5) turns south: (6,5) dir 1, (6,6), (6,7).
+	for x in range(3, 6):
+		_build(w, C.BELT, Vector2i(x, 5), 0)
+	_build(w, C.BELT, Vector2i(6, 5), 1)
+	_build(w, C.BELT, Vector2i(6, 6), 1)
+	_build(w, C.BELT, Vector2i(6, 7), 1)
+	w.step()
+	w.queue_command({"type": "build", "kind": C.SPLITTER, "cell": Vector2i(6, 5)})
+	w.step()
+	var arrived := 0
+	for i in 600:
+		var first: SimBelt = w.buildings[Vector2i(3, 5)]
+		if first.item == SimBuilding.Item.NONE:
+			first.accept(SimBuilding.Item.WOOD, Vector2i(2, 5))
+		w.step()
+		var last: SimBelt = w.buildings[Vector2i(6, 7)]
+		if last.item != SimBuilding.Item.NONE and last.progress >= SimWorld.UNIT:
+			arrived += 1
+			last.item = SimBuilding.Item.NONE
+	_check(arrived > 20, "items pass a splitter placed on a curve (%d arrived)" % arrived)
+
+
+## A factory with its front facing nowhere still delivers to a belt on another side.
+func _test_factory_outputs_to_side_belt() -> void:
+	var w := _w(20, 11)
+	var C := SimGrid.Cell
+	_build(w, C.FACTORY, Vector2i(5, 5), 0)          # front east: empty
+	_build(w, C.BELT, Vector2i(5, 4), 3)             # north, leading away
+	_build(w, C.BELT, Vector2i(4, 5), 0)             # west, feeding in
+	w.step()
+	var f: SimFactory = w.buildings[Vector2i(5, 5)]
+	f.output = 3
+	w.step()
+	_check((w.buildings[Vector2i(5, 4)] as SimBelt).item == SimBuilding.Item.ARROW, "the product goes onto the side belt")
+	_check((w.buildings[Vector2i(4, 5)] as SimBelt).item == SimBuilding.Item.NONE, "never back onto the input belt")

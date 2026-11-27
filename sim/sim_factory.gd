@@ -56,8 +56,19 @@ func tick(world: SimWorld) -> void:
 			for item in r.inputs:
 				inputs[item] -= r.inputs[item]
 			output += r.out_count
-	if output > 0 and push_front(world, r.out):
+	if output > 0 and _push_out(world, r.out):
 		output -= 1
+
+
+## Products go out the front first; if nothing there takes them, to any other neighbour
+## that does (a belt leading away, a tower, a splitter). Belts pointing into the factory
+## refuse items from it, so inputs are never fed backwards.
+func _push_out(world: SimWorld, item: int) -> bool:
+	for turn in 4:
+		var target: SimBuilding = world.buildings.get(cell + DIRS[(dir + turn) % 4])
+		if target != null and target.accept(item, cell):
+			return true
+	return false
 
 
 func state() -> Array:

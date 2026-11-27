@@ -399,7 +399,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_info_refresh = func(_h: String) -> void:
 			var sp := _world.buildings.get(cell) as SimSplitter
 			if sp != null:
-				sl.text = "Next out: %s · Holding: %s" % [["front", "left", "right"][sp.next_out],
+				sl.text = "Next out: %s · Holding: %s" % [["east", "south", "west", "north"][sp.next_out],
 					BuildCatalog.ITEM_NAMES.get(sp.item, "nothing") if sp.item != SimBuilding.Item.NONE else "nothing"]
 	elif b is SimBelt:
 		var l := _small("")
@@ -429,74 +429,113 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		recipes.add_child(btn)
 	_info_box.add_child(recipes)
 
+	# Satisfactory-style: input and output cards with rates per minute, and in the middle
+	# the cycle progress, the productivity and what the factory is doing.
 	var r: Dictionary = f.get_recipe()
+	var per_min: float = 60.0 * SimWorld.TICK_RATE / r.ticks  # batches per minute at full speed
 	var flow := HBoxContainer.new()
-	flow.add_theme_constant_override("separation", 14)
-	flow.alignment = BoxContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("separation", 10)
 
-	var inputs := VBoxContainer.new()
-	var in_labels := {}
+	var in_cards := {}
+	var in_col := VBoxContainer.new()
 	for item in r.inputs:
-		var row := HBoxContainer.new()
-		row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 36))
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", -2)
-		col.add_child(_small("%s · %d per batch" % [BuildCatalog.ITEM_NAMES[item], r.inputs[item]], UiTheme.TEXT))
-		var stock := _small("")
-		col.add_child(stock)
-		row.add_child(col)
-		inputs.add_child(row)
-		in_labels[item] = stock
-	flow.add_child(_framed(inputs, "INPUT"))
+		var card := _rate_card(item, per_min * r.inputs[item], SimFactory.INPUT_MAX)
+		in_cards[item] = card
+		in_col.add_child(card.root)
+	flow.add_child(_framed(in_col, "INPUT"))
 
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	var arrow := Label.new()
-	arrow.text = "➜"
-	arrow.add_theme_font_size_override("font_size", 30)
-	arrow.add_theme_color_override("font_color", UiTheme.GOLD)
-	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.custom_minimum_size.x = 120
+	mid.add_theme_constant_override("separation", 2)
+	var arrow := GlyphIcon.new("play", 20)
+	arrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mid.add_child(arrow)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(110, 14)
+	bar.custom_minimum_size = Vector2(110, 10)
 	bar.show_percentage = false
 	bar.max_value = r.ticks
-	var secs := _small("%.1f s per batch" % (r.ticks / float(SimWorld.TICK_RATE)))
-	var rate := _small("%d / min" % roundi(60.0 * SimWorld.TICK_RATE / r.ticks * r.out_count))
-	for c in [arrow, bar, secs, rate]:
-		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		mid.add_child(c)
+	mid.add_child(bar)
+	var cycle := _small("%.1f s / cycle" % (r.ticks / float(SimWorld.TICK_RATE)))
+	cycle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(cycle)
+	var prod_l := _title("0 %")
+	prod_l.add_theme_font_size_override("font_size", 22)
+	prod_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(prod_l)
+	var prod_cap := _small("PRODUCTIVITY")
+	prod_cap.add_theme_font_size_override("font_size", 10)
+	prod_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(prod_cap)
 	flow.add_child(mid)
 
-	var out := HBoxContainer.new()
-	out.add_child(_icon_rect(BuildCatalog.ITEM_ICON[r.out], 48))
-	var ocol := VBoxContainer.new()
-	ocol.add_child(_small("%s · %d per batch" % [BuildCatalog.ITEM_NAMES[r.out], r.out_count], UiTheme.TEXT))
-	var olabel := _small("")
-	ocol.add_child(olabel)
-	out.add_child(ocol)
-	flow.add_child(_framed(out, "OUTPUT"))
+	var out_card := _rate_card(r.out, per_min * r.out_count, SimFactory.OUTPUT_MAX)
+	flow.add_child(_framed(out_card.root, "OUTPUT"))
 	_info_box.add_child(flow)
 
-	var warn := _small("", UiTheme.BAD)
-	_info_box.add_child(warn)
+	var status := _small("")
+	status.add_theme_font_size_override("font_size", 15)
+	_info_box.add_child(status)
+	var st := {"last": -1, "prod": 0.0}  # productivity is a smoothed share of time spent working
 	_info_refresh = func(_h: String) -> void:
 		var fac := _world.buildings.get(cell) as SimFactory
 		if fac == null:
 			return
-		for item in in_labels:
+		var missing := ""
+		for item in in_cards:
 			var have := fac.stock(item)
-			var lab: Label = in_labels[item]
-			lab.text = "Stored: %d / %d" % [have, SimFactory.INPUT_MAX]
-			lab.add_theme_color_override("font_color", UiTheme.TEXT_DIM if have > 0 else UiTheme.BAD)
+			in_cards[item].fill.call(have)
+			if have < r.inputs[item]:
+				missing = BuildCatalog.ITEM_NAMES[item].to_lower()
+		out_card.fill.call(fac.output)
 		bar.value = fac.progress
-		olabel.text = "Ready: %d / %d" % [fac.output, SimFactory.OUTPUT_MAX]
-		var out_b: SimBuilding = _world.buildings.get(fac.front())
-		if out_b == null:
-			warn.text = "No belt or tower in front of the factory – products stay in storage."
-		elif fac.output >= SimFactory.OUTPUT_MAX:
-			warn.text = "Output storage is full."
+		var working: bool = fac.progress != st.last and st.last >= 0
+		st.last = fac.progress
+		st.prod = lerpf(st.prod, 1.0 if working else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
+		prod_l.text = "%d %%" % roundi(st.prod * 100.0)
+		if fac.construction > 0:
+			status.text = "Under construction"
+			status.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+		elif fac.output + r.out_count > SimFactory.OUTPUT_MAX:
+			status.text = "Output full – connect a belt or tower to any side."
+			status.add_theme_color_override("font_color", UiTheme.BAD)
+		elif missing != "":
+			status.text = "Waiting for %s – run a belt into the factory." % missing
+			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
 		else:
-			warn.text = ""
+			status.text = "Producing"
+			status.add_theme_color_override("font_color", UiTheme.GOOD)
+
+
+## Card for one item: icon, name, rate per minute (large) and a storage bar.
+## Returns {"root": Control, "fill": Callable(amount)}.
+func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 44))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -2)
+	col.add_child(_small(BuildCatalog.ITEM_NAMES[item], UiTheme.TEXT))
+	var big := _title(("%.1f" % rate).trim_suffix(".0"))
+	big.add_theme_font_size_override("font_size", 22)
+	var line := HBoxContainer.new()
+	line.add_child(big)
+	var unit := _small(" / min")
+	unit.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(unit)
+	col.add_child(line)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(120, 6)
+	bar.show_percentage = false
+	bar.max_value = cap
+	col.add_child(bar)
+	var stored := _small("")
+	stored.add_theme_font_size_override("font_size", 11)
+	col.add_child(stored)
+	row.add_child(col)
+	return {"root": row, "fill": func(n: int) -> void:
+		bar.value = n
+		stored.text = "Stored %d / %d" % [n, cap]}
 
 
 func _framed(content: Control, caption: String) -> Control:

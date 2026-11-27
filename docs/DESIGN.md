@@ -152,3 +152,9 @@ Mac first. Single player now, multiplayer later.
   Balance bot: strong loses in the final wave 15, medium in wave 9, weak in wave 4. Warm sun
   against a cool fill light, more saturation; the forest outside the map fades into black
   (`view/shaders/edge_fade.gdshader`). Medium quality renders 3D at ~1080p internally.
+- **Logistics fixes (2026-11-27):** factories hand products to any neighbour that takes them
+  (front first), so a belt on any side works; belts pointing into a factory never get its
+  products. Splitters take items from any side and hand them to the other three (so one dropped
+  on a curve keeps the line moving). A belt placed in a hole between a feeding belt and a
+  receiving belt turns to join them, regardless of the selected rotation. The factory panel
+  shows input/output per minute, productivity and status, Satisfactory-style.

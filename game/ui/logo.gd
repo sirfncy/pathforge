@@ -26,7 +26,7 @@ func _init(scale_factor := 1.0) -> void:
 	_name_label.add_theme_constant_override("shadow_offset_x", int(3 * s))
 	_name_label.add_theme_constant_override("shadow_offset_y", int(4 * s))
 	# Centred vertically on the cog.
-	_name_label.position = Vector2(162, 0) * s
+	_name_label.position = Vector2(162, 11) * s  # DIN sits high in its line box
 	_name_label.size = Vector2(400, 150) * s
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_name_label)

@@ -343,6 +343,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		var old: SimBelt = buildings[c]
 		var sp := SimSplitter.new(_new_id(), c, old.dir)
 		sp.item = old.item
+		sp.from_side = (old.dir + 2) % 4
 		buildings[c] = sp
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
