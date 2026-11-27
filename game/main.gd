@@ -618,6 +618,12 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			_audio.play("error")
 		return false
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
+	if e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.SPLITTER]:
+		# A belt line that ends next to the new building turns to feed it.
+		for d in 4:
+			var n: SimBuilding = world.buildings.get(c + SimBuilding.DIRS[d])
+			if n is SimBelt and n.front() != c and world.buildings.get(n.front()) == null:
+				world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
 	if e.kind == SimGrid.Cell.BELT:
 		# The belt behind a new belt joins it if it was the dead end of a line.
 		var prev: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[dir])
