@@ -158,3 +158,8 @@ Mac first. Single player now, multiplayer later.
   on a curve keeps the line moving). A belt placed in a hole between a feeding belt and a
   receiving belt turns to join them, regardless of the selected rotation. The factory panel
   shows input/output per minute, productivity and status, Satisfactory-style.
+- **Hotbar categories, Town Hall 2×2, walls (2026-11-27):** the hotkey bar holds the categories
+  Town, Logistics (belt, splitter, storehouse), Production (mine, harvester, factory) and Defense
+  (tower, wall) on keys 1–4; picking one opens a row of its buildings above the bar. The Town
+  Hall covers 2×2 tiles (a walled keep with corner towers). Fences look like stone walls with a
+  tower at each end of a wall line and pillars at corners.

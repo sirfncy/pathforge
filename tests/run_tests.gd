@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_town_hall_removed_from_any_tile()
 	_test_splitter_on_curve_keeps_flowing()
 	_test_factory_outputs_to_side_belt()
 	_test_splitter_in_line_uses_all_outputs()
@@ -876,6 +877,7 @@ func _test_town_hall_tiers() -> void:
 	_build(w, C.TOWN_HALL, Vector2i(12, 8))
 	w.step()
 	_check(w.has_town_hall() and not w.can_build(Vector2i(14, 8), C.TOWN_HALL), "only one Town Hall")
+	_check(w.grid.get_cell(Vector2i(13, 9)) == C.TOWN_HALL and w.town_hall_at(Vector2i(13, 9)) != null, "the hall covers 2×2 tiles")
 	w.queue_command({"type": "tier_up"})
 	w.step()
 	_check(w.tier == 1, "tier 2 costs resources")
@@ -983,3 +985,16 @@ func _test_splitter_in_line_uses_all_outputs() -> void:
 				b.item = SimBuilding.Item.NONE
 	var n: Array = ends.values()
 	_check(n.min() > 10 and n.max() - n.min() <= 3, "all three outputs get a fair share %s" % [n])
+
+
+
+func _test_town_hall_removed_from_any_tile() -> void:
+	var w := _w(20, 11)
+	_build(w, SimGrid.Cell.TOWN_HALL, Vector2i(10, 6))
+	w.step()
+	w.queue_command({"type": "remove", "cell": Vector2i(11, 7)})
+	w.step()
+	var clear := true
+	for f in SimTownHall.footprint_at(Vector2i(10, 6)):
+		clear = clear and w.grid.get_cell(f) == SimGrid.Cell.EMPTY
+	_check(clear and not w.has_town_hall(), "demolishing any tile removes the whole hall")

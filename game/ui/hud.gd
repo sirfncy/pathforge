@@ -48,6 +48,10 @@ var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
 var _hotbar_slots := {}        # id -> Button
 var _hotbar_tip: Label         ## name of the hovered hotkey slot, shown above the bar
+var _cat_btns := {}            # category -> Button
+var _cat_panel: PanelContainer ## row of buildings for the open category
+var _cat_row: HBoxContainer
+var _open_cat := ""
 
 # Overlays
 var _toast: Label
@@ -840,30 +844,14 @@ func _fill_command_card() -> void:
 
 # ------------------------------------------------------ hotkey bar and satchel
 
-## Hotkey bar at the bottom centre: the most used buildings on keys 1–5.
+## Hotkey bar at the bottom centre: one button per category (keys 1–4). Picking a
+## category opens a row with its buildings just above the bar.
 func _build_hotbar() -> void:
-	var bar := PanelContainer.new()
-	var sb := UiTheme.panel_box()
-	sb.set_content_margin_all(5)
-	bar.add_theme_stylebox_override("panel", sb)
-	bar.anchor_left = 0.5
-	bar.anchor_right = 0.5
-	bar.anchor_top = 1.0
-	bar.anchor_bottom = 1.0
-	bar.offset_bottom = -10
-	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	bar.add_child(row)
 	_hotbar_tip = Label.new()
 	_hotbar_tip.anchor_left = 0.5
 	_hotbar_tip.anchor_right = 0.5
 	_hotbar_tip.anchor_top = 1.0
 	_hotbar_tip.anchor_bottom = 1.0
-	_hotbar_tip.offset_bottom = -88
 	_hotbar_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hotbar_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hotbar_tip.add_theme_font_override("font", UiTheme.title_font())
@@ -873,26 +861,96 @@ func _build_hotbar() -> void:
 	_hotbar_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hotbar_tip.visible = false
 	add_child(_hotbar_tip)
-	for id in BuildCatalog.HOTBAR:
-		var e := BuildCatalog.by_id(id)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(60, 60)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func(): build_chosen.emit(id))
-		b.mouse_entered.connect(func():
-			_hotbar_tip.text = e.name
-			_hotbar_tip.visible = true)
-		b.mouse_exited.connect(func(): _hotbar_tip.visible = false)
-		var ic := _icon_rect(id, 50)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
-		b.add_child(ic)
-		var k := _hotkey_label(OS.get_keycode_string(e.key))
+
+	var bar := _bottom_panel(-10)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	bar.add_child(row)
+	for i in BuildCatalog.CATEGORIES.size():
+		var cat: String = BuildCatalog.CATEGORIES[i]
+		var first: Dictionary = BuildCatalog.in_category(cat)[0]
+		var b := _slot_button(first.id, str(i + 1), cat)
+		b.custom_minimum_size = Vector2(76, 60)
+		b.pressed.connect(func(): open_category(cat))
+		_cat_btns[cat] = b
+		row.add_child(b)
+	_cat_panel = _bottom_panel(-84)
+	_cat_panel.visible = false
+	_cat_row = HBoxContainer.new()
+	_cat_row.add_theme_constant_override("separation", 4)
+	_cat_panel.add_child(_cat_row)
+
+
+func _bottom_panel(bottom: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(5)
+	p.add_theme_stylebox_override("panel", sb)
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.offset_bottom = bottom
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(p)
+	return p
+
+
+## Square button with an icon, a small key hint and its name shown above the bar on hover.
+func _slot_button(icon_id: String, key: String, name: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(60, 60)
+	b.focus_mode = Control.FOCUS_NONE
+	var ic := _icon_rect(icon_id, 50)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+	ic.set_meta("icon_id", icon_id)
+	b.add_child(ic)
+	if key != "":
+		var k := _hotkey_label(key)
 		k.add_theme_font_size_override("font_size", 12)
 		k.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.8))
 		b.add_child(k)
+	b.mouse_entered.connect(func():
+		_hotbar_tip.text = name
+		_hotbar_tip.offset_bottom = -158 if _cat_panel.visible else -84
+		_hotbar_tip.visible = true)
+	b.mouse_exited.connect(func(): _hotbar_tip.visible = false)
+	return b
+
+
+## Opens the row of buildings for a category above the bar (or closes it if it is open).
+func open_category(cat: String) -> void:
+	if _open_cat == cat and _cat_panel.visible:
+		_cat_panel.visible = false
+		_open_cat = ""
+		return
+	_open_cat = cat
+	for c in _cat_row.get_children():
+		c.queue_free()
+	_hotbar_slots.clear()
+	for e in BuildCatalog.in_category(cat):
+		var b := _slot_button(e.id, "", e.name)
+		var id: String = e.id
+		b.pressed.connect(func(): build_chosen.emit(id))
 		_hotbar_slots[id] = b
-		row.add_child(b)
+		_cat_row.add_child(b)
+	# Collapse to zero width around the anchor; the row's own size then grows it evenly.
+	_cat_panel.offset_left = 0
+	_cat_panel.offset_right = 0
+	_cat_panel.visible = true
+
+
+func close_category() -> void:
+	_cat_panel.visible = false
+	_open_cat = ""
+
+
+func is_category_open() -> bool:
+	return _cat_panel.visible
+
 
 # ------------------------------------------------------------ build window
 
@@ -1279,10 +1337,10 @@ func _on_icons_ready() -> void:
 			_res[key].icon.texture = t
 			_res[key].symbol.visible = false
 	_info_key = ""   # rebuild the panels with icons
-	for id in _hotbar_slots:
-		for c in _hotbar_slots[id].get_children():
+	for b in _cat_btns.values() + _hotbar_slots.values():
+		for c in b.get_children():
 			if c is TextureRect:
-				c.texture = _thumbs.get_icon(id)
+				c.texture = _thumbs.get_icon(c.get_meta("icon_id"))
 	_fill_build_window(_build_list)
 
 

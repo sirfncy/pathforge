@@ -7,6 +7,7 @@ extends SimBuilding
 ## Tier 2 unlocks: mines on the mineral node, and tower upgrades.
 
 const MAX_TIER := 2
+const SIZE := 2  ## the hall covers SIZE × SIZE tiles; its cell is the top-left one
 
 ## Cost to reach a tier, paid from the storehouses.
 const TIER_COSTS := {
@@ -17,3 +18,15 @@ const TIER_COSTS := {
 const TIER_UNLOCKS := {
 	2: ["Mines on the mineral node", "Tower upgrades"],
 }
+
+
+static func footprint_at(c: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in SIZE:
+		for x in SIZE:
+			cells.append(c + Vector2i(x, y))
+	return cells
+
+
+func footprint() -> Array[Vector2i]:
+	return footprint_at(cell)

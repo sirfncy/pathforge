@@ -123,6 +123,40 @@ func upgrade_cost(to_type: String) -> Dictionary:
 	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
 
 
+## The Town Hall covers 2×2 tiles: all must be free, off nodes, and the path must stay open.
+func _can_build_hall(c: Vector2i) -> bool:
+	if has_town_hall():
+		return false
+	var cells := SimTownHall.footprint_at(c)
+	for f in cells:
+		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY \
+				or grid.get_resource(f) != SimGrid.Ore.NONE or f == spawn_cell or f == exit_cell:
+			return false
+		for m in monsters:
+			if f in m.blocked_cells():
+				return false
+	for f in cells:
+		grid.set_cell(f, SimGrid.Cell.FENCE)
+	var test := SimFlowField.new()
+	test.compute(grid, exit_cell)
+	for f in cells:
+		grid.set_cell(f, SimGrid.Cell.EMPTY)
+	if not test.reachable(spawn_cell):
+		return false
+	for m in monsters:
+		if not test.reachable(m.target):
+			return false
+	return true
+
+
+## The Town Hall covering a tile, or null.
+func town_hall_at(c: Vector2i) -> SimTownHall:
+	for b in buildings.values():
+		if b is SimTownHall and c in b.footprint():
+			return b
+	return null
+
+
 func has_town_hall() -> bool:
 	for b in buildings.values():
 		if b is SimTownHall:
@@ -246,6 +280,8 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE) -> bool:
+	if kind == SimGrid.Cell.TOWN_HALL:
+		return _can_build_hall(c)
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
@@ -321,7 +357,14 @@ func _apply(cmd: Dictionary) -> void:
 			_build(cmd.cell, SimGrid.Cell.TOWER)
 		"remove":
 			var c: Vector2i = cmd.cell
-			if grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
+			if grid.in_bounds(c) and grid.get_cell(c) == SimGrid.Cell.TOWN_HALL:
+				var hall := town_hall_at(c)
+				if hall != null:
+					for f in hall.footprint():
+						grid.set_cell(f, SimGrid.Cell.EMPTY)
+					buildings.erase(hall.cell)
+					_recompute_flow()
+			elif grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
 				if grid.get_cell(c) == SimGrid.Cell.TOWER:
 					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
 				buildings.erase(c)
@@ -382,7 +425,9 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		SimGrid.Cell.SPLITTER:
 			b = SimSplitter.new(_new_id(), c, dir)
 		SimGrid.Cell.TOWN_HALL:
-			b = SimTownHall.new(_new_id(), c, dir)
+			b = SimTownHall.new(_new_id(), c, 0)  # never rotated: it covers 2×2 tiles
+			for f in SimTownHall.footprint_at(c):
+				grid.set_cell(f, kind)
 	if b != null:
 		buildings[c] = b
 		_start_construction(b, kind)

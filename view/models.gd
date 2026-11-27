@@ -115,26 +115,52 @@ static func _stone_base(body: Node3D, height: float) -> void:
 
 ## Fence: wooden panels along the axes that have neighboring fences.
 ## mask: bit 0 = neighbor along x, bit 1 = neighbor along z.
+## A stone wall tile. mask: bit d set when the neighbour in SimBuilding.DIRS[d] is a wall.
+## A straight run is one long wall; a wall's end gets a tall square tower, and corners and
+## junctions a pillar, so the ends of every wall line are easy to see.
 static func fence(mask: int) -> Node3D:
 	var root := Node3D.new()
-	var along_x := mask & 1 != 0 or mask == 0
-	var along_z := mask & 2 != 0
-	if along_x:
-		root.add_child(_fence_panel(0.0))
-	if along_z:
-		root.add_child(_fence_panel(PI / 2.0))
+	var count := 0
+	for d in 4:
+		if mask & (1 << d):
+			count += 1
+	var straight := mask == 0b0101 or mask == 0b1010
+	if straight:
+		root.add_child(_wall_segment(PI / 2.0 if mask == 0b0101 else 0.0, 1.0, 0.0))
+	else:
+		for d in 4:
+			if mask & (1 << d):
+				# Half a wall from the centre to that side.
+				var yaw := -d * PI / 2.0 + PI / 2.0
+				root.add_child(_wall_segment(yaw, 0.5, 0.25))
+	if count <= 1:
+		# The end of a line (or a lone wall): a tower that stands out.
+		var t := make("castle/tower-square-base")
+		t.scale = Vector3(0.62, 1.45, 0.62)
+		root.add_child(t)
+		var top := make("castle/tower-square-top")
+		top.scale = Vector3(0.7, 0.6, 0.7)
+		top.position.y = 1.45
+		root.add_child(top)
+	elif not straight:
+		var pillar := make("castle/wall-pillar")
+		pillar.scale = Vector3(0.5, 1.05, 0.5)
+		root.add_child(pillar)
+	root.scale = Vector3(1.0, 0.8, 1.0)
+	tint(root, Color(0.6, 0.58, 0.54))
 	return root
 
 
-## Kenney's fence panel sits on the edge of its tile (z from -0.5 to -0.37), so it is
-## shifted to the tile's centre line before scaling; otherwise the fence would appear on
-## the neighbouring tile.
-static func _fence_panel(yaw: float) -> Node3D:
+## Kenney's narrow wall covers x -0.5..0 along z; centre it on the tile, then turn it.
+## length scales it along its run, shift moves it out from the centre (for half walls).
+static func _wall_segment(yaw: float, length: float, shift: float) -> Node3D:
 	var pivot := Node3D.new()
-	var panel := make("td/wood-structure-part")
-	panel.position.z = 0.435
-	tint(panel, Color(0.75, 0.6, 0.5))
-	pivot.add_child(panel)
-	pivot.scale = Vector3(1.0, 1.5, 2.5)
+	var seg := make("castle/wall-narrow")
+	seg.position = Vector3(0.25, 0, 0)
+	var holder := Node3D.new()
+	holder.scale = Vector3(1, 1, length)
+	holder.position.z = shift
+	holder.add_child(seg)
+	pivot.add_child(holder)
 	pivot.rotation.y = yaw
 	return pivot

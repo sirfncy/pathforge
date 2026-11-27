@@ -725,15 +725,14 @@ func draw() -> void:
 			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 0.25)
 
 
+## Which neighbours are walls too: bit d set for DIRS[d] (east, south, west, north).
 func _fence_mask(c: Vector2i) -> int:
 	var g := _world.grid
 	var mask := 0
-	for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
-		if g.in_bounds(c + d) and g.get_cell(c + d) == SimGrid.Cell.FENCE:
-			mask |= 1
-	for d in [Vector2i(0, 1), Vector2i(0, -1)]:
-		if g.in_bounds(c + d) and g.get_cell(c + d) == SimGrid.Cell.FENCE:
-			mask |= 2
+	for d in 4:
+		var n := c + SimBuilding.DIRS[d]
+		if g.in_bounds(n) and g.get_cell(n) == SimGrid.Cell.FENCE:
+			mask |= 1 << d
 	return mask
 
 
@@ -785,6 +784,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.SPLITTER:
 			return _make_splitter(b as SimSplitter)
 		SimGrid.Cell.TOWN_HALL:
+			if b == null and not preview:
+				return Node3D.new()  # the other tiles of the hall: drawn by its top-left tile
 			return _make_town_hall(1 if preview else _world.tier)
 	return Node3D.new()
 
@@ -875,24 +876,43 @@ func _make_miner() -> Node3D:
 
 
 ## Town Hall: a stone keep with a banner; each tier adds a storey and more flags.
+## Town Hall: a walled keep on a stone platform over 2×2 tiles – corner towers, a tall
+## central keep with a gate, and banners. Tier 2 adds a storey and more flags.
+## The model is built relative to the hall's top-left tile.
 func _make_town_hall(tier: int) -> Node3D:
 	var root := Node3D.new()
+	var c := Node3D.new()
+	c.position = Vector3(0.5, 0, 0.5)  # centre of the 2×2 footprint
+	root.add_child(c)
+	var plinth := Models.stack(c, "castle/tower-square-base", 0.0)
+	plinth.scale = Vector3(1.95, 0.3, 1.95)
 	var keep := Node3D.new()
-	keep.scale = Vector3(0.95, 0.95, 0.95)
-	root.add_child(keep)
+	keep.position.y = 0.3
+	keep.scale = Vector3.ONE * 0.95
+	c.add_child(keep)
 	var y := 0.0
-	Models.stack(keep, "castle/tower-hexagon-base", y)
-	y += 0.5
+	Models.stack(keep, "castle/tower-square-base", y)
+	y += 1.0
 	for i in tier:
-		Models.stack(keep, "castle/tower-hexagon-mid", y)
-		y += 0.5
-	Models.stack(keep, "castle/tower-hexagon-roof", y)
-	var flag := Models.stack(keep, "castle/flag-banner-long" if tier >= 2 else "castle/flag-pennant", y + 0.55)
-	flag.scale = Vector3.ONE * 0.8
-	if tier >= 2:
-		for side in [-1.0, 1.0]:
-			var f := Models.stack(root, "castle/flag-pennant", 0.0, 0.6)
-			f.position = Vector3(side * 0.42, 0.0, 0.38)
+		Models.stack(keep, "castle/tower-square-mid-windows", y)
+		y += 1.0
+	Models.stack(keep, "castle/tower-square-top-roof-high", y)
+	var gate := Models.stack(keep, "castle/gate", 0.0)
+	gate.position.z = 0.52
+	gate.rotation.y = PI / 2.0
+	var flag := Models.stack(keep, "castle/flag-banner-long", y + 1.25, 0.9)
+	flag.position.x = 0.1
+	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var t := Node3D.new()
+		t.position = Vector3(corner.x * 0.72, 0.3, corner.y * 0.72)
+		t.scale = Vector3.ONE * 0.48
+		c.add_child(t)
+		Models.stack(t, "castle/tower-hexagon-base", 0.0)
+		Models.stack(t, "castle/tower-hexagon-mid", 1.3)
+		Models.stack(t, "castle/tower-hexagon-roof", 2.6)
+		if tier >= 2:
+			Models.stack(t, "castle/flag-pennant", 3.6, 1.4)
+	Models.tint(c, Color(0.7, 0.68, 0.64))
 	return root
 
 
@@ -909,6 +929,9 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	_constructing[rising] = b
 	var scaffold := Models.stack(root, "td/wood-structure-high", 0.0)
 	scaffold.scale = Vector3(1.0, 1.1, 1.0)
+	if b is SimTownHall:
+		scaffold.scale = Vector3(2.0, 1.8, 2.0)
+		scaffold.position = Vector3(0.5, 0, 0.5)
 	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
 	# The scaffolding stands in world space, so undo the building's own rotation for it.
 	if not (b is SimTower):

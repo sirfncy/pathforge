@@ -117,6 +117,8 @@ func _ready() -> void:
 		world.step()
 		for t in world.towers:
 			t.kills = 35
+	if "--open-category" in args:  # dev: show the Production row of the hotkey bar
+		_hud.open_category("Production")
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	for arg in args:
@@ -516,9 +518,15 @@ func _cancel() -> void:
 		_set_mode("none")
 	elif _selected != null:
 		_select(null)
+	elif _hud.is_category_open():
+		_hud.close_category()
 
 
 func _select(c: Variant) -> void:
+	if c != null and world.grid.in_bounds(c) and world.grid.get_cell(c) == SimGrid.Cell.TOWN_HALL:
+		var hall := world.town_hall_at(c)
+		if hall != null:
+			c = hall.cell  # any tile of the hall selects the hall
 	_selected = c
 
 
@@ -914,6 +922,6 @@ func _handle_key(event: InputEventKey) -> void:
 		KEY_F9:
 			_load_game()
 		_:
-			var e := BuildCatalog.by_key(event.keycode)
-			if not e.is_empty():
-				_choose_build(e.id)
+			var ci := BuildCatalog.CATEGORY_KEYS.find(event.keycode)
+			if ci >= 0:
+				_hud.open_category(BuildCatalog.CATEGORIES[ci])

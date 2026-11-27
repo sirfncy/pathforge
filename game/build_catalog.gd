@@ -6,28 +6,37 @@ extends RefCounted
 const ENTRIES: Array[Dictionary] = [
 	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Town",
 		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock mineral mines and tower upgrades."},
-	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_2, "category": "Logistics",
+	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
-	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_3, "category": "Logistics",
+	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},
-	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_1, "category": "Logistics",
+	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a stone or mineral node. Extracts it and feeds belts and buildings on every side."},
-	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
+	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
-	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_4, "category": "Logistics",
+	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Click it to choose the recipe."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
-	{"id": "tower", "name": "Tower", "kind": SimGrid.Cell.TOWER, "tower": "tower", "key": KEY_5, "category": "Defense",
+	{"id": "tower", "name": "Tower", "kind": SimGrid.Cell.TOWER, "tower": "tower", "key": KEY_NONE, "category": "Defense",
 		"desc": "Defends the pass. Once built, choose what it becomes: Arrow Tower (arrows from wood) or Splash Tower (boulders from stone)."},
 	{"id": "fence", "name": "Fence", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
 
 ## Build menu sections, in order.
-const CATEGORIES: Array[String] = ["Town", "Logistics", "Defense"]
-## The hotkey bar at the bottom of the screen (keys 1–5).
-const HOTBAR: Array[String] = ["miner", "belt", "splitter", "factory", "tower"]
+const CATEGORIES: Array[String] = ["Town", "Logistics", "Production", "Defense"]
+## The hotkey bar at the bottom shows the categories (keys 1–4); picking one opens a row
+## with its buildings above the bar.
+const CATEGORY_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
+
+
+static func in_category(cat: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e in ENTRIES:
+		if e.category == cat:
+			out.append(e)
+	return out
 
 const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
