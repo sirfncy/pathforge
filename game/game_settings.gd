@@ -49,7 +49,7 @@ static func save_settings() -> void:
 static func apply(tree: SceneTree) -> void:
 	load_settings()
 	apply_graphics(tree)
-	apply_cursor()  # uses assets/ui/cursor.png when present (Kenney's gauntlet, recoloured)
+	apply_cursor()  # uses assets/ui/cursor.png when present (Kenney's pointer, recoloured gunmetal)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			# Developer runs (renders, demos): a plain window so --resolution is exact.
@@ -135,7 +135,7 @@ static func apply_cursor() -> void:
 		return
 	_cursor_set = true
 	if ResourceLoader.exists("res://assets/ui/cursor.png"):
-		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(6, 4))  # the fingertip
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(4, 3))  # the fingertip
 
 
 static var _axe := false
@@ -146,6 +146,6 @@ static func set_demolish_cursor(on: bool) -> void:
 		return
 	_axe = on
 	if on and ResourceLoader.exists("res://assets/ui/cursor_axe.png"):
-		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor_axe.png"), Input.CURSOR_ARROW, Vector2(10, 10))
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor_axe.png"), Input.CURSOR_ARROW, Vector2(5, 5))
 	elif ResourceLoader.exists("res://assets/ui/cursor.png"):
-		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(6, 4))
+		Input.set_custom_mouse_cursor(load("res://assets/ui/cursor.png"), Input.CURSOR_ARROW, Vector2(4, 3))

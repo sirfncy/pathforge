@@ -1620,8 +1620,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_end_title.add_theme_color_override("font_color", UiTheme.BAD if lost else UiTheme.GOOD)
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
 			else "The last of them lies still. The pass holds."
-		_end_stats.text = "Waves reached %d / %d   ·   Monsters slain %d   ·   Lives left %d" % [
-			waves_done, _world.waves.size(), _world.killed, _world.lives]
+		_end_stats.text = "Waves reached %d / %d   ·   Monsters slain %d" % [waves_done, _world.waves.size(), _world.killed]
 		var esb := _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if esb != null:
 			esb.border_color = UiTheme.BAD if lost else UiTheme.GOOD

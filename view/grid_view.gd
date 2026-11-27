@@ -360,8 +360,11 @@ func _mineral_node(h: int) -> Node3D:
 func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
 	var floor_mi := MeshInstance3D.new()  # forest floor: shows clearly where the node is
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.96, 0.05, 0.96)
+	var fm := CylinderMesh.new()
+	fm.top_radius = 0.5
+	fm.bottom_radius = 0.52
+	fm.height = 0.05
+	fm.radial_segments = 20
 	floor_mi.mesh = fm
 	floor_mi.material_override = _mat(Color(0.2, 0.15, 0.09), 0.0)
 	floor_mi.position.y = 0.025
@@ -924,7 +927,8 @@ func _make_storehouse() -> Node3D:
 	frame.scale = Vector3(0.95, 1.1, 0.95)
 	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
 	roof.scale = Vector3(0.95, 0.35, 0.95)
-	Models.tint(roof, Color(0.6, 0.5, 0.42))
+	Models.naturalize(frame, Models.WOOD, 0.15)
+	Models.naturalize(roof, Models.SLATE)
 	var logs := Models.stack(root, "nature/log_stackLarge", 0.0, 0.7)
 	logs.position += Vector3(0.15, 0, 0.3)
 	var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
@@ -937,6 +941,7 @@ func _make_storehouse() -> Node3D:
 func _make_miner() -> Node3D:
 	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
 	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
+	Models.naturalize(frame, Models.WOOD, 0.15)
 	frame.scale = Vector3(0.85, 0.6, 0.85)
 	var drill := MeshInstance3D.new()
 	drill.mesh = _drill_mesh
@@ -990,7 +995,10 @@ func _make_town_hall(tier: int) -> Node3D:
 		Models.stack(t, "castle/tower-hexagon-roof", 2.6)
 		if tier >= 2:
 			Models.stack(t, "castle/flag-pennant", 3.6, 1.4)
-	Models.tint(c, Color(0.7, 0.68, 0.64))
+	Models.naturalize(c, Models.STONE)
+	for r in c.find_children("*", "Node3D", true, false):
+		if r.scene_file_path.contains("roof"):
+			Models.naturalize(r, Models.SLATE)
 	return root
 
 
@@ -1060,7 +1068,24 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	for d in 4:
 		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input
 		if kind == 0:
+			# Closed side: a rail along the edge, like the sides of a belt.
+			var rail := MeshInstance3D.new()
+			var rm := BoxMesh.new()
+			rm.size = Vector3(0.08, 0.14, 0.92)
+			rail.mesh = rm
+			rail.material_override = _hole()
+			var rv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+			rail.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)), rv * 0.46 + Vector3(0, 0.07, 0))
+			inner.add_child(rail)
 			continue
+		if kind == 2:
+			# Input: an arrow out on the incoming belt, pointing in.
+			var ia := MeshInstance3D.new()
+			ia.mesh = _arrow_mesh
+			ia.material_override = _port_mats.get("in", _splitter_arrow_mat)
+			ia.transform = Transform3D(Basis(Vector3.UP, dir_yaw((d + 2) % 4)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.25),
+				Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.72 + Vector3(0, 0.3, 0))
+			inner.add_child(ia)
 		# Half a belt from the centre to that edge, running outward for outputs, inward for inputs.
 		var flow := d if kind == 1 else (d + 2) % 4
 		var stub := MeshInstance3D.new()
@@ -1145,16 +1170,28 @@ func _make_harvester() -> Node3D:
 	root.scale = Vector3.ONE * 1.35  # a lumber camp should read clearly next to the trees
 	outer.add_child(root)
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
+	Models.naturalize(frame, Models.WOOD, 0.15)
 	frame.scale = Vector3(0.8, 0.55, 0.8)
 	Models.stack(root, "nature/stump_old", 0.0, 1.1)
-	var saw := MeshInstance3D.new()
-	saw.mesh = _gear_mesh
-	saw.position = Vector3(0, 0.45, 0)
-	saw.rotation.x = PI / 2.0
-	var pivot := Node3D.new()
-	pivot.add_child(saw)
-	root.add_child(pivot)
-	_spinners.append(pivot)
+	# An axe sunk into the chopping stump.
+	var axe := Node3D.new()
+	axe.position = Vector3(0, 0.32, 0)
+	axe.rotation = Vector3(0, 0.6, -0.5)
+	root.add_child(axe)
+	var handle := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.04, 0.42, 0.04)
+	handle.mesh = hm
+	handle.material_override = _mat(Color(0.45, 0.3, 0.17), 0.0)
+	handle.position.y = 0.21
+	axe.add_child(handle)
+	var head := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.16, 0.1, 0.03)
+	head.mesh = am
+	head.material_override = _mat(Color(0.62, 0.63, 0.66), 0.0)
+	head.position = Vector3(0.07, 0.03, 0)
+	axe.add_child(head)
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.8)
 	logs.position += Vector3(0.28, 0, -0.3)
 	var logs2 := Models.stack(root, "nature/log_stack", 0.0, 0.6)
@@ -1164,13 +1201,13 @@ func _make_harvester() -> Node3D:
 
 ## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.
 func _make_factory(recipe: String) -> Node3D:
-	var root := _make_simple([], 0.95)
+	var root := _make_simple([], -1.0)
 	var house := Models.stack(root, "castle/tower-square-base", 0.0)
 	house.scale = Vector3(0.85, 0.72, 0.85)
-	Models.tint(house, Color(0.72, 0.66, 0.6))
+	Models.naturalize(house, Models.STONE)
 	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.72)
 	roof.scale = Vector3(0.9, 0.45, 0.9)
-	Models.tint(roof, Color(0.42, 0.36, 0.36))  # dark slate, not toy blue
+	Models.naturalize(roof, Models.SLATE)  # dark slate, not toy blue
 	var chimney := MeshInstance3D.new()
 	chimney.mesh = _chimney_mesh
 	chimney.position = Vector3(-0.25, 1.05, -0.25)
@@ -1351,7 +1388,8 @@ func _make_armory(recipe: String) -> Node3D:
 		f.position = Vector3(0.44, 0.22, z)
 		f.rotation.y = PI / 2.0
 		root.add_child(f)
-	Models.tint(hall, Color(0.45, 0.45, 0.5))
+	Models.naturalize(hall, Models.STONE)
+	Models.naturalize(roof, Models.SLATE)
 	return root
 
 
@@ -1379,7 +1417,8 @@ func _make_academy() -> Node3D:
 	Models.stack(bell, "castle/tower-square-mid-windows", 2.0)
 	Models.stack(bell, "castle/tower-square-top-roof-high", 3.0)
 	Models.stack(bell, "castle/flag-banner-long", 4.4, 1.3)
-	Models.tint(hall, Color(0.66, 0.62, 0.58))
+	Models.naturalize(hall, Models.STONE)
+	Models.naturalize(roof, Models.SLATE)
 	var target_mat := _mat(Color(0.85, 0.25, 0.2), 0.3)
 	for z in [-0.3, 1.3]:
 		var t := MeshInstance3D.new()

@@ -37,7 +37,7 @@ func _init() -> void:
 	_test_belt_rejects_from_front()
 	_test_full_chain_feeds_tower()
 	_test_tower_needs_ammo()
-	_test_belts_block_path()
+	_test_belts_never_block_path()
 	_test_determinism_with_factory()
 	_test_building_is_free()
 	_test_storehouse_is_the_bank()
@@ -493,13 +493,13 @@ func _test_tower_needs_ammo() -> void:
 	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "the ammo should be used up")
 
 
-func _test_belts_block_path() -> void:
+func _test_belts_never_block_path() -> void:
 	var w := _factory_world()
 	var before := w.flow.distance(w.spawn_cell)
 	for y in range(1, 10):
 		_build(w, SimGrid.Cell.BELT, Vector2i(10, y), S)
 	w.step()
-	_check(w.flow.distance(w.spawn_cell) > before, "belts should block the path")
+	_check(w.flow.distance(w.spawn_cell) == before, "belts never block the path: monsters walk over them")
 	_build(w, SimGrid.Cell.BELT, Vector2i(10, 0), S)
 	_build(w, SimGrid.Cell.BELT, Vector2i(10, 10), S)
 	w.step()
@@ -530,10 +530,11 @@ func _test_building_is_free() -> void:
 		w.queue_command({"type": "build", "kind": spec[0], "cell": spec[1], "tower": spec[2]})
 	w.step()
 	_check(w.towers.is_empty() and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.EMPTY, "no walls or towers without stone")
-	_check(w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "factories and belts are free")
+	_check(not w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "belts are free; a factory needs wood")
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(12, 8))
 	w.step()
 	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 1, SimBuilding.Item.WOOD: 3}
+	w.queue_command({"type": "remove", "cell": Vector2i(3, 8)})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(6, 6), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(15, 2)})
 	w.step()
@@ -848,9 +849,10 @@ func _test_splitter_shares_three_ways() -> void:
 	_check(got.values() == [1, 1, 1], "three items go to three different outputs (%s)" % [got.values()])
 	# A full output is skipped.
 	(w.buildings[Vector2i(7, 5)] as SimBelt).item = SimBuilding.Item.STONE
+	(w.buildings[Vector2i(7, 5)] as SimBelt).progress = SimWorld.UNIT  # jammed at its end
 	var east_next := sp.next_out == 0
 	sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
-	for k in 20 + SimSplitter.MAX_WAIT + 2:  # waits for the busy output, then skips it
+	for k in 20:  # a jammed output is skipped at once
 		sp.tick(w)
 	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
@@ -997,7 +999,7 @@ func _test_splitter_in_line_uses_all_outputs() -> void:
 				ends[c] += 1
 				b.item = SimBuilding.Item.NONE
 	var n: Array = ends.values()
-	_check(n.min() > 10 and n.max() - n.min() <= 3, "all three outputs get a fair share %s" % [n])
+	_check(n.min() >= 9 and n.max() - n.min() <= 2, "all three outputs get a fair share %s" % [n])
 
 
 

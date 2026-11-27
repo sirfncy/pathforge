@@ -123,6 +123,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
+		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.TOWER:
 			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
@@ -242,6 +243,8 @@ func _refund_building(c: Vector2i) -> void:
 	elif b is SimMiner:
 		if b.level >= 2:
 			_add_cost(refund, b.upgrade_cost())
+	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse):
+		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
 	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
@@ -375,6 +378,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # only one Town Hall
 	if c == spawn_cell or c == exit_cell:
 		return false
+	if kind == SimGrid.Cell.BELT:
+		return true  # monsters walk over belts: they never block the path
 	for m in monsters:
 		if c in m.blocked_cells():
 			return false

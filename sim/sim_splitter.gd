@@ -51,10 +51,11 @@ func tick(world: SimWorld) -> void:
 		progress = mini(progress + SimBelt.SPEED, SimWorld.UNIT)
 		return
 	# Strict turns: the outputs that exist get one item each in order (two outputs:
-	# every other item; three: every third). If the output whose turn it is is busy,
-	# wait for it a moment; only if it stays blocked is it skipped this round.
+	# every other item; three: every third). A jammed output is skipped at once, so
+	# everything overflows to the outputs that still move.
+	var start := next_out
 	for i in 4:
-		var side := (next_out + i) % 4
+		var side := (start + i) % 4
 		if side == from_side:
 			continue
 		var target: SimBuilding = world.building_at(cell + DIRS[side])
@@ -64,12 +65,15 @@ func tick(world: SimWorld) -> void:
 			item = Item.NONE
 			next_out = (side + 1) % 4
 			waited = 0
-		else:
+			return
+		# Its turn, but it can't take the item. If its belt is still moving, wait for it so
+		# the turns stay even; if it has stopped (full and jammed), overflow to the next one.
+		var moving: bool = target is SimBelt and target.progress < SimWorld.UNIT
+		if moving and waited < MAX_WAIT:
 			waited += 1
-			if waited > MAX_WAIT:
-				next_out = (side + 1) % 4  # blocked for too long: skip it this round
-				waited = 0
-		return
+			return
+		waited = 0
+		next_out = (side + 1) % 4
 
 
 func state() -> Array:

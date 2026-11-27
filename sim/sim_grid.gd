@@ -53,8 +53,10 @@ func is_terrain(c: Vector2i) -> bool:
 	return v == Cell.ROCK or v == Cell.WATER
 
 
+## Monsters walk on empty ground and over belts (belts never block the path).
 func is_walkable(c: Vector2i) -> bool:
-	return get_cell(c) == Cell.EMPTY
+	var cell := get_cell(c)
+	return cell == Cell.EMPTY or cell == Cell.BELT
 
 
 ## Simple checksum, useful for comparing state (tests, later multiplayer desync).

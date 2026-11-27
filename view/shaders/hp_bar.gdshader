@@ -15,9 +15,9 @@ void fragment() {
 	float x = UV.x;
 	vec3 col = vec3(0.05);
 	if (x < hp) {
-		col = vec3(0.92, 0.12, 0.1);
+		col = vec3(1.0, 0.08, 0.05);
 	} else if (x < lag) {
-		col = vec3(1.0, 0.85, 0.2);
+		col = vec3(1.0, 0.92, 0.1);
 	}
 	// Thin dark border.
 	float edge = step(0.04, UV.y) * step(UV.y, 0.96) * step(0.008, x) * step(x, 0.992);

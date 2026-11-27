@@ -20,6 +20,7 @@ static func scene(name: String) -> PackedScene:
 ## Release the cached scenes (called when the game exits, so nothing leaks).
 static func clear_cache() -> void:
 	_cache.clear()
+	_natural_cache.clear()
 
 
 static func make(name: String) -> Node3D:
@@ -49,6 +50,38 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 					mat.emission = color
 					mat.emission_energy_multiplier = glow
 				m.set_surface_override_material(i, mat)
+
+
+## Natural colours for buildings (see view/shaders/natural.gdshader).
+const WOOD := Color(0.5, 0.4, 0.31)
+const STONE := Color(0.66, 0.65, 0.63)
+const SLATE := Color(0.36, 0.36, 0.38)
+static var _natural_shader: Shader
+static var _natural_cache := {}
+
+
+## Re-colours a model with its own shading but natural colours: desaturated, then tinted.
+static func naturalize(node: Node, tone: Color, saturation := 0.0) -> void:
+	if _natural_shader == null:
+		_natural_shader = load("res://view/shaders/natural.gdshader")
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			var key := "%d|%s|%s" % [src.get_instance_id(), tone, saturation]
+			if not _natural_cache.has(key):
+				var sm := src as StandardMaterial3D
+				var mat := ShaderMaterial.new()
+				mat.shader = _natural_shader
+				mat.set_shader_parameter("base", sm.albedo_color)
+				mat.set_shader_parameter("has_tex", sm.albedo_texture != null)
+				mat.set_shader_parameter("tex", sm.albedo_texture)
+				mat.set_shader_parameter("tint", tone)
+				mat.set_shader_parameter("saturation", saturation)
+				_natural_cache[key] = mat
+			m.set_surface_override_material(i, _natural_cache[key])
 
 
 ## Apply an overlay (e.g. a dark tint) over all surfaces, or remove it with null.
@@ -99,14 +132,14 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-top-a", 1.2)
-			tint(body, Color(0.62, 0.44, 0.28))  # weathered wood
 			var frame := stack(body, "td/wood-structure-high", 0.0)
 			frame.scale = Vector3(1.05, 1.2, 1.05)
+			naturalize(body, WOOD, 0.15)  # a timber watchtower
 			weapon = stack(body, "td/weapon-ballista", 1.7)
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
 	if type != "arrow" and type != "volley" and type != "sniper":
-		tint(body, Color(0.7, 0.67, 0.63))  # weathered stone instead of toy-bright colours
+		naturalize(body, STONE)  # grey stone instead of toy-bright colours
 	root.set_meta("weapon", weapon)
 	return root
 
@@ -152,7 +185,7 @@ static func fence(mask: int) -> Node3D:
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
 	root.scale = Vector3(1.0, 0.8, 1.0)
-	tint(root, Color(0.6, 0.58, 0.54))
+	naturalize(root, STONE)
 	return root
 
 

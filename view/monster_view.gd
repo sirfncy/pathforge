@@ -107,7 +107,6 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	var look: Dictionary = LOOKS[wave % LOOKS.size()]
 	var root := Node3D.new()
 	var model: Node3D = _scene(look.model).instantiate()
-	_darken(model, wave)
 	var h := _model_height(look.model, model)
 	model.scale = Vector3.ONE * (look.height / h)
 	model.position.y = look.get("fly", 0.0)
