@@ -6,6 +6,9 @@ extends SimBuilding
 ## levels up from kills: every level adds BONUS_DPS_PER_LEVEL damage per second.
 
 const AMMO_MAX := 10  ## the tower's own magazine; the rest queues on the belt
+## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
+## (shot_cost 4) gets 1.5 shots from an arrow, and a splash volley costs one boulder.
+const CHARGE := 6
 const BONUS_DPS_PER_LEVEL := 1
 const LEVEL_KILLS := 5   ## kills for level L: LEVEL_KILLS·L·(L−1) → 10, 30, 60, 100, …
 
@@ -16,7 +19,9 @@ var damage: int
 var cooldown_ticks: int
 var projectile_speed: int
 var splash: int          ## radius of area damage, 0 = target only
-var volley: int = 1      ## projectiles per attack (each uses one ammo)
+var volley: int = 1      ## projectiles per attack (the attack costs shot_cost once)
+var shot_cost: int = CHARGE  ## ammo units per attack (see CHARGE)
+var credit: int = 0      ## ammo units left over from items already taken from the magazine
 var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 var kills: int = 0
@@ -46,6 +51,7 @@ func recompute() -> void:
 	projectile_speed = t.projectile_speed
 	splash = t.splash
 	volley = t.get("volley", 1)
+	shot_cost = t.get("shot_cost", CHARGE)
 	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
 	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
 	range_units += 300 * research.get("range", 0)
@@ -56,7 +62,25 @@ func special_item() -> int:
 
 
 func has_ammo() -> bool:
-	return ammo > 0 or special_ammo > 0
+	return ammo > 0 or special_ammo > 0 or credit >= shot_cost
+
+
+## Ammo items used per minute when firing non-stop.
+func ammo_per_minute() -> float:
+	return 60.0 * SimWorld.TICK_RATE / cooldown_ticks * shot_cost / CHARGE
+
+
+## Pays for one attack: a special item if there is one (returns true), else normal ammo
+## through the credit.
+func use_ammo() -> bool:
+	if special_ammo > 0:
+		special_ammo -= 1
+		return true
+	while credit < shot_cost and ammo > 0:
+		ammo -= 1
+		credit += CHARGE
+	credit = maxi(credit - shot_cost, 0)
+	return false
 
 
 static func kills_for_level(level: int) -> int:
@@ -98,4 +122,4 @@ func accept(item: int, _from_cell: Vector2i) -> bool:
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, special_ammo, kills, damage_carry]
+	return [id, cell, type, cooldown, ammo, special_ammo, kills, damage_carry, credit]

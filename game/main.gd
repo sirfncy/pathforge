@@ -130,6 +130,11 @@ func _ready() -> void:
 			_hud.open_category(arg.get_slice("=", 1) if "=" in arg else "Production")
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
+	for arg in args:  # dev: --demolish-at=x,y removes that building after 3.45 s (to see the collapse)
+		if arg.begins_with("--demolish-at="):
+			var xy := arg.trim_prefix("--demolish-at=").split(",")
+			var dc := Vector2i(int(xy[0]), int(xy[1]))
+			get_tree().create_timer(3.45).timeout.connect(func(): _demolish(dc))
 	for arg in args:  # dev: --shot=<file.png> saves a screenshot after 4 s and quits
 		if arg.begins_with("--shot="):
 			var path: String = arg.trim_prefix("--shot=")

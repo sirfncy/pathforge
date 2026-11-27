@@ -709,7 +709,7 @@ func _fill_tower(t: SimTower) -> void:
 		return
 	# Like the factory: the ammo it needs on the left, the attack in the middle, what it
 	# deals on the right.
-	var per_min := 60.0 * SimWorld.TICK_RATE / t.cooldown_ticks * t.volley  # ammo used firing non-stop
+	var per_min := t.ammo_per_minute()  # ammo used firing non-stop
 	var flow := HBoxContainer.new()
 	flow.add_theme_constant_override("separation", 8)
 	flow.alignment = BoxContainer.ALIGNMENT_CENTER

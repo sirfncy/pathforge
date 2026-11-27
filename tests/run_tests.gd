@@ -495,7 +495,11 @@ func _test_tower_needs_ammo() -> void:
 	(w2.buildings[Vector2i(4, 4)] as SimTower).ammo = 2
 	for i in 900:
 		w2.step()
-	_check(w2.killed == 2, "two ammo should be enough for two kills, was %d" % w2.killed)
+	_check(w2.killed == 3, "two arrows are worth three shots (60 arrows for 90 shots a minute), was %d" % w2.killed)
+	var arrow := SimTower.new(1, Vector2i.ZERO, 0, "arrow")
+	var splash := SimTower.new(2, Vector2i.ZERO, 0, "splash")
+	_check(is_equal_approx(arrow.ammo_per_minute(), 60.0) and is_equal_approx(splash.ammo_per_minute(), 15.0),
+		"firing non-stop: an arrow tower uses 60 arrows a minute, a splash tower 15 boulders")
 	_check((w2.buildings[Vector2i(4, 4)] as SimTower).ammo == 0, "the ammo should be used up")
 
 

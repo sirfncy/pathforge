@@ -754,49 +754,123 @@ func sync() -> void:
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
 
 
-## A demolished building tips over a little and sinks into a puff of dust, then is removed.
+## A demolished building shudders, then sinks straight into the ground while chunks of it
+## tumble out and a soft ring of dust rolls outward. Then it is removed.
 func _collapse(node: Node3D) -> void:
 	if node == _red_node:
 		_red_node = null
 	Models.overlay(node, null)
-	var k := hash(node.position)
-	var tilt := Vector3(((k & 255) / 255.0 - 0.5) * 0.5, 0, (((k >> 8) & 255) / 255.0 - 0.5) * 0.5)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(node, "rotation", node.rotation + tilt, 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.tween_property(node, "position:y", node.position.y - 1.1, 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.tween_property(node, "scale:y", node.scale.y * 0.4, 0.6).set_ease(Tween.EASE_IN)
+	var base := node.position
+	var tw := create_tween()
+	for i in 4:  # a short shudder
+		var j := Vector3(0.035 if i % 2 == 0 else -0.035, 0, 0.025 if i < 2 else -0.025)
+		tw.tween_property(node, "position", base + j, 0.035)
+	tw.tween_property(node, "position", base, 0.035)
+	tw.set_parallel(true)
+	tw.tween_property(node, "position:y", base.y - 1.4, 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(node, "rotation:z", node.rotation.z + 0.08, 0.55).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(node.queue_free)
-	var dust := CPUParticles3D.new()
-	dust.one_shot = true
-	dust.emitting = true
-	dust.amount = 26
-	dust.lifetime = 1.1
-	dust.explosiveness = 0.85
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = Vector3(0.45, 0.1, 0.45)
-	dust.direction = Vector3.UP
-	dust.spread = 70.0
-	dust.initial_velocity_min = 0.4
-	dust.initial_velocity_max = 1.1
-	dust.gravity = Vector3(0, -0.6, 0)
-	dust.scale_amount_min = 0.6
-	dust.scale_amount_max = 1.4
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.22, 0.22)
-	var dm := StandardMaterial3D.new()
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	dm.vertex_color_use_as_albedo = true
-	qm.material = dm
-	dust.mesh = qm
+	var at := Vector3(base.x, 0.0, base.z)
+	_spawn_fx(_debris_fx(), at + Vector3(0, 0.3, 0), 0.15)
+	_spawn_fx(_dust_fx(), at + Vector3(0, 0.08, 0), 0.12)
+
+
+func _spawn_fx(fx: CPUParticles3D, at: Vector3, delay: float) -> void:
+	fx.position = at
+	fx.emitting = false
+	add_child(fx)
+	get_tree().create_timer(delay).timeout.connect(func(): fx.emitting = true)
+	get_tree().create_timer(delay + fx.lifetime + 0.5).timeout.connect(fx.queue_free)
+
+
+var _debris_mesh: BoxMesh
+var _dust_mesh: QuadMesh
+
+
+## Chunks of stone and timber thrown up and out, falling back with gravity.
+func _debris_fx() -> CPUParticles3D:
+	if _debris_mesh == null:
+		_debris_mesh = BoxMesh.new()
+		_debris_mesh.size = Vector3(0.09, 0.07, 0.08)
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.95
+		_debris_mesh.material = m
+	var p := CPUParticles3D.new()
+	p.mesh = _debris_mesh
+	p.one_shot = true
+	p.amount = 16
+	p.lifetime = 0.9
+	p.explosiveness = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.3
+	p.direction = Vector3.UP
+	p.spread = 55.0
+	p.initial_velocity_min = 1.4
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0, -7.5, 0)
+	p.particle_flag_rotate_y = true
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var cols := Gradient.new()  # stone grey to timber brown
+	cols.set_color(0, Color(0.36, 0.34, 0.31))
+	cols.set_color(1, Color(0.3, 0.21, 0.13))
+	p.color_initial_ramp = cols
+	return p
+
+
+## Soft round dust puffs that roll out along the ground, grow and fade.
+func _dust_fx() -> CPUParticles3D:
+	if _dust_mesh == null:
+		var tex := GradientTexture2D.new()
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		tex.gradient = g
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = tex
+		_dust_mesh = QuadMesh.new()
+		_dust_mesh.size = Vector2(0.55, 0.55)
+		_dust_mesh.material = m
+	var p := CPUParticles3D.new()
+	p.mesh = _dust_mesh
+	p.one_shot = true
+	p.amount = 22
+	p.lifetime = 1.5
+	p.explosiveness = 0.85
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.45
+	p.emission_ring_inner_radius = 0.2
+	p.emission_ring_height = 0.05
+	p.direction = Vector3(1, 0.15, 0)
+	p.spread = 180.0
+	p.flatness = 0.85
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.1
+	p.damping_min = 0.8
+	p.damping_max = 1.4
+	p.gravity = Vector3(0, 0.12, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.5))
+	grow.add_point(Vector2(1, 1.8))
+	p.scale_amount_curve = grow
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.55, 0.5, 0.44, 0.7))
-	ramp.set_color(1, Color(0.55, 0.5, 0.44, 0.0))
-	dust.color_ramp = ramp
-	dust.position = Vector3(node.position.x, 0.15, node.position.z)
-	add_child(dust)
-	get_tree().create_timer(1.6).timeout.connect(dust.queue_free)
+	ramp.set_color(0, Color(0.66, 0.6, 0.52, 0.8))
+	ramp.set_color(1, Color(0.68, 0.62, 0.54, 0.0))
+	p.color_ramp = ramp
+	return p
 
 
 ## Raised belts live in their own layer (SimWorld.bridges), drawn above the ground belts.

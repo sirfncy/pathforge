@@ -748,11 +748,11 @@ func _fire_towers() -> void:
 		if best != null:
 			events.append({"type": "shot", "pos": origin, "tower": t.type})
 			t.cooldown = t.cooldown_ticks
-			# A volley (splash towers: 3 boulders) fires one projectile per ammo it still has.
+			# One attack is paid once; a volley (splash towers: 3 boulders) comes with it.
+			var special := t.special_ammo > 0
+			if not infinite_ammo:
+				special = t.use_ammo()
 			for v in t.volley:
-				if v > 0 and not t.has_ammo() and not infinite_ammo:
-					break
-				var special := t.special_ammo > 0
 				var dmg := t.shot_damage()
 				if special:
 					dmg = dmg * SimRecipes.SPECIAL_DAMAGE_PCT / 100
@@ -761,10 +761,6 @@ func _fire_towers() -> void:
 				shot.source_id = t.id
 				shot.spread = v  # the boulders of a volley land a little apart
 				projectiles.append(shot)
-				if special:
-					t.special_ammo -= 1
-				elif not infinite_ammo:
-					t.ammo -= 1
 
 
 ## Damage a monster; the tower whose shot kills it is credited with the kill.

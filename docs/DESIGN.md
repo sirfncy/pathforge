@@ -231,3 +231,9 @@ Mac first. Single player now, multiplayer later.
   The tower's input card shows the ammo it uses per minute when firing non-stop.
 - All port arrows share one size (the storehouse's); blue = in, orange = out.
 - Demolished buildings tip, sink and vanish in dust.
+
+### Ammo per minute
+- Towers pay ammo per attack in units: an item is worth 6, an attack costs the type's
+  shot_cost (default 6). Arrow tower: shot_cost 4 → 60 arrows for its 90 shots a minute.
+  Splash tower: one boulder per 3-boulder volley, every 4 s → 15 boulders a minute.
+- Demolish: a short shudder, the building sinks into the ground, debris and a dust ring.
