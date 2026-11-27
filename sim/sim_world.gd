@@ -692,10 +692,10 @@ func _move_projectiles() -> void:
 		var target: SimMonster = by_id.get(p.target_id)
 		if target == null or target.hp <= 0:
 			continue  # the target is gone, the shot disappears
-		var delta := target.pos - p.pos
+		var delta := p.aim(target.pos) - p.pos
 		var dist := isqrt(delta.x * delta.x + delta.y * delta.y)
 		if dist <= p.speed:
-			p.pos = target.pos
+			p.pos = p.aim(target.pos)
 			if p.splash > 0:
 				var r2 := p.splash * p.splash
 				for m in monsters:
@@ -734,20 +734,25 @@ func _fire_towers() -> void:
 				best = m
 				best_rem = rem
 		if best != null:
-			var special := t.special_ammo > 0
-			var dmg := t.shot_damage()
-			if special:
-				dmg = dmg * SimRecipes.SPECIAL_DAMAGE_PCT / 100
-			var shot := SimProjectile.new(_new_id(), origin, best.id, dmg, t.projectile_speed)
 			events.append({"type": "shot", "pos": origin, "tower": t.type})
-			shot.splash = t.splash
-			shot.source_id = t.id
-			projectiles.append(shot)
 			t.cooldown = t.cooldown_ticks
-			if special:
-				t.special_ammo -= 1
-			elif not infinite_ammo:
-				t.ammo -= 1
+			# A volley (splash towers: 3 boulders) fires one projectile per ammo it still has.
+			for v in t.volley:
+				if v > 0 and not t.has_ammo() and not infinite_ammo:
+					break
+				var special := t.special_ammo > 0
+				var dmg := t.shot_damage()
+				if special:
+					dmg = dmg * SimRecipes.SPECIAL_DAMAGE_PCT / 100
+				var shot := SimProjectile.new(_new_id(), origin, best.id, dmg, t.projectile_speed)
+				shot.splash = t.splash
+				shot.source_id = t.id
+				shot.spread = v  # the boulders of a volley land a little apart
+				projectiles.append(shot)
+				if special:
+					t.special_ammo -= 1
+				elif not infinite_ammo:
+					t.ammo -= 1
 
 
 ## Damage a monster; the tower whose shot kills it is credited with the kill.

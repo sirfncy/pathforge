@@ -26,6 +26,7 @@ func _draw() -> void:
 		match kind:
 			"build": _hammer(o, s, c, w_add)
 			"demolish": _pickaxe(o, s, c, w_add)
+			"trash": _trash(o, s, c, w_add)
 			"rotate": _rotate(o, s, c, w_add)
 			"help": _help(o, s, c, w_add)
 			"back": _back(o, s, c, w_add)
@@ -110,6 +111,17 @@ func _pickaxe(o: Vector2, s: float, c: Color, w: float) -> void:
 		var a := lerpf(PI * 1.05, PI * 1.95, t)
 		pts.append(_p(o, s, 0.58, 0.62) + Vector2(cos(a), sin(a)) * s * 0.42)
 	draw_polyline(pts, c, s * 0.12 + w, true)
+
+
+## Trash can: lid with a handle, a tapered body with two slits.
+func _trash(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_line(_p(o, s, 0.16, 0.24), _p(o, s, 0.84, 0.24), c, s * 0.09 + w, true)  # lid
+	draw_polyline(PackedVector2Array([_p(o, s, 0.4, 0.22), _p(o, s, 0.4, 0.12), _p(o, s, 0.6, 0.12), _p(o, s, 0.6, 0.22)]),
+		c, s * 0.07 + w, true)  # handle
+	var body := PackedVector2Array([_p(o, s, 0.24, 0.33), _p(o, s, 0.76, 0.33), _p(o, s, 0.7, 0.9), _p(o, s, 0.3, 0.9), _p(o, s, 0.24, 0.33)])
+	draw_polyline(body, c, s * 0.08 + w, true)
+	for x: float in [0.43, 0.57]:
+		draw_line(_p(o, s, x, 0.44), _p(o, s, x, 0.78), c, s * 0.06 + w, true)
 
 
 func _rotate(o: Vector2, s: float, c: Color, w: float) -> void:

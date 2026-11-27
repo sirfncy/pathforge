@@ -393,6 +393,8 @@ const N := 3
 
 func _build(w: SimWorld, kind: int, c: Vector2i, dir: int = E) -> void:
 	w.queue_command({"type": "build", "kind": kind, "cell": c, "dir": dir})
+	if kind == SimGrid.Cell.FACTORY or kind == SimGrid.Cell.ARMORY:  # no recipe is chosen by default
+		w.queue_command({"type": "set_recipe", "cell": c, "recipe": "arrows" if kind == SimGrid.Cell.FACTORY else "fire_arrows"})
 
 
 func _test_default_map_has_nodes() -> void:
@@ -553,7 +555,7 @@ func _test_storehouse_is_the_bank() -> void:
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 5))
 	_build(w, SimGrid.Cell.BELT, Vector2i(3, 5), E)
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(4, 5))
-	for i in SimMiner.INTERVAL * 6:
+	for i in SimMiner.INTERVAL * 6 + 90:  # a belt carries about one item a second
 		w.step()
 	_check(w.stock(MIN) >= 4, "minerals delivered to a storehouse count as funds, had %d" % w.stock(MIN))
 	# Payments are taken from several storehouses in build order.
@@ -581,6 +583,8 @@ func _test_wood_and_stone_nodes() -> void:
 
 func _test_boulder_recipe() -> void:
 	var f := SimFactory.new(1, Vector2i(5, 5))
+	_check(not f.accept(WOOD, Vector2i(4, 5)), "a factory without a recipe takes nothing")
+	f.set_recipe("arrows")
 	_check(f.accept(WOOD, Vector2i(4, 5)) and not f.accept(STONE, Vector2i(4, 5)), "the arrow recipe takes wood only")
 	f.set_recipe("boulders")
 	_check(f.accept(STONE, Vector2i(4, 5)) and not f.accept(WOOD, Vector2i(4, 5)), "the boulder recipe takes stone only")
@@ -590,10 +594,10 @@ func _test_boulder_recipe() -> void:
 	w.queue_command({"type": "set_recipe", "cell": Vector2i(5, 5), "recipe": "boulders"})
 	w.step()
 	var wf: SimFactory = w.buildings[Vector2i(5, 5)]
-	wf.inputs[STONE] = 1
+	wf.inputs[STONE] = SimRecipes.RECIPES.boulders.inputs[STONE]
 	for i in SimRecipes.RECIPES.boulders.ticks + 5:
 		w.step()
-	_check(wf.output == SimRecipes.RECIPES.boulders.out_count and wf.stock(STONE) == 0, "1 stone becomes boulders")
+	_check(wf.output == SimRecipes.RECIPES.boulders.out_count and wf.stock(STONE) == 0, "2 stone become a boulder")
 
 
 func _test_switch_recipe_keeps_inputs() -> void:

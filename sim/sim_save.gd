@@ -44,7 +44,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
-			"splash": p.splash, "source": p.source_id, "pos": p.pos, "prev": p.prev_pos})
+			"splash": p.splash, "source": p.source_id, "spread": p.spread, "pos": p.pos, "prev": p.prev_pos})
 	return {
 		"version": FORMAT_VERSION,
 		"width": w.grid.width, "height": w.grid.height,
@@ -167,6 +167,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		var p := SimProjectile.new(e.id, e.pos, e.target, e.damage, e.speed)
 		p.splash = e.splash
 		p.source_id = e.source
+		p.spread = e.get("spread", 0)
 		p.prev_pos = e.prev
 		w.projectiles.append(p)
 	w.rebuild_footprints()

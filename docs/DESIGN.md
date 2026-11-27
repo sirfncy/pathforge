@@ -206,3 +206,11 @@ Mac first. Single player now, multiplayer later.
   A belt under a bridge never feeds up, so the two lines cross without mixing.
 - Demolishing a tile with a bridge removes only the bridge. Cost: 1 wood + 1 stone.
 - Temporary: main.gd NO_MONSTERS disables the waves in real games, for build testing.
+
+### Even production numbers
+- Miner and Harvester: 90 per minute (level 2: 120). A belt carries about 60 a minute, so a
+  full miner needs two belts out.
+- Factory: arrows 1 wood -> 2 arrows every 2 s (30 wood -> 60 arrows a minute); boulders
+  2 stone -> 1 boulder every 4 s (30 stone -> 15 boulders a minute).
+- Splash tower: a volley of 3 boulders (one ammo each, landing a little apart) every 4 s.
+- Factories and armories start without a recipe and take nothing until one is chosen.

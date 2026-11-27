@@ -6,7 +6,7 @@ extends SimBuilding
 const INPUT_MAX := 100   ## per item type
 const OUTPUT_MAX := 30
 
-var recipe: String = "arrows"
+var recipe: String = ""  ## "" = none chosen yet: the factory takes nothing and does nothing
 var inputs := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}  ## stock per raw material
 var output: int = 0      ## finished products waiting to be handed out
 var progress: int = 0
@@ -23,7 +23,7 @@ func input_cells() -> Array[Vector2i]:
 
 
 func get_recipe() -> Dictionary:
-	return SimRecipes.RECIPES[recipe]
+	return SimRecipes.RECIPES.get(recipe, {})
 
 
 ## Switches recipe. Raw materials stay in storage; finished products of the old kind are discarded.
@@ -42,7 +42,7 @@ func stock(item: int) -> int:
 func accept(item: int, from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
-	if not from_cell in input_cells() or not get_recipe().inputs.has(item):
+	if recipe == "" or not from_cell in input_cells() or not get_recipe().inputs.has(item):
 		return false
 	if stock(item) >= INPUT_MAX:
 		return false
@@ -58,6 +58,8 @@ func _has_inputs(r: Dictionary) -> bool:
 
 
 func tick(world: SimWorld) -> void:
+	if recipe == "":
+		return
 	var r := get_recipe()
 	if _has_inputs(r) and output + r.out_count <= OUTPUT_MAX:
 		progress += 1

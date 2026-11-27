@@ -190,7 +190,8 @@ func setup(world: SimWorld) -> void:
 	_chimney_mesh.material = _mat(Color(0.25, 0.22, 0.2), 0.0)
 	_furnace_mesh = QuadMesh.new()
 	_furnace_mesh.size = Vector2(0.3, 0.22)
-	_furnace_mats = {"arrows": _mat(Color(1.0, 0.6, 0.2), 3.0), "boulders": _mat(Color(0.6, 0.75, 1.0), 3.0)}
+	_furnace_mats = {"arrows": _mat(Color(1.0, 0.6, 0.2), 3.0), "boulders": _mat(Color(0.6, 0.75, 1.0), 3.0),
+		"": _mat(Color(0.12, 0.1, 0.09), 0.0)}  # no recipe yet: a cold furnace
 	_smoke_mesh = SphereMesh.new()
 	_smoke_mesh.radius = 0.1
 	_smoke_mesh.height = 0.2
@@ -865,7 +866,7 @@ func make_preview(id: String, dir: int = 0) -> Node3D:
 		SimGrid.Cell.FACTORY:
 			fake = SimFactory.new(0, Vector2i.ZERO, dir)
 	var n := _make_building(e.kind, Vector2i(-1000, -1000), fake, true)
-	if e.kind != SimGrid.Cell.TOWER:
+	if e.kind != SimGrid.Cell.TOWER and e.kind != SimGrid.Cell.TOWN_HALL:  # the hall never turns
 		n.rotation.y = dir_yaw(dir)
 	return n
 
@@ -901,7 +902,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.HARVESTER:
 			return _make_harvester()
 		SimGrid.Cell.FACTORY:
-			return _make_factory(b.recipe if b is SimFactory else "arrows")
+			return _make_factory(b.recipe if b is SimFactory else "")
 		SimGrid.Cell.STOREHOUSE:
 			return _make_storehouse()
 		SimGrid.Cell.SPLITTER:

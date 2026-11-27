@@ -409,7 +409,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	demolish.tooltip_text = "Demolish this building [Delete]"
 	demolish.focus_mode = Control.FOCUS_NONE
 	demolish.custom_minimum_size = Vector2(42, 42)
-	var dg := GlyphIcon.new("demolish", 24)
+	var dg := GlyphIcon.new("trash", 24)
 	dg.color = UiTheme.BAD
 	var dc := CenterContainer.new()
 	dc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -511,13 +511,16 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		recipes.add_child(btn)
 	_info_box.add_child(recipes)
+	if f.recipe == "":
+		_info_box.add_child(_small("Choose a recipe – until then the factory takes nothing.", Color(1.0, 0.75, 0.3)))
+		return
 
 	# Satisfactory-style: an input card and an output card with rates per minute, and in the
 	# middle the cycle progress, the productivity and a one-word status.
 	var r: Dictionary = f.get_recipe()
 	var per_min: float = 60.0 * SimWorld.TICK_RATE / r.ticks  # batches per minute at full speed
 	var flow := HBoxContainer.new()
-	flow.add_theme_constant_override("separation", 6)
+	flow.add_theme_constant_override("separation", 8)
 	flow.alignment = BoxContainer.ALIGNMENT_CENTER
 
 	var in_cards := {}
@@ -556,7 +559,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	mid.add_child(prod_cap)
 	var mid_box := PanelContainer.new()
 	var msb := UiTheme.panel_box(Color(0, 0, 0, 0.25))
-	msb.set_content_margin_all(8)
+	msb.set_content_margin_all(14)
 	mid_box.add_theme_stylebox_override("panel", msb)
 	mid_box.add_child(mid)
 	flow.add_child(mid_box)
@@ -610,8 +613,8 @@ func _flow_arrow() -> Control:
 func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.custom_minimum_size.x = 120
-	col.add_theme_constant_override("separation", 0)
+	col.custom_minimum_size.x = 130
+	col.add_theme_constant_override("separation", 2)
 	var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 52)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(ic)
@@ -638,17 +641,18 @@ func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
 func _framed(content: Control, caption: String) -> Control:
 	var panel := PanelContainer.new()
 	var sb := UiTheme.panel_box(Color(1, 1, 1, 0.05))
-	sb.set_content_margin_all(8)
+	sb.set_content_margin_all(14)
+	sb.content_margin_bottom = 10
 	panel.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 10)
 	v.add_child(content)
 	var cap := _small(caption, UiTheme.GOLD)
 	cap.add_theme_font_size_override("font_size", 11)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tab := PanelContainer.new()
 	var tsb := UiTheme.panel_box(Color(0, 0, 0, 0.35))
-	tsb.set_content_margin_all(2)
+	tsb.set_content_margin_all(3)
 	tab.add_theme_stylebox_override("panel", tsb)
 	tab.add_child(cap)
 	v.add_child(tab)

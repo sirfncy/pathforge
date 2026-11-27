@@ -5,8 +5,8 @@ extends SimBuilding
 ## Its rotation does not matter. Outputs take turns (round robin) so several belts share
 ## the output fairly, and the order is deterministic.
 
-const INTERVAL := 45   ## ticks per item at level 1 = 40 per minute
-const INTERVAL_L2 := 30  ## level 2 = 60 per minute
+const INTERVAL := 20   ## ticks per item at level 1 = 90 per minute
+const INTERVAL_L2 := 15  ## level 2 = 120 per minute
 const BUFFER_MAX := 20
 ## Cost of upgrading to level 2: harvesters pay wood, mines pay stone.
 const UPGRADE_COST := 40

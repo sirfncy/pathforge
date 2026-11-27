@@ -8,8 +8,7 @@ extends SimFactory
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
-	super(p_id, p_cell, p_dir)
-	recipe = "fire_arrows"
+	super(p_id, p_cell, p_dir)  # no recipe until the player picks one
 
 
 static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:

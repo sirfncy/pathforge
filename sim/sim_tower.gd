@@ -16,6 +16,7 @@ var damage: int
 var cooldown_ticks: int
 var projectile_speed: int
 var splash: int          ## radius of area damage, 0 = target only
+var volley: int = 1      ## projectiles per attack (each uses one ammo)
 var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 var kills: int = 0
@@ -44,6 +45,7 @@ func recompute() -> void:
 	cooldown_ticks = t.cooldown
 	projectile_speed = t.projectile_speed
 	splash = t.splash
+	volley = t.get("volley", 1)
 	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
 	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
 	range_units += 300 * research.get("range", 0)

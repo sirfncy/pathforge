@@ -56,6 +56,7 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 const WOOD := Color(0.5, 0.4, 0.31)
 const STONE := Color(0.66, 0.65, 0.63)
 const SLATE := Color(0.36, 0.36, 0.38)
+const CORNER_BRICK := Color(0.55, 0.49, 0.44)  ## wall corners: brick, a little greyer
 const BRICK := Color(0.56, 0.45, 0.36)  ## brown brick for walls and splash towers
 static var _natural_shader: Shader
 static var _natural_cache := {}
@@ -201,7 +202,7 @@ static func fence(mask: int) -> Node3D:
 		var pillar := make("castle/wall-pillar")
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
-		naturalize(pillar, STONE, 0.0, 0.8)
+		naturalize(pillar, CORNER_BRICK, 0.1, 1.0)  # same brick as the runs, a little less brown
 	root.scale = Vector3(1.0, 0.8, 1.0)
 	return root
 
