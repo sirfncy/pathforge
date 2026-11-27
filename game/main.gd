@@ -123,6 +123,12 @@ func _ready() -> void:
 		_hud.open_category("Production")
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
+	for arg in args:  # dev: --shot=<file.png> saves a screenshot after 4 s and quits
+		if arg.begins_with("--shot="):
+			var path: String = arg.trim_prefix("--shot=")
+			get_tree().create_timer(4.0).timeout.connect(func():
+				get_viewport().get_texture().get_image().save_png(path)
+				get_tree().quit())
 	for arg in args:
 		if arg.begins_with("--select="):  # e.g. --select=13,23 shows the building on that tile
 			var xy := arg.trim_prefix("--select=").split(",")

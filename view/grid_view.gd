@@ -359,16 +359,6 @@ func _mineral_node(h: int) -> Node3D:
 ## Wood node: a small copse of dark pines with a stump and cut logs.
 func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
-	var floor_mi := MeshInstance3D.new()  # forest floor: shows clearly where the node is
-	var fm := CylinderMesh.new()
-	fm.top_radius = 0.5
-	fm.bottom_radius = 0.52
-	fm.height = 0.05
-	fm.radial_segments = 20
-	floor_mi.mesh = fm
-	floor_mi.material_override = _mat(Color(0.2, 0.15, 0.09), 0.0)
-	floor_mi.position.y = 0.025
-	root.add_child(floor_mi)
 	var trees := ["nature/tree_pineRoundA", "nature/tree_pineRoundC", "nature/tree_pineDefaultA", "nature/tree_pineTallA_detailed"]
 	for i in 2:
 		var k := hash(Vector2i(h, i + 3))
@@ -939,6 +929,16 @@ func _make_storehouse() -> Node3D:
 	var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
 	stones.position += Vector3(-0.25, 0, -0.3)
 	Models.tint(stones, Color(0.62, 0.62, 0.6))
+	# Small blue arrows on every side: belts can deliver from any side, nothing comes out.
+	_ensure_port_mats()
+	for d in 4:
+		var v := Vector2(SimBuilding.DIRS[d])
+		var a := MeshInstance3D.new()
+		a.mesh = _arrow_mesh
+		a.material_override = _port_mats["in"]
+		a.transform = Transform3D(Basis(Vector3.UP, atan2(v.y, -v.x)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.1),
+			Vector3(v.x * 0.58, 0.12, v.y * 0.58))
+		root.add_child(a)
 	return root
 
 
@@ -1242,10 +1242,7 @@ func _make_factory(recipe: String) -> Node3D:
 			wi.position = Vector3(x, 0.42, side * 0.43)
 			root.add_child(wi)
 	# Output port (front, +X): a chute with a glowing arrow pointing out.
-	if _port_mats.is_empty():
-		_port_mats["chute"] = _mat(Color(0.12, 0.11, 0.1), 0.0)
-		_port_mats["out"] = _mat(Color(1.0, 0.7, 0.25), 2.0)
-		_port_mats["in"] = _mat(Color(0.45, 0.75, 1.0), 1.4)
+	_ensure_port_mats()
 	var chute := MeshInstance3D.new()
 	var cm := BoxMesh.new()
 	cm.size = Vector3(0.22, 0.1, 0.42)
@@ -1281,6 +1278,13 @@ func _make_factory(recipe: String) -> Node3D:
 
 
 var _port_mats := {}
+
+
+func _ensure_port_mats() -> void:
+	if _port_mats.is_empty():
+		_port_mats["chute"] = _mat(Color(0.12, 0.11, 0.1), 0.0)
+		_port_mats["out"] = _mat(Color(1.0, 0.7, 0.25), 2.0)
+		_port_mats["in"] = _mat(Color(0.45, 0.75, 1.0), 1.4)
 var _warn_labels := {}  # tower cell -> Label3D "!" shown while the tower is out of ammo
 
 
@@ -1500,17 +1504,19 @@ func _rebuild_path() -> void:
 			cell_to_world(path[i]) + Vector3(0, 0.06, 0)))
 
 
-## The terrain mask: path in the red channel, mineral in green, metal in blue.
+## The terrain mask: path in the red channel, mineral in green, stone in blue, wood in alpha.
 func _update_mask(path: Array[Vector2i]) -> void:
 	var g := _world.grid
-	_mask_img.fill(Color(0, 0, 0, 1))
+	_mask_img.fill(Color(0, 0, 0, 0))
 	for y in g.height:
 		for x in g.width:
 			var ore := g.get_resource(Vector2i(x, y))
 			if ore == SimGrid.Ore.MINERAL:
-				_mask_img.set_pixel(x, y, Color(0, 1, 0, 1))
+				_mask_img.set_pixel(x, y, Color(0, 1, 0, 0))
 			elif ore == SimGrid.Ore.STONE:
-				_mask_img.set_pixel(x, y, Color(0, 0, 1, 1))
+				_mask_img.set_pixel(x, y, Color(0, 0, 1, 0))
+			elif ore == SimGrid.Ore.WOOD:
+				_mask_img.set_pixel(x, y, Color(0, 0, 0, 1))
 			# Natural terrain has its own mask so rock and water never blend into each other.
 			var cell := g.get_cell(Vector2i(x, y))
 			_terrain_img.set_pixel(x, y, Color(1.0 if cell == SimGrid.Cell.ROCK else 0.0,

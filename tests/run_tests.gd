@@ -547,6 +547,7 @@ func _test_building_is_free() -> void:
 func _test_storehouse_is_the_bank() -> void:
 	# Mine -> belt -> storehouse: what arrives is the player's funds.
 	var w := _factory_world()
+	w.reserve.clear()  # count only what is in the storehouses
 	w.grid.set_resource(Vector2i(2, 5), SimGrid.Ore.MINERAL)
 	_build(w, SimGrid.Cell.MINER, Vector2i(2, 5))
 	_build(w, SimGrid.Cell.BELT, Vector2i(3, 5), E)
@@ -615,6 +616,7 @@ func _test_towers_take_their_own_ammo() -> void:
 
 func _test_upgrade_costs_minerals_and_keeps_state() -> void:
 	var w := _factory_world()
+	w.reserve.clear()
 	_build(w, SimGrid.Cell.TOWER, Vector2i(6, 6))
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(2, 2))
 	w.step()
@@ -1044,6 +1046,7 @@ func _test_armory_makes_special_ammo() -> void:
 ## The Academy's research raises every tower's stats.
 func _test_academy_research() -> void:
 	var w := _w(20, 11)
+	w.reserve.clear()
 	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
 	_build(w, SimGrid.Cell.ACADEMY, Vector2i(14, 8))
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(15, 2))

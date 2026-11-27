@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 8  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels
+const FORMAT_VERSION := 9  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -50,7 +50,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
-		"tier": w.tier, "min_towers": w.min_towers_to_start, "research": w.research.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"tier": w.tier, "min_towers": w.min_towers_to_start, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
 	}
@@ -76,6 +76,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.tier = d.tier
 	w.min_towers_to_start = d.min_towers
 	w.research = d.research.duplicate()
+	w.reserve = d.reserve.duplicate()
 	w.lives = d.lives
 	w.result = d.result
 	w.spawned = d.spawned

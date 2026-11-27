@@ -10,6 +10,7 @@ const TICK_SECONDS := 1.0 / TICK_RATE
 const UNIT := 1000  # position units per cell (fixed point, no floats in the simulation)
 
 const START_LIVES := 10
+const START_MINERALS := 2  ## minerals the player starts with (kept outside the storehouses)
 
 enum Result { PLAYING, WON, LOST }
 
@@ -49,6 +50,8 @@ var waves_begin_tick: int = -1
 var fences_built: int = 0
 var belts_built: int = 0
 var lives: int = START_LIVES
+## Starting funds that are not in any storehouse; spent before the storehouses.
+var reserve := {SimBuilding.Item.MINERAL: START_MINERALS}
 var result: Result = Result.PLAYING
 var spawned: int = 0
 var leaked: int = 0
@@ -104,7 +107,7 @@ static func ore_item(ore: int) -> int:
 
 ## The player's funds of a raw material: everything in the storehouses.
 func stock(item: int) -> int:
-	var n := 0
+	var n: int = reserve.get(item, 0)
 	for b in buildings.values():
 		if b is SimStorehouse:
 			n += b.stock(item)
@@ -124,6 +127,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
+		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.TOWER:
 			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
@@ -219,6 +223,10 @@ func can_afford(kind: int, tower_type: String = "arrow") -> bool:
 func _pay(cost: Dictionary) -> void:
 	for item in cost:
 		var amount: int = cost[item]
+		var from_reserve := mini(reserve.get(item, 0), amount)
+		if from_reserve > 0:
+			reserve[item] -= from_reserve
+			amount -= from_reserve
 		for b in buildings.values():
 			if amount <= 0:
 				break
@@ -268,6 +276,8 @@ func _deposit(items: Dictionary) -> void:
 				var put := mini(SimStorehouse.CAPACITY - b.stock(item), left)
 				b.stored[item] = b.stock(item) + put
 				left -= put
+		if left > 0 and item == SimBuilding.Item.MINERAL:
+			reserve[item] = reserve.get(item, 0) + left  # a refunded mineral is never lost
 
 
 static func cell_center(c: Vector2i) -> Vector2i:

@@ -3,7 +3,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
-uniform sampler2D mask : filter_linear, repeat_disable; // r = path, g = mineral, b = stone
+uniform sampler2D mask : filter_linear, repeat_disable; // r = path, g = mineral, b = stone, a = wood
 uniform sampler2D terrain_mask : filter_linear, repeat_disable; // r = rock, g = water
 uniform vec2 map_size = vec2(40.0, 30.0);
 uniform vec2 cursor = vec2(-100.0);
@@ -69,6 +69,8 @@ void fragment() {
 	col = mix(col, min_rock, smoothstep(0.3, 0.55, m.g + ragged));
 	vec3 met_rock = mix(vec3(0.24, 0.24, 0.23), vec3(0.4, 0.4, 0.38), fine);  // stone ground
 	col = mix(col, met_rock, smoothstep(0.3, 0.55, m.b + ragged));
+	vec3 soil = mix(vec3(0.17, 0.12, 0.08), vec3(0.3, 0.21, 0.13), fine);  // wood: forest soil
+	col = mix(col, soil, smoothstep(0.3, 0.55, m.a + ragged));
 
 	// Outside the playfield: darker, denser ground so the field stands out clearly.
 	if (!inside) {

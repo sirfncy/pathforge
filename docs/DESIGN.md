@@ -189,3 +189,11 @@ Mac first. Single player now, multiplayer later.
   brick; towers without ammo are greyed out; dragged belts join neighbouring lines at both ends.
 - **Start rule (2026-11-27):** no build timer in a real game – the first wave is called 30 s
   after three towers stand. Ammo is slower to make (arrows 1 s, boulders ~1.8 s per batch).
+
+### Mineral-priced extractors (round N+1)
+- Mine and Harvester cost 1 mineral each. The player starts with 2 minerals in a world-level
+  reserve (not in a storehouse); it is spent before storehouse stock, and refunded minerals that
+  do not fit in a storehouse go back to it.
+- The start text "Build N more towers" is gone; the first wave still comes 30 s after 3 towers.
+- Hotbar slots always show their name in small text; the storehouse shows blue intake arrows on
+  all four sides (no output). Wood nodes stand on brown forest soil drawn by the terrain shader.

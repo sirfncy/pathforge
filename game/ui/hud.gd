@@ -51,7 +51,6 @@ var _build_scroll: ScrollContainer
 var _build_cards := {}         # id -> Button (cards in the build window)
 var _mode_label: Label
 var _hotbar_slots := {}        # id -> Button
-var _hotbar_tip: Label         ## name of the hovered hotkey slot, shown above the bar
 var _cat_btns := {}            # category -> Button
 var _cat_panel: PanelContainer ## row of buildings for the open category
 var _cat_row: HBoxContainer
@@ -977,15 +976,6 @@ func _fill_command_card() -> void:
 ## Hotkey bar at the bottom centre: one button per category (keys 1–4). Picking a
 ## category opens a row with its buildings just above the bar.
 func _build_hotbar() -> void:
-	_hotbar_tip = Label.new()
-	_hotbar_tip.add_theme_font_override("font", UiTheme.title_font())
-	_hotbar_tip.add_theme_font_size_override("font_size", 22)
-	_hotbar_tip.add_theme_constant_override("outline_size", 8)
-	_hotbar_tip.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_hotbar_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hotbar_tip.visible = false
-	add_child(_hotbar_tip)
-
 	var bar := _bottom_panel(-10)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
@@ -993,15 +983,18 @@ func _build_hotbar() -> void:
 	for i in BuildCatalog.CATEGORIES.size():
 		var cat: String = BuildCatalog.CATEGORIES[i]
 		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
-		b.custom_minimum_size = Vector2(76, 60)
+		b.custom_minimum_size = Vector2(76, 60 + NAME_H)
 		b.pressed.connect(func(): open_category(cat))
 		_cat_btns[cat] = b
 		row.add_child(b)
-	_cat_panel = _bottom_panel(-84)
+	_cat_panel = _bottom_panel(-84 - NAME_H)
 	_cat_panel.visible = false
 	_cat_row = HBoxContainer.new()
 	_cat_row.add_theme_constant_override("separation", 4)
 	_cat_panel.add_child(_cat_row)
+
+
+const NAME_H := 13  ## height of the small name line at the bottom of each hotbar slot
 
 
 func _bottom_panel(bottom: float) -> PanelContainer:
@@ -1022,14 +1015,15 @@ func _bottom_panel(bottom: float) -> PanelContainer:
 
 
 ## Square button with a building picture (or a drawn glyph), a small key hint, and its
-## name shown centred above it on hover.
+## name in small text along the bottom.
 func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(60, 60)
+	b.custom_minimum_size = Vector2(64, 60 + NAME_H)
 	b.focus_mode = Control.FOCUS_NONE
 	if glyph != "":
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.offset_bottom = -NAME_H
 		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		center.add_child(GlyphIcon.new(glyph, 30))
 		b.add_child(center)
@@ -1037,6 +1031,7 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 		var ic := _icon_rect(icon_id, 50)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+		ic.offset_bottom = -NAME_H - 2
 		ic.set_meta("icon_id", icon_id)
 		b.add_child(ic)
 	if key != "":
@@ -1044,14 +1039,21 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 		k.add_theme_font_size_override("font_size", 12)
 		k.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.8))
 		b.add_child(k)
-	b.mouse_entered.connect(func():
-		_hotbar_tip.text = name
-		_hotbar_tip.reset_size()
-		# Centred just above the hovered button.
-		var r := b.get_global_rect()
-		_hotbar_tip.global_position = Vector2(r.get_center().x - _hotbar_tip.size.x / 2.0, r.position.y - _hotbar_tip.size.y - 12.0)
-		_hotbar_tip.visible = true)
-	b.mouse_exited.connect(func(): _hotbar_tip.visible = false)
+	# The name, always shown small along the bottom edge.
+	var nl := Label.new()
+	nl.text = name
+	nl.add_theme_font_size_override("font_size", 10)
+	nl.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.85))
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nl.clip_text = true
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nl.anchor_left = 0.0
+	nl.anchor_right = 1.0
+	nl.anchor_top = 1.0
+	nl.anchor_bottom = 1.0
+	nl.offset_top = -NAME_H - 1
+	nl.offset_bottom = -1
+	b.add_child(nl)
 	return b
 
 
@@ -1067,7 +1069,7 @@ func _add_slot_price(b: Button, cost: Dictionary) -> void:
 	row.anchor_top = 1.0
 	row.anchor_bottom = 1.0
 	row.offset_right = -3
-	row.offset_bottom = -1
+	row.offset_bottom = -NAME_H
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	for item in cost:
@@ -1522,9 +1524,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
 	if _world.waiting_for_towers() and _world.min_towers_to_start > 0:
-		var have := _world.finished_towers()
-		_next_label.text = "Build %d more tower%s – then they come in 30 s" % [_world.min_towers_to_start - have,
-			"" if _world.min_towers_to_start - have == 1 else "s"]
+		_next_label.visible = false
 	elif next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		var wv: Dictionary = _world.waves[started]
