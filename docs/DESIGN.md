@@ -116,6 +116,15 @@ Mac first. Single player now, multiplayer later.
     parentheses, e.g. "DPS 37.5 (+2) · Damage 25 (+1.3)", plus a Demolish button.
   - **UI:** Build (B) opens a window in the middle of the screen with every building grouped in
     categories (Logistics, Defense) in a scrollable list. A hotkey bar at the bottom centre holds
-    1 Belt, 2 Mine, 3 Factory, 4 Arrow Tower, 5 Splash Tower.
+    1 Belt, 2 Mine, 3 Factory, 4 Arrow Tower, 5 Splash Tower, 6 Splitter.
   - Balance (bot assumes ~1.5 towers per mine and 60/40 wood/stone mines): strong wins with all
     20 lives, medium loses in wave 10, weak in wave 6.
+- **Splitter (2026-11-27):** like Satisfactory's. Takes items only from the belt behind it and
+  hands them out in turn to front, left and right; a missing or full output is skipped. Built
+  directly on a belt (it takes the belt's place, direction and item) or where a belt ends (it
+  follows that belt's direction). It can feed belts, factories, towers and storehouses.
+  `sim/sim_splitter.gd`.
+- **Performance (2026-11-27):** static scenery (forest, bushes, terrain rocks) is drawn as
+  MultiMeshes (`view/static_batch.gd`). Graphics setting Low / Medium / High (default Medium)
+  controls shadows, MSAA, SSAO and a 3D render scale with FSR on high-DPI screens. Profile with
+  `godot --path . -- --battle --profile [--quality=low|medium|high]`.

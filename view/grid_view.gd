@@ -572,7 +572,7 @@ static func dir_yaw(dir: int) -> float:
 
 
 static func is_directional(kind: int) -> bool:
-	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY]  # mines and storehouses work on every side
+	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY, SimGrid.Cell.SPLITTER]  # mines and storehouses work on every side
 
 
 func set_hover(c: Variant) -> void:
@@ -745,6 +745,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			return _make_factory(b.recipe if b is SimFactory else "arrows")
 		SimGrid.Cell.STOREHOUSE:
 			return _make_storehouse()
+		SimGrid.Cell.SPLITTER:
+			return _make_splitter()
 	return Node3D.new()
 
 
@@ -831,6 +833,44 @@ func _make_miner() -> Node3D:
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.7)
 	logs.position += Vector3(-0.3, 0, 0.32)
 	return root
+
+
+## Splitter: a belt piece with a small timber housing, a turning cog and three glowing
+## arrows for its outputs (front, left, right). Local +X is the belt's direction.
+func _make_splitter() -> Node3D:
+	var root := Node3D.new()
+	var belt := MeshInstance3D.new()
+	belt.mesh = _belt_meshes[BeltShapes.STRAIGHT]
+	root.add_child(belt)
+	if _splitter_box == null:
+		_splitter_box = BoxMesh.new()
+		_splitter_box.size = Vector3(0.5, 0.22, 0.5)
+		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
+		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.4)
+	var box := MeshInstance3D.new()
+	box.mesh = _splitter_box
+	box.position.y = 0.19
+	root.add_child(box)
+	var cog := MeshInstance3D.new()
+	cog.mesh = _gear_mesh
+	cog.position.y = 0.34
+	cog.scale = Vector3.ONE * 0.8
+	root.add_child(cog)
+	_spinners.append(cog)
+	for yaw in [0.0, -PI / 2.0, PI / 2.0]:  # front, local +Z, local -Z
+		var a := MeshInstance3D.new()
+		a.mesh = _arrow_mesh
+		a.material_override = _splitter_arrow_mat
+		var out := Vector3(0.36, 0.17, 0).rotated(Vector3.UP, yaw)
+		a.position = out
+		a.basis = Basis(Vector3.UP, yaw) * ARROW_FLAT
+		a.scale = Vector3.ONE * 0.55
+		root.add_child(a)
+	return root
+
+
+var _splitter_box: BoxMesh
+var _splitter_arrow_mat: StandardMaterial3D
 
 
 ## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.

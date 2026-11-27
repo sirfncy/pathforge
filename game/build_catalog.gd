@@ -6,6 +6,8 @@ extends RefCounted
 const ENTRIES: Array[Dictionary] = [
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_1, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
+	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_6, "category": "Logistics",
+		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},
 	{"id": "miner", "name": "Mine", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_2, "category": "Logistics",
 		"desc": "Built on a node. Extracts wood, stone or minerals and feeds belts and buildings on every side."},
 	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_3, "category": "Logistics",
@@ -22,8 +24,8 @@ const ENTRIES: Array[Dictionary] = [
 
 ## Build menu sections, in order.
 const CATEGORIES: Array[String] = ["Logistics", "Defense"]
-## The hotkey bar at the bottom of the screen (keys 1–5).
-const HOTBAR: Array[String] = ["belt", "miner", "factory", "arrow", "splash"]
+## The hotkey bar at the bottom of the screen (keys 1–6).
+const HOTBAR: Array[String] = ["belt", "miner", "factory", "arrow", "splash", "splitter"]
 
 const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
@@ -69,6 +71,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		return b.type
 	match world.grid.get_cell(cell):
 		SimGrid.Cell.STOREHOUSE: return "storehouse"
+		SimGrid.Cell.SPLITTER: return "splitter"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"
 		SimGrid.Cell.MINER: return "miner"

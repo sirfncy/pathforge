@@ -36,6 +36,8 @@ static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
 	var b: SimBuilding = world.buildings.get(from)
 	if b is SimMiner:
 		return true  # mines output to every side
+	if b is SimSplitter:
+		return into in b.outputs()
 	return b != null and not (b is SimTower) and b.front() == into
 
 

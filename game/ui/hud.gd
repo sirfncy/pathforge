@@ -396,6 +396,14 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_miner(b)
 	elif b is SimStorehouse:
 		_fill_storehouse(b)
+	elif b is SimSplitter:
+		var sl := _small("")
+		_info_box.add_child(sl)
+		_info_refresh = func(_h: String) -> void:
+			var sp := _world.buildings.get(cell) as SimSplitter
+			if sp != null:
+				sl.text = "Next out: %s · Holding: %s" % [["front", "left", "right"][sp.next_out],
+					BuildCatalog.ITEM_NAMES.get(sp.item, "nothing") if sp.item != SimBuilding.Item.NONE else "nothing"]
 	elif b is SimBelt:
 		var l := _small("")
 		_info_box.add_child(l)
@@ -1035,7 +1043,7 @@ func _build_overlays() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_child(_title("Shortcuts"))
 	var txt := Label.new()
-	txt.text = """B  build menu        1–5  hotkey bar                N  call next wave
+	txt.text = """B  build menu        1–6  hotkey bar                N  call next wave
 R  rotate  (Shift+R the other way)
 Drag with left mouse  build belts/fences in a line
 X  demolish mode        Delete  demolish selected building

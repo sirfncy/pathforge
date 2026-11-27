@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 3  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels
+const FORMAT_VERSION := 4  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -21,6 +21,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
 			e.merge({"kind": "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side})
+		elif b is SimSplitter:
+			e.merge({"kind": "splitter", "item": b.item, "next_out": b.next_out})
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate()})
 		elif b is SimFactory:
@@ -99,6 +101,11 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				m.timer = e.timer
 				m.next_side = e.get("next_side", 0)
 				b = m
+			"splitter":
+				var sp := SimSplitter.new(e.id, e.cell, e.dir)
+				sp.item = e.item
+				sp.next_out = e.next_out
+				b = sp
 			"storehouse":
 				var sh := SimStorehouse.new(e.id, e.cell, e.dir)
 				sh.stored = e.stored.duplicate()

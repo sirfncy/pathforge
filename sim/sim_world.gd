@@ -303,6 +303,14 @@ func belt_faces_belt(c: Vector2i, dir: int) -> bool:
 
 
 func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") -> void:
+	# A splitter can go straight onto a belt: it takes the belt's place, direction and item.
+	if kind == SimGrid.Cell.SPLITTER and buildings.get(c) is SimBelt:
+		var old: SimBelt = buildings[c]
+		var sp := SimSplitter.new(_new_id(), c, old.dir)
+		sp.item = old.item
+		buildings[c] = sp
+		grid.set_cell(c, kind)
+		return
 	if not can_build(c, kind) or not can_afford(kind, tower_type):
 		return
 	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
@@ -329,6 +337,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimFactory.new(_new_id(), c, dir)
 		SimGrid.Cell.STOREHOUSE:
 			b = SimStorehouse.new(_new_id(), c, dir)
+		SimGrid.Cell.SPLITTER:
+			b = SimSplitter.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
 	_recompute_flow()

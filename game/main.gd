@@ -198,9 +198,12 @@ func _build_demo() -> void:
 		# Stone -> boulder factory -> splash tower.
 		[C.MINER, Vector2i(7, 22), 0], [C.BELT, Vector2i(8, 22), 0], [C.FACTORY, Vector2i(9, 22), 3],
 		[C.BELT, Vector2i(9, 21), 3],
-		# Wood -> arrow factory -> arrow tower.
+		# Wood -> arrow factory ...
 		[C.MINER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
-		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1], [C.TOWER, Vector2i(8, 10), 0],
+		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1],
+		# ... through a splitter to three arrow towers.
+		[C.SPLITTER, Vector2i(8, 10), 1], [C.TOWER, Vector2i(8, 11), 0], [C.BELT, Vector2i(9, 10), 0],
+		[C.TOWER, Vector2i(10, 10), 0], [C.TOWER, Vector2i(7, 10), 0],
 		# Two wood mines feeding one arrow factory.
 		[C.MINER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
 		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
@@ -411,7 +414,7 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
-	if _build_id in ["belt", "miner", "factory"] and not _dragging and _hover_cell != null:
+	if _build_id in ["belt", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
@@ -557,6 +560,10 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			_hud.show_toast("You can't build on rock or water.")
 			_audio.play("error")
 		return false
+	if e.kind == SimGrid.Cell.SPLITTER and world.buildings.get(c) is SimBelt:
+		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
+		_audio.play("build")
+		return true
 	if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var reason := ""
@@ -638,8 +645,8 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 			if came_from != null and n == came_from:
 				continue
 			var b: SimBuilding = world.buildings.get(n)
-			if b is SimMiner:
-				var away := (d + 2) % 4  # mines output to every side: point away from it
+			if b is SimMiner or (b is SimSplitter and c in b.outputs()):
+				var away := (d + 2) % 4  # mines and splitters output to several sides: point away
 				if not world.belt_faces_belt(c, away):
 					return away
 			elif b != null and not (b is SimTower) and b.front() == c and not world.belt_faces_belt(c, b.dir):
@@ -676,12 +683,25 @@ func _auto_output_dir(c: Vector2i, kind: int) -> int:
 	return best
 
 
+## A splitter follows the belt it is built on, or the belt that ends at c.
+func _auto_splitter_dir(c: Vector2i) -> int:
+	var here: SimBuilding = world.buildings.get(c)
+	if here is SimBelt:
+		return here.dir
+	for d in 4:
+		var b: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[d])
+		if b is SimBelt and b.front() == c:
+			return d
+	return -1
+
+
 ## Direction to use when placing the current building at c (automatic where it helps).
 func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
 		"belt": auto = _auto_belt_dir(c)
 		"factory": auto = _auto_output_dir(c, SimGrid.Cell.FACTORY)
+		"splitter": auto = _auto_splitter_dir(c)
 	return auto if auto >= 0 else _build_dir
 
 
@@ -718,7 +738,8 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
-			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
+			var onto_belt: bool = _build_id == "splitter" and world.buildings.get(c) is SimBelt
+			if not onto_belt and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it
 				_set_mode("none")
 				return

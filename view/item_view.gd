@@ -65,6 +65,10 @@ func draw(alpha: float) -> void:
 	for item in _mm:
 		per_item[item] = []
 	for b in _world.buildings.values():
+		if b is SimSplitter and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, GridView.dir_yaw(b.dir)) * Basis(Vector3.FORWARD, PI / 2.0),
+				Vector3(b.cell.x + 0.5, 0.36, b.cell.y + 0.5)))
+			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# Follow the belt's visual path (straight or curved), rotated into world space.
 			var prog := minf(b.progress + alpha * SimBelt.SPEED, SimWorld.UNIT) / SimWorld.UNIT
