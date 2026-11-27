@@ -83,3 +83,15 @@ Mac first. Single player now, multiplayer later.
   So every tower needs its own feed. The tower's own magazine holds 10 shots and is refilled
   automatically from the belt. The balance bot assumes a queue of 5 shots on the belt; the strong play style
   then wins with 6 lives left.
+- **Map, terrain and pacing (2026-11-27):** the map is 40×60 – monsters still run 40 tiles
+  along x, the map is twice as wide across. Natural terrain (rock ridges, boulders, lakes) is
+  generated from a fixed seed in `sim/sim_terrain.gd`; it blocks monsters like fences, can't be
+  built on or removed, and every feature is only kept if the path stays open. The first wave
+  comes after 3 minutes, or 5 seconds after the player has built 10 fences, 20 belts or loaded
+  a tower ("5, 4, 3, 2, 1 – They are coming!"). New games open with an intro panel.
+- **Title screen, saving (2026-11-27):** the game starts on a title screen (Play / Continue / Quit)
+  with a logo drawn in code and a backdrop rendered from the game (`--key-art`). Games are saved
+  with `sim/sim_save.gd` (menu, F5/F9); a loaded game continues exactly like the original.
+- **Look (2026-11-27):** Avenir Next for text and DIN Condensed for headings and numbers. Defeat
+  floods the screen red before the end panel. Balance on the new map: strong bot wins with 8
+  lives left, medium loses around wave 8–10, weak in wave 4.
