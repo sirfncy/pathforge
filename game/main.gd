@@ -966,7 +966,11 @@ func _handle_key(event: InputEventKey) -> void:
 		return
 	match event.keycode:
 		KEY_ESCAPE:
-			_cancel()
+			# Esc first backs out of whatever is going on; with nothing to cancel it opens the menu.
+			if _hud.is_build_menu_open() or _mode != "none" or _selected != null or _hud.is_category_open():
+				_cancel()
+			else:
+				_hud.toggle_menu()
 		KEY_B:
 			_hud.open_build_menu(not _hud.is_build_menu_open())
 		KEY_X:
