@@ -56,6 +56,7 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 const WOOD := Color(0.5, 0.4, 0.31)
 const STONE := Color(0.66, 0.65, 0.63)
 const SLATE := Color(0.36, 0.36, 0.38)
+const BRICK := Color(0.66, 0.42, 0.3)  ## warm brown brick for walls and splash towers
 static var _natural_shader: Shader
 static var _natural_cache := {}
 
@@ -139,7 +140,7 @@ static func tower(type: String) -> Node3D:
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
 	if type != "arrow" and type != "volley" and type != "sniper":
-		naturalize(body, STONE)  # grey stone instead of toy-bright colours
+		naturalize(body, BRICK, 0.2)  # brown brick: alive, not toy-bright
 	root.set_meta("weapon", weapon)
 	return root
 
@@ -185,7 +186,7 @@ static func fence(mask: int) -> Node3D:
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
 	root.scale = Vector3(1.0, 0.8, 1.0)
-	naturalize(root, STONE)
+	naturalize(root, BRICK, 0.2)
 	return root
 
 

@@ -128,7 +128,7 @@ func setup(world: SimWorld) -> void:
 	_tower_empty_mat = StandardMaterial3D.new()  # overlay on the weapon when ammo runs out
 	_tower_empty_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tower_empty_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_tower_empty_mat.albedo_color = Color(0.6, 0.0, 0.0, 0.45)
+	_tower_empty_mat.albedo_color = Color(0.32, 0.32, 0.34, 0.7)  # greyed out: no ammo
 
 	# Arrow showing the direction of belts, mines and factories. Points along +X.
 	_arrow_mesh = PrismMesh.new()
@@ -446,11 +446,12 @@ func _add_scenery() -> void:
 			var chance := clampi((dist - 1) * 22, 0, 85)
 			if (h >> 16) % 100 >= chance:
 				if (h >> 24) % 100 < 18:
-					batch.add(small[(h >> 20) % small.size()], _xform(cell_to_world(c) + jitter, 0.0, 1.4))
+					batch.add(small[(h >> 20) % small.size()], _xform(cell_to_world(c) + jitter, 0.0, 1.4),
+						Color(0.3, 0.33, 0.26))  # muted: no bright flowers in the dark forest
 				continue
 			var is_rock := (h >> 24) % 100 < 12
 			var list: Array = rocks if is_rock else trees
-			var tint: Variant = null
+			var tint: Variant = Color(0.42, 0.41, 0.39)  # rocks and stumps: muted grey-brown
 			if not is_rock:
 				# Kenney's trees are light mint green; tint them toward the darker, painted terrain.
 				# Dark, grey, almost dead trees.
@@ -814,7 +815,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
 				_tower_tops[c] = t.get_meta("weapon")
-				_add_intake_holes(t, [0, 1, 2, 3], 0.4)
+				var base: String = SimTowerTypes.TYPES.get(b.type, {}).get("base", "arrow") if b is SimTower else "arrow"
+				_add_intake_holes(t, [0, 1, 2, 3], 0.49 if base == "splash" else 0.42)
 			return t
 		SimGrid.Cell.BELT:
 			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
@@ -874,11 +876,14 @@ func _add_water(g: SimGrid) -> void:
 	for x in g.width:
 		for y in [0, g.height - 1]:
 			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
-				_water_strip(Vector2(x + 0.5, -MARGIN / 2.0 if y == 0 else g.height + MARGIN / 2.0), Vector2(1.0, MARGIN), mat)
+				_water_strip(Vector2(x + 0.5, -RIVER_OUT / 2.0 if y == 0 else g.height + RIVER_OUT / 2.0), Vector2(1.0, RIVER_OUT), mat)
 	for y in g.height:
 		for x in [0, g.width - 1]:
 			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
-				_water_strip(Vector2(-MARGIN / 2.0 if x == 0 else g.width + MARGIN / 2.0, y + 0.5), Vector2(MARGIN, 1.0), mat)
+				_water_strip(Vector2(-RIVER_OUT / 2.0 if x == 0 else g.width + RIVER_OUT / 2.0, y + 0.5), Vector2(RIVER_OUT, 1.0), mat)
+
+
+const RIVER_OUT := 30.0  ## how far streams run on beyond the map edge (into the dark)
 
 
 func _water_strip(centre: Vector2, size: Vector2, mat: Material) -> void:
@@ -1004,7 +1009,7 @@ func _make_town_hall(tier: int) -> Node3D:
 
 var _constructing := {}  # rising model -> SimBuilding
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
-var _belt_scroll := {}   # MeshInstance3D -> how far it has scrolled (cells)
+var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
 var _last_tick := -1
 var _last_tick_time := 0.0
 
@@ -1018,17 +1023,17 @@ func _scroll_belts() -> void:
 		_last_tick_time = now
 	var running := now - _last_tick_time < 0.12  # ticks are arriving: not paused or over
 	var step := get_process_delta_time() * SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT)
+	if running:
+		_global_scroll = fmod(_global_scroll + step, 100.0)
 	for mi in _moving_belts.keys():
 		if not is_instance_valid(mi):
 			_moving_belts.erase(mi)
-			_belt_scroll.erase(mi)
 			continue
 		var b = _moving_belts[mi]
 		var stuck: bool = b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT
-		if running and not stuck:
-			var v: float = _belt_scroll.get(mi, 0.0) + step
-			_belt_scroll[mi] = fmod(v, 100.0)
-			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _belt_scroll[mi])
+		if not stuck:
+			# All moving belts share one scroll, so the stripes line up across pieces.
+			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _global_scroll)
 
 
 ## A building under construction: dark scaffolding with the building rising inside it.
@@ -1335,7 +1340,7 @@ func _hole() -> StandardMaterial3D:
 ## Dark openings low on the given sides (DIRS indices), where belts deliver into a building.
 func _add_intake_holes(node: Node3D, sides: Array, dist: float) -> void:
 	var m := BoxMesh.new()
-	m.size = Vector3(0.08, 0.17, 0.3)
+	m.size = Vector3(0.06, 0.24, 0.38)  # a clear dark opening the items disappear into
 	for d in sides:
 		var hole := MeshInstance3D.new()
 		hole.mesh = m

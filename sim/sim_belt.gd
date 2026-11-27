@@ -3,7 +3,7 @@ extends SimBuilding
 ## A belt that carries one item at a time from one edge to the other
 ## and hands it to the cell in the belt's direction.
 
-const SPEED := 67  ## units per tick, about 2 cells/s
+const SPEED := 33  ## units per tick, about 1 cell/s
 
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit

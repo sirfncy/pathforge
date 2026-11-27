@@ -630,6 +630,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Harvesters only work on wood – use a mine here."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.MINERAL and world.tier < 2:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
+	elif e.kind == SimGrid.Cell.ARMORY and world.tier < 2:
+		reason = "The Armory requires Tier 2 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
 		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):
@@ -742,6 +744,36 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if b is SimTower or (b is SimFactory and c in b.input_cells()):
 			return d
 	return -1
+
+
+## A dragged belt line joins the belts it ends next to, following the direction it was
+## drawn in: a line that ends beside the start of another line feeds into it, and the dead
+## end of another line next to where the drag began turns to feed the new line.
+func _join_drag_ends() -> void:
+	var line: Array = _drag_cells.keys()
+	if line.is_empty():
+		return
+	var first: Vector2i = line[0]
+	var last: Vector2i = line[-1]
+	var in_line := {}
+	for c in line:
+		in_line[c] = true
+	# Start: a line ending next to it (pointing at nothing) now feeds it.
+	for d in 4:
+		var n: SimBuilding = world.buildings.get(first + SimBuilding.DIRS[d])
+		if n is SimBelt and not in_line.has(n.cell) and world.building_at(n.front()) == null:
+			world.queue_command({"type": "rotate", "cell": n.cell, "dir": (d + 2) % 4})
+			break
+	# End: if the last belt leads nowhere, point it into the start of a neighbouring line.
+	var last_dir := SimBuilding.DIRS.find(last - line[-2]) if line.size() > 1 else _build_dir
+	if world.building_at(last + SimBuilding.DIRS[last_dir]) != null:
+		return  # already delivers somewhere
+	for d in 4:
+		var n: SimBuilding = world.buildings.get(last + SimBuilding.DIRS[d])
+		if n is SimBelt and not in_line.has(n.cell) and n.front() != last and not _is_fed(n) \
+				and not world.belt_faces_belt(last, d):
+			world.queue_command({"type": "rotate", "cell": last, "dir": d})
+			return
 
 
 ## A belt line dragged up to a splitter (or to a factory's output port) would point into
@@ -887,6 +919,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				if _dragging and _build_id == "belt":
 					_reverse_line_into_splitter()
+					_join_drag_ends()
 				_dragging = false
 				_drag_last = null
 				_drag_head = null

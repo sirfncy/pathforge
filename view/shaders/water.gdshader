@@ -18,10 +18,8 @@ uniform vec3 foam_col : source_color = vec3(0.72, 0.75, 0.7);
 varying vec3 wp;
 
 float water_at(vec2 p) {
-	vec2 uv = p / map_size;
-	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
-		return 0.0;
-	}
+	// Outside the map the edge is stretched outward, so a stream leaving the map runs on.
+	vec2 uv = clamp(p / map_size, vec2(0.0005), vec2(0.9995));
 	return texture(mask, uv).g;
 }
 

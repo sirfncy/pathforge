@@ -360,7 +360,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.ARMORY:
-		return _can_build_area(SimArmory.footprint_at(c, dir))
+		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
 	if kind == SimGrid.Cell.ACADEMY:
 		return _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:

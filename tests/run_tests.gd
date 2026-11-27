@@ -426,7 +426,7 @@ func _test_belt_carries_item() -> void:
 	w.step()
 	var first: SimBelt = w.buildings[Vector2i(2, 2)]
 	first.accept(SimBuilding.Item.MINERAL, Vector2i(1, 2))
-	for i in 3 * 16:
+	for i in 3 * 32:  # three cells at about one cell per second
 		w.step()
 	var last: SimBelt = w.buildings[Vector2i(5, 2)]
 	_check(first.item == SimBuilding.Item.NONE, "the item should have left the first belt")
@@ -839,7 +839,7 @@ func _test_splitter_shares_three_ways() -> void:
 	var got := {Vector2i(7, 5): 0, Vector2i(6, 4): 0, Vector2i(6, 6): 0}
 	for i in 3:
 		_check(sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5)), "the splitter takes an item from behind")
-		for k in 20:
+		for k in 40:
 			sp.tick(w)
 		for c in got:
 			var b: SimBelt = w.buildings[c]
@@ -852,7 +852,7 @@ func _test_splitter_shares_three_ways() -> void:
 	(w.buildings[Vector2i(7, 5)] as SimBelt).progress = SimWorld.UNIT  # jammed at its end
 	var east_next := sp.next_out == 0
 	sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
-	for k in 20:  # a jammed output is skipped at once
+	for k in 40:  # a jammed output is skipped at once
 		sp.tick(w)
 	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
@@ -956,7 +956,7 @@ func _test_splitter_on_curve_keeps_flowing() -> void:
 		if last.item != SimBuilding.Item.NONE and last.progress >= SimWorld.UNIT:
 			arrived += 1
 			last.item = SimBuilding.Item.NONE
-	_check(arrived > 20, "items pass a splitter placed on a curve (%d arrived)" % arrived)
+	_check(arrived > 10, "items pass a splitter placed on a curve (%d arrived)" % arrived)
 
 
 ## A factory delivers through its output port (the front) only.
@@ -977,6 +977,7 @@ func _test_factory_outputs_to_side_belt() -> void:
 ## A splitter dropped into a running line, with side belts leading away, uses all three outputs.
 func _test_splitter_in_line_uses_all_outputs() -> void:
 	var w := _w(20, 11)
+	w.prep_ticks = 1000000  # no monsters: the game must not end while items flow
 	var C := SimGrid.Cell
 	for y in range(9, 1, -1):  # a line going north along x = 6, from y = 9 to y = 2
 		_build(w, C.BELT, Vector2i(6, y), 3)
@@ -987,8 +988,9 @@ func _test_splitter_in_line_uses_all_outputs() -> void:
 	for x in [7, 8, 9]:
 		_build(w, C.BELT, Vector2i(x, 5), 0)   # east, leading away
 	w.step()
+	w.lives = 999  # the test monsters walking through must not end the game
 	var ends := {Vector2i(6, 2): 0, Vector2i(3, 5): 0, Vector2i(9, 5): 0}
-	for i in 900:
+	for i in 1800:
 		var first: SimBelt = w.buildings[Vector2i(6, 9)]
 		if first.item == SimBuilding.Item.NONE:
 			first.accept(SimBuilding.Item.WOOD, Vector2i(6, 10))
@@ -999,7 +1001,7 @@ func _test_splitter_in_line_uses_all_outputs() -> void:
 				ends[c] += 1
 				b.item = SimBuilding.Item.NONE
 	var n: Array = ends.values()
-	_check(n.min() >= 9 and n.max() - n.min() <= 2, "all three outputs get a fair share %s" % [n])
+	_check(n.min() >= 12 and n.max() - n.min() <= 2, "all three outputs get a fair share %s" % [n])
 
 
 

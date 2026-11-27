@@ -16,7 +16,7 @@ const TIER_COSTS := {
 
 ## What each tier unlocks (shown in the UI).
 const TIER_UNLOCKS := {
-	2: ["Mines on the mineral node", "Tower upgrades"],
+	2: ["Mines on the mineral node", "Tower upgrades", "The Armory"],
 }
 
 

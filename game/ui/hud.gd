@@ -1565,7 +1565,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var hb: Button = _hotbar_slots[id]
 		# What you can build stands out; what you can't (cost, or only one allowed) fades back.
 		var be := BuildCatalog.by_id(id)
-		var can: bool = _world.can_afford(be.kind, be.tower) and not (be.kind == SimGrid.Cell.TOWN_HALL and _world.has_town_hall())
+		var can: bool = _world.can_afford(be.kind, be.tower) and not (be.kind == SimGrid.Cell.TOWN_HALL and _world.has_town_hall()) \
+			and not (be.kind == SimGrid.Cell.ARMORY and _world.tier < 2)
 		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
 			hb.add_theme_stylebox_override("normal", _selected_box())

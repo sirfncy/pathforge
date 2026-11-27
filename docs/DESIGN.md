@@ -183,3 +183,7 @@ Mac first. Single player now, multiplayer later.
   the full cost (incl. upgrades) into the storehouses; belt panels show flow per minute and
   time standing still, mines their idle time; towers out of ammo get a pulsing "!" and, when off
   screen, a red marker at the screen edge. The game's accent colour is red (logo, hover, text).
+- **Slower belts, open map (2026-11-27):** belts move about one tile per second. The Armory
+  needs Town Hall tier 2. Terrain has short rock clusters (a few longer ridges) and two streams
+  that run from lakes out of the map and on into the forest. Walls and splash towers are brown
+  brick; towers without ammo are greyed out; dragged belts join neighbouring lines at both ends.

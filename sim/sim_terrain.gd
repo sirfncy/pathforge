@@ -15,19 +15,19 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var g := world.grid
-	# Ridges: long walls across the running direction, with a gap somewhere along them.
-	var ridges := 4 + g.height / 20
+	# Rock outcrops: mostly short clusters, now and then a longer ridge.
+	var ridges := 6 + g.height / 12
 	for i in ridges:
-		var x := rng.randi_range(5, g.width - 6)
-		var length := rng.randi_range(g.height / 4, g.height / 2)
+		var x := rng.randi_range(4, g.width - 5)
+		var length := rng.randi_range(3, 7) if rng.randf() < 0.8 else rng.randi_range(9, 14)
 		var y0 := rng.randi_range(0, g.height - length)
 		var cells: Array[Vector2i] = []
 		var wobble := 0
 		for y in range(y0, y0 + length):
-			if rng.randf() < 0.25:
+			if rng.randf() < 0.35:
 				wobble = clampi(wobble + rng.randi_range(-1, 1), -2, 2)
 			cells.append(Vector2i(x + wobble, y))
-			if rng.randf() < 0.4:
+			if rng.randf() < 0.45:
 				cells.append(Vector2i(x + wobble + 1, y))
 		_try_place(world, cells, SimGrid.Cell.ROCK)
 	# Lakes: rough ellipses of water.
@@ -44,17 +44,15 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 				if d <= 1.0 + rng.randf_range(-0.25, 0.15):
 					cells.append(Vector2i(x, y))
 		_try_place(world, cells, SimGrid.Cell.WATER)
-	# A stream from the lake nearest the long edge out of the map (the view lets it run on
-	# into the forest). Kept only if the monsters still have a way.
-	if not lake_centres.is_empty():
-		var best := lake_centres[0]
-		for lc in lake_centres:
-			if mini(lc.y, g.height - 1 - lc.y) < mini(best.y, g.height - 1 - best.y):
-				best = lc
-		var step := -1 if best.y < g.height / 2 else 1
-		var x := best.x
+	# Streams from the two lakes nearest the long edges out of the map (the view lets them
+	# run on into the forest). Each is kept only if the monsters still have a way.
+	lake_centres.sort_custom(func(p, q): return mini(p.y, g.height - 1 - p.y) < mini(q.y, g.height - 1 - q.y))
+	for li in mini(2, lake_centres.size()):
+		var lc: Vector2i = lake_centres[li]
+		var step := -1 if lc.y < g.height / 2 else 1
+		var x := lc.x
 		var stream: Array[Vector2i] = []
-		var y := best.y
+		var y := lc.y
 		while y >= 0 and y < g.height:
 			if rng.randf() < 0.3:
 				x = clampi(x + rng.randi_range(-1, 1), 2, g.width - 3)
