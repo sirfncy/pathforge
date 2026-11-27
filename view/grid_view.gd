@@ -1003,7 +1003,10 @@ var _splitter_arrow_mat: StandardMaterial3D
 
 ## Harvester: a lumber camp – a chopping stump with a spinning saw blade and stacked logs.
 func _make_harvester() -> Node3D:
+	var outer := Node3D.new()
 	var root := Node3D.new()
+	root.scale = Vector3.ONE * 1.35  # a lumber camp should read clearly next to the trees
+	outer.add_child(root)
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
 	frame.scale = Vector3(0.8, 0.55, 0.8)
 	Models.stack(root, "nature/stump_old", 0.0, 1.1)
@@ -1019,7 +1022,7 @@ func _make_harvester() -> Node3D:
 	logs.position += Vector3(0.28, 0, -0.3)
 	var logs2 := Models.stack(root, "nature/log_stack", 0.0, 0.6)
 	logs2.position += Vector3(-0.3, 0, 0.3)
-	return root
+	return outer
 
 
 ## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.
