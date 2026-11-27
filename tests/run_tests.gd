@@ -850,7 +850,7 @@ func _test_splitter_shares_three_ways() -> void:
 	(w.buildings[Vector2i(7, 5)] as SimBelt).item = SimBuilding.Item.STONE
 	var east_next := sp.next_out == 0
 	sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
-	for k in 20:
+	for k in 20 + SimSplitter.MAX_WAIT + 2:  # waits for the busy output, then skips it
 		sp.tick(w)
 	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
@@ -862,11 +862,11 @@ func _test_splitter_on_a_belt() -> void:
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(5, 5), "dir": 1})
 	w.step()
 	(w.buildings[Vector2i(5, 5)] as SimBelt).item = SimBuilding.Item.STONE
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.SPLITTER, "cell": Vector2i(5, 5), "dir": 0})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.SPLITTER, "cell": Vector2i(5, 5), "dir": 1})
 	w.step()
 	var sp = w.buildings.get(Vector2i(5, 5))
 	_check(sp is SimSplitter and sp.dir == 1 and w.grid.get_cell(Vector2i(5, 5)) == SimGrid.Cell.SPLITTER,
-		"the splitter replaces the belt and keeps its direction")
+		"the splitter replaces the belt, facing the way it was placed")
 	_check(sp is SimSplitter and sp.item == SimBuilding.Item.STONE, "the belt's item moves into the splitter")
 	var again := SimSave.from_dict(SimSave.to_dict(w))
 	_check(again.buildings.get(Vector2i(5, 5)) is SimSplitter and again.checksum() == w.checksum(), "splitters survive save and load")

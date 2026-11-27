@@ -50,7 +50,7 @@ void fragment() {
 	depth = smoothstep(0.5, 1.0, depth);
 
 	// Ripples: two normal maps drifting in different directions.
-	vec2 t = vec2(TIME * 0.018, TIME * 0.011);
+	vec2 t = vec2(TIME * 0.006, TIME * 0.004);
 	vec3 n1 = texture(ripple_a, p * 0.11 + t).rgb;
 	vec3 n2 = texture(ripple_b, p * 0.23 - t * 1.6).rgb;
 	NORMAL_MAP = normalize(mix(n1, n2, 0.5));
@@ -61,12 +61,12 @@ void fragment() {
 	float ripple = (n1.x - 0.5) * 0.9 + (n2.y - 0.5) * 0.7;
 	col *= 1.0 + ripple * 0.35;
 	// A faint cold sky sheen that brightens toward the open water.
-	col += vec3(0.05, 0.07, 0.08) * depth * (0.6 + 0.4 * sin(p.x * 0.4 + p.y * 0.3 + TIME * 0.2));
+	col += vec3(0.05, 0.07, 0.08) * depth * (0.6 + 0.4 * sin(p.x * 0.4 + p.y * 0.3 + TIME * 0.07));
 
 	// Foam: a narrow animated band right at the shoreline (where w rises from 0.4 to ~0.8).
 	float shore = smoothstep(0.38, 0.48, w) * (1.0 - smoothstep(0.58, 0.82, w));
-	float pulse = sin(TIME * 1.3 + depth * 18.0 + wobble * 6.0) * 0.5 + 0.5;
-	float foam_tex = texture(noise, p * 0.6 + vec2(TIME * 0.04, -TIME * 0.03)).r;
+	float pulse = sin(TIME * 0.45 + depth * 18.0 + wobble * 6.0) * 0.5 + 0.5;
+	float foam_tex = texture(noise, p * 0.6 + vec2(TIME * 0.013, -TIME * 0.01)).r;
 	float foam = shore * smoothstep(0.45, 0.7, foam_tex + pulse * 0.3);
 	col = mix(col, foam_col, foam * 0.6);
 

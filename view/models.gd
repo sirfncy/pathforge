@@ -105,6 +105,8 @@ static func tower(type: String) -> Node3D:
 			weapon = stack(body, "td/weapon-ballista", 1.7)
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
+	if type != "arrow" and type != "volley" and type != "sniper":
+		tint(body, Color(0.7, 0.67, 0.63))  # weathered stone instead of toy-bright colours
 	root.set_meta("weapon", weapon)
 	return root
 

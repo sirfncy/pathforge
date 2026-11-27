@@ -41,11 +41,16 @@ func _p(o: Vector2, s: float, x: float, y: float) -> Vector2:
 	return o + Vector2(x, y) * s
 
 
-## Logistics: a belt with two chevrons moving along it.
+## Logistics: a solid conveyor belt with chevrons cut out of it, showing the direction.
 func _logistics(o: Vector2, s: float, c: Color, w: float) -> void:
-	draw_rect(Rect2(_p(o, s, 0.08, 0.3), Vector2(0.84, 0.4) * s), c, false, s * 0.06 + w)
-	for x in [0.3, 0.55]:
-		draw_polyline(PackedVector2Array([_p(o, s, x, 0.38), _p(o, s, x + 0.14, 0.5), _p(o, s, x, 0.62)]), c, s * 0.08 + w, true)
+	var r := Rect2(_p(o, s, 0.06, 0.28), Vector2(0.88, 0.44) * s)
+	if w > 0.0:
+		draw_rect(r.grow(w * 0.5), c)
+	draw_rect(r, c)
+	var dark := Color(0.08, 0.09, 0.1) if w == 0.0 else c
+	for x in [0.22, 0.45, 0.68]:
+		draw_colored_polygon(PackedVector2Array([_p(o, s, x, 0.36), _p(o, s, x + 0.1, 0.36), _p(o, s, x + 0.2, 0.5),
+			_p(o, s, x + 0.1, 0.64), _p(o, s, x, 0.64), _p(o, s, x + 0.1, 0.5)]), dark)
 
 
 ## Production: a factory – sawtooth roof, a chimney and a puff of smoke.

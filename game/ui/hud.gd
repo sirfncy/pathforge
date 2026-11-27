@@ -1569,6 +1569,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
 			hb.add_theme_stylebox_override("normal", _selected_box())
+		elif can:
+			hb.add_theme_stylebox_override("normal", _affordable_box())
 		else:
 			hb.remove_theme_stylebox_override("normal")
 
@@ -1628,6 +1630,16 @@ func refresh(state: Dictionary, delta: float) -> void:
 			(_blood.material as ShaderMaterial).set_shader_parameter("amount", clampf(_end_time / 2.5, 0.0, 1.0))
 		_end_panel.visible = _end_time > (1.2 if lost else 0.4)
 		_end_panel.modulate.a = clampf((_end_time - (1.2 if lost else 0.4)) / 0.8, 0.0, 1.0)
+
+
+var _afford_box: StyleBoxFlat
+## Light background for buildings you can afford right now.
+func _affordable_box() -> StyleBoxFlat:
+	if _afford_box == null:
+		_afford_box = UiTheme.panel_box(Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.28), 1)
+		_afford_box.set_corner_radius_all(6)
+		_afford_box.set_content_margin_all(6)
+	return _afford_box
 
 
 var _sel_box: StyleBoxFlat

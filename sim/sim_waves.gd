@@ -7,7 +7,7 @@ extends RefCounted
 ## Each wave: {name, hp, speed (units/tick), count, interval (ticks between monsters)}.
 ## The look (color/size) is decided in the view based on the wave's index.
 
-const PREP_TICKS := 3 * 60 * 30  ## longest build time before the first wave (3 min at 30 ticks/s)
+const PREP_TICKS := 4 * 60 * 30  ## longest build time before the first wave (4 min at 30 ticks/s)
 const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10
@@ -19,7 +19,7 @@ static func default_waves() -> Array[Dictionary]:
 	# Sizes vary from 5 to 20 monsters; total HP (hp × count) follows the same curve as
 	# before, so small waves are a few tough monsters and big waves many weak ones.
 	return [
-		{"name": "Crawler",  "hp": 85,   "speed": 50,  "count": 15, "interval": 30},
+		{"name": "Crawler",  "hp": 60,   "speed": 45,  "count": 10, "interval": 36},
 		{"name": "Runner",   "hp": 100,  "speed": 80,  "count": 20, "interval": 20},
 		{"name": "Shell",    "hp": 460,  "speed": 45,  "count": 8,  "interval": 50},
 		{"name": "Swarm",    "hp": 120,  "speed": 90,  "count": 20, "interval": 12},

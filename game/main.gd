@@ -12,6 +12,7 @@ const MAP_SEED := 1337
 var world: SimWorld
 var _accum := 0.0
 var _profile := false
+var _splitter_turn := 0  ## extra quarter turns for a splitter dropped onto a belt
 var _prof := {}        ## part -> microseconds summed since the last report
 var _prof_frames := 0
 var _rig: CameraRig
@@ -368,7 +369,7 @@ func _setup_environment() -> void:
 	env.fog_density = 0.0035
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.72
+	env.adjustment_saturation = 0.86
 	env.adjustment_contrast = 1.16
 	env.adjustment_brightness = 1.02
 	var we := WorldEnvironment.new()
@@ -554,6 +555,7 @@ func _select(c: Variant) -> void:
 
 func _rotate(step: int) -> void:
 	_build_dir = posmod(_build_dir + step, 4)
+	_splitter_turn = posmod(_splitter_turn + step, 4)
 	_grid_view.set_build_dir(_build_dir)
 
 
@@ -848,7 +850,7 @@ func _auto_output_dir(c: Vector2i, kind: int) -> int:
 func _auto_splitter_dir(c: Vector2i) -> int:
 	var here: SimBuilding = world.buildings.get(c)
 	if here is SimBelt:
-		return here.dir
+		return posmod(here.dir + _splitter_turn, 4)  # R turns it from the belt's direction
 	for d in 4:
 		var b: SimBuilding = world.buildings.get(c - SimBuilding.DIRS[d])
 		if b is SimBelt and b.front() == c:

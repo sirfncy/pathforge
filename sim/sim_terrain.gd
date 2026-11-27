@@ -31,8 +31,10 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 				cells.append(Vector2i(x + wobble + 1, y))
 		_try_place(world, cells, SimGrid.Cell.ROCK)
 	# Lakes: rough ellipses of water.
+	var lake_centres: Array[Vector2i] = []
 	for i in 2 + g.height / 30:
 		var c := Vector2i(rng.randi_range(6, g.width - 7), rng.randi_range(3, g.height - 4))
+		lake_centres.append(c)
 		var rx := rng.randf_range(2.0, 3.8)
 		var ry := rng.randf_range(1.6, 3.2)
 		var cells: Array[Vector2i] = []
@@ -42,6 +44,24 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 				if d <= 1.0 + rng.randf_range(-0.25, 0.15):
 					cells.append(Vector2i(x, y))
 		_try_place(world, cells, SimGrid.Cell.WATER)
+	# A stream from the lake nearest the long edge out of the map (the view lets it run on
+	# into the forest). Kept only if the monsters still have a way.
+	if not lake_centres.is_empty():
+		var best := lake_centres[0]
+		for lc in lake_centres:
+			if mini(lc.y, g.height - 1 - lc.y) < mini(best.y, g.height - 1 - best.y):
+				best = lc
+		var step := -1 if best.y < g.height / 2 else 1
+		var x := best.x
+		var stream: Array[Vector2i] = []
+		var y := best.y
+		while y >= 0 and y < g.height:
+			if rng.randf() < 0.3:
+				x = clampi(x + rng.randi_range(-1, 1), 2, g.width - 3)
+			stream.append(Vector2i(x, y))
+			stream.append(Vector2i(x + 1, y))
+			y += step
+		_try_place(world, stream, SimGrid.Cell.WATER)
 	# Boulders: small clusters of rock.
 	for i in g.width * g.height / 120:
 		var c := Vector2i(rng.randi_range(3, g.width - 4), rng.randi_range(0, g.height - 1))

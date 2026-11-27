@@ -42,8 +42,8 @@ func setup(world: SimWorld) -> void:
 
 ## Grim palette for the monsters: charcoal, blood red, ember orange, ash grey – one per wave,
 ## mixed with the model's own shading so eyes and details still read.
-const PALETTE := [Color(0.3, 0.27, 0.26), Color(0.55, 0.16, 0.1), Color(0.72, 0.36, 0.12),
-	Color(0.42, 0.42, 0.44), Color(0.2, 0.17, 0.17), Color(0.62, 0.22, 0.14), Color(0.5, 0.45, 0.4)]
+const PALETTE := [Color(0.75, 0.06, 0.04), Color(0.95, 0.38, 0.05), Color(0.12, 0.1, 0.1),
+	Color(0.58, 0.58, 0.62), Color(0.52, 0.02, 0.09), Color(0.88, 0.2, 0.03), Color(0.24, 0.13, 0.1)]
 var _dark_mats := {}  # "wave|material id" -> darkened material, shared by all monsters of a wave
 
 
@@ -59,7 +59,12 @@ func _darken(model: Node, wave: int) -> void:
 			if not _dark_mats.has(key):
 				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 				var lum: float = (src as StandardMaterial3D).albedo_color.get_luminance()
-				mat.albedo_color = tone * (0.45 + lum * 0.9)
+				# Strong, saturated tone in the shading; the lightest parts (eyes, teeth,
+				# claws) stay bright so the monsters keep their character.
+				var col: Color = tone * (0.35 + lum * 1.0)
+				if lum > 0.8:
+					col = col.lerp(Color(0.95, 0.9, 0.82), (lum - 0.8) * 4.0)
+				mat.albedo_color = col
 				mat.albedo_color.a = (src as StandardMaterial3D).albedo_color.a
 				_dark_mats[key] = mat
 			m.set_surface_override_material(i, _dark_mats[key])

@@ -19,7 +19,7 @@ func _ready() -> void:
 	rotation_degrees = Vector3(-PITCH_DEG, YAW_DEG, 0)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 26.0
+	camera.size = 19.0
 	camera.near = 0.1
 	camera.far = 90.0
 	# Keeping the camera close gives the shadow map higher resolution (shadow distance is measured from the camera).

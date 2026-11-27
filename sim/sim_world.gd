@@ -122,6 +122,8 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		return {}
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
+		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
+		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.TOWER:
 			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
 				else {SimBuilding.Item.WOOD: 3}
@@ -240,6 +242,8 @@ func _refund_building(c: Vector2i) -> void:
 	elif b is SimMiner:
 		if b.level >= 2:
 			_add_cost(refund, b.upgrade_cost())
+	elif b is SimAcademy or b is SimTownHall:
+		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
 	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
 		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
 	_deposit(refund)
@@ -474,7 +478,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 	# A splitter can go straight onto a belt: it takes the belt's place, direction and item.
 	if kind == SimGrid.Cell.SPLITTER and buildings.get(c) is SimBelt:
 		var old: SimBelt = buildings[c]
-		var sp := SimSplitter.new(_new_id(), c, old.dir)
+		var sp := SimSplitter.new(_new_id(), c, posmod(dir, 4))  # the player may have turned it
 		sp.item = old.item
 		sp.from_side = (old.dir + 2) % 4
 		sp.progress = SimWorld.UNIT / 2

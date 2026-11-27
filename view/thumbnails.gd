@@ -88,7 +88,7 @@ func generate(grid_view: GridView) -> void:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
-		_icons[job[0]] = ImageTexture.create_from_image(img)
+		_icons[job[0]] = ImageTexture.create_from_image(_centred(img))
 		node.queue_free()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	ready_all.emit()
@@ -105,8 +105,20 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 1.6}
+const ICON_LIGHT := {"belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
+
+
+## Moves the drawn part of an icon to the middle of the image (the camera looks down at an
+## angle, so models otherwise sit low or high in their square).
+static func _centred(img: Image) -> Image:
+	var used := img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return img
+	var out := Image.create(img.get_width(), img.get_height(), false, img.get_format())
+	var at := (Vector2i(img.get_width(), img.get_height()) - used.size) / 2
+	out.blit_rect(img, used, at)
+	return out
 
 
 func _frame(node: Node3D, zoom := 1.0) -> void:

@@ -23,7 +23,7 @@ var _build_tower: String = "arrow"
 var _gun_range: float
 var demolish_mode := false   ## set by main: the building under the mouse turns red
 var _red_node: Node3D        ## building currently tinted red for demolishing
-var _red_mat: StandardMaterial3D
+var _red_mat: ShaderMaterial
 var _hole_mat: StandardMaterial3D
 var _cannon_top_mesh: SphereMesh
 var _cannon_base_mesh: CylinderMesh
@@ -359,6 +359,13 @@ func _mineral_node(h: int) -> Node3D:
 ## Wood node: a small copse of dark pines with a stump and cut logs.
 func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
+	var floor_mi := MeshInstance3D.new()  # forest floor: shows clearly where the node is
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.96, 0.05, 0.96)
+	floor_mi.mesh = fm
+	floor_mi.material_override = _mat(Color(0.2, 0.15, 0.09), 0.0)
+	floor_mi.position.y = 0.025
+	root.add_child(floor_mi)
 	var trees := ["nature/tree_pineRoundA", "nature/tree_pineRoundC", "nature/tree_pineDefaultA", "nature/tree_pineTallA_detailed"]
 	for i in 2:
 		var k := hash(Vector2i(h, i + 3))
@@ -426,6 +433,10 @@ func _add_scenery() -> void:
 				d.scale = Vector3.ONE * 1.2
 				add_child(d)
 				_decor[c] = d
+				continue
+			# No trees where a stream leaves the map.
+			var edge := Vector2i(clampi(x, 0, g.width - 1), clampi(y, 0, g.height - 1))
+			if g.get_cell(edge) == SimGrid.Cell.WATER:
 				continue
 			# Outside: denser further out, with a clearing nearest the edge.
 			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
@@ -620,10 +631,8 @@ func _update_demolish_highlight(c: Variant) -> void:
 	_red_node = target
 	if _red_node != null:
 		if _red_mat == null:
-			_red_mat = StandardMaterial3D.new()
-			_red_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_red_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_red_mat.albedo_color = Color(1.0, 0.12, 0.08, 0.6)
+			_red_mat = ShaderMaterial.new()
+			_red_mat.shader = load("res://view/shaders/demolish.gdshader")
 		Models.overlay(_red_node, _red_mat)
 
 
@@ -857,6 +866,27 @@ func _add_water(g: SimGrid) -> void:
 	_water.position = Vector3(g.width / 2.0, 0.04, g.height / 2.0)
 	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_water)
+	# Where water touches the map's edge (a stream), let it run on into the forest: a narrow
+	# strip of the same water outward. The shader stretches the mask's edge, so it lines up.
+	for x in g.width:
+		for y in [0, g.height - 1]:
+			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
+				_water_strip(Vector2(x + 0.5, -MARGIN / 2.0 if y == 0 else g.height + MARGIN / 2.0), Vector2(1.0, MARGIN), mat)
+	for y in g.height:
+		for x in [0, g.width - 1]:
+			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
+				_water_strip(Vector2(-MARGIN / 2.0 if x == 0 else g.width + MARGIN / 2.0, y + 0.5), Vector2(MARGIN, 1.0), mat)
+
+
+func _water_strip(centre: Vector2, size: Vector2, mat: Material) -> void:
+	var p := PlaneMesh.new()
+	p.size = size
+	p.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = p
+	mi.position = Vector3(centre.x, 0.04, centre.y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 func _noise_texture(seed_value: int, freq: float, normal: bool) -> NoiseTexture2D:
@@ -1025,7 +1055,8 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		_splitter_box.size = Vector3(0.64, 0.24, 0.64)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
 		_splitter_arrow_mat = _mat(Color(1.0, 0.75, 0.3), 1.6)
-	var mask := splitter_mask(sp) if sp != null else 0x15  # preview: in from the west... out the rest
+	# Preview: input at the back (local -X), outputs front, left and right.
+	var mask := splitter_mask(sp) if sp != null else (1 | (1 << 2) | (2 << 4) | (1 << 6))
 	for d in 4:
 		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input
 		if kind == 0:
@@ -1136,8 +1167,10 @@ func _make_factory(recipe: String) -> Node3D:
 	var root := _make_simple([], 0.95)
 	var house := Models.stack(root, "castle/tower-square-base", 0.0)
 	house.scale = Vector3(0.85, 0.72, 0.85)
+	Models.tint(house, Color(0.72, 0.66, 0.6))
 	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.72)
 	roof.scale = Vector3(0.9, 0.45, 0.9)
+	Models.tint(roof, Color(0.42, 0.36, 0.36))  # dark slate, not toy blue
 	var chimney := MeshInstance3D.new()
 	chimney.mesh = _chimney_mesh
 	chimney.position = Vector3(-0.25, 1.05, -0.25)

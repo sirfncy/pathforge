@@ -8,7 +8,9 @@ extends SimBuilding
 var item: int = Item.NONE   ## the item waiting to be handed out
 var from_side: int = 0      ## side (index in DIRS) the waiting item came from
 var next_out: int = 0       ## side that gets the next item first
-var progress: int = 0       ## items cross the splitter at belt speed: 0 = entering, UNIT = leaving
+var progress: int = 0
+var waited: int = 0         ## ticks spent waiting for the output whose turn it is
+const MAX_WAIT := 45        ## then that output is skipped (it is jammed)       ## items cross the splitter at belt speed: 0 = entering, UNIT = leaving
 
 
 func accept(p_item: int, from_cell: Vector2i) -> bool:
@@ -48,16 +50,27 @@ func tick(world: SimWorld) -> void:
 	if progress < SimWorld.UNIT:
 		progress = mini(progress + SimBelt.SPEED, SimWorld.UNIT)
 		return
+	# Strict turns: the outputs that exist get one item each in order (two outputs:
+	# every other item; three: every third). If the output whose turn it is is busy,
+	# wait for it a moment; only if it stays blocked is it skipped this round.
 	for i in 4:
 		var side := (next_out + i) % 4
 		if side == from_side:
 			continue
 		var target: SimBuilding = world.building_at(cell + DIRS[side])
-		if target != null and target.accept(item, cell):
+		if target == null or (not (target is SimTower) and target.front() == cell):
+			continue  # nothing there, or something feeding into the splitter
+		if target.accept(item, cell):
 			item = Item.NONE
 			next_out = (side + 1) % 4
-			return
+			waited = 0
+		else:
+			waited += 1
+			if waited > MAX_WAIT:
+				next_out = (side + 1) % 4  # blocked for too long: skip it this round
+				waited = 0
+		return
 
 
 func state() -> Array:
-	return [id, cell, dir, item, from_side, next_out, progress]
+	return [id, cell, dir, item, from_side, next_out, progress, waited]
