@@ -50,7 +50,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
-		"tier": w.tier, "research": w.research.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"tier": w.tier, "min_towers": w.min_towers_to_start, "research": w.research.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "monsters": monsters, "projectiles": projectiles,
 	}
@@ -74,6 +74,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
 	w.tier = d.tier
+	w.min_towers_to_start = d.min_towers
 	w.research = d.research.duplicate()
 	w.lives = d.lives
 	w.result = d.result

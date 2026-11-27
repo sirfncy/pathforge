@@ -7,7 +7,8 @@ extends RefCounted
 ## Each wave: {name, hp, speed (units/tick), count, interval (ticks between monsters)}.
 ## The look (color/size) is decided in the view based on the wave's index.
 
-const PREP_TICKS := 6 * 60 * 30  ## longest build time before the first wave (6 min at 30 ticks/s)
+const PREP_TICKS := 5 * 60 * 30  ## longest build time before the first wave (5 min at 30 ticks/s)
+const TOWERS_TO_START := 2  ## the first wave never comes before the player has this many finished towers
 const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10

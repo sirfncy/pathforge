@@ -1521,7 +1521,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
 	_next_label.visible = _world.result == SimWorld.Result.PLAYING
-	if next >= 0:
+	if _world.waiting_for_towers() and _world.tick + SimWaves.COUNTDOWN_TICKS >= _world.prep_ticks:
+		var have := _world.finished_towers()
+		_next_label.text = "Build %d more tower%s – then they come" % [_world.min_towers_to_start - have,
+			"" if _world.min_towers_to_start - have == 1 else "s"]
+	elif next >= 0:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		var wv: Dictionary = _world.waves[started]
 		var who: String = wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"

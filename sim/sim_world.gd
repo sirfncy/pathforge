@@ -310,8 +310,26 @@ func countdown_ticks() -> int:
 
 ## Starts the countdown to the first wave once the build phase is over:
 ## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
+## Finished towers needed before the first wave may begin. 0 in bare worlds (tests, the
+## balance bot); a real game sets SimWaves.TOWERS_TO_START.
+var min_towers_to_start := 0
+
+
+func finished_towers() -> int:
+	var n := 0
+	for t in towers:
+		if t.construction <= 0:
+			n += 1
+	return n
+
+
+## Build time is over (or the player is ready) but there are not enough towers yet.
+func waiting_for_towers() -> bool:
+	return waves_begin_tick < 0 and finished_towers() < min_towers_to_start
+
+
 func _check_start() -> void:
-	if waves_begin_tick >= 0:
+	if waves_begin_tick >= 0 or finished_towers() < min_towers_to_start:
 		return
 	var reason := ""
 	if tick + SimWaves.COUNTDOWN_TICKS >= prep_ticks:

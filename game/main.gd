@@ -57,6 +57,7 @@ func _ready() -> void:
 		world = SimWorld.new(40, 30)
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
+		world.min_towers_to_start = SimWaves.TOWERS_TO_START  # no wave before two towers stand
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 

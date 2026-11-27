@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
+	_test_first_wave_waits_for_towers()
 	_test_demolish_refunds()
 	_test_armory_makes_special_ammo()
 	_test_academy_research()
@@ -1072,3 +1073,20 @@ func _test_demolish_refunds() -> void:
 	w.queue_command({"type": "remove", "cell": Vector2i(10, 8)})
 	w.step()
 	_check(w.stock(SimBuilding.Item.WOOD) == 3 and w.stock(SimBuilding.Item.STONE) == 1, "demolishing refunds the tower and the wall")
+
+
+
+## In a real game the first wave waits until two towers are finished.
+func _test_first_wave_waits_for_towers() -> void:
+	var w := SimWorld.new(40, 30)
+	w.min_towers_to_start = 2
+	w.free_towers = true
+	w.instant_build = true
+	for i in SimWaves.PREP_TICKS + 30:
+		w.step()
+	_check(w.waves_begin_tick < 0 and w.waiting_for_towers(), "no wave before two towers, even after the build time")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 26), "tower": "splash"})
+	w.step()
+	w.step()
+	_check(w.waves_begin_tick >= 0, "with two towers the countdown starts")
