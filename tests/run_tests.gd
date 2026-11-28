@@ -410,11 +410,12 @@ func _test_default_map_has_nodes() -> void:
 				count[ore] += 1
 	_check(count[SimGrid.Ore.MINERAL] == 4, "exactly one 2x2 mineral node, had %d tiles" % count[SimGrid.Ore.MINERAL])
 	_check(count[SimGrid.Ore.WOOD] == 20 and count[SimGrid.Ore.STONE] == 16, "five wood and four stone nodes (%d, %d)" % [count[SimGrid.Ore.WOOD], count[SimGrid.Ore.STONE]])
-	var mineral_on_edge := false
-	for x in 40:
-		if w.grid.get_resource(Vector2i(x, 0)) == SimGrid.Ore.MINERAL:
-			mineral_on_edge = true
-	_check(mineral_on_edge, "the mineral node sits at the edge of the map")
+	var mineral_near_edge := false
+	for y in w.grid.height / 5:
+		for x in 40:
+			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
+				mineral_near_edge = true
+	_check(mineral_near_edge, "the mineral node sits near the top edge of the map")
 
 
 func _test_miner_only_on_nodes() -> void:
@@ -1110,8 +1111,9 @@ func _test_demolish_refunds() -> void:
 
 
 
-## A real game: quest 1 (an arrow and a splash tower) calls the first wave; the Town Hall
-## takes deliveries only once the monsters are here; quest 2 is tier 2. At most 30 walls.
+## A real game: quest 1 (three towers) calls the first wave; quest 2 is the Town Hall,
+## which takes deliveries only once the monsters are here; quest 3 is tier 2; quest 4 a
+## mineral miner. At most MAX_WALLS walls until the monsters are called.
 func _test_first_wave_waits_for_towers() -> void:
 	var w := SimWorld.new(40, 30)
 	w.quests = true
@@ -1120,25 +1122,32 @@ func _test_first_wave_waits_for_towers() -> void:
 	for i in SimWaves.PREP_TICKS + 30:
 		w.step()
 	_check(w.waves_begin_tick < 0 and w.quest == 0, "no timer: no wave before the first quest is done")
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(20, 3)})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(14, 3), "tower": "arrow"})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick < 0, "one tower is not enough")
-	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "the hall takes nothing before the monsters come")
+	_check(w.waves_begin_tick < 0, "two towers are not enough")
+	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "the hall takes nothing before the monsters come")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
 	w.step()
 	w.step()
-	_check(w.quest == 1 and w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
-		"two finished towers: the monsters come 30 s later")
+	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
+		"three finished towers: the monsters come a minute later")
+	_check(w.quest == 2, "the Town Hall quest is done since it already stands (quest %d)" % w.quest)
 	for i in SimWaves.START_COUNTDOWN_TICKS + 2:
 		w.step()
-	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(19, 3)), "once they are here the hall takes deliveries")
+	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "once they are here the hall takes deliveries")
 	w.town_hall().stored = w.next_tier_cost().duplicate()
 	w.queue_command({"type": "tier_up"})
 	w.step()
 	w.step()
-	_check(w.tier == 2 and w.quest == 2, "the second quest is tier 2")
+	_check(w.tier == 2 and w.quest == 3, "the third quest is tier 2")
+	var node := Vector2i(int(0.55 * 40), int(0.1 * 30))
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.MINER, "cell": node})
+	w.step()
+	w.step()
+	_check(w.quest == 4, "a miner on the mineral node ends the quests (quest %d)" % w.quest)
 	var walls := SimWorld.new(40, 30)
 	walls.quests = true
 	walls.free_towers = true
@@ -1147,6 +1156,10 @@ func _test_first_wave_waits_for_towers() -> void:
 		walls.queue_command({"type": "place_fence", "cell": Vector2i(i % 38 + 1, 2 + 2 * (i / 38))})
 	walls.step()
 	_check(walls.wall_count() == SimWorld.MAX_WALLS, "at most %d walls (got %d)" % [SimWorld.MAX_WALLS, walls.wall_count()])
+	walls.waves_begin_tick = walls.tick  # the monsters are called: no limit any more
+	walls.queue_command({"type": "place_fence", "cell": Vector2i(5, 20)})
+	walls.step()
+	_check(walls.wall_count() == SimWorld.MAX_WALLS + 1, "no wall limit once the monsters are called")
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south

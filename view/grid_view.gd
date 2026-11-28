@@ -153,6 +153,15 @@ func setup(world: SimWorld) -> void:
 	rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
 		_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, base, rail)
+	# Belts the monsters' path runs over: dusty rails in the path's dirt colour, so the
+	# gravel strip on top does not show dark rail arcs through it (curves especially).
+	var dust_rail := _mat(Color(0.5, 0.43, 0.34), 0.0)
+	dust_rail.roughness = 1.0
+	dust_rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var dust_base := _mat(Color(0.36, 0.31, 0.25), 0.0)
+	dust_base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B]:
+		_dusty_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, dust_base, dust_rail)
 
 	_rail_mesh = BoxMesh.new()
 	_rail_mesh.size = Vector3(1.0, 0.1, 0.08)
@@ -785,6 +794,7 @@ func sync() -> void:
 
 
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
+var _dusty_belt_meshes := {}  ## belt shape -> mesh with dirt-coloured rails (on the path)
 var _path_cells := {}    ## cells on the monsters' current path
 var _gravel_mesh: PlaneMesh
 var _pebble_mesh: BoxMesh
@@ -1155,6 +1165,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			mi.mesh = _belt_meshes[shape]
 			belt.add_child(mi)
 			if b != null and not preview and _path_cells.has(c):
+				mi.mesh = _dusty_belt_meshes.get(shape, mi.mesh)
 				belt.add_child(_path_gravel(c, _path_cells[c], b.dir))  # the monsters' path runs over it
 			if b != null and not preview:
 				_moving_belts[mi] = b

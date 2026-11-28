@@ -88,7 +88,7 @@ func _place_default_nodes() -> void:
 		_place_node(frac, SimGrid.Ore.WOOD)
 	for frac in [Vector2(0.15, 0.75), Vector2(0.45, 0.1), Vector2(0.6, 0.4), Vector2(0.75, 0.7)]:
 		_place_node(frac, SimGrid.Ore.STONE)
-	_place_node(Vector2(0.5, 0.0), SimGrid.Ore.MINERAL)
+	_place_node(Vector2(0.55, 0.1), SimGrid.Ore.MINERAL)
 
 
 func _place_node(frac: Vector2, ore: int) -> void:
@@ -338,14 +338,28 @@ func countdown_ticks() -> int:
 ## Starts the countdown to the first wave once the build phase is over:
 ## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
 ## A real game is led by quests (off in bare worlds: tests, the balance bot):
-##   0: have TOWERS_FOR_QUEST finished towers – done, the monsters come 30 s later;
-##   1: upgrade the Town Hall to tier 2 – it only takes deliveries once the monsters are here;
-##   2: all done.
+##   0: have TOWERS_FOR_QUEST finished towers – done, the monsters come a minute later;
+##   1: build the Town Hall;
+##   2: deliver its tier 2 cost and upgrade it – it only takes deliveries once the monsters are here;
+##   3: build a miner on the mineral node;
+##   4: all done.
 var quests := false
 var quest := 0
-const QUEST_COUNT := 2
-const MAX_WALLS := 30  ## walls standing at the same time
-const TOWERS_FOR_QUEST := 2  ## finished towers that complete the first quest
+const QUEST_COUNT := 4
+const MAX_WALLS := 40  ## walls standing at the same time, until the monsters have been called
+const TOWERS_FOR_QUEST := 3  ## finished towers that complete the first quest
+
+
+func has_mineral_miner() -> bool:
+	for b in buildings.values():
+		if b is SimMiner and not (b is SimHarvester) and b.item == SimBuilding.Item.MINERAL and b.construction <= 0:
+			return true
+	return false
+
+
+## Walls are capped only in the build phase before the first quest calls the monsters.
+func wall_cap_reached() -> bool:
+	return quests and waves_begin_tick < 0 and wall_count() >= MAX_WALLS
 
 
 func finished_towers() -> int:
@@ -364,9 +378,15 @@ func _update_quests() -> void:
 		waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
 		events.append({"type": "quest_done", "quest": 0})
 		events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "quest"})
-	elif quest == 1 and tier >= 2:
+	elif quest == 1 and town_hall() != null and town_hall().construction <= 0:
 		quest = 2
 		events.append({"type": "quest_done", "quest": 1})
+	elif quest == 2 and tier >= 2:
+		quest = 3
+		events.append({"type": "quest_done", "quest": 2})
+	elif quest == 3 and has_mineral_miner():
+		quest = 4
+		events.append({"type": "quest_done", "quest": 3})
 	# The Town Hall takes deliveries for its next tier only once the monsters have come.
 	var hall := town_hall()
 	if hall != null:
@@ -432,7 +452,7 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
-	if kind == SimGrid.Cell.FENCE and quests and wall_count() >= MAX_WALLS:
+	if kind == SimGrid.Cell.FENCE and wall_cap_reached():
 		return false
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
 		var under: SimBuilding = buildings.get(c)

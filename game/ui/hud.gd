@@ -239,14 +239,18 @@ func _update_quest_panel() -> void:
 	if _world.quest == 0:
 		var n := mini(_world.finished_towers(), SimWorld.TOWERS_FOR_QUEST)
 		steps.append(["Build %d towers: %d / %d" % [SimWorld.TOWERS_FOR_QUEST, n, SimWorld.TOWERS_FOR_QUEST], n >= SimWorld.TOWERS_FOR_QUEST])
-	else:
+	elif _world.quest == 1:
 		var hall := _world.town_hall()
-		steps.append(["Build a Town Hall", hall != null])
+		steps.append(["Build a Town Hall", hall != null and hall.construction <= 0])
+	elif _world.quest == 2:
+		var hall := _world.town_hall()
 		var cost: Dictionary = SimTownHall.TIER_COSTS.get(2, {})
 		for item in cost:
 			var have: int = mini(hall.stock(item), cost[item]) if hall != null else 0
-			steps.append(["Deliver %s to it: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
+			steps.append(["Deliver %s to the Town Hall: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
 		steps.append(["Upgrade it to Tier 2", _world.tier >= 2])
+	else:
+		steps.append(["Build a Miner on the mineral node", _world.has_mineral_miner()])
 	var key := "%d|%s" % [_world.quest, str(steps)]
 	if key == _quest_key:
 		return

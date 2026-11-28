@@ -277,3 +277,12 @@ Mac first. Single player now, multiplayer later.
 - 60 s between waves; non-boss waves have about 25 % more monsters; wave 5 Beasts 650 hp.
 - A belt line drawn from a source (factory output, belt, mine) is never reversed or re-joined
   on release, even when it ends at a splitter.
+
+### Quest line v3, late waves, dusty path belts
+- Quests: 1) 3 finished towers – calls the first wave, 60 s later; 2) build the Town Hall;
+  3) deliver and upgrade it to tier 2; 4) build a Miner on the mineral node.
+- Walls are capped at 40 only until the first quest calls the monsters; then no limit.
+- Waves 6 and later have half their former HP.
+- The mineral node moved in from the map edge (0.55, 0.1).
+- Belts under the monsters' path get dirt-coloured rails, so no dark rail arcs show
+  through the gravel strip on curves.

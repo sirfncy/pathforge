@@ -8,7 +8,7 @@ extends RefCounted
 ## The look (color/size) is decided in the view based on the wave's index.
 
 const PREP_TICKS := 5 * 60 * 30  ## longest build time before the first wave (5 min at 30 ticks/s)
-const START_COUNTDOWN_TICKS := 30 * 30  ## ... and comes 30 s after that
+const START_COUNTDOWN_TICKS := 60 * 30  ## ... and comes 60 s after that
 const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once it is triggered
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10
@@ -25,21 +25,21 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Shell",    "hp": 240,  "speed": 42,  "count": 10,  "interval": 55},
 		{"name": "Swarm",    "hp": 80,  "speed": 85,  "count": 22, "interval": 14},
 		{"name": "Beast",    "hp": 650,  "speed": 40,  "count": 6,  "interval": 70},
-		{"name": "Hunter",   "hp": 345,  "speed": 85,  "count": 25, "interval": 18},
-		{"name": "Colossus", "hp": 2635, "speed": 35,  "count": 8,  "interval": 80},
-		{"name": "Wraith",   "hp": 640,  "speed": 105, "count": 25, "interval": 15},
-		{"name": "Titan",    "hp": 5610, "speed": 40,  "count": 6,  "interval": 80},
+		{"name": "Hunter",   "hp": 172,  "speed": 85,  "count": 25, "interval": 18},
+		{"name": "Colossus", "hp": 1318, "speed": 35,  "count": 8,  "interval": 80},
+		{"name": "Wraith",   "hp": 320,  "speed": 105, "count": 25, "interval": 15},
+		{"name": "Titan",    "hp": 2805, "speed": 40,  "count": 6,  "interval": 80},
 		# Boss: one huge monster; letting it through costs 5 lives.
-		{"name": "Warlord",  "hp": 34000, "speed": 28, "count": 1,  "interval": 30, "boss": true, "lives": 5},
-		{"name": "Ravager",  "hp": 1275, "speed": 65,  "count": 25, "interval": 22},
-		{"name": "Behemoth", "hp": 7225, "speed": 35,  "count": 6,  "interval": 90},
-		{"name": "Phantom",  "hp": 1870, "speed": 75,  "count": 25, "interval": 20},
-		{"name": "Juggernaut", "hp": 6120, "speed": 40, "count": 10, "interval": 70},
-		{"name": "Dread",    "hp": 3825, "speed": 55,  "count": 19, "interval": 40},
-		{"name": "Ghoul",    "hp": 3230, "speed": 60,  "count": 25, "interval": 18},
-		{"name": "Brute",    "hp": 11900, "speed": 35, "count": 8,  "interval": 80},
-		{"name": "Shade",    "hp": 2890, "speed": 85,  "count": 25, "interval": 16},
-		{"name": "Ravenous", "hp": 5525, "speed": 55,  "count": 19, "interval": 35},
-		{"name": "Overlord", "hp": 102000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 10},
+		{"name": "Warlord",  "hp": 17000, "speed": 28, "count": 1,  "interval": 30, "boss": true, "lives": 5},
+		{"name": "Ravager",  "hp": 638, "speed": 65,  "count": 25, "interval": 22},
+		{"name": "Behemoth", "hp": 3612, "speed": 35,  "count": 6,  "interval": 90},
+		{"name": "Phantom",  "hp": 935, "speed": 75,  "count": 25, "interval": 20},
+		{"name": "Juggernaut", "hp": 3060, "speed": 40, "count": 10, "interval": 70},
+		{"name": "Dread",    "hp": 1912, "speed": 55,  "count": 19, "interval": 40},
+		{"name": "Ghoul",    "hp": 1615, "speed": 60,  "count": 25, "interval": 18},
+		{"name": "Brute",    "hp": 5950, "speed": 35, "count": 8,  "interval": 80},
+		{"name": "Shade",    "hp": 1445, "speed": 85,  "count": 25, "interval": 16},
+		{"name": "Ravenous", "hp": 2762, "speed": 55,  "count": 19, "interval": 35},
+		{"name": "Overlord", "hp": 51000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 10},
 	]
 
