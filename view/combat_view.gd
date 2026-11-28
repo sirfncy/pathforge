@@ -49,6 +49,8 @@ func draw(alpha: float) -> void:
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)
+			if p.magic:
+				_make_magic(node)
 			add_child(node)
 			_nodes[p.id] = node
 			# It leaves from the weapon on top of the tower and flies in an arc to the target.
@@ -77,6 +79,21 @@ func draw(alpha: float) -> void:
 		if not alive.has(id):
 			_nodes[id].queue_free()
 			_nodes.erase(id)
+
+
+var _magic_mat: StandardMaterial3D
+
+
+## Magic ammo glows in the mineral's light all the way to the target.
+func _make_magic(node: Node3D) -> void:
+	if _magic_mat == null:
+		_magic_mat = StandardMaterial3D.new()
+		_magic_mat.albedo_color = ItemView.MAGIC
+		_magic_mat.emission_enabled = true
+		_magic_mat.emission = ItemView.MAGIC
+		_magic_mat.emission_energy_multiplier = 5.0
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = _magic_mat
 
 
 ## Height where a shot leaves its tower: the catapult arm, the ballista on top.

@@ -670,8 +670,12 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Harvesters only work on wood – use a mine here."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.MINERAL and world.tier < 2:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
-	elif e.kind == SimGrid.Cell.ARMORY and world.tier < 2:
-		reason = "The Armory requires Tier 2 – upgrade your Town Hall."
+	elif e.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP] and world.tier < 2:
+		reason = "%s requires Tier 2 – upgrade your Town Hall." % e.name
+	elif e.kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(e.tower, {}).get("tier", 1) > world.tier:
+		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, SimTowerTypes.TYPES[e.tower].tier]
+	elif e.kind == SimGrid.Cell.TOWN_HALL and not world.town_hall_unlocked():
+		reason = "Finish the first quest before you build the Town Hall."
 	elif e.kind == SimGrid.Cell.FENCE and world.wall_cap_reached():
 		reason = "You can't have more than %d walls." % SimWorld.MAX_WALLS
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
@@ -744,9 +748,15 @@ func _drag_to(c: Vector2i) -> void:
 		var dir := SimBuilding.DIRS.find(step)
 		if _build_id == "belt":
 			# Turn the head belt (placed by this drag) so it feeds the new one.
-			world.queue_command({"type": "rotate", "cell": head, "dir": dir})
+			if not _drag_cells.get(head) is String:  # a bridge of this drag already points on
+				world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 			_build_dir = dir
 			_grid_view.set_build_dir(dir)
+			# Across another belt line: hop over it on a belt bridge (Town Hall tier 2).
+			if _bridge_over(nxt, dir):
+				_drag_cells[nxt] = "bridge"
+				head = nxt
+				continue
 		var place_dir := dir
 		if _build_id == "belt":
 			var into := _auto_belt_dir(nxt, head, false)  # end next to a tower/factory: point into it
@@ -757,6 +767,23 @@ func _drag_to(c: Vector2i) -> void:
 		_drag_cells[nxt] = true
 		head = nxt
 	_drag_head = head
+
+
+## A dragged belt line reaching a belt that runs across it goes over it on a bridge: an
+## existing bridge turns to carry the line, or a new one is built. False if it can't cross.
+func _bridge_over(c: Vector2i, dir: int) -> bool:
+	var under := world.buildings.get(c) as SimBelt
+	if under == null or under.dir % 2 == dir % 2:
+		return false
+	var br: SimBelt = world.bridges.get(c)
+	if br != null:
+		if br.dir != dir:
+			world.queue_command({"type": "rotate", "cell": c, "dir": dir, "bridge": true})
+		return true
+	if not world.can_build(c, SimGrid.Cell.BRIDGE) or not world.can_afford(SimGrid.Cell.BRIDGE):
+		return false
+	world.queue_command({"type": "build", "kind": SimGrid.Cell.BRIDGE, "cell": c, "dir": dir})
+	return true
 
 
 ## Automatic belt direction for a belt placed at c.
@@ -803,6 +830,8 @@ func _join_drag_ends() -> void:
 		return
 	var first: Vector2i = line[0]
 	var last: Vector2i = line[-1]
+	if _drag_cells.get(last) is String:
+		return  # the line ends on a bridge: leave the belt under it alone
 	var in_line := {}
 	for c in line:
 		in_line[c] = true

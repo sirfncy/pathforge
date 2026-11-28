@@ -200,6 +200,7 @@ func setup(world: SimWorld) -> void:
 	_furnace_mesh = QuadMesh.new()
 	_furnace_mesh.size = Vector2(0.3, 0.22)
 	_furnace_mats = {"arrows": _mat(Color(1.0, 0.6, 0.2), 3.0), "boulders": _mat(Color(0.6, 0.75, 1.0), 3.0),
+		"timber_frames": _mat(Color(1.0, 0.62, 0.3), 3.0),
 		"": _mat(Color(0.12, 0.1, 0.09), 0.0)}  # no recipe yet: a cold furnace
 	_smoke_mesh = SphereMesh.new()
 	_smoke_mesh.radius = 0.1
@@ -703,7 +704,7 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY: cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP: cells = SimArmory.footprint_at(c, _build_dir)
 		if cells.size() > 1:
 			var lo: Vector2i = cells[0]
 			var hi: Vector2i = cells[0]
@@ -1085,7 +1086,7 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 	var base: String = SimTowerTypes.TYPES[t.type].get("base", t.type)
 	if t.ammo_item == SimBuilding.Item.NONE or not base in ["splash", "arrow"]:
 		return
-	var load: Node3D = weapon.get_meta("load", null)
+	var load: Node3D = weapon.get_meta("load") if weapon.has_meta("load") else null
 	if load == null:
 		if base == "splash" and t.type == "trebuchet":
 			return  # a different weapon model, without a bucket
@@ -1186,6 +1187,10 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
 			return _make_armory(b.recipe if b is SimFactory else "fire_arrows")
+		SimGrid.Cell.WORKSHOP:
+			if b == null and not preview:
+				return Node3D.new()  # second tile: drawn by the first
+			return _make_armory("timber_frames")
 		SimGrid.Cell.ACADEMY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
@@ -1696,7 +1701,7 @@ func _update_warnings() -> void:
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER]
 var _foundation_mat: StandardMaterial3D
 
 
@@ -1766,7 +1771,8 @@ func _make_armory(recipe: String) -> Node3D:
 	hopper.position = Vector3(-0.42, 0.5, 1.0)
 	root.add_child(hopper)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
-	var glow := _mat(Color(0.35, 0.7, 1.0), 2.5)
+	var works := recipe == "timber_frames"  # the Factory: a timber works, warm fire, wooden roof
+	var glow := _mat(Color(1.0, 0.62, 0.3) if works else Color(0.35, 0.7, 1.0), 2.5)
 	for z in [0.0, 1.0]:
 		var f := MeshInstance3D.new()
 		f.mesh = _furnace_mesh
@@ -1775,7 +1781,7 @@ func _make_armory(recipe: String) -> Node3D:
 		f.rotation.y = PI / 2.0
 		root.add_child(f)
 	Models.naturalize(hall, Models.STONE)
-	Models.naturalize(roof, Models.SLATE)
+	Models.naturalize(roof, Models.WOOD if works else Models.SLATE)
 	return root
 
 

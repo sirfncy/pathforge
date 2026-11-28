@@ -130,6 +130,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
+		SimGrid.Cell.WORKSHOP: return {SimBuilding.Item.WOOD: 10, SimBuilding.Item.STONE: 10}
 		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
 		SimGrid.Cell.BRIDGE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
@@ -264,6 +265,8 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.HARVESTER if b is SimHarvester else SimGrid.Cell.MINER))
 		if b.level >= 2:
 			_add_cost(refund, b.upgrade_cost())
+	elif b is SimWorkshop:
+		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
 	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse):
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
@@ -394,6 +397,11 @@ func _update_quests() -> void:
 		hall.wants = next_tier_cost() if open else {}
 
 
+## In a quest game the Town Hall comes with the second quest, once the monsters are called.
+func town_hall_unlocked() -> bool:
+	return not quests or quest >= 1
+
+
 func wall_count() -> int:
 	var n := 0
 	for y in grid.height:
@@ -458,8 +466,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		var under: SimBuilding = buildings.get(c)
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
 	if kind == SimGrid.Cell.TOWN_HALL:
-		return not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
-	if kind == SimGrid.Cell.ARMORY:
+		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
+	if kind == SimGrid.Cell.ARMORY or kind == SimGrid.Cell.WORKSHOP:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
 	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 2
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
@@ -626,6 +634,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		return
 	if not can_build(c, kind, dir) or not can_afford(kind, tower_type):
 		return
+	if kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(tower_type, {}).get("tier", 1) > tier:
+		return  # e.g. the Sniper Tower: Town Hall tier 3
 	if kind == SimGrid.Cell.BELT and belt_faces_belt(c, dir):
 		return
 	if kind == SimGrid.Cell.FENCE:
@@ -663,6 +673,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			(b as SimTownHall).wants = next_tier_cost()
 		SimGrid.Cell.ARMORY:
 			b = SimArmory.new(_new_id(), c, dir)
+		SimGrid.Cell.WORKSHOP:
+			b = SimWorkshop.new(_new_id(), c, dir)
 		SimGrid.Cell.ACADEMY:
 			b = SimAcademy.new(_new_id(), c, dir)
 	if b != null:
@@ -839,6 +851,7 @@ func _fire_towers() -> void:
 				var shot := SimProjectile.new(_new_id(), origin, best.id, dmg, t.projectile_speed)
 				shot.splash = t.splash
 				shot.source_id = t.id
+				shot.magic = special
 				shot.spread = v  # the boulders of a volley land a little apart
 				projectiles.append(shot)
 

@@ -5,7 +5,7 @@ extends RefCounted
 
 const ENTRIES: Array[Dictionary] = [
 	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Special",
-		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock mineral mines and tower upgrades."},
+		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock new buildings, mineral mines and tower upgrades."},
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build; direction follows the mouse."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
@@ -16,18 +16,22 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
 	{"id": "miner", "name": "Miner", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a stone or mineral node. Extracts it and feeds belts and buildings on every side."},
-	{"id": "factory", "name": "Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
+	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
-	{"id": "armory", "name": "Armory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
-		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → fire arrows, minerals + stone → heavy boulders. Special ammo hits 70 % harder."},
+	{"id": "armory", "name": "Advanced Ammo Factory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
+		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders. Magic ammo hits 2.5 times as hard."},
+	{"id": "workshop", "name": "Factory", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
+		"desc": "Two tiles wide, two inputs at the back, one output. Wood + stone → timber frames, which pay for Town Hall Tier 3."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 2,
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
 	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
-		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood) or fire arrows."},
+		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood) or magic arrows."},
 	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_NONE, "category": "Defense",
-		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or heavy boulders."},
+		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or magic boulders."},
+	{"id": "sniper", "name": "Sniper Tower", "kind": SimGrid.Cell.TOWER, "tower": "sniper", "key": KEY_NONE, "category": "Defense", "tier": 3,
+		"desc": "Shoots very far: slow, heavy shots. Ammo: arrows or magic arrows, like the Arrow Tower."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
@@ -50,13 +54,15 @@ static func in_category(cat: String, tier: int = 99) -> Array[Dictionary]:
 const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
 	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",
-	SimBuilding.Item.FIRE_ARROW: "Fire Arrows", SimBuilding.Item.HEAVY_BOULDER: "Heavy Boulders",
+	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
+	SimBuilding.Item.TIMBER_FRAME: "Timber Frames",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
 	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.WOOD: "item_wood", SimBuilding.Item.STONE: "item_stone",
 	SimBuilding.Item.ARROW: "item_arrow", SimBuilding.Item.BOULDER: "item_boulder",
 	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
+	SimBuilding.Item.TIMBER_FRAME: "item_timber_frame",
 }
 
 
@@ -96,6 +102,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.SPLITTER: return "splitter"
 		SimGrid.Cell.TOWN_HALL: return "town_hall"
 		SimGrid.Cell.ARMORY: return "armory"
+		SimGrid.Cell.WORKSHOP: return "workshop"
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"

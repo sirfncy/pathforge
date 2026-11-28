@@ -70,6 +70,7 @@ func _init() -> void:
 	_test_bridge_lets_lines_cross()
 	_test_storehouse_output()
 	_test_academy_needs_tier2()
+	_test_factory_makes_timber_frames()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -328,7 +329,7 @@ func _test_wave_schedule() -> void:
 	var sizes := {}
 	for wave in w.waves:
 		sizes[wave.count] = true
-	_check(sizes.has(6) and sizes.has(25), "wave sizes vary from 6 to 25")
+	_check(sizes.has(5) and sizes.has(20), "wave sizes vary from 5 to 20")
 	for i in SimWaves.PREP_TICKS:
 		w.step()
 	_check(w.spawned == 0, "no monsters during build time")
@@ -637,18 +638,18 @@ func _test_upgrade_costs_minerals_and_keeps_state() -> void:
 	var t: SimTower = w.buildings[Vector2i(6, 6)]
 	t.ammo = 7
 	t.kills = 3
-	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "sniper"})
+	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "volley"})
 	w.step()
 	_check(t.type == "arrow", "no upgrade without minerals")
 	(w.buildings[Vector2i(2, 2)] as SimStorehouse).stored[MIN] = 20
 	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "trebuchet"})
 	w.step()
 	_check(t.type == "arrow", "an arrow tower can't become a trebuchet")
-	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "sniper"})
+	w.queue_command({"type": "upgrade", "cell": Vector2i(6, 6), "to": "volley"})
 	w.step()
-	_check(t.type == "sniper" and t.range_units == SimTowerTypes.TYPES.sniper.range, "the tower became a Sniper Spire")
+	_check(t.type == "volley" and t.range_units == SimTowerTypes.TYPES.volley.range, "the tower became a Volley Tower")
 	_check(t.ammo == 7 and t.kills == 3 and t.ammo_item == SimBuilding.Item.ARROW, "upgrades keep ammo, kills and ammo type")
-	_check(w.stock(MIN) == 20 - SimTowerTypes.TYPES.sniper.cost[MIN], "the upgrade cost minerals")
+	_check(w.stock(MIN) == 20 - SimTowerTypes.TYPES.volley.cost[MIN], "the upgrade cost minerals")
 
 
 func _test_kills_are_credited_to_the_tower() -> void:
@@ -803,7 +804,7 @@ func _test_save_and_load_continue_identically() -> void:
 		w.step()
 		loaded.step()
 	_check(loaded.checksum() == w.checksum(), "a loaded world continues exactly like the original")
-	_check(not loaded.monsters.is_empty() or loaded.killed > 0, "the test world actually had something going on")
+	_check(loaded.spawned > 0, "the test world actually had something going on")
 
 
 func _test_miner_outputs_to_every_side() -> void:
@@ -894,7 +895,7 @@ func _test_town_hall_tiers() -> void:
 	_check(not w.can_build(Vector2i(3, 3), C.MINER), "no mineral mine before tier 2")
 	_build(w, C.TOWER, Vector2i(8, 4))
 	w.step()
-	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "sniper"})
+	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "volley"})
 	w.step()
 	_check((w.buildings[Vector2i(8, 4)] as SimTower).type == "arrow", "no tower upgrades before tier 2")
 	w.queue_command({"type": "tier_up"})
@@ -924,14 +925,26 @@ func _test_town_hall_tiers() -> void:
 	w.step()
 	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 10 and hall.stock(SimBuilding.Item.STONE) == 0, "tier 2 bought with wood and stone delivered to the hall")
 	_check(w.can_build(Vector2i(3, 3), C.MINER), "tier 2 unlocks the mineral mine")
-	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "sniper"})
+	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "volley"})
 	w.step()
-	_check((w.buildings[Vector2i(8, 4)] as SimTower).type == "sniper", "tier 2 unlocks tower upgrades")
+	_check((w.buildings[Vector2i(8, 4)] as SimTower).type == "volley", "tier 2 unlocks tower upgrades")
+	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(8, 7), "tower": "sniper"})
+	w.step()
+	_check(w.buildings.get(Vector2i(8, 7)) == null, "no Sniper Tower before tier 3")
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == SimTownHall.MAX_TIER, "tier 2 is the highest for now")
+	_check(w.tier == 2, "tier 3 needs minerals and timber frames")
+	hall.stored[SimBuilding.Item.MINERAL] = 200
+	hall.stored[SimBuilding.Item.TIMBER_FRAME] = 200
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 3 and w.tier == SimTownHall.MAX_TIER, "tier 3 bought with minerals and timber frames")
+	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(8, 7), "tower": "sniper"})
+	w.step()
+	var sn := w.buildings.get(Vector2i(8, 7)) as SimTower
+	_check(sn != null and sn.type == "sniper" and sn.ammo_item == SimBuilding.Item.ARROW, "tier 3 unlocks the Sniper Tower, which fires arrows")
 	var again := SimSave.from_dict(SimSave.to_dict(w))
-	_check(again.tier == 2 and again.has_town_hall() and again.checksum() == w.checksum(), "tier and hall survive save and load")
+	_check(again.tier == 3 and again.has_town_hall() and again.checksum() == w.checksum(), "tier and hall survive save and load")
 
 
 ## New buildings need a few seconds of work before they do anything.
@@ -1123,18 +1136,24 @@ func _test_first_wave_waits_for_towers() -> void:
 		w.step()
 	_check(w.waves_begin_tick < 0 and w.quest == 0, "no timer: no wave before the first quest is done")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
+	w.step()
+	_check(not w.has_town_hall(), "no Town Hall before the first quest is done")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(14, 3), "tower": "arrow"})
 	w.step()
 	w.step()
 	_check(w.waves_begin_tick < 0, "two towers are not enough")
-	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "the hall takes nothing before the monsters come")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
 	w.step()
 	w.step()
 	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
 		"three finished towers: the monsters come a minute later")
-	_check(w.quest == 2, "the Town Hall quest is done since it already stands (quest %d)" % w.quest)
+	_check(w.quest == 1, "the second quest: build the Town Hall")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
+	w.step()
+	w.step()
+	_check(w.has_town_hall() and w.quest == 2, "the Town Hall is built: the third quest (quest %d)" % w.quest)
+	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "the hall takes nothing before the monsters come")
 	for i in SimWaves.START_COUNTDOWN_TICKS + 2:
 		w.step()
 	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "once they are here the hall takes deliveries")
@@ -1232,3 +1251,22 @@ func _test_academy_needs_tier2() -> void:
 	var t1 := _w(20, 11)
 	t1.tier = 1
 	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 2")
+
+
+## The Factory (tier 2) joins wood and stone into timber frames from the start.
+func _test_factory_makes_timber_frames() -> void:
+	var w := _factory_world()
+	var C := SimGrid.Cell
+	_build(w, C.WORKSHOP, Vector2i(8, 5))
+	_build(w, C.BELT, Vector2i(9, 5))
+	w.step()
+	var ws := w.buildings.get(Vector2i(8, 5)) as SimWorkshop
+	_check(ws != null and ws.recipe == "timber_frames", "the Factory starts on timber frames")
+	_check(ws.accept(SimBuilding.Item.WOOD, Vector2i(7, 5)) and ws.accept(SimBuilding.Item.STONE, Vector2i(7, 6)),
+		"it takes wood and stone at the back")
+	var got := false
+	for i in 90:
+		w.step()
+		if (w.buildings[Vector2i(9, 5)] as SimBelt).item == SimBuilding.Item.TIMBER_FRAME:
+			got = true
+	_check(got, "a timber frame comes out on the belt in front")

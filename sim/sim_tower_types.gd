@@ -15,7 +15,7 @@ const TYPES := {
 		"range": 3500, "damage": 0, "cooldown": 20, "projectile_speed": 300, "splash": 0,
 	},
 	"arrow": {
-		"name": "Arrow Tower", "base": "arrow", "upgrades": ["sniper", "volley"], "tier": 1,
+		"name": "Arrow Tower", "base": "arrow", "upgrades": ["volley"], "tier": 1,
 		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood).",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.ARROW,
@@ -31,12 +31,14 @@ const TYPES := {
 		"shot_cost": 15,  # one big boulder every 5 s: 12 a minute from 15 boulders
 	},
 	# Upgrades of the arrow tower.
+	# Built directly at Town Hall tier 3: arrow ammo, very long range, slow and heavy.
 	"sniper": {
-		"name": "Sniper Spire", "base": "arrow", "upgrades": [],
-		"desc": "Very long range and a heavy bolt that hits hard.",
-		"cost": {SimBuilding.Item.MINERAL: 15},
+		"name": "Sniper Tower", "base": "arrow", "upgrades": [], "tier": 3,
+		"desc": "Shoots very far: slow, heavy shots. Ammo: arrows, like the Arrow Tower.",
+		"cost": {},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 6500, "damage": 95, "cooldown": 45, "projectile_speed": 520, "splash": 0,
+		"range": 7500, "damage": 150, "cooldown": 75, "projectile_speed": 520, "splash": 0,
+		"shot_cost": 12,  # 24 shots a minute from 24 arrows
 	},
 	"volley": {
 		"name": "Volley Tower", "base": "arrow", "upgrades": [],

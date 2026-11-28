@@ -286,3 +286,17 @@ Mac first. Single player now, multiplayer later.
 - The mineral node moved in from the map edge (0.55, 0.1).
 - Belts under the monsters' path get dirt-coloured rails, so no dark rail arcs show
   through the gravel strip on curves.
+
+### Tier 3, Factory, Sniper Tower, magic ammo
+- The Town Hall can only be built once quest 1 is done (greyed out before).
+- Renamed: Factory → Ammo Factory, Armory → Advanced Ammo Factory; fire arrows / heavy
+  boulders → Magic Arrows / Magic Boulders (cyan-violet, strong glow, also in flight).
+  Magic ammo now hits 2.5× (was 1.7×).
+- New Factory (tier 2, two tiles like the advanced one): wood + stone → Timber Frames.
+- Town Hall tier 3 costs 200 minerals + 200 timber frames and unlocks the Sniper Tower
+  (built directly; arrow ammo, range 7.5, 150 damage every 2.5 s). The old Sniper Spire
+  upgrade is gone; the arrow tower keeps the Volley upgrade.
+- Waves: 90 s apart, about 20 % fewer monsters, waves 6+ at 55 % of their previous HP.
+- The wave label reads "Wave 11: Behemoths in 22 s".
+- Dragging a belt line across another belt hops over it on a belt bridge (tier 2): an
+  existing bridge turns to carry the line, otherwise one is built.

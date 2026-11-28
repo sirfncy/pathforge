@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 14  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests
+const FORMAT_VERSION := 15  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -30,7 +30,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate(), "next_item": b.next_item})
 		elif b is SimFactory:
-			e.merge({"kind": "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
+			e.merge({"kind": "workshop" if b is SimWorkshop else "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
 		buildings.append(e)
 	var bridges := []
@@ -152,8 +152,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				ac.target = e.get("target", "")
 				ac.target_cost = e.get("target_cost", {}).duplicate()
 				b = ac
-			"factory", "armory":
-				var f: SimFactory = SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
+			"factory", "armory", "workshop":
+				var f: SimFactory = SimWorkshop.new(e.id, e.cell, e.dir) if e.kind == "workshop" \
+					else SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
 				f.recipe = e.recipe
 				f.inputs = e.inputs.duplicate()
 				f.output = e.output

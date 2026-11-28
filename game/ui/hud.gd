@@ -1076,10 +1076,12 @@ func _fill_town_hall() -> void:
 
 
 ## What each Town Hall unlock looks like in the panel: icon and short name.
-const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "sniper",
-	"The Armory": "armory", "The War Academy": "academy", "Belt bridges": "bridge"}
+const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
+	"The Advanced Ammo Factory": "armory", "The Factory": "workshop", "The War Academy": "academy",
+	"Belt bridges": "bridge", "The Sniper Tower": "sniper"}
 const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Armory": "Armory", "The War Academy": "War Academy", "Belt bridges": "Belt Bridge"}
+	"The Advanced Ammo Factory": "Adv. Ammo Factory", "The Factory": "Factory", "The War Academy": "War Academy",
+	"Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower"}
 
 
 ## A small accent tag (LEVEL 2, TIER 1) shown beside a panel title.
@@ -1912,7 +1914,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		var wv: Dictionary = _world.waves[started]
 		var who: String = wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
-		_next_label.text = "%s in %s" % [who, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
+		_next_label.text = "Wave %d: %s in %s" % [started + 1, who, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
 		_next_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_next_label.text = "Final wave"
@@ -1952,8 +1954,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var hb: Button = _hotbar_slots[id]
 		# What you can build stands out; what you can't (cost, or only one allowed) fades back.
 		var be := BuildCatalog.by_id(id)
-		var can: bool = _world.can_afford(be.kind, be.tower) and not (be.kind == SimGrid.Cell.TOWN_HALL and _world.has_town_hall()) \
-			and not (be.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.BRIDGE] and _world.tier < 2)
+		var can: bool = _world.can_afford(be.kind, be.tower) \
+			and not (be.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
+			and not (be.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.BRIDGE] and _world.tier < 2)
 		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
 			hb.add_theme_stylebox_override("normal", _selected_box())

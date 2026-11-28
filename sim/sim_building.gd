@@ -7,7 +7,7 @@ extends RefCounted
 ## to the cell in front of it, and the receiver answers whether it takes it.
 
 ## ARROW is ammo for arrow towers, BOULDER for splash towers. (3 was metal, now removed.)
-enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6, FIRE_ARROW = 7, HEAVY_BOULDER = 8 }
+enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6, FIRE_ARROW = 7, HEAVY_BOULDER = 8, TIMBER_FRAME = 9 }
 
 ## Directions in the same order as rotation index 0..3: east, south, west, north.
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
