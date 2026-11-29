@@ -1196,7 +1196,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.WORKSHOP:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _make_armory("item_works")
+			return _make_item_works()
 		SimGrid.Cell.PUMP:
 			return _make_pump()
 		SimGrid.Cell.PIPE:
@@ -1792,6 +1792,84 @@ func _make_armory(recipe: String) -> Node3D:
 		root.add_child(f)
 	Models.naturalize(hall, Models.STONE)
 	Models.naturalize(roof, Models.WOOD if works else Models.SLATE)
+	return root
+
+
+## The Item Factory: nothing like the ammo factories. A violet hexagon spire with a big
+## floating crystal on the back tile, and a glowing rune circle on the front tile.
+func _make_item_works() -> Node3D:
+	var root := Node3D.new()
+	_ensure_port_mats()
+	_port_arrow(root, Vector2(-1, 0), true)  # inputs at the back of both tiles; no output
+	_port_arrow(root, Vector2(-1, 0), true, 1.0)
+	var violet := Color(0.75, 0.45, 1.0)
+	var glow := _mat(violet, 2.6)
+	# Front tile: a dark stone dais with a rune ring and four little pillars.
+	var dais := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.42
+	dm.bottom_radius = 0.46
+	dm.height = 0.14
+	dm.radial_segments = 6
+	dais.mesh = dm
+	dais.material_override = _mat(Color(0.22, 0.2, 0.26), 0.0)
+	dais.position.y = 0.07
+	root.add_child(dais)
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.28
+	rm.outer_radius = 0.33
+	rm.rings = 6
+	ring.mesh = rm
+	ring.material_override = glow
+	ring.scale = Vector3(1, 0.3, 1)
+	ring.position.y = 0.15
+	root.add_child(ring)
+	for i in 4:
+		var a := TAU * (i + 0.5) / 4.0
+		var pil := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.08, 0.36, 0.08)
+		pil.mesh = pm
+		pil.material_override = _mat(Color(0.3, 0.27, 0.35), 0.0)
+		pil.position = Vector3(cos(a) * 0.36, 0.3, sin(a) * 0.36)
+		root.add_child(pil)
+		var tip := MeshInstance3D.new()
+		var tm := SphereMesh.new()
+		tm.radius = 0.05
+		tm.height = 0.1
+		tip.mesh = tm
+		tip.material_override = glow
+		tip.position = pil.position + Vector3(0, 0.22, 0)
+		root.add_child(tip)
+	# Back tile: a hexagon spire with a crystal floating over it.
+	var base := Models.stack(root, "castle/tower-hexagon-base", 0.0)
+	base.scale = Vector3(0.75, 0.75, 0.75)
+	base.position.z = 1.0
+	var mid := Models.stack(root, "castle/tower-hexagon-mid", 0.75)
+	mid.scale = Vector3(0.7, 0.6, 0.7)
+	mid.position.z = 1.0
+	Models.naturalize(base, Color(0.32, 0.29, 0.38))
+	Models.naturalize(mid, Color(0.32, 0.29, 0.38))
+	var crystal := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.2
+	cm.height = 0.7
+	cm.radial_segments = 6
+	cm.rings = 2
+	crystal.mesh = cm
+	crystal.material_override = glow
+	crystal.position = Vector3(0, 1.75, 1.0)
+	root.add_child(crystal)
+	var halo := MeshInstance3D.new()
+	var hm := TorusMesh.new()
+	hm.inner_radius = 0.3
+	hm.outer_radius = 0.34
+	halo.mesh = hm
+	halo.material_override = glow
+	halo.position = Vector3(0, 1.75, 1.0)
+	halo.rotation.x = 0.35
+	root.add_child(halo)
 	return root
 
 

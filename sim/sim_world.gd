@@ -50,6 +50,9 @@ var auto_waves := true
 var waves_cleared: int = 0
 ## Tower items lying on the ground, cell -> item id (SimItems).
 var ground_items := {}
+## Tower items the player holds (picked up, taken from towers or the Item Factory).
+var inventory: Array[String] = []
+const INVENTORY_SIZE := 8
 ## Cells of pipes and pumps that carry water (see _recompute_water).
 var water := {}
 ## Tick when the first wave starts, or -1 while still in the calm build phase.
@@ -368,11 +371,12 @@ func countdown_ticks() -> int:
 var quests := false
 var quest := 0
 ## The quest line, in order; _quest_done says when each is complete.
-const QUESTS: Array[String] = ["towers", "town_hall", "tier2", "mineral_miner", "slow_tower", "item_factory",
+const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "item_factory",
 	"equip_item", "tier3", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]
-const QUEST_COUNT := 14
+const QUEST_COUNT := 16
 const MAX_WALLS := 40  ## walls standing at the same time, until the monsters have been called
-const TOWERS_FOR_QUEST := 3  ## finished towers that complete the first quest
+## Finished towers of each type that complete the towers quest.
+const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 
 
 func has_mineral_miner() -> bool:
@@ -384,6 +388,22 @@ func has_miner_of(item: int) -> bool:
 		if b is SimMiner and not (b is SimHarvester) and b.item == item and b.construction <= 0:
 			return true
 	return false
+
+
+func has_plain_miner() -> bool:
+	for b in buildings.values():
+		if b is SimMiner and not (b is SimHarvester) and b.construction <= 0:
+			return true
+	return false
+
+
+## Finished towers of a type.
+func count_towers(type: String) -> int:
+	var n := 0
+	for t in towers:
+		if t.type == type and t.construction <= 0:
+			n += 1
+	return n
 
 
 func has_tower(type: String) -> bool:
@@ -402,7 +422,13 @@ func has_finished(cls: Variant) -> bool:
 
 func _quest_done(q: int) -> bool:
 	match QUESTS[q] if q < QUESTS.size() else "":
-		"towers": return finished_towers() >= TOWERS_FOR_QUEST
+		"miner_harvester": return has_finished(SimHarvester) and has_plain_miner()
+		"towers":
+			for type in QUEST_TOWERS:
+				if count_towers(type) < QUEST_TOWERS[type]:
+					return false
+			return true
+		"wave3": return waves_cleared >= 3
 		"town_hall": return town_hall() != null and town_hall().construction <= 0
 		"tier2": return tier >= 2
 		"mineral_miner": return has_mineral_miner()
@@ -452,9 +478,9 @@ func _update_quests() -> void:
 		hall.wants = next_tier_cost() if open else {}
 
 
-## In a quest game the Town Hall comes with the second quest, once the monsters are called.
+## In a quest game the Town Hall comes with its own quest, after wave 3 is beaten.
 func town_hall_unlocked() -> bool:
-	return not quests or quest >= 1
+	return not quests or quest >= QUESTS.find("town_hall")
 
 
 func wall_count() -> int:
@@ -507,6 +533,11 @@ func _start_next_wave() -> void:
 	if waves_begin_tick < 0 or tick < waves_begin_tick:
 		waves_begin_tick = tick  # skip the rest of the build phase / countdown
 	wave_starts.append(tick)
+
+
+## Is a wave still under way (started, with monsters left to spawn or alive)?
+func wave_running() -> bool:
+	return waves_cleared < wave_starts.size()
 
 
 ## Has wave i been beaten: all its monsters spawned and none of them left alive?
@@ -599,7 +630,8 @@ func _apply(cmd: Dictionary) -> void:
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
 		"next_wave_now":
-			_start_next_wave()
+			if not wave_running():  # the button waits until the current wave is beaten
+				_start_next_wave()
 		"auto_waves":
 			auto_waves = cmd.get("on", true)
 			if auto_waves and waves_begin_tick < 0 and wave_starts.is_empty():
@@ -882,6 +914,8 @@ func item_at(where: String, c: Vector2i) -> String:
 			return f.held if f != null else ""
 		"ground":
 			return ground_items.get(c, "")
+		"inventory":
+			return inventory[c.x] if c.x >= 0 and c.x < inventory.size() else ""
 	return ""
 
 
@@ -898,6 +932,13 @@ func _put_item(where: String, c: Vector2i, item: String) -> void:
 				ground_items.erase(c)
 			else:
 				ground_items[c] = item
+		"inventory":
+			if item == "":
+				inventory.remove_at(c.x)
+			elif c.x < inventory.size():
+				inventory[c.x] = item
+			else:
+				inventory.append(item)
 
 
 ## Can an item be put down here? Only on open ground with nothing else lying there.
@@ -925,6 +966,12 @@ func _move_item(from: String, from_cell: Vector2i, to: String, to_cell: Vector2i
 			return
 		_put_item(from, from_cell, "")
 		_put_item("ground", to_cell, item)
+	elif to == "inventory":
+		if from == "inventory" or inventory.size() >= INVENTORY_SIZE:
+			return
+		_put_item(from, from_cell, "")
+		inventory.append(item)
+		events.append({"type": "pickup", "item": item})
 
 
 ## Lays an item on the ground at c, or on the nearest free tile around it.

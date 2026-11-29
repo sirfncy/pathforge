@@ -725,7 +725,17 @@ func _test_next_wave_now() -> void:
 	_check(w.ticks_to_next_wave() == SimWaves.WAVE_GAP_TICKS - 1, "the next wave comes a full gap later")
 	w.queue_command({"type": "next_wave_now"})
 	w.step()
-	_check(w.waves_started() == 2, "the second wave should also be callable early")
+	_check(w.waves_started() == 1, "no new wave while one is still under way")
+	w.monsters.clear()
+	for i in 600:
+		w.step()
+		if w.waves_cleared >= 1:
+			break
+	w.monsters.clear()
+	w.step()
+	w.queue_command({"type": "next_wave_now"})
+	w.step()
+	_check(w.waves_started() == 2, "once it is beaten the next wave can be called early")
 
 
 func _test_belts_never_face_each_other() -> void:
@@ -1141,40 +1151,47 @@ func _test_first_wave_waits_for_towers() -> void:
 	_check(w.waves_begin_tick < 0 and w.quest == 0, "no timer: no wave before the first quest is done")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
 	w.step()
-	_check(not w.has_town_hall(), "no Town Hall before the first quest is done")
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 3), "tower": "arrow"})
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(14, 3), "tower": "arrow"})
+	_check(not w.has_town_hall(), "no Town Hall before wave 3 is beaten")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.MINER, "cell": Vector2i(int(0.45 * 40), int(0.1 * 30))})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick < 0, "two towers are not enough")
+	_check(w.quest == 0, "a miner alone is not enough")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.HARVESTER, "cell": Vector2i(int(0.15 * 40), int(0.2 * 30))})
+	w.step()
+	w.step()
+	_check(w.quest == 1, "a miner and a harvester: the second quest (quest %d)" % w.quest)
+	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
+		"with Auto on the monsters come a minute after the first quest")
+	for cell in [Vector2i(10, 3), Vector2i(14, 3)]:
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": cell, "tower": "arrow"})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
 	w.step()
 	w.step()
-	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
-		"three finished towers: the monsters come a minute later")
-	_check(w.quest == 1, "the second quest: build the Town Hall")
+	_check(w.quest == 1, "one splash tower is not enough")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 6), "tower": "splash"})
+	w.step()
+	w.step()
+	_check(w.quest == 2, "two arrow and two splash towers: beat wave 3 next (quest %d)" % w.quest)
+	w.waves_cleared = 3
+	w.step()
+	_check(w.quest == 3, "wave 3 beaten: build the Town Hall")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
 	w.step()
 	w.step()
-	_check(w.has_town_hall() and w.quest == 2, "the Town Hall is built: the third quest (quest %d)" % w.quest)
-	_check(not w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "the hall takes nothing before the monsters come")
+	_check(w.has_town_hall() and w.quest == 4, "the Town Hall is built: tier 2 is next (quest %d)" % w.quest)
 	for i in SimWaves.START_COUNTDOWN_TICKS + 2:
 		w.step()
-	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "once they are here the hall takes deliveries")
+	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "once the monsters are here the hall takes deliveries")
 	w.town_hall().stored = w.next_tier_cost().duplicate()
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 1, "tier 2 waits until wave 3 is beaten")
-	w.waves_cleared = 3
-	w.queue_command({"type": "tier_up"})
 	w.step()
-	w.step()
-	_check(w.tier == 2 and w.quest == 3, "the third quest is tier 2")
+	_check(w.tier == 2 and w.quest == 5, "tier 2 done (quest %d)" % w.quest)
 	var node := Vector2i(int(0.55 * 40), int(0.1 * 30))
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.MINER, "cell": node})
 	w.step()
 	w.step()
-	_check(w.quest == 4, "a miner on the mineral node completes the fourth quest (quest %d)" % w.quest)
+	_check(w.quest == 6, "a miner on the mineral node completes the next quest (quest %d)" % w.quest)
 	var walls := SimWorld.new(40, 30)
 	walls.quests = true
 	walls.free_towers = true
@@ -1300,6 +1317,16 @@ func _test_item_factory_and_tower_items() -> void:
 	w.queue_command({"type": "remove", "cell": Vector2i(3, 3)})
 	w.step()
 	_check(w.ground_items.get(Vector2i(3, 3)) == "power", "a demolished tower drops its item")
+	# The inventory: picked up from the ground, then dragged onto a tower.
+	w.queue_command({"type": "move_item", "from": "ground", "from_cell": Vector2i(3, 3), "to": "inventory", "to_cell": Vector2i.ZERO})
+	w.step()
+	_check(w.inventory.size() == 1 and w.inventory[0] == "power" and not w.ground_items.has(Vector2i(3, 3)), "picked up into the inventory")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 3), "tower": "arrow"})
+	for i in 5:
+		w.step()
+	w.queue_command({"type": "move_item", "from": "inventory", "from_cell": Vector2i.ZERO, "to": "tower", "to_cell": Vector2i(3, 3)})
+	w.step()
+	_check(w.inventory.is_empty() and (w.buildings[Vector2i(3, 3)] as SimTower).item == "power", "from the inventory onto a tower")
 
 
 ## Without Auto, waves only come when the player starts them.

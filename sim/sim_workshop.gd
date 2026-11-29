@@ -1,6 +1,6 @@
 class_name SimWorkshop
 extends SimArmory
-## The Item Factory (Town Hall tier 2): the Advanced Ammo Factory's two-tile body, with
+## The Item Factory (Town Hall tier 2): the Ammo Factory Plus's two-tile body, with
 ## both intakes at the back. It slowly makes one tower item (SimItems) from a large pile of
 ## raw materials. The finished item never leaves on a belt: it waits in the factory (held)
 ## until the player takes it and puts it on a tower. Nothing new starts while one waits.

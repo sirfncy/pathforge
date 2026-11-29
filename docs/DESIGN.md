@@ -289,7 +289,7 @@ Mac first. Single player now, multiplayer later.
 
 ### Tier 3, Factory, Sniper Tower, magic ammo
 - The Town Hall can only be built once quest 1 is done (greyed out before).
-- Renamed: Factory → Ammo Factory, Armory → Advanced Ammo Factory; fire arrows / heavy
+- Renamed: Factory → Ammo Factory, Armory → Ammo Factory Plus; fire arrows / heavy
   boulders → Magic Arrows / Magic Boulders (cyan-violet, strong glow, also in flight).
   Magic ammo now hits 2.5× (was 1.7×).
 - New Factory (tier 2, two tiles like the advanced one): wood + stone → Timber Frames.

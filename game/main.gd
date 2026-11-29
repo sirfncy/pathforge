@@ -194,7 +194,9 @@ func _connect_hud() -> void:
 	_hud.auto_waves_toggled.connect(func(on: bool):
 		world.queue_command({"type": "auto_waves", "on": on})
 		_audio.play("click"))
-	_hud.item_take.connect(_start_carry)
+	_hud.item_take.connect(_take_item)
+	_hud.inventory_grab.connect(_grab_from_inventory)
+	_hud.inventory_release.connect(_release_inventory_drag)
 	_hud.tier_up_pressed.connect(func():
 		var hall := world.town_hall()
 		if world.waves_cleared < world.tier_wave_needed():
@@ -301,6 +303,7 @@ func _build_demo() -> void:
 			tw.recompute()
 	world.ground_items[Vector2i(23, 8)] = "crit"
 	world.ground_items[Vector2i(25, 9)] = "bounce"
+	world.inventory.assign(["range", "multishot"])
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
@@ -512,7 +515,7 @@ func _process(delta: float) -> void:
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
 	_hud.refresh({
-		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode, "carry_item": _carry.get("item", ""),
+		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode, "carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,
 		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
 		"hover_text": _hover_info(),
 	}, delta)
@@ -647,8 +650,39 @@ func _call_next_wave() -> void:
 		_audio.play("click")
 
 
-## Carrying a tower item: the next click puts it on a tower or down on open ground.
-var _carry := {}  # {"from": "tower"/"factory"/"ground", "cell": Vector2i, "item": String}
+## Carrying a tower item from the inventory: dropped on a tower (or open ground) where the
+## mouse is let go, or with the next click if the slot was only clicked.
+var _carry := {}  # {"from": "inventory", "cell": Vector2i(slot, 0), "item": String}
+
+
+## Moves an item from a tower, the Item Factory or the ground into the inventory.
+func _take_item(where: String, cell: Vector2i) -> void:
+	if world.item_at(where, cell) == "":
+		return
+	if world.inventory.size() >= SimWorld.INVENTORY_SIZE:
+		_hud.show_toast("Your inventory is full – put an item on a tower first.")
+		_audio.play("error")
+		return
+	world.queue_command({"type": "move_item", "from": where, "from_cell": cell, "to": "inventory", "to_cell": Vector2i.ZERO})
+	_audio.play("click")
+
+
+## The player pressed an inventory slot: start carrying that item (drag or click-then-click).
+func _grab_from_inventory(slot: int) -> void:
+	_start_carry("inventory", Vector2i(slot, 0))
+
+
+## The mouse was let go after pressing an inventory slot: drop the item where it points,
+## unless it is still over the inventory (then it was a click: carry on until the next click).
+func _release_inventory_drag(over_ui: bool) -> void:
+	if _mode != "carry" or over_ui:
+		return
+	var p = _rig.mouse_ground_point()
+	if p == null:
+		return
+	var c := GridView.world_to_cell(p)
+	if world.grid.in_bounds(c):
+		_drop_carry(c)
 
 
 func _start_carry(where: String, cell: Vector2i) -> void:
@@ -753,7 +787,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	elif e.kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(e.tower, {}).get("tier", 1) > world.tier:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, SimTowerTypes.TYPES[e.tower].tier]
 	elif e.kind == SimGrid.Cell.TOWN_HALL and not world.town_hall_unlocked():
-		reason = "Finish the first quest before you build the Town Hall."
+		reason = "Beat wave 3 before you build the Town Hall."
 	elif e.kind == SimGrid.Cell.FENCE and world.wall_cap_reached():
 		reason = "You can't have more than %d walls." % SimWorld.MAX_WALLS
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
@@ -873,6 +907,16 @@ func _bridge_over(c: Vector2i, dir: int) -> bool:
 ## `came_from` is excluded (the previous belt of a drag). Returns -1 when nothing applies.
 func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> int:
 	if came_from == null:
+		# Next to a bridge: carry on from its exit, or run up into it (a ramp joins them).
+		for d in 4:
+			var br: SimBelt = world.bridges.get(c + SimBuilding.DIRS[d])
+			if br == null:
+				continue
+			if br.front() == c:
+				return br.dir
+			var under := world.buildings.get(br.cell) as SimBelt
+			if under != null and under.dir % 2 != d % 2 and not world.belt_faces_belt(c, d):
+				return d
 		var gap := _gap_belt_dir(c)
 		if gap >= 0:
 			return gap
@@ -1150,7 +1194,7 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
-			var onto_belt: bool = _build_id == "splitter" and world.buildings.get(c) is SimBelt
+			var onto_belt: bool = _build_id in ["splitter", "bridge"] and world.buildings.get(c) is SimBelt
 			if not onto_belt and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it
 				_set_mode("none")
@@ -1170,7 +1214,7 @@ func _on_left_click() -> void:
 			_drop_carry(c)
 		_:
 			if world.ground_items.has(c):
-				_start_carry("ground", c)  # pick up an item lying here
+				_take_item("ground", c)  # pick up an item lying here
 				return
 			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)

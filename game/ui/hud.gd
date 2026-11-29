@@ -28,6 +28,8 @@ signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
 signal auto_waves_toggled(on: bool)
 signal item_take(where: String, cell: Vector2i)
+signal inventory_grab(slot: int)
+signal inventory_release(over_ui: bool)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -101,6 +103,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_hotbar()
 	_build_window_panel()
 	_build_overlays()
+	_build_inventory()
 	_edge_marks = Control.new()
 	_edge_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -280,15 +283,23 @@ func _update_quest_panel() -> void:
 	var steps := []  # [text, done]
 	var q: String = SimWorld.QUESTS[_world.quest]
 	match q:
+		"miner_harvester":
+			steps.append(["Build a Miner on a stone node", _world.has_plain_miner()])
+			steps.append(["Build a Harvester on a wood node", _world.has_finished(SimHarvester)])
 		"towers":
-			var n := mini(_world.finished_towers(), SimWorld.TOWERS_FOR_QUEST)
-			steps.append(["Build %d towers: %d / %d" % [SimWorld.TOWERS_FOR_QUEST, n, SimWorld.TOWERS_FOR_QUEST], n >= SimWorld.TOWERS_FOR_QUEST])
+			for type in SimWorld.QUEST_TOWERS:
+				var need: int = SimWorld.QUEST_TOWERS[type]
+				var n := mini(_world.count_towers(type), need)
+				steps.append(["Build %d %ss: %d / %d" % [need, SimTowerTypes.TYPES[type].name, n, need], n >= need])
+		"wave3":
+			steps.append(["Beat wave 3: %d / 3" % mini(_world.waves_cleared, 3), _world.waves_cleared >= 3])
 		"town_hall":
-			steps.append(["Build a Town Hall", _world.quest > 1])
+			steps.append(["Build a Town Hall", false])
 		"tier2", "tier3", "tier4", "tier5":
 			var to := int(q.right(1))
 			var need: int = SimTownHall.TIER_WAVES.get(to, 0)
-			steps.append(["Beat wave %d: %d / %d" % [need, mini(_world.waves_cleared, need), need], _world.waves_cleared >= need])
+			if need > 3:  # wave 3 has its own quest before the Town Hall
+				steps.append(["Beat wave %d: %d / %d" % [need, mini(_world.waves_cleared, need), need], _world.waves_cleared >= need])
 			var hall := _world.town_hall()
 			var cost: Dictionary = SimTownHall.TIER_COSTS.get(to, {})
 			for item in cost:
@@ -320,6 +331,90 @@ func _update_quest_panel() -> void:
 		row.add_child(mark)
 		row.add_child(_small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT))
 		_quest_box.add_child(row)
+
+
+# ------------------------------------------------------------------ inventory
+
+## The player's tower items, in a column of slots on the left edge (like a bench of items).
+## Press a slot and drag onto a tower, or click it and then click the tower.
+var _inv_panel: PanelContainer
+var _inv_slots: Array[Button] = []
+var _inv_key := ""
+var _drag_icon: TextureRect
+
+
+func _build_inventory() -> void:
+	_inv_panel = PanelContainer.new()
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(6)
+	_inv_panel.add_theme_stylebox_override("panel", sb)
+	_inv_panel.offset_left = 8
+	_inv_panel.offset_top = 64  # under the clock, clear of the info panel at the bottom
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 5)
+	var head := _small("ITEMS", UiTheme.GOLD)
+	head.add_theme_font_size_override("font_size", 11)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
+	for i in SimWorld.INVENTORY_SIZE:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(46, 46)
+		b.focus_mode = Control.FOCUS_NONE
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(ic)
+		b.add_child(center)
+		var slot := i
+		b.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+				if ev.pressed:
+					if slot < _world.inventory.size():
+						inventory_grab.emit(slot)
+				else:
+					inventory_release.emit(_inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())))
+		col.add_child(b)
+		_inv_slots.append(b)
+	_inv_panel.add_child(col)
+	add_child(_inv_panel)
+	_drag_icon = TextureRect.new()
+	_drag_icon.custom_minimum_size = Vector2(56, 56)
+	_drag_icon.size = Vector2(56, 56)
+	_drag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_drag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_drag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drag_icon.visible = false
+	add_child(_drag_icon)
+
+
+## Shows the items held, and the carried one following the mouse.
+func _update_inventory(state: Dictionary) -> void:
+	var carrying: String = state.get("carry_item", "")
+	var carry_slot: int = state.get("carry_slot", -1)
+	_inv_panel.visible = _world.quests == false or _world.tier >= 2 or not _world.inventory.is_empty() or not _world.ground_items.is_empty()
+	var key := "%s|%d|%s" % [str(_world.inventory), carry_slot, _thumbs.get_icon("titem_" + SimItems.ORDER[-1]) != null]
+	if key != _inv_key:
+		_inv_key = key
+		for i in _inv_slots.size():
+			var b := _inv_slots[i]
+			var ic: TextureRect = b.get_child(0).get_child(0)
+			var it: String = _world.inventory[i] if i < _world.inventory.size() else ""
+			ic.texture = _thumbs.get_icon("titem_" + it) if it != "" else null
+			ic.modulate = Color(1, 1, 1, 0.3) if i == carry_slot else Color.WHITE
+			b.tooltip_text = "%s – %s\nDrag it onto a tower." % [SimItems.item_name(it), SimItems.ITEMS[it].effect] if it != "" else ""
+			var col: Color = TowerItemView.color_of(it) if it != "" else Color(1, 1, 1)
+			var bsb := UiTheme.panel_box(Color(col, 0.16 if it != "" else 0.04), Color(col, 0.6 if it != "" else 0.12), 1)
+			for st in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(st, bsb)
+	_drag_icon.visible = carrying != ""
+	if carrying != "":
+		_drag_icon.texture = _thumbs.get_icon("titem_" + carrying)
+		_drag_icon.position = get_viewport().get_mouse_position() - Vector2(28, 28)
 
 
 ## FPS counter in the top-left corner.
@@ -486,6 +581,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	header.add_theme_constant_override("separation", 10)
 	header.add_child(_icon_rect(id, 56))
 	var names := VBoxContainer.new()
+	names.alignment = BoxContainer.ALIGNMENT_CENTER  # title and tag level with the icon's middle
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 10)
 	title_row.add_child(_title(entry.get("name", "?")))
@@ -1195,7 +1291,17 @@ func _fill_town_hall() -> void:
 		card.root.custom_minimum_size.x = 110
 		in_row.add_child(card.root)
 		cards[item] = card
-	flow.add_child(_framed(in_row, "INPUT"))
+	var need_wave := _world.tier_wave_needed()
+	var wave_card := {}
+	if need_wave > 0:  # beating a wave is part of the price
+		wave_card = _info_card("wave", "Wave %d" % need_wave, "0", "of %d beaten" % need_wave)
+		wave_card.root.custom_minimum_size.x = 110
+		in_row.add_child(wave_card.root)
+	in_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var in_box := _framed(in_row, "INPUT")
+	in_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	in_box.size_flags_stretch_ratio = maxf(1.0, in_row.get_child_count() * 0.7)
+	flow.add_child(in_box)
 	flow.add_child(_flow_arrow())
 	var out := VBoxContainer.new()
 	out.add_theme_constant_override("separation", 6)
@@ -1219,8 +1325,11 @@ func _fill_town_hall() -> void:
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(nl)
 		grid.add_child(cell)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	out.add_child(grid)
-	flow.add_child(_framed(out, "OUTPUT"))
+	var out_box := _framed(out, "OUTPUT")
+	out_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_child(out_box)
 	_info_box.add_child(flow)
 	# A clear accent button, like "Start waves".
 	var btn := Button.new()
@@ -1241,10 +1350,6 @@ func _fill_town_hall() -> void:
 	btn.add_theme_color_override("font_disabled_color", UiTheme.TEXT_DIM)
 	btn.tooltip_text = "Run belts with the resources into any side of the Town Hall."
 	btn.pressed.connect(func(): tier_up_pressed.emit())
-	var need_wave := _world.tier_wave_needed()
-	var wave_l := _small("")
-	if need_wave > 0:
-		_info_box.add_child(wave_l)
 	_info_box.add_child(btn)
 	_info_refresh = func(_h: String) -> void:
 		var hall := _world.town_hall()
@@ -1256,19 +1361,21 @@ func _fill_town_hall() -> void:
 			big.text = str(have)
 			big.add_theme_color_override("font_color", UiTheme.GOOD if have >= cost[item] else UiTheme.TEXT)
 		var waved := _world.waves_cleared >= need_wave
-		wave_l.text = ("✓ Wave %d beaten" if waved else "Beat wave %d first (%d / %d)") % ([need_wave] if waved else [need_wave, _world.waves_cleared, need_wave])
-		wave_l.add_theme_color_override("font_color", UiTheme.GOOD if waved else Color(1.0, 0.75, 0.3))
+		if not wave_card.is_empty():
+			var wbig: Label = wave_card.big
+			wbig.text = str(mini(_world.waves_cleared, need_wave))
+			wbig.add_theme_color_override("font_color", UiTheme.GOOD if waved else UiTheme.TEXT)
 		btn.disabled = not hall.can_pay(cost) or hall.construction > 0 or not waved
 
 
 ## What each Town Hall unlock looks like in the panel: icon and short name.
 const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
-	"The Slow Tower": "slow", "The Advanced Ammo Factory": "armory", "The Item Factory": "workshop", "The War Academy": "academy",
+	"The Slow Tower": "slow", "The Ammo Factory Plus": "armory", "The Item Factory": "workshop", "The War Academy": "academy",
 	"Belt bridges": "bridge", "The Sniper Tower": "sniper", "Mines on the aether node": "item_aether",
 	"Aether ammo": "item_aether_arrow", "Aether items": "titem_crit", "Water pumps and pipes": "pump",
 	"The Storm Tower": "storm", "The Storm Shiv": "titem_storm"}
 const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Slow Tower": "Slow Tower", "The Advanced Ammo Factory": "Adv. Ammo Factory", "The Item Factory": "Item Factory",
+	"The Slow Tower": "Slow Tower", "The Ammo Factory Plus": "Ammo Factory Plus", "The Item Factory": "Item Factory",
 	"The War Academy": "War Academy", "Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower",
 	"Mines on the aether node": "Aether mining", "Aether ammo": "Aether ammo", "Aether items": "Aether items",
 	"Water pumps and pipes": "Water", "The Storm Tower": "Storm Tower", "The Storm Shiv": "Storm Shiv"}
@@ -1558,13 +1665,17 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 	nl.add_theme_font_size_override("font_size", 10)
 	nl.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.85))
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nl.clip_text = true
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a long name takes two lines
+	nl.add_theme_constant_override("line_spacing", -3)
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nl.anchor_left = 0.0
 	nl.anchor_right = 1.0
 	nl.anchor_top = 1.0
 	nl.anchor_bottom = 1.0
-	nl.offset_top = -NAME_H - 1
+	nl.offset_left = 2
+	nl.offset_right = -2
+	nl.offset_top = -NAME_H * 2 - 1
 	nl.offset_bottom = -1
 	b.add_child(nl)
 	return b
@@ -2100,6 +2211,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
 	_auto_btn.set_pressed_no_signal(_world.auto_waves)
 	_wave_btn.visible = started < _world.waves.size()
+	_update_inventory(state)
+	_wave_btn.disabled = _world.wave_running()
+	_wave_btn.tooltip_text = "Wait until this wave is beaten" if _wave_btn.disabled else "Send the next wave now [N]"
 	if started >= _world.waves.size():
 		_next_label.text = "Final wave"
 	elif next < 0:
@@ -2126,7 +2240,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		"demolish":
 			_mode_label.text = "Demolish mode"
 		"carry":
-			_mode_label.text = "Carrying %s – click a tower to put it on, or open ground to put it down. Right-click to cancel." % SimItems.item_name(state.get("carry_item", ""))
+			_mode_label.text = "Carrying %s – drop it on a tower, or on open ground to put it down. Right-click to cancel." % SimItems.item_name(state.get("carry_item", ""))
 		_:
 			_mode_label.text = ""
 

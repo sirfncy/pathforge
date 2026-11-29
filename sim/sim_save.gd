@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 16  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water
+const FORMAT_VERSION := 17  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -60,7 +60,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"tick": w.tick, "next_id": w._next_id,
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
-		"ground_items": w.ground_items.duplicate(), "waves_begin_tick": w.waves_begin_tick,
+		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
@@ -85,6 +85,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.auto_waves = d.auto_waves
 	w.waves_cleared = d.waves_cleared
 	w.ground_items = d.ground_items.duplicate()
+	w.inventory.assign(d.inventory)
 	w.waves_begin_tick = d.waves_begin_tick
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built

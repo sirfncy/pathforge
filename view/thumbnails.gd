@@ -83,6 +83,7 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_aether", crystal_root])
 	jobs.append(["item_aether_arrow", _item("td/weapon-ammo-arrow", ItemView.AETHER)])
 	jobs.append(["item_aether_boulder", _item("td/weapon-ammo-boulder", ItemView.AETHER)])
+	jobs.append(["wave", (load("res://assets/monsters/Orc.gltf") as PackedScene).instantiate()])  # a wave to beat
 	for it in SimItems.ORDER:  # tower items
 		jobs.append(["titem_" + it, TowerItemView.make_charm(it)])
 	for t in SimTowerTypes.TYPES:
@@ -112,9 +113,9 @@ func _item(model: String, tint: Color) -> Node3D:
 
 ## Place the camera at an angle from above so the model fills the image.
 ## Icons that read too small (or off centre) get zoomed in a little.
-const ICON_ZOOM := {"harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
+const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 
