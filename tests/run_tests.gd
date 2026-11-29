@@ -70,7 +70,12 @@ func _init() -> void:
 	_test_bridge_lets_lines_cross()
 	_test_storehouse_output()
 	_test_academy_needs_tier2()
-	_test_factory_makes_timber_frames()
+	_test_item_factory_and_tower_items()
+	_test_manual_waves()
+	_test_slow_and_storm_towers()
+	_test_monster_drops_item()
+	_test_water_speeds_up_buildings()
+	_test_sniper_takes_magic_arrows()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -933,12 +938,11 @@ func _test_town_hall_tiers() -> void:
 	_check(w.buildings.get(Vector2i(8, 7)) == null, "no Sniper Tower before tier 3")
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 2, "tier 3 needs minerals and timber frames")
-	hall.stored[SimBuilding.Item.MINERAL] = 200
-	hall.stored[SimBuilding.Item.TIMBER_FRAME] = 200
+	_check(w.tier == 2, "tier 3 needs minerals")
+	hall.stored[SimBuilding.Item.MINERAL] = 300
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 3 and w.tier == SimTownHall.MAX_TIER, "tier 3 bought with minerals and timber frames")
+	_check(w.tier == 3, "tier 3 bought with 300 minerals")
 	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(8, 7), "tower": "sniper"})
 	w.step()
 	var sn := w.buildings.get(Vector2i(8, 7)) as SimTower
@@ -1160,13 +1164,17 @@ func _test_first_wave_waits_for_towers() -> void:
 	w.town_hall().stored = w.next_tier_cost().duplicate()
 	w.queue_command({"type": "tier_up"})
 	w.step()
+	_check(w.tier == 1, "tier 2 waits until wave 3 is beaten")
+	w.waves_cleared = 3
+	w.queue_command({"type": "tier_up"})
+	w.step()
 	w.step()
 	_check(w.tier == 2 and w.quest == 3, "the third quest is tier 2")
 	var node := Vector2i(int(0.55 * 40), int(0.1 * 30))
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.MINER, "cell": node})
 	w.step()
 	w.step()
-	_check(w.quest == 4, "a miner on the mineral node ends the quests (quest %d)" % w.quest)
+	_check(w.quest == 4, "a miner on the mineral node completes the fourth quest (quest %d)" % w.quest)
 	var walls := SimWorld.new(40, 30)
 	walls.quests = true
 	walls.free_towers = true
@@ -1253,20 +1261,140 @@ func _test_academy_needs_tier2() -> void:
 	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 2")
 
 
-## The Factory (tier 2) joins wood and stone into timber frames from the start.
-func _test_factory_makes_timber_frames() -> void:
+## The Item Factory forges an item from a big pile of resources; it stays in the factory
+## until it is put on a tower, where it changes the tower's stats, and can lie on the ground.
+func _test_item_factory_and_tower_items() -> void:
 	var w := _factory_world()
 	var C := SimGrid.Cell
 	_build(w, C.WORKSHOP, Vector2i(8, 5))
-	_build(w, C.BELT, Vector2i(9, 5))
+	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(3, 3), "tower": "arrow"})
+	w.queue_command({"type": "set_recipe", "cell": Vector2i(8, 5), "recipe": "power"})
+	w.queue_command({"type": "set_recipe", "cell": Vector2i(8, 5), "recipe": "crit"})  # tier 4: refused
 	w.step()
 	var ws := w.buildings.get(Vector2i(8, 5)) as SimWorkshop
-	_check(ws != null and ws.recipe == "timber_frames", "the Factory starts on timber frames")
-	_check(ws.accept(SimBuilding.Item.WOOD, Vector2i(7, 5)) and ws.accept(SimBuilding.Item.STONE, Vector2i(7, 6)),
-		"it takes wood and stone at the back")
-	var got := false
-	for i in 90:
+	_check(ws != null and ws.recipe == "power", "the Item Factory forges the chosen item (aether items need tier 4)")
+	_check(ws.accept(SimBuilding.Item.STONE, Vector2i(7, 5)), "it takes stone at the back")
+	ws.inputs[SimBuilding.Item.STONE] = 120
+	ws.inputs[SimBuilding.Item.MINERAL] = 60
+	for i in 120 * 30 + 2:
 		w.step()
-		if (w.buildings[Vector2i(9, 5)] as SimBelt).item == SimBuilding.Item.TIMBER_FRAME:
-			got = true
-	_check(got, "a timber frame comes out on the belt in front")
+	_check(ws.held == "power" and ws.stock(SimBuilding.Item.STONE) == 0, "after two minutes the item waits in the factory")
+	var t := w.buildings.get(Vector2i(3, 3)) as SimTower
+	var dmg := t.damage
+	w.queue_command({"type": "move_item", "from": "factory", "from_cell": Vector2i(8, 5), "to": "tower", "to_cell": Vector2i(3, 3)})
+	w.step()
+	_check(t.item == "power" and ws.held == "" and t.damage == dmg * 2, "Titan's Heart doubles the tower's damage")
+	w.queue_command({"type": "move_item", "from": "tower", "from_cell": Vector2i(3, 3), "to": "ground", "to_cell": Vector2i(5, 8)})
+	w.step()
+	_check(t.item == "" and t.damage == dmg and w.ground_items.get(Vector2i(5, 8)) == "power", "taken off and put down on the ground")
+	_check(not w.can_build(Vector2i(5, 8), C.FENCE), "nothing is built on an item")
+	w.ground_items[Vector2i(6, 8)] = "wisdom"
+	w.queue_command({"type": "move_item", "from": "ground", "from_cell": Vector2i(6, 8), "to": "tower", "to_cell": Vector2i(3, 3)})
+	w.step()
+	_check(t.level() == t.base_level() + SimItems.WISDOM_LEVELS, "the Stone of Wisdom adds three levels")
+	w.queue_command({"type": "move_item", "from": "ground", "from_cell": Vector2i(5, 8), "to": "tower", "to_cell": Vector2i(3, 3)})
+	w.step()
+	_check(t.item == "power" and w.ground_items.get(Vector2i(5, 8)) == "wisdom", "one item per tower: the old one swaps out")
+	var again := SimSave.from_dict(SimSave.to_dict(w))
+	_check(again.checksum() == w.checksum() and (again.buildings[Vector2i(3, 3)] as SimTower).item == "power", "items survive save and load")
+	w.queue_command({"type": "remove", "cell": Vector2i(3, 3)})
+	w.step()
+	_check(w.ground_items.get(Vector2i(3, 3)) == "power", "a demolished tower drops its item")
+
+
+## Without Auto, waves only come when the player starts them.
+func _test_manual_waves() -> void:
+	var w := _w(40, 30, [TEST_WAVE, TEST_WAVE, TEST_WAVE] as Array[Dictionary])
+	w.auto_waves = false
+	w.lives = 1000  # nothing defends: every monster leaks
+	for i in 200:
+		w.step()
+	_check(w.waves_started() == 0 and w.ticks_to_next_wave() == -1, "no wave until the player starts one")
+	w.queue_command({"type": "next_wave_now"})
+	w.step()
+	_check(w.waves_started() == 1 and w.spawned == 1, "the button starts the wave at once")
+	for i in SimWaves.WAVE_GAP_TICKS + 10:
+		w.step()
+	_check(w.waves_started() == 1, "the next one waits for the button too")
+	w.queue_command({"type": "auto_waves", "on": true})
+	w.step()
+	_check(w.waves_started() == 2, "Auto starts the overdue wave")
+	for i in 3000:
+		w.step()
+		if w.monsters.is_empty() and w.waves_cleared > 0:
+			break
+	_check(w.waves_cleared >= 1, "a wave with no monsters left counts as beaten")
+
+
+## The Slow Tower slows everything near it; the Storm Tower's lightning hits several monsters.
+func _test_slow_and_storm_towers() -> void:
+	var w := _w()
+	w.tier = 5
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "slow"})
+	w.step()
+	w.monsters.clear()
+	w.auto_waves = false
+	var mine: Array[SimMonster] = []
+	for i in 3:
+		var m := SimMonster.new(100 + i, Vector2i(2 + i, 15), 50, 5000)
+		m.target = Vector2i(3 + i, 15)
+		w.monsters.append(m)
+		mine.append(m)
+	w.step()
+	_check(mine[0].slow_ticks > 0 and mine[0].slow_pct == 45, "the pulse slows the monsters")
+	var p0 := mine[0].progress
+	w.step()
+	_check(mine[0].progress - p0 == 50 * 55 / 100, "slowed monsters walk 45 % slower")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "storm"})
+	w.step()
+	w.step()
+	var hurt := 0
+	for m in w.monsters:
+		if m.hp < 5000:
+			hurt += 1
+	_check(hurt == 3, "chain lightning hits every monster nearby (%d)" % hurt)
+
+
+## Every third wave one monster carries an item and drops it when it dies.
+func _test_monster_drops_item() -> void:
+	_check(SimItems.drop_for_wave(2) != "", "wave 3 has an item to drop")
+	var w := _w()
+	var m := SimMonster.new(500, Vector2i(5, 15), 10, 10)
+	m.drop = "haste"
+	w.monsters.append(m)
+	m.hp = 0
+	w.step()
+	_check(w.ground_items.values().has("haste"), "the item falls to the ground where it died")
+
+
+## A pump next to water fills the pipes joined to it; buildings next to them work faster.
+func _test_water_speeds_up_buildings() -> void:
+	var w := _w(20, 11, [] as Array[Dictionary])
+	w.tier = 4
+	w.grid.set_cell(Vector2i(2, 2), SimGrid.Cell.WATER)
+	var C := SimGrid.Cell
+	_check(not w.can_build(Vector2i(6, 6), C.PUMP), "a pump must stand next to water")
+	_build(w, C.PUMP, Vector2i(3, 2))
+	_build(w, C.PIPE, Vector2i(4, 2))
+	_build(w, C.PIPE, Vector2i(5, 2))
+	_build(w, C.FACTORY, Vector2i(6, 2))
+	w.step()
+	var f := w.buildings[Vector2i(6, 2)] as SimFactory
+	_check(f.watered and w.water.has(Vector2i(5, 2)), "the factory next to the pipe has water")
+	f.inputs[SimBuilding.Item.WOOD] = 10
+	for i in 40:
+		w.step()
+	_check(f.output + (1 if f.progress > 0 else 0) >= 1 and f.progress + f.output * 60 >= 59, "watered, it works 50 % faster")
+	var t3 := _w(20, 11, [] as Array[Dictionary])
+	t3.tier = 3
+	t3.grid.set_cell(Vector2i(2, 2), SimGrid.Cell.WATER)
+	_check(not t3.can_build(Vector2i(3, 2), C.PUMP), "pumps need Town Hall tier 4")
+
+
+func _test_sniper_takes_magic_arrows() -> void:
+	var t := SimTower.new(1, Vector2i(1, 1), 0, "sniper")
+	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(0, 1)) and t.accept(SimBuilding.Item.AETHER_ARROW, Vector2i(0, 1)),
+		"the Sniper Tower takes magic and aether arrows")
+	for i in 10:
+		t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1))
+	_check(t.ammo == SimTower.AMMO_MAX and SimTower.AMMO_MAX == 5, "towers hold five ammo")

@@ -49,8 +49,12 @@ func draw(alpha: float) -> void:
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)
-			if p.magic:
-				_make_magic(node)
+			if p.electric:
+				_make_magic(node, Color(0.55, 0.9, 1.0), 7.0)
+			elif p.magic == 2:
+				_make_magic(node, ItemView.AETHER, 6.0)
+			elif p.magic == 1:
+				_make_magic(node, ItemView.MAGIC, 5.0)
 			add_child(node)
 			_nodes[p.id] = node
 			# It leaves from the weapon on top of the tower and flies in an arc to the target.
@@ -81,19 +85,20 @@ func draw(alpha: float) -> void:
 			_nodes.erase(id)
 
 
-var _magic_mat: StandardMaterial3D
+var _glow_mats := {}  # colour -> material
 
 
-## Magic ammo glows in the mineral's light all the way to the target.
-func _make_magic(node: Node3D) -> void:
-	if _magic_mat == null:
-		_magic_mat = StandardMaterial3D.new()
-		_magic_mat.albedo_color = ItemView.MAGIC
-		_magic_mat.emission_enabled = true
-		_magic_mat.emission = ItemView.MAGIC
-		_magic_mat.emission_energy_multiplier = 5.0
+## Magic, aether and electric shots glow in their light all the way to the target.
+func _make_magic(node: Node3D, col: Color, energy: float) -> void:
+	if not _glow_mats.has(col):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = energy
+		_glow_mats[col] = m
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = _magic_mat
+		(mi as MeshInstance3D).material_override = _glow_mats[col]
 
 
 ## Height where a shot leaves its tower: the catapult arm, the ballista on top.
@@ -128,7 +133,23 @@ func play_events(events: Array[Dictionary]) -> void:
 				var r: float = e.radius / float(SimWorld.UNIT)
 				_burst(at, Color(1.0, 0.45, 0.15) * 5.0, 50, r * 4.0)
 			"hit":
-				_burst(at, Color(1.0, 0.8, 0.4) * 3.0, 6, 1.5)
+				if e.get("electric", false):
+					_burst(at, Color(0.5, 0.9, 1.0) * 5.0, 12, 2.2)
+				else:
+					_burst(at, Color(1.0, 0.8, 0.4) * 3.0, 6, 1.5)
+				if e.get("crit", false):
+					_float_text(at + Vector3(0, 0.7, 0), "CRIT!", Color(1.0, 0.25, 0.35))
+			"zap":
+				_lightning(e.points)
+			"pulse":
+				_pulse(at, e.radius / float(SimWorld.UNIT))
+			"drop":
+				var col := TowerItemView.color_of(e.item)
+				_burst(at + Vector3(0, 0.5, 0), col * 4.0, 60, 3.0)
+				_float_text(at + Vector3(0, 1.2, 0), SimItems.item_name(e.item) + "!", col)
+			"equip":
+				var ecol := TowerItemView.color_of(e.item)
+				_burst(at + Vector3(0, 2.0, 0), ecol * 5.0, 60, 3.0)
 			"leak":
 				_burst(at, Color(1.0, 0.1, 0.1) * 5.0, 30, 2.0)
 				_float_text(at + Vector3(0, 0.8, 0), "−1 ♥", Color(1.0, 0.3, 0.25))
@@ -141,6 +162,69 @@ func play_events(events: Array[Dictionary]) -> void:
 			"level_up":
 				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 40, 2.5)
 				_float_text(at + Vector3(0, 1.8, 0), "LEVEL %d" % e.level, Color(1.0, 0.82, 0.35))
+
+
+var _bolt_mat: StandardMaterial3D
+
+
+## Chain lightning: a jagged bright line through the points, gone in a blink.
+func _lightning(points: Array) -> void:
+	if _bolt_mat == null:
+		_bolt_mat = StandardMaterial3D.new()
+		_bolt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_bolt_mat.albedo_color = Color(0.6, 0.9, 1.0) * 4.0
+	var im := ImmediateMesh.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _bolt_mat)
+	for i in points.size() - 1:
+		var a := Vector2(points[i]) / SimWorld.UNIT
+		var b := Vector2(points[i + 1]) / SimWorld.UNIT
+		var pa := Vector3(a.x, 2.6 if i == 0 else HIT_HEIGHT, a.y)
+		var pb := Vector3(b.x, HIT_HEIGHT, b.y)
+		var prev := pa
+		for k in range(1, 7):  # a zig-zag in six steps
+			var t := k / 6.0
+			var p := pa.lerp(pb, t)
+			if k < 6:
+				p += Vector3(randf_range(-0.15, 0.15), randf_range(-0.12, 0.12), randf_range(-0.15, 0.15))
+			var side := (p - prev).cross(Vector3.UP).normalized() * 0.04 + Vector3(0, 0.04, 0)
+			for v in [prev - side, prev + side, p + side, prev - side, p + side, p - side]:
+				im.surface_add_vertex(v)
+			prev = p
+		_burst(pb, Color(0.5, 0.9, 1.0) * 5.0, 10, 2.0)
+	im.surface_end()
+	add_child(mi)
+	get_tree().create_timer(0.18, false).timeout.connect(mi.queue_free)
+
+
+var _pulse_mesh: TorusMesh
+
+
+## Slow Tower: a pale blue ring that sweeps out to the edge of its range and fades.
+func _pulse(at: Vector3, radius: float) -> void:
+	if _pulse_mesh == null:
+		_pulse_mesh = TorusMesh.new()
+		_pulse_mesh.inner_radius = 0.92
+		_pulse_mesh.outer_radius = 1.0
+		_pulse_mesh.rings = 48
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.5, 0.95, 1.0, 0.7)
+		_pulse_mesh.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = _pulse_mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(at.x, 0.15, at.z)
+	mi.scale = Vector3(0.3, 0.05, 0.3)
+	add_child(mi)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(radius, 0.05, radius), 0.6)
+	tw.tween_property(mi, "transparency", 1.0, 0.6)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 ## Monsters that leave ash instead of blood.

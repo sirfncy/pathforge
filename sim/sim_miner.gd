@@ -28,7 +28,7 @@ func upgrade_cost() -> Dictionary:
 
 func tick(world: SimWorld) -> void:
 	if buffer < BUFFER_MAX:
-		timer += 1
+		timer += work(world)
 		if timer >= interval():
 			timer = 0
 			buffer += 1

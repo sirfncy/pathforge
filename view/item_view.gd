@@ -35,36 +35,33 @@ func setup(world: SimWorld) -> void:
 	var heavy := boulder.duplicate() as SphereMesh
 	heavy.material = _glow(MAGIC, 4.5)
 	_add(SimBuilding.Item.HEAVY_BOULDER, heavy)
-	_add(SimBuilding.Item.TIMBER_FRAME, timber_frame_mesh())
+	_add(SimBuilding.Item.AETHER, aether_mesh())
+	# Aether ammo: a pink-violet light, even brighter than magic.
+	_add(SimBuilding.Item.AETHER_ARROW, _arrow_mesh(_glow(AETHER, 2.5), _glow(AETHER, 8.0)))
+	var aeb := boulder.duplicate() as SphereMesh
+	aeb.material = _glow(AETHER, 5.0)
+	_add(SimBuilding.Item.AETHER_BOULDER, aeb)
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
 const MAGIC_SHAFT := Color(0.55, 0.4, 1.0)   ## the magic arrow's violet shaft
+const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
 
 
-## Timber frame: a square of wooden beams with a stone block set in it, lying flat.
-static func timber_frame_mesh() -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
-	var beam := BoxMesh.new()
-	beam.size = Vector3(0.28, 0.06, 0.06)
-	for z in [-0.11, 0.11]:
-		st.append_from(beam, 0, Transform3D(Basis(), Vector3(0, 0, z)))
-	for x in [-0.11, 0.11]:
-		st.append_from(beam, 0, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(x, 0.02, 0)))
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.58, 0.4, 0.22)
-	st.set_material(wood)
-	st.commit(mesh)
-	st = SurfaceTool.new()
-	var block := BoxMesh.new()
-	block.size = Vector3(0.16, 0.08, 0.16)
-	st.append_from(block, 0, Transform3D())
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.62, 0.61, 0.58)
-	st.set_material(stone)
-	st.commit(mesh)
-	return mesh
+## Aether: a pink-violet crystal, a stretched four-sided spike standing up.
+static func aether_mesh() -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = 0.1
+	m.height = 0.34
+	m.radial_segments = 4
+	m.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = AETHER
+	mat.emission_enabled = true
+	mat.emission = AETHER
+	mat.emission_energy_multiplier = 2.5
+	m.material = mat
+	return m
 
 
 ## An arrow lying along Y: wooden shaft, metal head (tip_mat) and feathers.
@@ -162,7 +159,7 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			var flat: bool = b.item == SimBuilding.Item.STONE or b.item == SimBuilding.Item.TIMBER_FRAME
+			var flat: bool = b.item == SimBuilding.Item.STONE or b.item == SimBuilding.Item.AETHER
 			var sb := Basis(Vector3.UP, heading) if flat \
 				else Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			per_item[b.item].append(Transform3D(sb,
@@ -182,9 +179,9 @@ func draw(alpha: float) -> void:
 			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			if b.item == SimBuilding.Item.STONE:  # a rock lies flat, each one turned its own way
 				basis = Basis(Vector3.UP, heading + (b.id % 7) * 0.9)
-			elif b.item == SimBuilding.Item.TIMBER_FRAME:
+			elif b.item == SimBuilding.Item.AETHER:  # the crystal stands upright
 				basis = Basis(Vector3.UP, heading)
-				p.y -= 0.05
+				p.y += 0.05
 			per_item[b.item].append(Transform3D(basis, p))
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]

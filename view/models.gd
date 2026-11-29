@@ -132,6 +132,30 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-top-a", 1.2)
 			weapon = stack(body, "td/weapon-turret", 1.7, 1.1)
+		"slow":  # a squat stone tower holding a big, softly glowing frost-blue crystal
+			stack(body, "td/tower-round-bottom-b", 0.0)
+			stack(body, "td/tower-round-top-a", 0.6)
+			naturalize(body, STONE, 0.0, 0.7)
+			weapon = _crystal(body, Color(0.45, 0.95, 1.0), 1.45, 0.34, 0.7)
+		"storm":  # a dark spire with a copper rod and a crackling crystal on top
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-b", 0.6)
+			stack(body, "td/tower-round-top-b", 1.2)
+			naturalize(body, STONE, 0.0, 0.45)
+			var rod := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.04
+			cyl.bottom_radius = 0.07
+			cyl.height = 0.7
+			var copper := StandardMaterial3D.new()
+			copper.albedo_color = Color(0.75, 0.45, 0.25)
+			copper.metallic = 0.8
+			copper.roughness = 0.35
+			cyl.material = copper
+			rod.mesh = cyl
+			rod.position = Vector3(0, 2.0, 0)
+			body.add_child(rod)
+			weapon = _crystal(body, Color(0.55, 0.85, 1.0), 2.45, 0.22, 0.5)
 		"tower":  # not specialised yet: the stone body with an empty platform
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
@@ -150,6 +174,26 @@ static func tower(type: String) -> Node3D:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 	root.set_meta("weapon", weapon)
 	return root
+
+
+## A glowing crystal (a stretched four-sided spike) standing at height y.
+static func _crystal(body: Node3D, color: Color, y: float, radius: float, height: float) -> Node3D:
+	var mi := MeshInstance3D.new()
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = height
+	m.radial_segments = 4
+	m.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 1.2
+	m.material = mat
+	mi.mesh = m
+	mi.position = Vector3(0, y + height * 0.5, 0)
+	body.add_child(mi)
+	return mi
 
 
 ## Square stone body; returns the crenellated top.

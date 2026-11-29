@@ -26,12 +26,17 @@ signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
+signal auto_waves_toggled(on: bool)
+signal item_take(where: String, cell: Vector2i)
 
 var _world: SimWorld
 var _thumbs: Thumbnails
 
 # Top bar
 var _next_label: Label
+var _wave_box: PanelContainer  ## next wave, the "Start wave" button and the auto toggle
+var _wave_btn: Button
+var _auto_btn: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
 var _quest_key := ""
@@ -216,17 +221,54 @@ func _build_top_bar() -> void:
 	_quest_panel.add_child(_quest_box)
 
 	# Next wave, centred at the top.
+	# Next wave, the button that starts it and the auto toggle, together at the top.
+	_wave_box = PanelContainer.new()
+	var wsb := UiTheme.panel_box()
+	wsb.content_margin_left = 14
+	wsb.content_margin_right = 8
+	wsb.content_margin_top = 4
+	wsb.content_margin_bottom = 4
+	_wave_box.add_theme_stylebox_override("panel", wsb)
+	_wave_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_wave_box.offset_top = 6
+	_wave_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(_wave_box)
+	var wrow := HBoxContainer.new()
+	wrow.add_theme_constant_override("separation", 12)
+	_wave_box.add_child(wrow)
 	_next_label = Label.new()
-	_next_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_next_label.offset_top = 8
-	_next_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_next_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_next_label.add_theme_font_override("font", UiTheme.title_font())
-	_next_label.add_theme_font_size_override("font_size", 26)
-	_next_label.add_theme_constant_override("outline_size", 8)
+	_next_label.add_theme_font_size_override("font_size", 22)
+	_next_label.add_theme_constant_override("outline_size", 6)
 	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_next_label)
+	wrow.add_child(_next_label)
+	_wave_btn = Button.new()
+	_wave_btn.text = "Start wave"
+	_wave_btn.tooltip_text = "Send the next wave now [N]"
+	_wave_btn.focus_mode = Control.FOCUS_NONE
+	_wave_btn.custom_minimum_size = Vector2(120, 34)
+	_wave_btn.add_theme_font_override("font", UiTheme.title_font())
+	_wave_btn.add_theme_font_size_override("font_size", 17)
+	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:
+		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
+		bsb.set_content_margin_all(4)
+		_wave_btn.add_theme_stylebox_override(st[0], bsb)
+	var off := UiTheme.panel_box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.12), 1)
+	off.set_content_margin_all(4)
+	_wave_btn.add_theme_stylebox_override("disabled", off)
+	_wave_btn.add_theme_color_override("font_color", Color.WHITE)
+	_wave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	_wave_btn.pressed.connect(func(): next_wave_pressed.emit())
+	wrow.add_child(_wave_btn)
+	_auto_btn = CheckButton.new()
+	_auto_btn.text = "Auto"
+	_auto_btn.tooltip_text = "Start every wave by itself, %d s after the previous one" % (SimWaves.WAVE_GAP_TICKS / SimWorld.TICK_RATE)
+	_auto_btn.focus_mode = Control.FOCUS_NONE
+	_auto_btn.add_theme_font_size_override("font_size", 14)
+	_auto_btn.toggled.connect(func(on: bool): auto_waves_toggled.emit(on))
+	wrow.add_child(_auto_btn)
 
 
 ## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
@@ -236,21 +278,31 @@ func _update_quest_panel() -> void:
 		return
 	_quest_panel.visible = true
 	var steps := []  # [text, done]
-	if _world.quest == 0:
-		var n := mini(_world.finished_towers(), SimWorld.TOWERS_FOR_QUEST)
-		steps.append(["Build %d towers: %d / %d" % [SimWorld.TOWERS_FOR_QUEST, n, SimWorld.TOWERS_FOR_QUEST], n >= SimWorld.TOWERS_FOR_QUEST])
-	elif _world.quest == 1:
-		var hall := _world.town_hall()
-		steps.append(["Build a Town Hall", hall != null and hall.construction <= 0])
-	elif _world.quest == 2:
-		var hall := _world.town_hall()
-		var cost: Dictionary = SimTownHall.TIER_COSTS.get(2, {})
-		for item in cost:
-			var have: int = mini(hall.stock(item), cost[item]) if hall != null else 0
-			steps.append(["Deliver %s to the Town Hall: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
-		steps.append(["Upgrade it to Tier 2", _world.tier >= 2])
-	else:
-		steps.append(["Build a Miner on the mineral node", _world.has_mineral_miner()])
+	var q: String = SimWorld.QUESTS[_world.quest]
+	match q:
+		"towers":
+			var n := mini(_world.finished_towers(), SimWorld.TOWERS_FOR_QUEST)
+			steps.append(["Build %d towers: %d / %d" % [SimWorld.TOWERS_FOR_QUEST, n, SimWorld.TOWERS_FOR_QUEST], n >= SimWorld.TOWERS_FOR_QUEST])
+		"town_hall":
+			steps.append(["Build a Town Hall", _world.quest > 1])
+		"tier2", "tier3", "tier4", "tier5":
+			var to := int(q.right(1))
+			var need: int = SimTownHall.TIER_WAVES.get(to, 0)
+			steps.append(["Beat wave %d: %d / %d" % [need, mini(_world.waves_cleared, need), need], _world.waves_cleared >= need])
+			var hall := _world.town_hall()
+			var cost: Dictionary = SimTownHall.TIER_COSTS.get(to, {})
+			for item in cost:
+				var have: int = mini(hall.stock(item), cost[item]) if hall != null else 0
+				steps.append(["Deliver %s to the Town Hall: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
+			steps.append(["Upgrade it to Tier %d" % to, _world.tier >= to])
+		"mineral_miner": steps.append(["Build a Miner on the mineral node", false])
+		"slow_tower": steps.append(["Build a Slow Tower and feed it minerals", false])
+		"item_factory": steps.append(["Build an Item Factory", false])
+		"equip_item": steps.append(["Put an item on a tower (forge one, or take one a monster dropped)", false])
+		"sniper": steps.append(["Build a Sniper Tower", false])
+		"aether_miner": steps.append(["Build a Miner on the aether node", false])
+		"pump": steps.append(["Build a Water Pump next to water", false])
+		"storm_tower": steps.append(["Build a Storm Tower", false])
 	var key := "%d|%s" % [_world.quest, str(steps)]
 	if key == _quest_key:
 		return
@@ -363,7 +415,9 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		if b is SimMiner:
 			key += ":L%d" % b.level
 		if b is SimTower:
-			key += ":%d:%d" % [b.level(), _world.tier]
+			key += ":%d:%d:%s" % [b.level(), _world.tier, b.item]
+		elif b is SimWorkshop:
+			key += ":%s" % b.held
 		elif b is SimTownHall:
 			key += ":%d" % _world.tier
 	if key != _info_key:
@@ -445,10 +499,6 @@ func _fill_info_building(cell: Vector2i) -> void:
 	if badge != "":
 		title_row.add_child(_badge(badge))
 	names.add_child(title_row)
-	var desc := _small(entry.get("desc", ""))
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size.x = 290
-	names.add_child(desc)
 	header.add_child(names)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -500,7 +550,9 @@ func _fill_info_building(cell: Vector2i) -> void:
 			bar.value = bb.construction_total - bb.construction
 			lab.text = "Under construction  ·  %d %%  ·  %.1f s left" % [roundi(100.0 * bar.value / bar.max_value), bb.construction / float(SimWorld.TICK_RATE)]
 		return
-	if b is SimFactory:
+	if b is SimWorkshop:
+		_fill_item_factory(cell)
+	elif b is SimFactory:
 		_fill_factory(cell, b)
 	elif b is SimTower:
 		_fill_tower(b)
@@ -512,6 +564,10 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_town_hall()
 	elif b is SimAcademy:
 		_fill_academy()
+	elif b is SimPipe or b is SimPump:
+		var wet: bool = _world.water.has(cell)
+		_info_box.add_child(_small("Full of water – buildings next to it work 50 % faster." if wet
+			else "Dry – join it to a Water Pump standing next to water.", UiTheme.GOOD if wet else Color(1.0, 0.75, 0.3)))
 	elif b is SimSplitter:
 		var sl := _small("")
 		_info_box.add_child(sl)
@@ -545,6 +601,123 @@ func _fill_info_building(cell: Vector2i) -> void:
 			st.stall = lerpf(st.stall, 1.0 if stuck else 0.0, clampf(dt / 10.0, 0.0, 1.0))
 			flow_l.text = "Flow %.0f items / min  ·  standing still %d %% of the time" % [st.rate, roundi(st.stall * 100.0)]
 			flow_l.add_theme_color_override("font_color", UiTheme.BAD if st.stall > 0.5 else UiTheme.TEXT_DIM)
+
+
+## A tower item's slot: its icon, name and effect, and a button to take it.
+func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	if item == "":
+		row.add_child(_small(empty_text))
+		return row
+	var box := PanelContainer.new()
+	var sb := UiTheme.panel_box(Color(TowerItemView.color_of(item), 0.18), TowerItemView.color_of(item), 1)
+	sb.set_content_margin_all(6)
+	box.add_theme_stylebox_override("panel", sb)
+	var inner := HBoxContainer.new()
+	inner.add_theme_constant_override("separation", 10)
+	inner.add_child(_icon_rect("titem_" + item, 40))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	var name_l := _small(SimItems.item_name(item), UiTheme.TEXT)
+	name_l.add_theme_font_size_override("font_size", 15)
+	v.add_child(name_l)
+	v.add_child(_small(SimItems.ITEMS[item].effect))
+	inner.add_child(v)
+	var take := Button.new()
+	take.text = "Take" if where == "factory" else "Take off"
+	take.focus_mode = Control.FOCUS_NONE
+	take.custom_minimum_size = Vector2(90, 34)
+	take.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	take.tooltip_text = "Pick it up, then click a tower to put it on – or open ground to put it down."
+	take.pressed.connect(func(): item_take.emit(where, cell))
+	inner.add_child(take)
+	box.add_child(inner)
+	row.add_child(box)
+	return row
+
+
+## Item Factory: pick an item to forge; inputs and progress; the finished item to take.
+func _fill_item_factory(cell: Vector2i) -> void:
+	var f := _world.building_at(cell) as SimWorkshop
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for rid in f.recipe_ids():
+		var r: Dictionary = SimRecipes.RECIPES[rid]
+		var need_tier: int = r.get("tier", 1)
+		var btn := Button.new()
+		btn.text = r.name
+		btn.icon = _thumbs.get_icon("titem_" + r.item)
+		btn.add_theme_constant_override("icon_max_width", 24)
+		btn.add_theme_font_size_override("font_size", 13)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(150, 32)
+		btn.toggle_mode = true
+		btn.button_pressed = rid == f.recipe
+		btn.focus_mode = Control.FOCUS_NONE
+		var cost_txt := []
+		for item in r.inputs:
+			cost_txt.append("%d %s" % [r.inputs[item], BuildCatalog.ITEM_NAMES[item].to_lower()])
+		btn.tooltip_text = "%s\n%s\nCosts %s · %d s" % [r.name, SimItems.ITEMS[r.item].effect, ", ".join(cost_txt), r.ticks / SimWorld.TICK_RATE]
+		if need_tier > _world.tier:
+			btn.disabled = true
+			btn.tooltip_text += "\nRequires Town Hall Tier %d." % need_tier
+		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
+		grid.add_child(btn)
+	_info_box.add_child(grid)
+	var slot := _item_slot("factory", cell, f.held, "")
+	_info_box.add_child(slot)
+	if f.recipe == "":
+		_info_box.add_child(_small("Choose an item to forge – until then the factory takes nothing.", Color(1.0, 0.75, 0.3)))
+		return
+	var r: Dictionary = f.get_recipe()
+	var flow := HBoxContainer.new()
+	flow.add_theme_constant_override("separation", 8)
+	var in_cards := {}
+	var in_col := HBoxContainer.new()
+	for item in r.inputs:
+		var card := _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], "0", "of %d" % r.inputs[item])
+		card.root.custom_minimum_size.x = 96
+		in_cards[item] = card
+		in_col.add_child(card.root)
+	flow.add_child(_framed(in_col, "INPUT"))
+	flow.add_child(_flow_arrow())
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var status := _small("")
+	mid.add_child(status)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(150, 12)
+	bar.show_percentage = false
+	bar.max_value = r.ticks
+	mid.add_child(bar)
+	flow.add_child(mid)
+	_info_box.add_child(flow)
+	var shown_held := f.held
+	_info_refresh = func(_h: String) -> void:
+		var fac := _world.building_at(cell) as SimWorkshop
+		if fac == null:
+			return
+		if fac.held != shown_held:
+			return  # the panel is rebuilt (the key includes the held item)
+		var missing := false
+		for item in in_cards:
+			var have := mini(fac.stock(item), r.inputs[item])
+			in_cards[item].big.text = str(have)
+			in_cards[item].big.add_theme_color_override("font_color", UiTheme.GOOD if have >= r.inputs[item] else UiTheme.TEXT)
+			missing = missing or have < r.inputs[item]
+		bar.value = fac.progress
+		if fac.held != "":
+			status.text = "Done – take the item"
+			status.add_theme_color_override("font_color", UiTheme.GOOD)
+		elif missing:
+			status.text = "Waiting for resources"
+			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
+		else:
+			status.text = "Forging · %d s left%s" % [ceili((r.ticks - fac.progress) / float(SimWorld.TICK_RATE) / (1.5 if fac.watered else 1.0)), "  ·  watered" if fac.watered else ""]
+			status.add_theme_color_override("font_color", UiTheme.GOOD)
 
 
 ## Factory like in Satisfactory: recipe choice on top, inputs on the left, product on the right.
@@ -768,6 +941,7 @@ func _fill_tower(t: SimTower) -> void:
 	_info_box.add_child(lvl_row)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
+	_info_box.add_child(_item_slot("tower", cell, t.item, "No item. Forge one in an Item Factory, or pick up one a monster dropped."))
 
 	# Upgrade paths, paid with minerals from the storehouses.
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
@@ -798,7 +972,12 @@ func _fill_tower(t: SimTower) -> void:
 		mid.update.call(word, wcol, tw.cooldown_ticks - tw.cooldown if firing else 0, tst.prod)
 		dmg_card.big.text = "%.0f" % tw.dps()
 		var lv_bonus := "  ·  +%d %% (level)" % (SimTower.LEVEL_DAMAGE_PCT * (tw.level() - 1)) if tw.level() > 1 else ""
-		dmg_card.extra.text = "%d kills%s%s" % [tw.kills, lv_bonus, ("  ·  %d %s" % [tw.special_ammo, BuildCatalog.ITEM_NAMES[tw.special_item()].to_lower()]) if tw.special_ammo > 0 else ""]
+		var extra_ammo := ""
+		if tw.aether_ammo > 0:
+			extra_ammo = "  ·  %d %s" % [tw.aether_ammo, BuildCatalog.ITEM_NAMES[tw.aether_item()].to_lower()]
+		elif tw.special_ammo > 0:
+			extra_ammo = "  ·  %d %s" % [tw.special_ammo, BuildCatalog.ITEM_NAMES[tw.special_item()].to_lower()]
+		dmg_card.extra.text = "%d kills%s%s" % [tw.kills, lv_bonus, extra_ammo]
 		var lv := tw.level()
 		var lo := SimTower.kills_for_level(lv)
 		var hi := SimTower.kills_for_level(lv + 1)
@@ -1001,7 +1180,7 @@ func _style_tree_node(b: Button, state: String) -> void:
 func _fill_town_hall() -> void:
 	var next := _world.tier + 1
 	if _world.tier >= SimTownHall.MAX_TIER:
-		_info_box.add_child(_small("Highest tier reached. More tiers are coming.", UiTheme.TEXT))
+		_info_box.add_child(_small("Highest tier reached – everything is unlocked.", UiTheme.TEXT))
 		return
 	var cost := _world.next_tier_cost()
 	# Like the factory: what has to be delivered on the left, what the next tier gives on the right.
@@ -1062,6 +1241,10 @@ func _fill_town_hall() -> void:
 	btn.add_theme_color_override("font_disabled_color", UiTheme.TEXT_DIM)
 	btn.tooltip_text = "Run belts with the resources into any side of the Town Hall."
 	btn.pressed.connect(func(): tier_up_pressed.emit())
+	var need_wave := _world.tier_wave_needed()
+	var wave_l := _small("")
+	if need_wave > 0:
+		_info_box.add_child(wave_l)
 	_info_box.add_child(btn)
 	_info_refresh = func(_h: String) -> void:
 		var hall := _world.town_hall()
@@ -1072,16 +1255,23 @@ func _fill_town_hall() -> void:
 			var big: Label = cards[item].big
 			big.text = str(have)
 			big.add_theme_color_override("font_color", UiTheme.GOOD if have >= cost[item] else UiTheme.TEXT)
-		btn.disabled = not hall.can_pay(cost) or hall.construction > 0
+		var waved := _world.waves_cleared >= need_wave
+		wave_l.text = ("✓ Wave %d beaten" if waved else "Beat wave %d first (%d / %d)") % ([need_wave] if waved else [need_wave, _world.waves_cleared, need_wave])
+		wave_l.add_theme_color_override("font_color", UiTheme.GOOD if waved else Color(1.0, 0.75, 0.3))
+		btn.disabled = not hall.can_pay(cost) or hall.construction > 0 or not waved
 
 
 ## What each Town Hall unlock looks like in the panel: icon and short name.
 const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
-	"The Advanced Ammo Factory": "armory", "The Factory": "workshop", "The War Academy": "academy",
-	"Belt bridges": "bridge", "The Sniper Tower": "sniper"}
+	"The Slow Tower": "slow", "The Advanced Ammo Factory": "armory", "The Item Factory": "workshop", "The War Academy": "academy",
+	"Belt bridges": "bridge", "The Sniper Tower": "sniper", "Mines on the aether node": "item_aether",
+	"Aether ammo": "item_aether_arrow", "Aether items": "titem_crit", "Water pumps and pipes": "pump",
+	"The Storm Tower": "storm", "The Storm Shiv": "titem_storm"}
 const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Advanced Ammo Factory": "Adv. Ammo Factory", "The Factory": "Factory", "The War Academy": "War Academy",
-	"Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower"}
+	"The Slow Tower": "Slow Tower", "The Advanced Ammo Factory": "Adv. Ammo Factory", "The Item Factory": "Item Factory",
+	"The War Academy": "War Academy", "Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower",
+	"Mines on the aether node": "Aether mining", "Aether ammo": "Aether ammo", "Aether items": "Aether items",
+	"Water pumps and pipes": "Water", "The Storm Tower": "Storm Tower", "The Storm Shiv": "Storm Shiv"}
 
 
 ## A small accent tag (LEVEL 2, TIER 1) shown beside a panel title.
@@ -1904,20 +2094,24 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_update_new_badges()
 	var started := _world.waves_started()
 	var next := _world.ticks_to_next_wave()
-	_next_label.visible = _world.result == SimWorld.Result.PLAYING
+	_wave_box.visible = _world.result == SimWorld.Result.PLAYING
 	_update_quest_panel()
 	var played := _world.tick / SimWorld.TICK_RATE
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
-	if _world.quests and _world.waves_begin_tick < 0:
-		_next_label.visible = false  # the quest panel says what calls the monsters
-	elif next >= 0:
+	_auto_btn.set_pressed_no_signal(_world.auto_waves)
+	_wave_btn.visible = started < _world.waves.size()
+	if started >= _world.waves.size():
+		_next_label.text = "Final wave"
+	elif next < 0:
+		var wv0: Dictionary = _world.waves[started]
+		_next_label.text = "Wave %d: %s" % [started + 1, wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"]
+		_next_label.add_theme_color_override("font_color", Color.WHITE)
+	else:
 		var secs := ceili(next / float(SimWorld.TICK_RATE))
 		var wv: Dictionary = _world.waves[started]
 		var who: String = wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
 		_next_label.text = "Wave %d: %s in %s" % [started + 1, who, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
 		_next_label.add_theme_color_override("font_color", Color.WHITE)
-	else:
-		_next_label.text = "Final wave"
 	(_top_lives[1] as Label).text = str(_world.lives)
 	(_top_lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)
@@ -1931,6 +2125,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 			_mode_label.text = "Building: %s" % e.get("name", "")
 		"demolish":
 			_mode_label.text = "Demolish mode"
+		"carry":
+			_mode_label.text = "Carrying %s – click a tower to put it on, or open ground to put it down. Right-click to cancel." % SimItems.item_name(state.get("carry_item", ""))
 		_:
 			_mode_label.text = ""
 
@@ -1956,7 +2152,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var be := BuildCatalog.by_id(id)
 		var can: bool = _world.can_afford(be.kind, be.tower) \
 			and not (be.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
-			and not (be.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.BRIDGE] and _world.tier < 2)
+			and be.get("tier", 1) <= _world.tier
 		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
 			hb.add_theme_stylebox_override("normal", _selected_box())

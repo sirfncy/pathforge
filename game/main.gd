@@ -57,7 +57,8 @@ func _ready() -> void:
 		world = SimWorld.new(40, 30)
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
-		world.quests = true  # the quests lead the game; the first one calls the monsters
+		world.quests = true  # the quests lead the game
+		world.auto_waves = false  # the player starts each wave (or turns on Auto)
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
@@ -77,6 +78,9 @@ func _ready() -> void:
 	_item_view = ItemView.new()
 	add_child(_item_view)
 	_item_view.setup(world)
+	var charms := TowerItemView.new()
+	add_child(charms)
+	charms.setup(world)
 	_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
 
 	_audio = GameAudio.new()
@@ -187,8 +191,15 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.auto_waves_toggled.connect(func(on: bool):
+		world.queue_command({"type": "auto_waves", "on": on})
+		_audio.play("click"))
+	_hud.item_take.connect(_start_carry)
 	_hud.tier_up_pressed.connect(func():
 		var hall := world.town_hall()
+		if world.waves_cleared < world.tier_wave_needed():
+			_hud.show_toast("Beat wave %d first." % world.tier_wave_needed())
+			return
 		if hall == null or not hall.can_pay(world.next_tier_cost()):
 			_hud.show_toast("Deliver the resources to the Town Hall first.")
 			return
@@ -270,9 +281,26 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.ACADEMY, "cell": Vector2i(16, 14), "dir": 0})
 	world.queue_command({"type": "build", "kind": C.ARMORY, "cell": Vector2i(16, 18), "dir": 0})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(16, 18), "recipe": "fire_arrows"})
+	# Late-game things: a Slow and a Storm Tower, an Item Factory, water from a pond.
+	world.tier = 5
+	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 20), "tower": "slow"})
+	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
+	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
+	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
+		world.grid.set_cell(wc, C.WATER)
+	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4)})
+	for pc in [Vector2i(28, 4), Vector2i(27, 4), Vector2i(27, 5)]:
+		world.queue_command({"type": "build", "kind": C.PIPE, "cell": pc})
 	world.instant_build = true  # the demo starts finished; what the player builds takes time
 	world.step()
 	world.instant_build = false
+	for ic in [[Vector2i(8, 11), "storm"], [Vector2i(10, 10), "power"], [Vector2i(7, 10), "haste"], [Vector2i(16, 21), "wisdom"]]:
+		var tw := world.buildings.get(ic[0]) as SimTower
+		if tw != null:
+			tw.item = ic[1]
+			tw.recompute()
+	world.ground_items[Vector2i(23, 8)] = "crit"
+	world.ground_items[Vector2i(25, 9)] = "bounce"
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
@@ -484,7 +512,7 @@ func _process(delta: float) -> void:
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
 	_hud.refresh({
-		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode,
+		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode, "carry_item": _carry.get("item", ""),
 		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
 		"hover_text": _hover_info(),
 	}, delta)
@@ -523,7 +551,13 @@ func _hover_info() -> String:
 		return "%s – click for details." % BuildCatalog.info(id).name
 	match world.grid.get_cell(c):
 		SimGrid.Cell.ROCK, SimGrid.Cell.WATER: return ""
+	if world.ground_items.has(c):
+		var gi: String = world.ground_items[c]
+		return "%s – %s. Click to pick it up." % [SimItems.item_name(gi), SimItems.ITEMS[gi].effect]
 	match world.grid.get_resource(c):
+		SimGrid.Ore.AETHER:
+			return "Aether – mining it requires Town Hall Tier 4." if world.tier < 4 \
+				else "Aether – mine it for aether ammo, aether items and Tier 5."
 		SimGrid.Ore.MINERAL:
 			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
 				else "Minerals – mining them requires Town Hall Tier 2."
@@ -536,6 +570,8 @@ func _hover_info() -> String:
 
 func _set_mode(mode: String) -> void:
 	_mode = mode
+	if mode != "carry":
+		_carry = {}
 	if mode != "build":
 		_build_id = ""
 		_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
@@ -606,8 +642,42 @@ func _quit_to_title() -> void:
 
 
 func _call_next_wave() -> void:
-	if world.ticks_to_next_wave() >= 0:
+	if world.waves_started() < world.waves.size():
 		world.queue_command({"type": "next_wave_now"})
+		_audio.play("click")
+
+
+## Carrying a tower item: the next click puts it on a tower or down on open ground.
+var _carry := {}  # {"from": "tower"/"factory"/"ground", "cell": Vector2i, "item": String}
+
+
+func _start_carry(where: String, cell: Vector2i) -> void:
+	var item := world.item_at(where, cell)
+	if item == "":
+		return
+	_set_mode("carry")
+	_carry = {"from": where, "cell": cell, "item": item}
+	_select(null)
+	_audio.play("click")
+
+
+func _drop_carry(c: Vector2i) -> void:
+	var t := world.building_at(c) as SimTower
+	if t != null:
+		if t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
+			_hud.show_toast("That tower isn't ready for an item yet.")
+			_audio.play("error")
+			return
+		world.queue_command({"type": "move_item", "from": _carry.from, "from_cell": _carry.cell, "to": "tower", "to_cell": t.cell})
+		_hud.show_toast("%s put on the %s" % [SimItems.item_name(_carry.item), SimTowerTypes.TYPES[t.type].name], false)
+	elif world.can_drop_item_at(c):
+		world.queue_command({"type": "move_item", "from": _carry.from, "from_cell": _carry.cell, "to": "ground", "to_cell": c})
+	else:
+		_hud.show_toast("Put it on a tower, or down on open ground.")
+		_audio.play("error")
+		return
+	_audio.play("build")
+	_set_mode("none")
 
 
 func _toggle_pause() -> void:
@@ -670,6 +740,14 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Harvesters only work on wood – use a mine here."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.MINERAL and world.tier < 2:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
+	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.AETHER and world.tier < 4:
+		reason = "Mining aether requires Tier 4 – upgrade your Town Hall."
+	elif world.ground_items.has(c):
+		reason = "An item lies here – pick it up first."
+	elif e.get("tier", 1) > world.tier:
+		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, e.tier]
+	elif e.kind == SimGrid.Cell.PUMP and not world._next_to_water(c):
+		reason = "A Water Pump must stand next to water."
 	elif e.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP] and world.tier < 2:
 		reason = "%s requires Tier 2 – upgrade your Town Hall." % e.name
 	elif e.kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(e.tower, {}).get("tier", 1) > world.tier:
@@ -757,6 +835,9 @@ func _drag_to(c: Vector2i) -> void:
 				_drag_cells[nxt] = "bridge"
 				head = nxt
 				continue
+			var across := world.buildings.get(nxt) as SimBelt
+			if across != null and across.dir % 2 != dir % 2 and world.tier < 2:
+				_hud.show_toast("Crossing a belt needs a Belt Bridge – Tier 2.")
 		var place_dir := dir
 		if _build_id == "belt":
 			var into := _auto_belt_dir(nxt, head, false)  # end next to a tower/factory: point into it
@@ -1059,7 +1140,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_cancel()
 	elif event is InputEventMouseMotion and _dragging and _hover_cell != null:
-		if _mode == "demolish" or _build_id in ["belt", "fence"]:
+		if _mode == "demolish" or _build_id in ["belt", "fence", "pipe"]:
 			_drag_to(_hover_cell)
 
 
@@ -1085,7 +1166,12 @@ func _on_left_click() -> void:
 			_demolish(c)
 			_dragging = true
 			_drag_last = c
+		"carry":
+			_drop_carry(c)
 		_:
+			if world.ground_items.has(c):
+				_start_carry("ground", c)  # pick up an item lying here
+				return
 			if world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)
 				_audio.play("click")

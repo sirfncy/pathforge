@@ -16,6 +16,9 @@ var hp: int
 var max_hp: int
 var pos: Vector2i        ## current position, in units
 var prev_pos: Vector2i   ## position last tick, for smooth rendering
+var slow_ticks: int = 0  ## ticks left of a Slow Tower's pulse ...
+var slow_pct: int = 0    ## ... and how much slower it walks meanwhile
+var drop := ""           ## tower item it drops when it dies (SimItems), "" = none
 
 
 func _init(p_id: int, cell: Vector2i, p_speed: int, p_hp: int = 100) -> void:

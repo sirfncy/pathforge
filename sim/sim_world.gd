@@ -42,8 +42,16 @@ var projectiles: Array[SimProjectile] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
 var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
-## How many ticks the player has moved the wave schedule forward with "Next wave now".
-var wave_advance: int = 0
+## Ticks at which each wave started, in order (waves_started() is its size).
+var wave_starts: Array[int] = []
+## Waves start on their own (a gap after the previous one), or only when the player calls them.
+var auto_waves := true
+## Waves beaten in a row from the first: every monster spawned and none left on the map.
+var waves_cleared: int = 0
+## Tower items lying on the ground, cell -> item id (SimItems).
+var ground_items := {}
+## Cells of pipes and pumps that carry water (see _recompute_water).
+var water := {}
 ## Tick when the first wave starts, or -1 while still in the calm build phase.
 ## Set when 3 minutes are up, or earlier when the player has built enough (see _check_start).
 var waves_begin_tick: int = -1
@@ -89,6 +97,7 @@ func _place_default_nodes() -> void:
 	for frac in [Vector2(0.15, 0.75), Vector2(0.45, 0.1), Vector2(0.6, 0.4), Vector2(0.75, 0.7)]:
 		_place_node(frac, SimGrid.Ore.STONE)
 	_place_node(Vector2(0.55, 0.1), SimGrid.Ore.MINERAL)
+	_place_node(Vector2(0.85, 0.12), SimGrid.Ore.AETHER)  # mined from Town Hall tier 4
 
 
 func _place_node(frac: Vector2, ore: int) -> void:
@@ -105,6 +114,7 @@ static func ore_item(ore: int) -> int:
 	match ore:
 		SimGrid.Ore.WOOD: return SimBuilding.Item.WOOD
 		SimGrid.Ore.STONE: return SimBuilding.Item.STONE
+		SimGrid.Ore.AETHER: return SimBuilding.Item.AETHER
 	return SimBuilding.Item.MINERAL
 
 
@@ -134,9 +144,14 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
 		SimGrid.Cell.BRIDGE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
+		SimGrid.Cell.PUMP: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.MINERAL: 5}
+		SimGrid.Cell.PIPE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.TOWER:
-			return {SimBuilding.Item.STONE: 3} if SimTowerTypes.TYPES.get(tower_type, {}).get("base", "") == "splash" \
-				else {SimBuilding.Item.WOOD: 3}
+			match SimTowerTypes.TYPES.get(tower_type, {}).get("base", ""):
+				"splash": return {SimBuilding.Item.STONE: 3}
+				"slow": return {SimBuilding.Item.STONE: 5, SimBuilding.Item.MINERAL: 5}
+				"storm": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
+			return {SimBuilding.Item.WOOD: 3}
 	return {}
 
 
@@ -150,7 +165,7 @@ func upgrade_cost(to_type: String) -> Dictionary:
 ## Large buildings: every tile must be free and off nodes, and the path must stay open.
 func _can_build_area(cells: Array[Vector2i]) -> bool:
 	for f in cells:
-		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY \
+		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY or ground_items.has(f) \
 				or grid.get_resource(f) != SimGrid.Ore.NONE or f == spawn_cell or f == exit_cell:
 			return false
 		for m in monsters:
@@ -265,6 +280,8 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.HARVESTER if b is SimHarvester else SimGrid.Cell.MINER))
 		if b.level >= 2:
 			_add_cost(refund, b.upgrade_cost())
+	elif b is SimPump or b is SimPipe:
+		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
 	elif b is SimWorkshop:
 		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
 	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse):
@@ -320,15 +337,22 @@ func step() -> void:
 		_move_projectiles()
 		_fire_towers()
 		_remove_dead()
+		_update_cleared()
 		_check_result()
 	tick += 1
 
 
-func wave_start_tick(i: int) -> int:
-	if waves_begin_tick < 0 and quests:
-		return 1 << 40  # not called yet: waiting for the first quest
-	var base := waves_begin_tick if waves_begin_tick >= 0 else prep_ticks
-	return base + i * wave_gap_ticks - wave_advance
+## Tick when the next wave starts by itself, or -1: waves are called by hand (auto_waves
+## off), the first wave has not been called yet, or every wave has started.
+func next_wave_due() -> int:
+	var n := wave_starts.size()
+	if n >= waves.size() or not auto_waves:
+		return -1
+	if n > 0:
+		return wave_starts[n - 1] + wave_gap_ticks
+	if waves_begin_tick >= 0:
+		return waves_begin_tick
+	return -1 if quests else prep_ticks
 
 
 ## Ticks left of the "5, 4, 3, 2, 1" countdown before the first wave, or -1 when not counting.
@@ -340,23 +364,62 @@ func countdown_ticks() -> int:
 
 ## Starts the countdown to the first wave once the build phase is over:
 ## after prep_ticks at the latest, or when enough fences/belts are built or a tower has ammo.
-## A real game is led by quests (off in bare worlds: tests, the balance bot):
-##   0: have TOWERS_FOR_QUEST finished towers – done, the monsters come a minute later;
-##   1: build the Town Hall;
-##   2: deliver its tier 2 cost and upgrade it – it only takes deliveries once the monsters are here;
-##   3: build a miner on the mineral node;
-##   4: all done.
+## A real game is led by quests (off in bare worlds: tests, the balance bot); see QUESTS.
 var quests := false
 var quest := 0
-const QUEST_COUNT := 4
+## The quest line, in order; _quest_done says when each is complete.
+const QUESTS: Array[String] = ["towers", "town_hall", "tier2", "mineral_miner", "slow_tower", "item_factory",
+	"equip_item", "tier3", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]
+const QUEST_COUNT := 14
 const MAX_WALLS := 40  ## walls standing at the same time, until the monsters have been called
 const TOWERS_FOR_QUEST := 3  ## finished towers that complete the first quest
 
 
 func has_mineral_miner() -> bool:
+	return has_miner_of(SimBuilding.Item.MINERAL)
+
+
+func has_miner_of(item: int) -> bool:
 	for b in buildings.values():
-		if b is SimMiner and not (b is SimHarvester) and b.item == SimBuilding.Item.MINERAL and b.construction <= 0:
+		if b is SimMiner and not (b is SimHarvester) and b.item == item and b.construction <= 0:
 			return true
+	return false
+
+
+func has_tower(type: String) -> bool:
+	for t in towers:
+		if t.type == type and t.construction <= 0:
+			return true
+	return false
+
+
+func has_finished(cls: Variant) -> bool:
+	for b in buildings.values():
+		if is_instance_of(b, cls) and b.construction <= 0:
+			return true
+	return false
+
+
+func _quest_done(q: int) -> bool:
+	match QUESTS[q] if q < QUESTS.size() else "":
+		"towers": return finished_towers() >= TOWERS_FOR_QUEST
+		"town_hall": return town_hall() != null and town_hall().construction <= 0
+		"tier2": return tier >= 2
+		"mineral_miner": return has_mineral_miner()
+		"slow_tower": return has_tower("slow")
+		"item_factory": return has_finished(SimWorkshop)
+		"equip_item":
+			for t in towers:
+				if t.item != "":
+					return true
+			return false
+		"tier3": return tier >= 3
+		"sniper": return has_tower("sniper")
+		"tier4": return tier >= 4
+		"aether_miner": return has_miner_of(SimBuilding.Item.AETHER)
+		"pump": return has_finished(SimPump)
+		"tier5": return tier >= 5
+		"storm_tower": return has_tower("storm")
 	return false
 
 
@@ -376,20 +439,12 @@ func finished_towers() -> int:
 func _update_quests() -> void:
 	if not quests:
 		return
-	if quest == 0 and finished_towers() >= TOWERS_FOR_QUEST:
-		quest = 1
-		waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
-		events.append({"type": "quest_done", "quest": 0})
-		events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "quest"})
-	elif quest == 1 and town_hall() != null and town_hall().construction <= 0:
-		quest = 2
-		events.append({"type": "quest_done", "quest": 1})
-	elif quest == 2 and tier >= 2:
-		quest = 3
-		events.append({"type": "quest_done", "quest": 2})
-	elif quest == 3 and has_mineral_miner():
-		quest = 4
-		events.append({"type": "quest_done", "quest": 3})
+	if quest < QUEST_COUNT and _quest_done(quest):
+		events.append({"type": "quest_done", "quest": quest})
+		if quest == 0 and auto_waves and waves_begin_tick < 0:
+			waves_begin_tick = tick + SimWaves.START_COUNTDOWN_TICKS
+			events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "quest"})
+		quest += 1
 	# The Town Hall takes deliveries for its next tier only once the monsters have come.
 	var hall := town_hall()
 	if hall != null:
@@ -436,17 +491,45 @@ func _check_start() -> void:
 
 ## Number of waves that have started (0 during the build time before the first wave).
 func waves_started() -> int:
-	if waves_begin_tick < 0 or tick < waves_begin_tick - wave_advance:
-		return 0
-	return mini(waves.size(), (tick - waves_begin_tick + wave_advance) / wave_gap_ticks + 1)
+	return wave_starts.size()
 
 
-## Ticks left until the next wave starts, or -1 if all have started.
+## Ticks left until the next wave starts by itself, or -1 (see next_wave_due).
 func ticks_to_next_wave() -> int:
-	var n := waves_started()
-	if n >= waves.size():
-		return -1
-	return wave_start_tick(n) - tick
+	var due := next_wave_due()
+	return due - tick if due >= 0 else -1
+
+
+## Starts the next wave now (the player's "Start wave" button).
+func _start_next_wave() -> void:
+	if wave_starts.size() >= waves.size():
+		return
+	if waves_begin_tick < 0 or tick < waves_begin_tick:
+		waves_begin_tick = tick  # skip the rest of the build phase / countdown
+	wave_starts.append(tick)
+
+
+## Has wave i been beaten: all its monsters spawned and none of them left alive?
+func _wave_done(i: int) -> bool:
+	if i >= wave_starts.size():
+		return false
+	var w: Dictionary = waves[i]
+	if tick - wave_starts[i] <= (w.count - 1) * w.interval:
+		return false
+	for m in monsters:
+		if m.wave == i:
+			return false
+	return true
+
+
+func _update_cleared() -> void:
+	while _wave_done(waves_cleared):
+		waves_cleared += 1
+
+
+## Quest games: the wave that must be beaten before the next tier (0 = none).
+func tier_wave_needed() -> int:
+	return SimTownHall.TIER_WAVES.get(tier + 1, 0) if quests else 0
 
 
 func total_monsters() -> int:
@@ -462,6 +545,8 @@ func total_monsters() -> int:
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
 	if kind == SimGrid.Cell.FENCE and wall_cap_reached():
 		return false
+	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
+		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
 		var under: SimBuilding = buildings.get(c)
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
@@ -482,12 +567,18 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false
 	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.MINERAL and tier < 2:
 		return false  # mining minerals needs Town Hall tier 2
+	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.AETHER and tier < 4:
+		return false  # mining aether needs Town Hall tier 4
+	if (kind == SimGrid.Cell.PUMP or kind == SimGrid.Cell.PIPE) and tier < 4:
+		return false  # water needs Town Hall tier 4
+	if kind == SimGrid.Cell.PUMP and not _next_to_water(c):
+		return false
 	if kind == SimGrid.Cell.TOWN_HALL and has_town_hall():
 		return false  # only one Town Hall
 	if c == spawn_cell or c == exit_cell:
 		return false
-	if kind == SimGrid.Cell.BELT:
-		return true  # monsters walk over belts: they never block the path
+	if kind == SimGrid.Cell.BELT or kind == SimGrid.Cell.PIPE:
+		return true  # monsters walk over belts and pipes: they never block the path
 	for m in monsters:
 		if c in m.blocked_cells():
 			return false
@@ -508,13 +599,14 @@ func _apply(cmd: Dictionary) -> void:
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
 		"next_wave_now":
-			# The next wave starts this tick; all later waves move by the same amount.
-			if waves_begin_tick < 0 or tick < waves_begin_tick:
-				waves_begin_tick = tick  # skip the rest of the build phase / countdown
-			else:
-				var n := waves_started()
-				if n < waves.size():
-					wave_advance += wave_start_tick(n) - tick
+			_start_next_wave()
+		"auto_waves":
+			auto_waves = cmd.get("on", true)
+			if auto_waves and waves_begin_tick < 0 and wave_starts.is_empty():
+				waves_begin_tick = tick + SimWaves.COUNTDOWN_TICKS  # "5, 4, 3, 2, 1", then the first wave
+				events.append({"type": "countdown", "begin": waves_begin_tick, "reason": "auto"})
+		"move_item":
+			_move_item(cmd.from, cmd.from_cell, cmd.to, cmd.to_cell)
 		"upgrade":
 			var ut: SimBuilding = buildings.get(cmd.cell)
 			if ut is SimTower and cmd.to in SimTowerTypes.TYPES[ut.type].get("upgrades", []) \
@@ -549,7 +641,8 @@ func _apply(cmd: Dictionary) -> void:
 		"tier_up":
 			var tc := next_tier_cost()
 			var hall := town_hall()
-			if hall != null and hall.construction <= 0 and tier < SimTownHall.MAX_TIER and not tc.is_empty() and hall.can_pay(tc):
+			if hall != null and hall.construction <= 0 and tier < SimTownHall.MAX_TIER and not tc.is_empty() and hall.can_pay(tc) \
+					and waves_cleared >= tier_wave_needed():
 				hall.pay(tc)  # paid from what has been delivered to the hall
 				tier += 1
 				hall.wants = next_tier_cost()  # nothing more to deliver until there is a next tier
@@ -571,7 +664,7 @@ func _apply(cmd: Dictionary) -> void:
 				rb.dir = new_dir
 		"set_recipe":
 			var f: SimBuilding = buildings.get(cmd.cell)
-			if f is SimFactory:
+			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
 				f.set_recipe(cmd.recipe)
 		"place_fence":
 			_build(cmd.cell, SimGrid.Cell.FENCE)
@@ -585,6 +678,8 @@ func _apply(cmd: Dictionary) -> void:
 				return
 			_refund_building(c)
 			var big := building_at(c) if grid.in_bounds(c) else null
+			# A tower's item, or one waiting in an Item Factory, falls to the ground.
+			var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
 			if big != null and big.footprint().size() > 1:
 				for f in big.footprint():
 					grid.set_cell(f, SimGrid.Cell.EMPTY)
@@ -597,6 +692,8 @@ func _apply(cmd: Dictionary) -> void:
 				buildings.erase(c)
 				grid.set_cell(c, SimGrid.Cell.EMPTY)
 				_recompute_flow()
+			if dropped != "":
+				place_ground_item(big.cell, dropped)
 		_:
 			push_warning("Unknown command: %s" % cmd)
 
@@ -677,6 +774,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimWorkshop.new(_new_id(), c, dir)
 		SimGrid.Cell.ACADEMY:
 			b = SimAcademy.new(_new_id(), c, dir)
+		SimGrid.Cell.PUMP:
+			b = SimPump.new(_new_id(), c, dir)
+		SimGrid.Cell.PIPE:
+			b = SimPipe.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
 		for f in b.footprint():
@@ -692,6 +793,8 @@ func _tick_buildings() -> void:
 			b.construction -= 1
 			if b.construction == 0:
 				events.append({"type": "built", "pos": cell_center(b.cell)})
+				if b is SimPump or b is SimPipe:
+					_recompute_water()
 			continue
 		b.tick(self)
 	for br in bridges.values():
@@ -731,18 +834,126 @@ func _new_id() -> int:
 func _recompute_flow() -> void:
 	flow.compute(grid, exit_cell)
 	path_version += 1
+	_recompute_water()
+
+
+func _next_to_water(c: Vector2i) -> bool:
+	for d in SimBuilding.DIRS:
+		if grid.get_cell(c + d) == SimGrid.Cell.WATER:
+			return true
+	return false
+
+
+## Water flows from every finished pump through the finished pipes joined to it. Buildings
+## next to a pipe or pump with water work 50 % faster (SimBuilding.watered).
+func _recompute_water() -> void:
+	water = {}
+	var todo: Array[Vector2i] = []
+	for b in buildings.values():
+		if b is SimPump and b.construction <= 0:
+			water[b.cell] = true
+			todo.append(b.cell)
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for d in SimBuilding.DIRS:
+			var n: Vector2i = c + d
+			var nb: SimBuilding = buildings.get(n)
+			if not water.has(n) and nb is SimPipe and nb.construction <= 0:
+				water[n] = true
+				todo.append(n)
+	for b in buildings.values():
+		var wet := false
+		if not (b is SimPipe or b is SimPump):
+			for f in b.footprint():
+				for d in SimBuilding.DIRS:
+					if water.has(f + d):
+						wet = true
+		b.watered = wet
+
+
+## Where an item lies, by kind of holder: "tower", "factory" (an Item Factory) or "ground".
+func item_at(where: String, c: Vector2i) -> String:
+	match where:
+		"tower":
+			var t := buildings.get(c) as SimTower
+			return t.item if t != null else ""
+		"factory":
+			var f := building_at(c) as SimWorkshop
+			return f.held if f != null else ""
+		"ground":
+			return ground_items.get(c, "")
+	return ""
+
+
+func _put_item(where: String, c: Vector2i, item: String) -> void:
+	match where:
+		"tower":
+			var t := buildings.get(c) as SimTower
+			t.item = item
+			t.recompute()
+		"factory":
+			(building_at(c) as SimWorkshop).held = item
+		"ground":
+			if item == "":
+				ground_items.erase(c)
+			else:
+				ground_items[c] = item
+
+
+## Can an item be put down here? Only on open ground with nothing else lying there.
+func can_drop_item_at(c: Vector2i) -> bool:
+	return grid.in_bounds(c) and grid.get_cell(c) == SimGrid.Cell.EMPTY and not ground_items.has(c) \
+		and grid.get_resource(c) == SimGrid.Ore.NONE
+
+
+## Moves an item from a tower, Item Factory or the ground onto a tower or the ground.
+## A tower can carry one item: one that is already there swaps places with the new one.
+func _move_item(from: String, from_cell: Vector2i, to: String, to_cell: Vector2i) -> void:
+	var item := item_at(from, from_cell)
+	if item == "":
+		return
+	if to == "tower":
+		var t := buildings.get(to_cell) as SimTower
+		if t == null or t.construction > 0 or t.ammo_item == SimBuilding.Item.NONE or (from == "tower" and from_cell == to_cell):
+			return
+		var old := t.item
+		_put_item(from, from_cell, old)
+		_put_item("tower", to_cell, item)
+		events.append({"type": "equip", "item": item, "pos": cell_center(to_cell)})
+	elif to == "ground":
+		if not can_drop_item_at(to_cell):
+			return
+		_put_item(from, from_cell, "")
+		_put_item("ground", to_cell, item)
+
+
+## Lays an item on the ground at c, or on the nearest free tile around it.
+func place_ground_item(c: Vector2i, item: String) -> void:
+	for r in 4:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var n := c + Vector2i(dx, dy)
+				if grid.in_bounds(n) and not ground_items.has(n) and not grid.is_terrain(n) \
+						and (grid.get_cell(n) == SimGrid.Cell.EMPTY or grid.is_walkable(n)) and not buildings.has(n):
+					ground_items[n] = item
+					return
 
 
 func _spawn_waves() -> void:
-	# The schedule is a pure function of tick, so no extra state is needed.
-	for i in waves.size():
-		var t := tick - wave_start_tick(i)
-		if t < 0:
-			break
+	var due := next_wave_due()
+	if due >= 0 and tick >= due:
+		_start_next_wave()
+	for i in wave_starts.size():
+		var t := tick - wave_starts[i]
 		var w: Dictionary = waves[i]
 		if t % w.interval == 0 and t / w.interval < w.count:
 			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp)
 			m.wave = i
+			# Every third wave, the monster in the middle of it carries a tower item.
+			if (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2:
+				m.drop = SimItems.drop_for_wave(i)
 			monsters.append(m)
 			spawned += 1
 
@@ -758,7 +969,11 @@ func _move_monsters() -> void:
 	var survivors: Array[SimMonster] = []
 	for m in monsters:
 		m.prev_pos = m.pos
-		m.progress += m.speed
+		if m.slow_ticks > 0:
+			m.slow_ticks -= 1
+			m.progress += m.speed * (100 - m.slow_pct) / 100
+		else:
+			m.progress += m.speed
 		var done := false
 		while m.progress >= m.segment_length():
 			m.progress -= m.segment_length()
@@ -809,7 +1024,17 @@ func _move_projectiles() -> void:
 				events.append({"type": "splash", "pos": p.pos, "radius": p.splash})
 			else:
 				_damage(target, p.damage, p.source_id)
-				events.append({"type": "hit", "pos": target.pos})
+				events.append({"type": "hit", "pos": target.pos, "crit": p.crit, "electric": p.electric})
+			if p.bounces > 0:  # Ricochet Stone: on to the nearest other monster
+				var nxt := _nearest_monster(p.pos, SimItems.BOUNCE_RANGE, {target.id: true})
+				if nxt != null:
+					var hop := SimProjectile.new(_new_id(), p.pos, nxt.id, p.damage * SimItems.BOUNCE_PCT / 100, p.speed)
+					hop.splash = p.splash
+					hop.source_id = p.source_id
+					hop.magic = p.magic
+					hop.electric = p.electric
+					hop.bounces = p.bounces - 1
+					flying.append(hop)
 			continue
 		p.pos += delta * p.speed / dist
 		flying.append(p)
@@ -824,36 +1049,105 @@ func _fire_towers() -> void:
 		if (not t.has_ammo() and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
 			continue  # no ammo, or a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
-		var best: SimMonster = null
-		var best_rem := 0
-		var r2 := t.range_units * t.range_units
-		for m in monsters:
-			if m.hp <= 0:
-				continue
-			var d := m.pos - origin
-			if d.x * d.x + d.y * d.y > r2:
-				continue
-			var rem := remaining_distance(m)
-			if best == null or rem < best_rem:
-				best = m
-				best_rem = rem
-		if best != null:
-			events.append({"type": "shot", "pos": origin, "tower": t.type})
-			t.cooldown = t.cooldown_ticks
-			# One attack is paid once; a volley (splash towers: 3 boulders) comes with it.
-			var special := t.special_ammo > 0
-			if not infinite_ammo:
-				special = t.use_ammo()
+		var targets := _targets_in_range(origin, t.range_units, t.targets())
+		if targets.is_empty():
+			continue
+		events.append({"type": "shot", "pos": origin, "tower": t.type})
+		t.cooldown = t.cooldown_ticks
+		t.attacks += 1
+		# One attack is paid once; a volley (several boulders) or multishot comes with it.
+		var kind := 2 if t.aether_ammo > 0 else (1 if t.special_ammo > 0 else 0)
+		if not infinite_ammo:
+			kind = t.use_ammo()
+		if t.pulse:  # Slow Tower: every monster in range walks slower for a while
+			var r2 := t.range_units * t.range_units
+			for m in monsters:
+				var d := m.pos - origin
+				if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
+					m.slow_ticks = t.slow_ticks
+					m.slow_pct = t.slow_pct
+			events.append({"type": "pulse", "pos": origin, "radius": t.range_units})
+			continue
+		var dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100
+		if t.chain > 0:  # Storm Tower
+			_zap(origin, targets[0], t.chain, dmg, t.id)
+			continue
+		var n := 0
+		for target in targets:
 			for v in t.volley:
-				var dmg := t.shot_damage()
-				if special:
-					dmg = dmg * SimRecipes.SPECIAL_DAMAGE_PCT / 100
-				var shot := SimProjectile.new(_new_id(), origin, best.id, dmg, t.projectile_speed)
+				n += 1
+				var shot_dmg := dmg
+				var crit: bool = t.item == "crit" and _roll(t.id, n) < SimItems.CRIT_CHANCE
+				if crit:
+					shot_dmg *= SimItems.CRIT_MULT
+				var shot := SimProjectile.new(_new_id(), origin, target.id, shot_dmg, t.projectile_speed)
 				shot.splash = t.splash
 				shot.source_id = t.id
-				shot.magic = special
+				shot.magic = kind
+				shot.crit = crit
+				shot.electric = t.item == "storm"
+				shot.bounces = SimItems.BOUNCES if t.item == "bounce" else 0
 				shot.spread = v  # the boulders of a volley land a little apart
 				projectiles.append(shot)
+		if t.item == "storm" and t.attacks % SimItems.STORM_EVERY == 0:
+			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id)
+
+
+## Up to n living monsters within range of origin, closest to the exit first.
+func _targets_in_range(origin: Vector2i, range_units: int, n: int) -> Array[SimMonster]:
+	var found: Array[SimMonster] = []
+	var rems: Array[int] = []
+	var r2 := range_units * range_units
+	for m in monsters:
+		if m.hp <= 0:
+			continue
+		var d := m.pos - origin
+		if d.x * d.x + d.y * d.y > r2:
+			continue
+		var rem := remaining_distance(m)
+		var at := found.size()
+		while at > 0 and rems[at - 1] > rem:
+			at -= 1
+		if at >= n:
+			continue
+		found.insert(at, m)
+		rems.insert(at, rem)
+		if found.size() > n:
+			found.pop_back()
+			rems.pop_back()
+	return found
+
+
+func _nearest_monster(at: Vector2i, within: int, skip: Dictionary) -> SimMonster:
+	var best: SimMonster = null
+	var best_d := within * within + 1
+	for m in monsters:
+		if m.hp <= 0 or skip.has(m.id):
+			continue
+		var d := m.pos - at
+		var dd := d.x * d.x + d.y * d.y
+		if dd < best_d:
+			best = m
+			best_d = dd
+	return best
+
+
+## Chain lightning: hits the first monster, then jumps to the nearest one not yet hit, n in all.
+func _zap(origin: Vector2i, first: SimMonster, n: int, dmg: int, source_id: int) -> void:
+	var points: Array[Vector2i] = [origin]
+	var hit := {}
+	var m := first
+	while m != null and hit.size() < n:
+		hit[m.id] = true
+		points.append(m.pos)
+		_damage(m, dmg, source_id)
+		m = _nearest_monster(m.pos, SimItems.CHAIN_RANGE, hit)
+	events.append({"type": "zap", "pos": origin, "points": points})
+
+
+## A deterministic dice roll 0..99 for a tower's shot (the same on every machine).
+func _roll(tower_id: int, salt: int) -> int:
+	return posmod((tick * 1103515245 + tower_id * 12345 + salt * 2654435761) >> 7, 100)
 
 
 ## Damage a monster; the tower whose shot kills it is credited with the kill.
@@ -865,7 +1159,7 @@ func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 		for t in towers:
 			if t.id == source_id:
 				t.kills += 1
-				if t.kills == SimTower.kills_for_level(t.level()):
+				if t.kills == SimTower.kills_for_level(t.base_level()):
 					events.append({"type": "level_up", "id": t.id, "level": t.level(),
 						"pos": Vector2i(t.cell.x * UNIT + UNIT / 2, t.cell.y * UNIT + UNIT / 2)})
 				break
@@ -879,6 +1173,9 @@ func _remove_dead() -> void:
 		else:
 			killed += 1
 			events.append({"type": "kill", "pos": m.pos, "id": m.id, "wave": m.wave})
+			if m.drop != "":
+				place_ground_item(m.cell(), m.drop)
+				events.append({"type": "drop", "pos": m.pos, "item": m.drop})
 	monsters = alive
 
 
@@ -895,7 +1192,7 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_advance, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
+	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_starts.size(), waves_cleared, ground_items.size(), auto_waves, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
 		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
 	for b in buildings.values():

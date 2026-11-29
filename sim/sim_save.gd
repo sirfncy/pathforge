@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 15  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3
+const FORMAT_VERSION := 16  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water
 const DEFAULT_PATH := "user://savegame.save"
 
 
@@ -16,7 +16,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for b in w.buildings.values():
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
-			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit})
+			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
 		elif b is SimMiner:
@@ -30,8 +31,12 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate(), "next_item": b.next_item})
 		elif b is SimFactory:
+			if b is SimWorkshop:
+				e["held"] = b.held
 			e.merge({"kind": "workshop" if b is SimWorkshop else "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
+		elif b is SimPump or b is SimPipe:
+			e["kind"] = "pump" if b is SimPump else "pipe"
 		buildings.append(e)
 	var bridges := []
 	for br in w.bridges.values():
@@ -40,11 +45,13 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	var monsters := []
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
-			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos})
+			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
+			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "drop": m.drop})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
-			"splash": p.splash, "source": p.source_id, "spread": p.spread, "pos": p.pos, "prev": p.prev_pos})
+			"splash": p.splash, "source": p.source_id, "spread": p.spread, "pos": p.pos, "prev": p.prev_pos,
+			"magic": p.magic, "crit": p.crit, "electric": p.electric, "bounces": p.bounces})
 	return {
 		"version": FORMAT_VERSION,
 		"width": w.grid.width, "height": w.grid.height,
@@ -52,7 +59,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"spawn": w.spawn_cell, "exit": w.exit_cell,
 		"tick": w.tick, "next_id": w._next_id,
 		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
-		"wave_advance": w.wave_advance, "waves_begin_tick": w.waves_begin_tick,
+		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
+		"ground_items": w.ground_items.duplicate(), "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
@@ -73,7 +81,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w._next_id = d.next_id
 	w.prep_ticks = d.prep_ticks
 	w.wave_gap_ticks = d.wave_gap_ticks
-	w.wave_advance = d.wave_advance
+	w.wave_starts.assign(d.wave_starts)
+	w.auto_waves = d.auto_waves
+	w.waves_cleared = d.waves_cleared
+	w.ground_items = d.ground_items.duplicate()
 	w.waves_begin_tick = d.waves_begin_tick
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
@@ -111,6 +122,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.kills = e.kills
 				t.special_credit = e.get("special_credit", 0)
 				t.special_ammo = e.special
+				t.aether_ammo = e.aether
+				t.aether_credit = e.aether_credit
+				t.item = e.item
+				t.attacks = e.attacks
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)
@@ -159,7 +174,13 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				f.inputs = e.inputs.duplicate()
 				f.output = e.output
 				f.progress = e.progress
+				if f is SimWorkshop:
+					f.held = e.held
 				b = f
+			"pump":
+				b = SimPump.new(e.id, e.cell, e.dir)
+			"pipe":
+				b = SimPipe.new(e.id, e.cell, e.dir)
 		b.construction = e.construction
 		b.construction_total = e.construction_total
 		w.buildings[e.cell] = b
@@ -172,6 +193,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.hp = e.hp
 		m.pos = e.pos
 		m.prev_pos = e.prev
+		m.slow_ticks = e.slow_ticks
+		m.slow_pct = e.slow_pct
+		m.drop = e.drop
 		w.monsters.append(m)
 	w.projectiles = []
 	for e in d.projectiles:
@@ -180,6 +204,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		p.source_id = e.source
 		p.spread = e.get("spread", 0)
 		p.prev_pos = e.prev
+		p.magic = e.magic
+		p.crit = e.crit
+		p.electric = e.electric
+		p.bounces = e.bounces
 		w.projectiles.append(p)
 	w.rebuild_footprints()
 	w._recompute_flow()

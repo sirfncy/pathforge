@@ -12,6 +12,11 @@ var output: int = 0      ## finished products waiting to be handed out
 var progress: int = 0
 
 
+## Raw materials it stores, per kind.
+func input_max() -> int:
+	return INPUT_MAX
+
+
 ## Recipes this building can run.
 func recipe_ids() -> Array[String]:
 	return SimRecipes.ORDER
@@ -44,7 +49,7 @@ func accept(item: int, from_cell: Vector2i) -> bool:
 		return false  # still being built
 	if recipe == "" or not from_cell in input_cells() or not get_recipe().inputs.has(item):
 		return false
-	if stock(item) >= INPUT_MAX:
+	if stock(item) >= input_max():
 		return false
 	inputs[item] = stock(item) + 1
 	return true
@@ -62,7 +67,7 @@ func tick(world: SimWorld) -> void:
 		return
 	var r := get_recipe()
 	if _has_inputs(r) and output + r.out_count <= OUTPUT_MAX:
-		progress += 1
+		progress += work(world)
 		if progress >= r.ticks:
 			progress = 0
 			for item in r.inputs:

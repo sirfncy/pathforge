@@ -200,7 +200,7 @@ func setup(world: SimWorld) -> void:
 	_furnace_mesh = QuadMesh.new()
 	_furnace_mesh.size = Vector2(0.3, 0.22)
 	_furnace_mats = {"arrows": _mat(Color(1.0, 0.6, 0.2), 3.0), "boulders": _mat(Color(0.6, 0.75, 1.0), 3.0),
-		"timber_frames": _mat(Color(1.0, 0.62, 0.3), 3.0),
+		"item_works": _mat(Color(0.85, 0.55, 1.0), 3.0),
 		"": _mat(Color(0.12, 0.1, 0.09), 0.0)}  # no recipe yet: a cold furnace
 	_smoke_mesh = SphereMesh.new()
 	_smoke_mesh.radius = 0.1
@@ -330,6 +330,7 @@ func _add_ore_crystals() -> void:
 			match ore:
 				SimGrid.Ore.WOOD: n = _wood_node(h)
 				SimGrid.Ore.STONE: n = _stone_node(h)
+				SimGrid.Ore.AETHER: n = _mineral_node(h, AETHER_SHARD)
 				_: n = _mineral_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
@@ -346,7 +347,10 @@ func stone_preview() -> Node3D:
 	return _stone_node(4)
 
 
-func _mineral_node(h: int) -> Node3D:
+const AETHER_SHARD := Color(1.0, 0.4, 0.9)
+
+
+func _mineral_node(h: int, shard_color := Color(0.3, 0.8, 0.95)) -> Node3D:
 	var root := Node3D.new()
 	var base := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
 	Models.tint(base, Color(0.45, 0.47, 0.52))
@@ -357,7 +361,7 @@ func _mineral_node(h: int) -> Node3D:
 	for i in count:
 		var k := hash(Vector2i(h, i))
 		var shard := Models.make("td/detail-crystal")
-		Models.tint(shard, Color(0.3, 0.8, 0.95), 0.35)
+		Models.tint(shard, shard_color, 0.35)
 		var ang := i * TAU / count + (k & 63) / 40.0
 		var r := 0.12 + ((k >> 6) & 15) / 80.0
 		shard.position = Vector3(cos(ang) * r, 0.12 + ((k >> 10) & 7) / 60.0, sin(ang) * r)
@@ -760,6 +764,8 @@ func sync() -> void:
 				key += ":%d" % splitter_mask(b)  # redraw when belts are connected
 			if b is SimTownHall:
 				key += ":%d" % _world.tier  # the hall grows with its tier
+			if b is SimPipe:
+				key += ":%d:%s" % [_pipe_mask(c), _world.water.has(c)]  # joins its neighbours
 			if b != null and b.construction > 0:
 				key += ":building"
 			if cell == SimGrid.Cell.FENCE:
@@ -787,7 +793,7 @@ func sync() -> void:
 					node = _under_construction(node, b)
 				node.set_meta("key", key)
 				node.position = cell_to_world(c)
-				if b != null and not (b is SimTower):
+				if b != null and not (b is SimTower) and not (b is SimPipe):
 					node.rotation.y = dir_yaw(b.dir)
 				add_child(node)
 				_cell_nodes[c] = node
@@ -1190,7 +1196,11 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.WORKSHOP:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _make_armory("timber_frames")
+			return _make_armory("item_works")
+		SimGrid.Cell.PUMP:
+			return _make_pump()
+		SimGrid.Cell.PIPE:
+			return _make_pipe(0b0101 if preview else _pipe_mask(c), not preview and _world.water.has(c))
 		SimGrid.Cell.ACADEMY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
@@ -1701,7 +1711,7 @@ func _update_warnings() -> void:
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER, SimGrid.Cell.PUMP]
 var _foundation_mat: StandardMaterial3D
 
 
@@ -1771,8 +1781,8 @@ func _make_armory(recipe: String) -> Node3D:
 	hopper.position = Vector3(-0.42, 0.5, 1.0)
 	root.add_child(hopper)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
-	var works := recipe == "timber_frames"  # the Factory: a timber works, warm fire, wooden roof
-	var glow := _mat(Color(1.0, 0.62, 0.3) if works else Color(0.35, 0.7, 1.0), 2.5)
+	var works := recipe == "item_works"  # the Item Factory: violet forge light, wooden roof
+	var glow := _mat(Color(0.85, 0.55, 1.0) if works else Color(0.35, 0.7, 1.0), 2.5)
 	for z in [0.0, 1.0]:
 		var f := MeshInstance3D.new()
 		f.mesh = _furnace_mesh
@@ -1782,6 +1792,84 @@ func _make_armory(recipe: String) -> Node3D:
 		root.add_child(f)
 	Models.naturalize(hall, Models.STONE)
 	Models.naturalize(roof, Models.WOOD if works else Models.SLATE)
+	return root
+
+
+## Which sides of a pipe join another pipe or a pump: bit d for direction d (E, S, W, N).
+func _pipe_mask(c: Vector2i) -> int:
+	var m := 0
+	for d in 4:
+		var n: SimBuilding = _world.buildings.get(c + SimBuilding.DIRS[d])
+		if n is SimPipe or n is SimPump:
+			m |= 1 << d
+	return m
+
+
+var _pipe_mat: StandardMaterial3D
+var _water_mat: StandardMaterial3D
+
+
+## A pipe: a joint in the middle and an arm to every connected side. A pipe with water
+## shows a blue band at the joint.
+func _make_pipe(mask: int, wet: bool) -> Node3D:
+	if _pipe_mat == null:
+		_pipe_mat = _mat(Color(0.5, 0.55, 0.6), 0.0)
+		_pipe_mat.metallic = 0.7
+		_pipe_mat.roughness = 0.4
+		_water_mat = _mat(Color(0.3, 0.65, 1.0), 1.6)
+	var root := Node3D.new()
+	var joint := MeshInstance3D.new()
+	var jm := CylinderMesh.new()
+	jm.top_radius = 0.13
+	jm.bottom_radius = 0.13
+	jm.height = 0.2
+	joint.mesh = jm
+	joint.material_override = _water_mat if wet else _pipe_mat
+	joint.position.y = 0.16
+	root.add_child(joint)
+	if mask == 0:
+		mask = 0b0101  # a lone pipe lies east–west
+	for d in 4:
+		if mask & (1 << d) == 0:
+			continue
+		var arm := MeshInstance3D.new()
+		var am := CylinderMesh.new()
+		am.top_radius = 0.08
+		am.bottom_radius = 0.08
+		am.height = 0.5
+		arm.mesh = am
+		arm.material_override = _pipe_mat
+		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+		arm.position = dv * 0.25 + Vector3(0, 0.16, 0)
+		arm.rotation = Vector3(PI / 2.0, 0, 0) if d % 2 == 1 else Vector3(0, 0, PI / 2.0)
+		root.add_child(arm)
+	return root
+
+
+## Water pump: a stone well house with a big tank and a blue glow of water at the top.
+func _make_pump() -> Node3D:
+	var root := Node3D.new()
+	var house := Models.stack(root, "castle/tower-square-base", 0.0)
+	house.scale = Vector3(0.7, 0.45, 0.7)
+	Models.naturalize(house, Models.STONE)
+	var tank := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.26
+	tm.bottom_radius = 0.28
+	tm.height = 0.5
+	tank.mesh = tm
+	tank.material_override = _mat(Color(0.42, 0.47, 0.52), 0.0)
+	tank.position.y = 0.7
+	root.add_child(tank)
+	var top := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.22
+	wm.bottom_radius = 0.22
+	wm.height = 0.04
+	top.mesh = wm
+	top.material_override = _mat(Color(0.3, 0.65, 1.0), 2.0)
+	top.position.y = 0.96
+	root.add_child(top)
 	return root
 
 

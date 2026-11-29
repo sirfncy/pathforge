@@ -4,28 +4,34 @@ extends SimBuilding
 ## unlocks new things. The tier belongs to the world (SimWorld.tier), so it is not lost if
 ## the hall is torn down and rebuilt.
 ##
-## Tier 2 unlocks mines on the mineral node, tower upgrades and new buildings;
-## tier 3 (minerals and timber frames) unlocks the Sniper Tower.
+## Tier 2 unlocks mines on the mineral node, tower upgrades and new buildings; each tier
+## after that unlocks more, up to tier 5. In a quest game a tier also needs a cleared wave.
 
-const MAX_TIER := 3
+const MAX_TIER := 5
 const SIZE := 2  ## the hall covers SIZE × SIZE tiles; its cell is the top-left one
-const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.TIMBER_FRAME]
+const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.AETHER]
 
-var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.TIMBER_FRAME: 0}
+var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.AETHER: 0}
 ## What the next tier still needs, {item: total}: the hall only takes these, up to the amount.
 ## Empty at the highest tier – then it takes nothing. Set by the world (SimWorld.next_tier_cost).
 var wants := {}
 
-## Cost to reach a tier, paid from the storehouses.
+## Cost to reach a tier, delivered to the hall by belts.
 const TIER_COSTS := {
 	2: {SimBuilding.Item.WOOD: 150, SimBuilding.Item.STONE: 150},
-	3: {SimBuilding.Item.MINERAL: 200, SimBuilding.Item.TIMBER_FRAME: 200},
+	3: {SimBuilding.Item.MINERAL: 300},
+	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.WOOD: 300, SimBuilding.Item.STONE: 300},
+	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.MINERAL: 400},
 }
+## Quest games: the wave that must be beaten before the hall can reach a tier.
+const TIER_WAVES := {2: 3, 3: 7, 4: 11, 5: 15}
 
 ## What each tier unlocks (shown in the UI).
 const TIER_UNLOCKS := {
-	2: ["Mines on the mineral node", "Tower upgrades", "The Advanced Ammo Factory", "The Factory", "The War Academy", "Belt bridges"],
+	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Advanced Ammo Factory", "The Item Factory", "The War Academy", "Belt bridges"],
 	3: ["The Sniper Tower"],
+	4: ["Mines on the aether node", "Aether ammo", "Aether items", "Water pumps and pipes"],
+	5: ["The Storm Tower", "The Storm Shiv"],
 }
 
 
@@ -66,4 +72,4 @@ func pay(cost: Dictionary) -> void:
 
 
 func state() -> Array:
-	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL), stock(Item.TIMBER_FRAME)]
+	return [id, cell, dir, stock(Item.WOOD), stock(Item.STONE), stock(Item.MINERAL), stock(Item.AETHER)]

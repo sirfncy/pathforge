@@ -300,3 +300,35 @@ Mac first. Single player now, multiplayer later.
 - The wave label reads "Wave 11: Behemoths in 22 s".
 - Dragging a belt line across another belt hops over it on a belt bridge (tier 2): an
   existing bridge turns to carry the line, otherwise one is built.
+
+## Waves on demand, tower items, tiers 4–5, water
+
+- **Starting waves:** a "Start wave" button at the top sends the next wave now. Beside it, an
+  **Auto** toggle (off by default in a real game) starts each wave by itself, 90 s after the
+  previous one. The sim keeps the tick each wave started (`wave_starts`) and counts the waves
+  beaten in a row (`waves_cleared`: every monster spawned, none left alive).
+- **Tier gates:** in a quest game a tier also needs a beaten wave: tier 2 needs wave 3, tier 3
+  wave 7, tier 4 wave 11 and tier 5 wave 15. Tier 3 now costs 300 minerals. Tier 4 costs 300 each
+  of minerals, wood and stone; tier 5 costs 150 aether and 400 minerals. Tier 5 is the last.
+- **Tower items** (`SimItems`) never travel on belts. The **Item Factory** (it replaces the Factory and
+  timber frames) slowly forges one item from a large pile of resources (2–3 min each). The item
+  waits in the factory until the player takes it. Every third wave, one monster carries an item and
+  drops it when it dies. An item can go on a tower (one per tower; a second one swaps places) or
+  down on open ground. Taking it off removes its effect. Items:
+  Stone of Wisdom (+3 levels), Windrunner Charm (+75 % attack speed), Hydra Fang (3 targets),
+  Titan's Heart (+100 % damage), Eagle Eye (+60 % range), Assassin's Mark (30 % of shots deal 4×),
+  Ricochet Stone (3 bounces at 75 %), Storm Shiv (electric shots; every 3rd attack sends chain
+  lightning through 6 monsters). A tower with an item has a floating charm of its colour and shape,
+  and a ring of light at its foot.
+- **Slow Tower** (tier 2): fed minerals straight from a belt. It does no damage; its pulse slows
+  every monster in range by 45 % for 2 s.
+- **Storm Tower** (tier 5): fed aether. Chain lightning through 5 monsters.
+- The **Sniper Tower** takes magic and aether arrows like the Arrow Tower. Towers hold 5 ammo.
+- **Aether** (tier 4): a second special node. Aether arrows and boulders deal 4.5× damage. Aether also
+  goes into the Assassin's Mark (tier 4) and the Storm Shiv (tier 5).
+- **Water** (tier 4): a Water Pump stands next to water and fills the pipes joined to it. Any building
+  next to a pipe or pump with water works 50 % faster (miners, harvesters, all factories).
+  Monsters walk over pipes.
+- **Quests:** 14 in a row: towers, Town Hall, tier 2, mineral miner, Slow Tower, Item Factory,
+  equip an item, tier 3, Sniper Tower, tier 4, aether miner, Water Pump, tier 5, Storm Tower.
+- The info panel no longer shows a description under a building's name.

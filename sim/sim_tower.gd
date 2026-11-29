@@ -5,7 +5,7 @@ extends SimBuilding
 ## Without ammo it does not fire. It can be upgraded (keeping its ammo and kills) and it
 ## levels up from kills: every level adds LEVEL_DAMAGE_PCT % damage.
 
-const AMMO_MAX := 10  ## the tower's own magazine; the rest queues on the belt
+const AMMO_MAX := 5  ## the tower's own magazine; the rest queues on the belt
 ## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
 ## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
 const CHARGE := 12
@@ -28,6 +28,14 @@ var kills: int = 0
 var special_ammo: int = 0  ## fire arrows / heavy boulders: fired first, hit harder
 var research: Dictionary = {}  ## the world's global upgrades (shared dict), applied in recompute()
 var special_credit: int = 0  ## like credit, for special ammo
+var aether_ammo: int = 0     ## aether arrows / boulders: fired before everything else
+var aether_credit: int = 0
+var item := ""               ## the tower item it carries (SimItems), "" = none
+var attacks: int = 0         ## attacks made (the Storm Shiv strikes on every 3rd)
+var pulse := false           ## Slow Tower: a pulse instead of shots
+var slow_pct: int = 0
+var slow_ticks: int = 0
+var chain: int = 0           ## Storm Tower: lightning through this many monsters
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow") -> void:
@@ -55,6 +63,23 @@ func recompute() -> void:
 	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
 	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
 	range_units += 300 * research.get("range", 0)
+	pulse = t.get("pulse", false)
+	slow_pct = t.get("slow_pct", 0)
+	slow_ticks = t.get("slow_ticks", 0)
+	chain = t.get("chain", 0)
+	match item:
+		"haste": cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + SimItems.HASTE_PCT))
+		"power": damage = damage * (100 + SimItems.POWER_PCT) / 100
+		"range": range_units = range_units * (100 + SimItems.RANGE_PCT) / 100
+
+
+## Monsters hit by each attack.
+func targets() -> int:
+	return SimItems.MULTI_TARGETS if item == "multishot" else 1
+
+
+func aether_item() -> int:
+	return SimRecipes.AETHER_OF.get(ammo_item, Item.NONE)
 
 
 func special_item() -> int:
@@ -62,7 +87,7 @@ func special_item() -> int:
 
 
 func has_ammo() -> bool:
-	return ammo > 0 or special_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost
+	return ammo > 0 or special_ammo > 0 or aether_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost or aether_credit >= shot_cost
 
 
 ## Ammo items used per minute when firing non-stop.
@@ -70,20 +95,25 @@ func ammo_per_minute() -> float:
 	return 60.0 * SimWorld.TICK_RATE / cooldown_ticks * shot_cost / CHARGE
 
 
-## Pays for one attack: a special item if there is one (returns true), else normal ammo
-## through the credit.
-func use_ammo() -> bool:
+## Pays for one attack: aether ammo first (returns 2), then magic (1), then normal (0).
+func use_ammo() -> int:
+	if aether_ammo > 0 or aether_credit >= shot_cost:
+		while aether_credit < shot_cost and aether_ammo > 0:
+			aether_ammo -= 1
+			aether_credit += CHARGE
+		aether_credit = maxi(aether_credit - shot_cost, 0)
+		return 2
 	if special_ammo > 0 or special_credit >= shot_cost:
 		while special_credit < shot_cost and special_ammo > 0:
 			special_ammo -= 1
 			special_credit += CHARGE
 		special_credit = maxi(special_credit - shot_cost, 0)
-		return true
+		return 1
 	while credit < shot_cost and ammo > 0:
 		ammo -= 1
 		credit += CHARGE
 	credit = maxi(credit - shot_cost, 0)
-	return false
+	return 0
 
 
 static func kills_for_level(level: int) -> int:
@@ -91,11 +121,16 @@ static func kills_for_level(level: int) -> int:
 
 
 ## Level 1 when built; rises with kills.
-func level() -> int:
+func base_level() -> int:
 	var l := 1
 	while kills >= kills_for_level(l + 1):
 		l += 1
 	return l
+
+
+## The level it fights at: a Stone of Wisdom adds levels while it is equipped.
+func level() -> int:
+	return base_level() + (SimItems.WISDOM_LEVELS if item == "wisdom" else 0)
 
 
 ## Extra damage per second from levels.
@@ -106,20 +141,25 @@ func shot_damage() -> int:
 
 ## Damage per second when firing non-stop (every boulder of a volley counted).
 func dps() -> float:
-	return shot_damage() * volley * SimWorld.TICK_RATE / float(cooldown_ticks)
+	var hits := volley * targets() if chain == 0 else chain
+	var crit := (100 + SimItems.CRIT_CHANCE * (SimItems.CRIT_MULT - 1)) / 100.0 if item == "crit" else 1.0
+	return shot_damage() * hits * crit * SimWorld.TICK_RATE / float(cooldown_ticks)
 
 
-func accept(item: int, _from_cell: Vector2i) -> bool:
+func accept(p_item: int, _from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
-	if item == ammo_item and ammo < AMMO_MAX:
+	if p_item == ammo_item and ammo < AMMO_MAX:
 		ammo += 1
 		return true
-	if item != Item.NONE and item == special_item() and special_ammo < AMMO_MAX:
+	if p_item != Item.NONE and p_item == special_item() and special_ammo < AMMO_MAX:
 		special_ammo += 1
+		return true
+	if p_item != Item.NONE and p_item == aether_item() and aether_ammo < AMMO_MAX:
+		aether_ammo += 1
 		return true
 	return false
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, special_ammo, kills, credit, special_credit]
+	return [id, cell, type, cooldown, ammo, special_ammo, kills, credit, special_credit, aether_ammo, aether_credit, item, attacks]

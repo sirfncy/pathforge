@@ -19,11 +19,15 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
 	{"id": "armory", "name": "Advanced Ammo Factory", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
-		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders. Magic ammo hits 2.5 times as hard."},
-	{"id": "workshop", "name": "Factory", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
-		"desc": "Two tiles wide, two inputs at the back, one output. Wood + stone → timber frames, which pay for Town Hall Tier 3."},
+		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders (2.5× damage). From Tier 4, aether makes aether ammo (4.5× damage)."},
+	{"id": "workshop", "name": "Item Factory", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
+		"desc": "Two tiles wide, two inputs at the back. Slowly forges powerful tower items from a large pile of resources. Take the finished item and put it on a tower."},
+	{"id": "pump", "name": "Water Pump", "kind": SimGrid.Cell.PUMP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 4,
+		"desc": "Built next to water. Fills the pipes joined to it: every building next to a pipe with water works 50 % faster."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 2,
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
+	{"id": "pipe", "name": "Pipe", "kind": SimGrid.Cell.PIPE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 4,
+		"desc": "Carries water from a pump. Buildings next to a pipe with water work 50 % faster. Drag to build; monsters walk over it."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Stores wood, stone and minerals delivered by belts. Minerals here pay for tower upgrades."},
 	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
@@ -32,6 +36,10 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or magic boulders."},
 	{"id": "sniper", "name": "Sniper Tower", "kind": SimGrid.Cell.TOWER, "tower": "sniper", "key": KEY_NONE, "category": "Defense", "tier": 3,
 		"desc": "Shoots very far: slow, heavy shots. Ammo: arrows or magic arrows, like the Arrow Tower."},
+	{"id": "slow", "name": "Slow Tower", "kind": SimGrid.Cell.TOWER, "tower": "slow", "key": KEY_NONE, "category": "Defense", "tier": 2,
+		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals, straight from a belt."},
+	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
+		"desc": "Chain lightning through five monsters at once. Ammo: aether."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Lengthens the monsters' path. Can never block it completely. Drag to build a line."},
 ]
@@ -55,14 +63,14 @@ const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
 	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",
 	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
-	SimBuilding.Item.TIMBER_FRAME: "Timber Frames",
+	SimBuilding.Item.AETHER: "Aether", SimBuilding.Item.AETHER_ARROW: "Aether Arrows", SimBuilding.Item.AETHER_BOULDER: "Aether Boulders",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
 	SimBuilding.Item.MINERAL: "item_mineral", SimBuilding.Item.WOOD: "item_wood", SimBuilding.Item.STONE: "item_stone",
 	SimBuilding.Item.ARROW: "item_arrow", SimBuilding.Item.BOULDER: "item_boulder",
 	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
-	SimBuilding.Item.TIMBER_FRAME: "item_timber_frame",
+	SimBuilding.Item.AETHER: "item_aether", SimBuilding.Item.AETHER_ARROW: "item_aether_arrow", SimBuilding.Item.AETHER_BOULDER: "item_aether_boulder",
 }
 
 
@@ -103,6 +111,8 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.TOWN_HALL: return "town_hall"
 		SimGrid.Cell.ARMORY: return "armory"
 		SimGrid.Cell.WORKSHOP: return "workshop"
+		SimGrid.Cell.PUMP: return "pump"
+		SimGrid.Cell.PIPE: return "pipe"
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.BELT: return "belt"

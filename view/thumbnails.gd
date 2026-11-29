@@ -76,11 +76,15 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_boulder", _item("td/weapon-ammo-boulder", Color(1, 1, 1))])
 	jobs.append(["item_fire_arrow", _item("td/weapon-ammo-arrow", ItemView.MAGIC)])
 	jobs.append(["item_heavy_boulder", _item("td/weapon-ammo-boulder", ItemView.MAGIC)])
-	var frame := MeshInstance3D.new()
-	frame.mesh = ItemView.timber_frame_mesh()
-	var frame_root := Node3D.new()
-	frame_root.add_child(frame)
-	jobs.append(["item_timber_frame", frame_root])
+	var crystal := MeshInstance3D.new()
+	crystal.mesh = ItemView.aether_mesh()
+	var crystal_root := Node3D.new()
+	crystal_root.add_child(crystal)
+	jobs.append(["item_aether", crystal_root])
+	jobs.append(["item_aether_arrow", _item("td/weapon-ammo-arrow", ItemView.AETHER)])
+	jobs.append(["item_aether_boulder", _item("td/weapon-ammo-boulder", ItemView.AETHER)])
+	for it in SimItems.ORDER:  # tower items
+		jobs.append(["titem_" + it, TowerItemView.make_charm(it)])
 	for t in SimTowerTypes.TYPES:
 		if BuildCatalog.by_id(t).is_empty():
 			jobs.append([t, Models.tower(t)])  # icons for the upgrades

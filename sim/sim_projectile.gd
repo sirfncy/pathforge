@@ -7,7 +7,10 @@ var target_id: int
 var damage: int
 var speed: int          ## units per tick
 var splash: int = 0     ## radius of area damage on impact
-var magic := false  ## fired with magic ammo (display only)
+var magic: int = 0  ## ammo kind it was fired with: 0 normal, 1 magic, 2 aether (display only)
+var crit := false   ## an Assassin's Mark critical hit (display only)
+var electric := false  ## fired by a tower with a Storm Shiv (display only)
+var bounces: int = 0   ## Ricochet Stone: hops left after it hits
 var source_id: int = 0  ## the tower that fired it (credited with kills)
 var spread: int = 0     ## index in a volley: the shot lands this far from the target (SPREAD)
 

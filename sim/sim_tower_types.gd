@@ -40,6 +40,25 @@ const TYPES := {
 		"range": 7500, "damage": 150, "cooldown": 75, "projectile_speed": 520, "splash": 0,
 		"shot_cost": 12,  # 24 shots a minute from 24 arrows
 	},
+	# Built directly at tier 2: no damage, its pulse slows every monster around it. Ammo: minerals.
+	"slow": {
+		"name": "Slow Tower", "base": "slow", "upgrades": [], "tier": 2,
+		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals.",
+		"cost": {},
+		"ammo_item": SimBuilding.Item.MINERAL,
+		"range": 3000, "damage": 0, "cooldown": 40, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 4,  # 3 pulses per mineral
+		"pulse": true, "slow_pct": 45, "slow_ticks": 60,
+	},
+	# Built directly at tier 5: chain lightning. Ammo: aether.
+	"storm": {
+		"name": "Storm Tower", "base": "storm", "upgrades": [], "tier": 5,
+		"desc": "Chain lightning through five monsters at once. Ammo: aether.",
+		"cost": {},
+		"ammo_item": SimBuilding.Item.AETHER,
+		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 6, "chain": 5,
+	},
 	"volley": {
 		"name": "Volley Tower", "base": "arrow", "upgrades": [],
 		"desc": "Fires a hail of arrows – very fast, light hits.",
