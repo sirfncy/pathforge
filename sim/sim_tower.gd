@@ -36,6 +36,9 @@ var pulse := false           ## Slow Tower: a pulse instead of shots
 var slow_pct: int = 0
 var slow_ticks: int = 0
 var chain: int = 0           ## Storm Tower: lightning through this many monsters
+var hits: int = 1            ## monsters hit by each attack (Volley: 2)
+var aim := "first"           ## "first": closest to the exit; "strongest": most hit points
+var min_range: int = 0       ## dead zone: monsters closer than this cannot be hit (siege towers)
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow") -> void:
@@ -67,6 +70,9 @@ func recompute() -> void:
 	slow_pct = t.get("slow_pct", 0)
 	slow_ticks = t.get("slow_ticks", 0)
 	chain = t.get("chain", 0)
+	hits = t.get("hits", 1)
+	aim = t.get("aim", "first")
+	min_range = t.get("min_range", 0)
 	match item:
 		"haste": cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + SimItems.HASTE_PCT))
 		"power": damage = damage * (100 + SimItems.POWER_PCT) / 100
@@ -75,7 +81,7 @@ func recompute() -> void:
 
 ## Monsters hit by each attack.
 func targets() -> int:
-	return SimItems.MULTI_TARGETS if item == "multishot" else 1
+	return hits + SimItems.MULTI_TARGETS - 1 if item == "multishot" else hits
 
 
 func aether_item() -> int:

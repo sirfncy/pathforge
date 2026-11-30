@@ -1,7 +1,7 @@
 class_name SimWorkshop
 extends SimArmory
-## The Item Forger (Town Hall tier 2): the Ammo Factory Plus's two-tile body, with
-## both intakes at the back. It slowly makes one tower item (SimItems) from a large pile of
+## The Item Forger (Town Hall tier 2): a big 2×2 building (its cell, the tile to its right,
+## and the two tiles in front of those), with both intakes at the back. It slowly makes one tower item (SimItems) from a large pile of
 ## raw materials. The finished item never leaves on a belt: it goes to the player's
 ## inventory, or waits in the forger (held) while the inventory is full. Nothing new starts
 ## while one waits, and no raw materials come in while an item is being forged.
@@ -13,6 +13,24 @@ var held := ""  ## finished item waiting to be taken, "" = none
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
 	super(p_id, p_cell, p_dir)  # no recipe until the player picks one
+
+
+static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
+	var f: Vector2i = DIRS[d]
+	var r: Vector2i = DIRS[(d + 1) % 4]
+	return [c, c + r, c + f, c + f + r]
+
+
+func footprint() -> Array[Vector2i]:
+	return footprint_at(cell, dir)
+
+
+## The two tiles behind the back row (the base footprint's back).
+func input_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for f in SimArmory.footprint_at(cell, dir):
+		out.append(f - DIRS[dir])
+	return out
 
 
 func recipe_ids() -> Array[String]:

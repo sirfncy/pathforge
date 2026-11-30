@@ -583,7 +583,9 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
-	if kind == SimGrid.Cell.ARMORY or kind == SimGrid.Cell.WORKSHOP:
+	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 2, 2×2 tiles
+		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
+	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
 	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 2
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
@@ -1096,7 +1098,7 @@ func _fire_towers() -> void:
 		if (not t.has_ammo() and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
 			continue  # no ammo, or a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
-		var targets := _targets_in_range(origin, t.range_units, t.targets())
+		var targets := _targets_in_range(origin, t.range_units, t.targets(), t.aim, t.min_range)
 		if targets.is_empty():
 			continue
 		events.append({"type": "shot", "pos": origin, "tower": t.type})
@@ -1143,18 +1145,21 @@ func _fire_towers() -> void:
 			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id)
 
 
-## Up to n living monsters within range of origin, closest to the exit first.
-func _targets_in_range(origin: Vector2i, range_units: int, n: int) -> Array[SimMonster]:
+## Up to n living monsters within range of origin (and outside min_range), closest to the
+## exit first, or with aim "strongest" the ones with the most hit points first.
+func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first", min_range := 0) -> Array[SimMonster]:
 	var found: Array[SimMonster] = []
 	var rems: Array[int] = []
 	var r2 := range_units * range_units
+	var min2 := min_range * min_range
 	for m in monsters:
 		if m.hp <= 0:
 			continue
 		var d := m.pos - origin
-		if d.x * d.x + d.y * d.y > r2:
+		var dd := d.x * d.x + d.y * d.y
+		if dd > r2 or dd < min2:
 			continue
-		var rem := remaining_distance(m)
+		var rem := -m.hp if aim == "strongest" else remaining_distance(m)
 		var at := found.size()
 		while at > 0 and rems[at - 1] > rem:
 			at -= 1

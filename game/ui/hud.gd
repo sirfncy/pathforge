@@ -1105,8 +1105,16 @@ func _fill_tower(t: SimTower) -> void:
 	var ammo_card := _rate_card(t.ammo_item, per_min, SimTower.AMMO_MAX)
 	flow.add_child(_framed(ammo_card.root, "INPUT"))
 	flow.add_child(_flow_arrow())
-	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE),
-		"  ·  %d shots" % t.volley if t.volley > 1 else ""], t.cooldown_ticks)
+	var tags := ""
+	if t.volley > 1:
+		tags += "\n%d shots" % t.volley
+	if t.hits > 1:
+		tags += "\n%d targets" % t.hits
+	if t.aim == "strongest":
+		tags += "\naims at the toughest"
+	if t.min_range > 0:
+		tags += "\nblind under %.1f tiles" % (t.min_range / 1000.0)
+	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE), tags], t.cooldown_ticks)
 	flow.add_child(mid.root)
 	flow.add_child(_flow_arrow())
 	var dmg_card := _info_card(t.type, "Damage", "0", "per second")
@@ -1210,6 +1218,10 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 		["Damage / s", a.damage * 30.0 / a.cooldown, b.damage * 30.0 / b.cooldown, "%.0f", true],
 		["Range", a.range / 1000.0, b.range / 1000.0, "%.1f tiles", true],
 		["Splash", a.splash / 1000.0, b.splash / 1000.0, "%.1f tiles", true],
+		["Targets", a.get("hits", 1), b.get("hits", 1), "%d", true],
+		["Chain", a.get("chain", 0), b.get("chain", 0), "%d", true],
+		["Blind spot", a.get("min_range", 0) / 1000.0, b.get("min_range", 0) / 1000.0, "%.1f tiles", false],
+		["Slow", a.get("slow_pct", 0), b.get("slow_pct", 0), "%d %%", true],
 	]
 	var grid := GridContainer.new()
 	grid.columns = 4
@@ -1223,6 +1235,8 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 		grid.add_child(_small("→", UiTheme.TEXT_DIM))
 		grid.add_child(_small(r[3] % r[2], UiTheme.GOOD if better else UiTheme.BAD))
 	box.add_child(grid)
+	if b.get("aim", "first") != a.get("aim", "first"):
+		box.add_child(_small("Aims at the toughest monster" if b.get("aim") == "strongest" else "Aims at the monster closest to the exit", UiTheme.GOOD))
 	box.add_child(_small("Keeps its ammo, kills, level and item.", UiTheme.TEXT_DIM))
 
 

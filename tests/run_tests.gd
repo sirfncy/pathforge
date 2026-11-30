@@ -1294,6 +1294,16 @@ func _test_two_upgrades_each() -> void:
 	for i in 60:
 		w.step()
 	_check(m.hp < 5000 and m.slow_pct > 0, "the Tremor Tower's pulse slows and hurts")
+	# Aim and blind spot: the Sniper picks the toughest monster; a Trebuchet cannot hit up close.
+	var o := SimWorld.cell_center(Vector2i(10, 10))
+	var weak := SimMonster.new(600, Vector2i(12, 10), 0, 100)
+	var tough := SimMonster.new(601, Vector2i(8, 10), 0, 900)
+	w.monsters = [weak, tough]
+	var picked := w._targets_in_range(o, 7500, 1, "strongest")
+	_check(picked.size() == 1 and picked[0] == tough, "a tower aiming at the strongest picks the toughest monster")
+	_check(w._targets_in_range(o, 8000, 1, "first", 2500).is_empty(), "a siege tower cannot hit monsters in its blind spot")
+	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
+	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 
 
 ## The War Academy needs Town Hall tier 2.

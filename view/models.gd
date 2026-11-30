@@ -145,12 +145,12 @@ static func tower(type: String) -> Node3D:
 			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
 			stack(body, "castle/tower-hexagon-mid", 1.6, 0.8)
 			stack(body, "castle/tower-hexagon-top", 2.4, 0.8)
-			naturalize(body, STONE, 0.0, 0.6)
+			naturalize(body, Color(0.86, 0.83, 0.76), 0.0, 0.35)  # pale marble
 			weapon = _marksman(body, 2.72, 1.35, true)
 		"bombard":  # a squat round fort with a huge cannon and a pile of shells
 			stack(body, "td/tower-round-base", 0.0, 1.1)
 			stack(body, "td/tower-round-bottom-b", 0.25, 1.0)
-			naturalize(body, STONE, 0.0, 0.6)
+			naturalize(body, Color(0.27, 0.25, 0.24), 0.0, 0.5)  # soot-blackened stone
 			weapon = stack(body, "td/weapon-cannon", 0.85, 1.6)
 			tint(weapon, Color(0.25, 0.24, 0.24))
 			for bp in [Vector3(0.36, 0.0, 0.3), Vector3(0.3, 0.0, 0.4), Vector3(0.36, 0.1, 0.38)]:
@@ -189,10 +189,10 @@ static func tower(type: String) -> Node3D:
 				rk.position += rp
 				naturalize(rk, Color(0.4, 0.37, 0.35), 0.0, 0.4)
 		"tempest":  # the storm spire with three floating crystals circling a copper crown
-			stack(body, "td/tower-round-bottom-a", 0.0)
-			stack(body, "td/tower-round-middle-b", 0.6)
-			stack(body, "td/tower-round-top-b", 1.2)
-			naturalize(body, STONE, 0.0, 0.4)
+			stack(body, "td/tower-square-bottom-a", 0.0)
+			stack(body, "td/tower-square-middle-a", 0.6)
+			stack(body, "td/tower-square-top-a", 1.2)
+			naturalize(body, Color(0.3, 0.38, 0.5), 0.0, 0.4)  # slate blue
 			var crown := MeshInstance3D.new()
 			var tor := TorusMesh.new()
 			tor.inner_radius = 0.28
@@ -232,7 +232,7 @@ static func tower(type: String) -> Node3D:
 			keep.scale = Vector3(0.9, 0.7, 0.9)
 			var mid := stack(body, "castle/tower-square-mid", 0.7)
 			mid.scale = Vector3(0.85, 0.55, 0.85)
-			naturalize(body, STONE, 0.0, 0.75)
+			naturalize(body, Color(0.76, 0.66, 0.5), 0.0, 0.6)  # warm sandstone
 			weapon = stack(body, "td/weapon-turret", 1.25, 1.2)
 			tint(weapon, Color(0.85, 0.6, 0.3))
 			for corner in [Vector3(0.36, 0, 0.36), Vector3(-0.36, 0, -0.36)]:
@@ -241,7 +241,7 @@ static func tower(type: String) -> Node3D:
 		"slow":  # a squat stone tower holding a big, softly glowing frost-blue crystal
 			stack(body, "td/tower-round-bottom-b", 0.0)
 			stack(body, "td/tower-round-top-a", 0.6)
-			naturalize(body, STONE, 0.0, 0.7)
+			naturalize(body, Color(0.5, 0.58, 0.66), 0.0, 0.6)  # blue-grey stone
 			var cluster := MeshInstance3D.new()  # a big frost-blue crystal cluster
 			cluster.mesh = crystal_cluster_mesh(Color(0.45, 0.95, 1.0), 0.42, 1.3)
 			cluster.position.y = 1.4
@@ -251,7 +251,7 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-b", 0.6)
 			stack(body, "td/tower-round-top-b", 1.2)
-			naturalize(body, STONE, 0.0, 0.45)
+			naturalize(body, Color(0.33, 0.3, 0.4), 0.0, 0.45)  # dark violet stone
 			var rod := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
 			cyl.top_radius = 0.04

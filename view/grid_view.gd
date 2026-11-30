@@ -715,7 +715,8 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP: cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY: cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.WORKSHOP: cells = SimWorkshop.footprint_at(c, _build_dir)
 		if cells.size() > 1:
 			var lo: Vector2i = cells[0]
 			var hi: Vector2i = cells[0]
@@ -1728,11 +1729,15 @@ func _foundation(tiles: int) -> MeshInstance3D:
 		_foundation_mat = _mat(Color(0.36, 0.35, 0.33), 0.0)
 		_foundation_mat.roughness = 0.95
 	var m := BoxMesh.new()
-	m.size = Vector3(0.98, 0.07, 0.98 + (tiles - 1))
 	var mi := MeshInstance3D.new()
+	if tiles == 4:  # 2×2 (the Item Forger): its cell, local +Z and the two tiles in front (+X)
+		m.size = Vector3(1.98, 0.07, 1.98)
+		mi.position = Vector3(0.5, 0.035, 0.5)
+	else:
+		m.size = Vector3(0.98, 0.07, 0.98 + (tiles - 1))
+		mi.position = Vector3(0, 0.035, (tiles - 1) * 0.5)
 	mi.mesh = m
 	mi.material_override = _foundation_mat
-	mi.position = Vector3(0, 0.035, (tiles - 1) * 0.5)
 	return mi
 
 
@@ -1802,81 +1807,91 @@ func _make_armory(recipe: String) -> Node3D:
 	return root
 
 
-## The Item Forger: nothing like the ammo factories. A violet hexagon spire with a big
-## floating crystal on the back tile, and a glowing rune circle on the front tile.
+## The Item Forger: a 2×2 arcane forge, nothing like the ammo factories. A wide hexagon
+## dais with a glowing rune ring, four rune pillars on its corners, a violet hexagon spire
+## in the middle and a big crystal floating over it inside two tilted halos.
+## Local frame: the cell is (0, 0); the footprint reaches +X (front) and +Z (right).
 func _make_item_works() -> Node3D:
 	var root := Node3D.new()
 	_ensure_port_mats()
-	_port_arrow(root, Vector2(-1, 0), true)  # inputs at the back of both tiles; no output
+	_port_arrow(root, Vector2(-1, 0), true)  # inputs at the back of the back row; no output
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
 	var violet := Color(0.75, 0.45, 1.0)
 	var glow := _mat(violet, 2.6)
-	# Front tile: a dark stone dais with a rune ring and four little pillars.
+	var stone := _mat(Color(0.22, 0.2, 0.26), 0.0)
+	var dark := _mat(Color(0.3, 0.27, 0.35), 0.0)
+	var mid_pt := Vector3(0.5, 0, 0.5)
 	var dais := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
-	dm.top_radius = 0.42
-	dm.bottom_radius = 0.46
-	dm.height = 0.14
+	dm.top_radius = 0.88
+	dm.bottom_radius = 0.95
+	dm.height = 0.16
 	dm.radial_segments = 6
 	dais.mesh = dm
-	dais.material_override = _mat(Color(0.22, 0.2, 0.26), 0.0)
-	dais.position.y = 0.07
+	dais.material_override = stone
+	dais.position = mid_pt + Vector3(0, 0.08, 0)
 	root.add_child(dais)
-	var ring := MeshInstance3D.new()
-	var rm := TorusMesh.new()
-	rm.inner_radius = 0.28
-	rm.outer_radius = 0.33
-	rm.rings = 6
-	ring.mesh = rm
-	ring.material_override = glow
-	ring.scale = Vector3(1, 0.3, 1)
-	ring.position.y = 0.15
-	root.add_child(ring)
+	for r in [0.78, 0.55]:
+		var ring := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = r - 0.04
+		rm.outer_radius = r
+		rm.rings = 6
+		rm.ring_segments = 32
+		ring.mesh = rm
+		ring.material_override = glow
+		ring.scale = Vector3(1, 0.25, 1)
+		ring.position = mid_pt + Vector3(0, 0.17, 0)
+		root.add_child(ring)
 	for i in 4:
 		var a := TAU * (i + 0.5) / 4.0
+		var off := Vector3(cos(a), 0, sin(a)) * 0.82
 		var pil := MeshInstance3D.new()
 		var pm := BoxMesh.new()
-		pm.size = Vector3(0.08, 0.36, 0.08)
+		pm.size = Vector3(0.14, 0.7, 0.14)
 		pil.mesh = pm
-		pil.material_override = _mat(Color(0.3, 0.27, 0.35), 0.0)
-		pil.position = Vector3(cos(a) * 0.36, 0.3, sin(a) * 0.36)
+		pil.material_override = dark
+		pil.position = mid_pt + off + Vector3(0, 0.45, 0)
 		root.add_child(pil)
+		var cap := MeshInstance3D.new()
+		var capm := BoxMesh.new()
+		capm.size = Vector3(0.2, 0.06, 0.2)
+		cap.mesh = capm
+		cap.material_override = stone
+		cap.position = pil.position + Vector3(0, 0.38, 0)
+		root.add_child(cap)
 		var tip := MeshInstance3D.new()
-		var tm := SphereMesh.new()
-		tm.radius = 0.05
-		tm.height = 0.1
-		tip.mesh = tm
-		tip.material_override = glow
-		tip.position = pil.position + Vector3(0, 0.22, 0)
+		tip.mesh = Models.crystal_cluster_mesh(violet, 0.22, 2.4)
+		tip.position = cap.position + Vector3(0, 0.03, 0)
 		root.add_child(tip)
-	# Back tile: a hexagon spire with a crystal floating over it.
 	var base := Models.stack(root, "castle/tower-hexagon-base", 0.0)
-	base.scale = Vector3(0.75, 0.75, 0.75)
-	base.position.z = 1.0
-	var mid := Models.stack(root, "castle/tower-hexagon-mid", 0.75)
-	mid.scale = Vector3(0.7, 0.6, 0.7)
-	mid.position.z = 1.0
+	base.scale = Vector3(1.0, 0.9, 1.0)
+	base.position = mid_pt + Vector3(0, 0.16, 0)
+	var mid := Models.stack(root, "castle/tower-hexagon-mid", 0.9)
+	mid.scale = Vector3(0.9, 0.7, 0.9)
+	mid.position = mid_pt + Vector3(0, 1.06, 0)
 	Models.naturalize(base, Color(0.32, 0.29, 0.38))
 	Models.naturalize(mid, Color(0.32, 0.29, 0.38))
 	var crystal := MeshInstance3D.new()
 	var cm := SphereMesh.new()
-	cm.radius = 0.2
-	cm.height = 0.7
+	cm.radius = 0.3
+	cm.height = 1.0
 	cm.radial_segments = 6
 	cm.rings = 2
 	crystal.mesh = cm
 	crystal.material_override = glow
-	crystal.position = Vector3(0, 1.75, 1.0)
+	crystal.position = mid_pt + Vector3(0, 2.55, 0)
 	root.add_child(crystal)
-	var halo := MeshInstance3D.new()
-	var hm := TorusMesh.new()
-	hm.inner_radius = 0.3
-	hm.outer_radius = 0.34
-	halo.mesh = hm
-	halo.material_override = glow
-	halo.position = Vector3(0, 1.75, 1.0)
-	halo.rotation.x = 0.35
-	root.add_child(halo)
+	for k in 2:
+		var halo := MeshInstance3D.new()
+		var hm := TorusMesh.new()
+		hm.inner_radius = 0.44 + k * 0.12
+		hm.outer_radius = 0.48 + k * 0.12
+		halo.mesh = hm
+		halo.material_override = glow
+		halo.position = crystal.position
+		halo.rotation = Vector3(0.4 - k * 0.8, k * 0.9, 0)
+		root.add_child(halo)
 	return root
 
 

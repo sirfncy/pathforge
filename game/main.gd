@@ -112,6 +112,8 @@ func _ready() -> void:
 		_build_gallery()
 	if "--key-art" in args:
 		_build_key_art()
+	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
+		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
 		_build_key_art(false)
 		world.wave_gap_ticks = 300
@@ -307,6 +309,39 @@ func _build_demo() -> void:
 	world.ground_items[Vector2i(23, 8)] = "crit"
 	world.ground_items[Vector2i(25, 9)] = "bounce"
 	world.inventory.assign(["range", "multishot"])
+
+
+## Dev helper: every tower type in two rows on open ground, seen close up from the front.
+func _build_tower_lineup() -> void:
+	world.instant_build = true
+	world.free_towers = true
+	world.tier = 5
+	var types: Array = ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper",
+		"deadeye", "bombard", "slow", "frost", "tremor", "storm", "tempest", "thunder"]
+	var per_row := 8
+	for y in range(2, world.grid.height - 4):
+		for x0 in range(1, world.grid.width - per_row * 2):
+			var ok := true
+			for r in 2:
+				for i in per_row:
+					if not world.can_build(Vector2i(x0 + i * 2, y + r * 2), SimGrid.Cell.TOWER):
+						ok = false
+			if not ok:
+				continue
+			for i in types.size():
+				var c := Vector2i(x0 + (i % per_row) * 2, y + (i / per_row) * 2)
+				world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": types[i]})
+			world.step()
+			var cam := Camera3D.new()
+			cam.fov = 40
+			add_child(cam)
+			var mid := Vector3(x0 + per_row - 0.5, 0.8, y + 1.5)
+			cam.position = mid + Vector3(0, 8.5, 12.0)
+			cam.look_at(mid, Vector3.UP)
+			get_tree().create_timer(0.3).timeout.connect(func():  # after the camera rig took over
+				cam.make_current()
+				_hud.visible = false)
+			return
 
 
 ## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.

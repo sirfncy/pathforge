@@ -357,3 +357,17 @@ Mac first. Single player now, multiplayer later.
 - The plain "Tower" type is gone. The Sniper is a hooded marksman with a long rifle on top of
   its tower (bullets); Rockfall is a rock outcrop with a siege catapult.
 - Hovering an upgrade shows every stat that changes, old -> new.
+
+## Tower roles and a bigger Item Forger
+
+- The **Item Forger** covers 2×2 tiles: its cell, the tile to its right and the two in front.
+  The two intakes stay at the back of the back row.
+- Towers now differ by more than numbers. New optional type fields: `hits` (monsters per
+  attack), `aim` (`"strongest"` = most hit points first) and `min_range` (a blind spot).
+  - Volley: 2 targets, very fast, short range, eats arrows. Ranger: long range, steady.
+  - Sniper, Deadeye and Thunder Spire aim at the toughest monster in range.
+  - Trebuchet (2.5 tiles) and Bombard (2 tiles) cannot hit monsters close to them.
+  - Rockfall: rapid, wide boulders at short range. Tempest: faster, lighter bolts than Storm.
+- Each tower family has its own stone colour (marble Deadeye, sooty Bombard, blue-grey Slow,
+  violet Storm, slate Tempest) so look-alike round towers are told apart.
+- Dev: `--demo-maze --tower-lineup` lines up every tower type for a close look.

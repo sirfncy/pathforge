@@ -37,7 +37,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_NONE, "category": "Defense",
 		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or magic boulders."},
 	{"id": "sniper", "name": "Sniper Tower", "kind": SimGrid.Cell.TOWER, "tower": "sniper", "key": KEY_NONE, "category": "Defense", "tier": 3,
-		"desc": "Shoots very far: slow, heavy shots. Ammo: arrows or magic arrows, like the Arrow Tower."},
+		"desc": "Shoots very far and always aims at the toughest monster in range: slow, heavy shots. Ammo: arrows or magic arrows."},
 	{"id": "slow", "name": "Slow Tower", "kind": SimGrid.Cell.TOWER, "tower": "slow", "key": KEY_NONE, "category": "Defense", "tier": 2,
 		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals, straight from a belt."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
