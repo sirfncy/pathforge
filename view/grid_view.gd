@@ -1259,7 +1259,7 @@ func _add_water(g: SimGrid) -> void:
 				_water_strip(Vector2(-RIVER_OUT / 2.0 if x == 0 else g.width + RIVER_OUT / 2.0, y + 0.5), Vector2(RIVER_OUT, 1.0), mat)
 
 
-const RIVER_OUT := 30.0  ## how far streams run on beyond the map edge (into the dark)
+const RIVER_OUT := float(MARGIN)  ## how far streams run on beyond the map edge: they end under the black edge fade
 
 
 func _water_strip(centre: Vector2, size: Vector2, mat: Material) -> void:
