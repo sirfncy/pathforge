@@ -70,6 +70,7 @@ func _init() -> void:
 	_test_bridge_lets_lines_cross()
 	_test_storehouse_output()
 	_test_academy_needs_tier2()
+	_test_two_upgrades_each()
 	_test_item_factory_and_tower_items()
 	_test_manual_waves()
 	_test_slow_and_storm_towers()
@@ -1270,6 +1271,29 @@ func _test_storehouse_output() -> void:
 	t1.queue_command({"type": "upgrade_miner", "cell": Vector2i(3, 3)})
 	t1.step()
 	_check((t1.buildings[Vector2i(3, 3)] as SimMiner).level == 1, "extractor upgrades need Town Hall tier 2")
+
+
+## Every tower that can be built has two upgrade paths, and the Tremor Tower's pulse hurts.
+func _test_two_upgrades_each() -> void:
+	var ok := true
+	for base in ["arrow", "splash", "sniper", "slow", "storm"]:
+		var ups: Array = SimTowerTypes.TYPES[base].upgrades
+		ok = ok and ups.size() == 2 and SimTowerTypes.TYPES.has(ups[0]) and SimTowerTypes.TYPES.has(ups[1])
+	_check(ok, "every tower has two upgrades")
+	var w := _w()
+	w.tier = 5
+	w.infinite_ammo = true
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "slow"})
+	w.step()
+	(w.buildings[Vector2i(3, 14)] as SimTower).set_type("tremor")
+	w.monsters.clear()
+	w.auto_waves = false
+	var m := SimMonster.new(500, Vector2i(3, 15), 0, 5000)
+	m.target = Vector2i(3, 15)
+	w.monsters.append(m)
+	for i in 60:
+		w.step()
+	_check(m.hp < 5000 and m.slow_pct > 0, "the Tremor Tower's pulse slows and hurts")
 
 
 ## The War Academy needs Town Hall tier 2.

@@ -11,7 +11,7 @@ const COLORS := {
 }
 ## How high a charm floats over each kind of tower (above its weapon).
 const TOP := {"arrow": 2.55, "volley": 2.55, "sniper": 3.25, "splash": 2.15, "trebuchet": 2.3,
-	"rockfall": 2.35, "slow": 2.45, "storm": 3.35, "tower": 2.0}
+	"rockfall": 2.35, "ranger": 2.7, "deadeye": 3.9, "bombard": 2.2, "frost": 3.0, "tremor": 2.2, "tempest": 3.5, "thunder": 3.9, "slow": 2.45, "storm": 3.35, "tower": 2.0}
 
 var _world: SimWorld
 var _nodes := {}  # "t:<cell>" / "g:<cell>" -> Node3D

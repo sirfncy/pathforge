@@ -1108,11 +1108,14 @@ func _fire_towers() -> void:
 			kind = t.use_ammo()
 		if t.pulse:  # Slow Tower: every monster in range walks slower for a while
 			var r2 := t.range_units * t.range_units
+			var pulse_dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100 if t.damage > 0 else 0
 			for m in monsters:
 				var d := m.pos - origin
 				if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
 					m.slow_ticks = t.slow_ticks
 					m.slow_pct = t.slow_pct
+					if pulse_dmg > 0:  # Tremor Tower: the pulse also hurts
+						_damage(m, pulse_dmg, t.id)
 			events.append({"type": "pulse", "pos": origin, "radius": t.range_units})
 			continue
 		var dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100

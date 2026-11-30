@@ -347,3 +347,13 @@ Mac first. Single player now, multiplayer later.
   beveled bronze-rimmed buttons and bronze-trimmed panels. Minerals are crystal clusters; the
   Slow Tower pulses a frost wave; the Volley Tower is a square keep with a bronze turret.
 - The map is 38 × 56. Resources in store show in the top bar.
+
+## Two upgrades for every tower
+
+- Arrow: Volley (fast) or Ranger (longbows: far, heavy). Splash: Trebuchet or Rockfall.
+  Sniper (tier 4): Deadeye (map-wide, huge damage) or Bombard (explosive shells).
+  Slow (tier 3): Frost Spire (65 % slow, wider) or Tremor (pulse slows a little and hurts).
+  Storm (tier 5): Tempest (lightning through 9) or Thunder Spire (3 monsters, huge hits).
+- The plain "Tower" type is gone. The Sniper is a hooded marksman with a long rifle on top of
+  its tower (bullets); Rockfall is a rock outcrop with a siege catapult.
+- Hovering an upgrade shows every stat that changes, old -> new.

@@ -46,9 +46,12 @@ func draw(alpha: float) -> void:
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
-			elif tt == "sniper":  # the cannon fires a heavy iron shot
+			elif tt == "bombard":  # the cannon fires a heavy iron shell
 				node = Models.make("td/weapon-ammo-cannonball")
-				node.scale = Vector3.ONE * 1.6
+				node.scale = Vector3.ONE * 2.4
+			elif tt in ["sniper", "deadeye"]:  # a rifle bullet
+				node = Models.make("td/weapon-ammo-bullet")
+				node.scale = Vector3.ONE * (1.6 if tt == "deadeye" else 1.2)
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * 0.8

@@ -131,15 +131,102 @@ static func tower(type: String) -> Node3D:
 			var base := stack(body, "castle/tower-square-base", 0.0)
 			base.scale = Vector3(0.95, 0.4, 0.95)
 			weapon = stack(body, "castle/siege-trebuchet", 0.4, 0.55)
-		"sniper":
+		"sniper":  # a tall lookout tower with a hooded marksman and a long rifle on top
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-middle-b", 1.2)
 			stack(body, "td/tower-round-top-b", 1.8)
-			weapon = stack(body, "td/weapon-cannon", 2.3, 1.15)  # a long-barrelled gun: far, heavy shots
-			tint(weapon, Color(0.35, 0.33, 0.32))
+			naturalize(body, STONE, 0.0, 0.6)
+			weapon = _marksman(body, 2.22, 1.25, false)
 			var flag := stack(body, "castle/flag-banner-short", 1.9, 0.8)
 			flag.position += Vector3(0.38, 0, 0.38)
+		"deadeye":  # a hexagonal stone spire; the marksman has a huge gilded rifle
+			stack(body, "castle/tower-hexagon-base", 0.0, 0.8)
+			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
+			stack(body, "castle/tower-hexagon-mid", 1.6, 0.8)
+			stack(body, "castle/tower-hexagon-top", 2.4, 0.8)
+			naturalize(body, STONE, 0.0, 0.6)
+			weapon = _marksman(body, 2.72, 1.35, true)
+		"bombard":  # a squat round fort with a huge cannon and a pile of shells
+			stack(body, "td/tower-round-base", 0.0, 1.1)
+			stack(body, "td/tower-round-bottom-b", 0.25, 1.0)
+			naturalize(body, STONE, 0.0, 0.6)
+			weapon = stack(body, "td/weapon-cannon", 0.85, 1.6)
+			tint(weapon, Color(0.25, 0.24, 0.24))
+			for bp in [Vector3(0.36, 0.0, 0.3), Vector3(0.3, 0.0, 0.4), Vector3(0.36, 0.1, 0.38)]:
+				var shell := stack(body, "td/weapon-ammo-cannonball", 0.0, 1.4)
+				shell.position += bp
+		"ranger":  # a tall square timber tower with a big siege ballista and a green banner
+			stack(body, "td/tower-square-bottom-a", 0.0)
+			stack(body, "td/tower-square-middle-a", 0.6)
+			stack(body, "td/tower-square-top-a", 1.2)
+			naturalize(body, WOOD, 0.2, 0.4)
+			weapon = stack(body, "castle/siege-ballista", 1.65, 0.6)
+			naturalize(weapon, Color(0.4, 0.28, 0.18), 0.2, 0.3)
+			var gb := stack(body, "castle/flag-banner-short", 1.3, 0.75)
+			gb.position += Vector3(0.38, 0, -0.38)
+			tint(gb, Color(0.25, 0.5, 0.25))
+		"frost":  # a tall icy spire ringed with crystals and a huge frost cluster on top
+			stack(body, "td/tower-round-bottom-b", 0.0)
+			stack(body, "td/tower-round-middle-b", 0.6)
+			stack(body, "td/tower-round-crystals", 1.2)
+			naturalize(body, Color(0.75, 0.85, 0.95), 0.0, 0.5)
+			var ice := MeshInstance3D.new()
+			ice.mesh = crystal_cluster_mesh(Color(0.6, 0.9, 1.0), 0.5, 1.8)
+			ice.position.y = 1.75
+			body.add_child(ice)
+			weapon = ice
+		"tremor":  # a squat dark stone block with an amber crystal cluster and broken rocks
+			stack(body, "td/tower-square-bottom-a", 0.0, 1.05)
+			naturalize(body, Color(0.35, 0.32, 0.3), 0.0, 0.5)
+			var amber := MeshInstance3D.new()
+			amber.mesh = crystal_cluster_mesh(Color(1.0, 0.6, 0.2), 0.45, 1.6)
+			amber.position.y = 0.62
+			body.add_child(amber)
+			weapon = amber
+			for rp in [Vector3(0.42, 0, 0.3), Vector3(-0.4, 0, -0.32)]:
+				var rk := stack(body, "nature/rock_smallA", 0.0, 0.8)
+				rk.position += rp
+				naturalize(rk, Color(0.4, 0.37, 0.35), 0.0, 0.4)
+		"tempest":  # the storm spire with three floating crystals circling a copper crown
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-b", 0.6)
+			stack(body, "td/tower-round-top-b", 1.2)
+			naturalize(body, STONE, 0.0, 0.4)
+			var crown := MeshInstance3D.new()
+			var tor := TorusMesh.new()
+			tor.inner_radius = 0.28
+			tor.outer_radius = 0.34
+			var cu := _flat_mat(Color(0.75, 0.45, 0.25))
+			cu.metallic = 0.8
+			tor.material = cu
+			crown.mesh = tor
+			crown.position.y = 2.0
+			body.add_child(crown)
+			var orbit := Node3D.new()
+			orbit.position.y = 2.2
+			body.add_child(orbit)
+			for i in 3:
+				var cr := _crystal(orbit, Color(0.55, 0.85, 1.0), 0.0, 0.12, 0.34)
+				cr.position += Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.32
+			weapon = orbit
+		"thunder":  # a tall hexagonal spire, a heavy copper lightning rod and a big crystal
+			stack(body, "castle/tower-hexagon-base", 0.0, 0.8)
+			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
+			stack(body, "castle/tower-hexagon-top", 1.6, 0.8)
+			naturalize(body, Color(0.3, 0.3, 0.34), 0.0, 0.4)
+			var trod := MeshInstance3D.new()
+			var tcyl := CylinderMesh.new()
+			tcyl.top_radius = 0.05
+			tcyl.bottom_radius = 0.1
+			tcyl.height = 1.0
+			var tcu := _flat_mat(Color(0.75, 0.45, 0.25))
+			tcu.metallic = 0.8
+			tcyl.material = tcu
+			trod.mesh = tcyl
+			trod.position.y = 2.5
+			body.add_child(trod)
+			weapon = _crystal(body, Color(0.7, 0.8, 1.0), 2.95, 0.3, 0.7)
 		"volley":  # a square stone keep with a bronze repeating turret and two banners
 			var keep := stack(body, "castle/tower-square-base", 0.0)
 			keep.scale = Vector3(0.9, 0.7, 0.9)
@@ -235,6 +322,94 @@ static func crystal_cluster_mesh(color: Color, size: float, glow := 1.4) -> Arra
 	mat.metallic_specular = 1.0
 	mesh.surface_set_material(0, mat)
 	return mesh
+
+
+## A hooded marksman standing at height y, aiming a long rifle along +Z (the way weapons
+## face when aimed). Built from simple shapes; `gilded` gives a bigger, golden rifle.
+static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node3D:
+	var root := Node3D.new()
+	root.position.y = y
+	root.scale = Vector3.ONE * size
+	body.add_child(root)
+	var cloth := _flat_mat(Color(0.2, 0.26, 0.17) if not gilded else Color(0.35, 0.1, 0.08))
+	var leather := _flat_mat(Color(0.28, 0.19, 0.12))
+	var skin := _flat_mat(Color(0.85, 0.66, 0.5))
+	var metal := _flat_mat(Color(0.18, 0.18, 0.2))
+	metal.metallic = 0.7
+	metal.roughness = 0.4
+	var wood := _flat_mat(Color(0.42, 0.26, 0.14))
+	var gold := _flat_mat(Color(1.0, 0.75, 0.3))
+	gold.metallic = 1.0
+	gold.roughness = 0.3
+	for side in [-1, 1]:  # legs, braced
+		_part(root, _box(Vector3(0.07, 0.24, 0.08)), leather, Vector3(side * 0.06, 0.12, -0.02 + side * 0.03))
+	_part(root, _box(Vector3(0.2, 0.25, 0.13)), cloth, Vector3(0, 0.36, 0))  # torso
+	var cape := _part(root, _box(Vector3(0.22, 0.32, 0.03)), cloth, Vector3(0, 0.3, -0.08))
+	cape.rotation.x = 0.2
+	_part(root, _sphere_mesh(0.065), skin, Vector3(0, 0.55, 0.01))  # head
+	var hood := CylinderMesh.new()
+	hood.top_radius = 0.0
+	hood.bottom_radius = 0.085
+	hood.height = 0.16
+	hood.radial_segments = 8
+	_part(root, hood, cloth, Vector3(0, 0.6, -0.01))
+	# Arms reaching forward to the rifle at shoulder height.
+	for side in [-1, 1]:
+		var arm := _part(root, _box(Vector3(0.05, 0.05, 0.2)), cloth, Vector3(side * 0.08, 0.45, 0.09))
+		arm.rotation.y = -side * 0.25
+	var gun := Node3D.new()
+	gun.position = Vector3(0.03, 0.46, 0.05)
+	root.add_child(gun)
+	var length := 0.95 if gilded else 0.75
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.016 if not gilded else 0.024
+	barrel.bottom_radius = barrel.top_radius
+	barrel.height = length
+	barrel.radial_segments = 6
+	var b := _part(gun, barrel, gold if gilded else metal, Vector3(0, 0, length * 0.5))
+	b.rotation.x = PI / 2.0
+	_part(gun, _box(Vector3(0.05, 0.07, 0.24)), wood, Vector3(0, -0.02, -0.06))  # stock
+	var scope := CylinderMesh.new()
+	scope.top_radius = 0.022
+	scope.bottom_radius = 0.022
+	scope.height = 0.18
+	scope.radial_segments = 6
+	var sc := _part(gun, scope, metal, Vector3(0, 0.05, 0.12))
+	sc.rotation.x = PI / 2.0
+	if gilded:
+		_part(gun, _box(Vector3(0.07, 0.03, 0.06)), gold, Vector3(0, -0.04, length * 0.55))  # bipod block
+	return root
+
+
+static func _flat_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.85
+	return m
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func _sphere_mesh(r: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = r * 2.0
+	m.radial_segments = 10
+	m.rings = 5
+	return m
+
+
+static func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
 
 
 ## A glowing crystal (a stretched four-sided spike) standing at height y.

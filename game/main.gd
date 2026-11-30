@@ -6,6 +6,9 @@ const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagg
 const SPEEDS := [1, 2, 3]
 const DIR_NAMES := ["east", "south", "west", "north"]
 ## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
+## Towers placed along the path in the key-art battle, so every look shows up.
+const TOWER_SHOWCASE := ["sniper", "deadeye", "bombard", "ranger", "frost", "tremor", "tempest", "thunder",
+	"arrow", "splash", "trebuchet", "volley", "rockfall"]
 const MAP_SIZE := Vector2i(38, 56)
 const MAP_SEED := 1337
 
@@ -313,6 +316,7 @@ func _build_key_art(for_key_art := true) -> void:
 	world.instant_build = true
 	world.infinite_ammo = true
 	world.free_towers = true
+	world.tier = 5  # every tower look may be shown
 	world.wave_gap_ticks = 200
 	world.queue_command({"type": "next_wave_now"})
 	world.step()
@@ -328,7 +332,7 @@ func _build_key_art(for_key_art := true) -> void:
 				spots.append(c)
 				break
 	for i in spots.size():
-		var type: String = ["arrow", "splash", "sniper", "trebuchet", "volley", "rockfall"][i % 6]
+		var type: String = TOWER_SHOWCASE[i % TOWER_SHOWCASE.size()]
 		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
 	for i in 30 * 30:  # let the battle develop
 		world.step()
