@@ -56,7 +56,8 @@ static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
 const WOOD := Color(0.5, 0.4, 0.31)
 const STONE := Color(0.66, 0.65, 0.63)
 const SLATE := Color(0.36, 0.36, 0.38)
-const BRICK := Color(0.56, 0.45, 0.36)  ## brown brick for walls and splash towers
+const BRICK := Color(0.56, 0.45, 0.36)  ## brown brick for splash towers
+const WALL_BRICK := Color(0.47, 0.42, 0.38)  ## muted, greyer brick for the walls
 static var _natural_shader: Shader
 static var _natural_cache := {}
 
@@ -611,7 +612,7 @@ static func fence(mask: int) -> Node3D:
 				# Half a wall from the centre to that side.
 				var yaw := -d * PI / 2.0 + PI / 2.0
 				root.add_child(_wall_segment(yaw, 0.5, 0.25))
-	naturalize(root, BRICK, 0.1, 1.0)  # the wall runs: varied brick
+	naturalize(root, WALL_BRICK, 0.0, 0.5)  # the wall runs: varied brick
 	if count <= 1:
 		# The end of a line (or a lone wall): a pale stone tower with a pennant.
 		var t := make("castle/tower-square-base")
@@ -621,8 +622,8 @@ static func fence(mask: int) -> Node3D:
 		top.scale = Vector3(0.7, 0.6, 0.7)
 		top.position.y = 1.45
 		root.add_child(top)
-		naturalize(t, BRICK, 0.1, 1.0)  # the same brick as the wall runs
-		naturalize(top, BRICK, 0.1, 1.0)
+		naturalize(t, WALL_BRICK, 0.0, 0.5)  # the same brick as the wall runs
+		naturalize(top, WALL_BRICK, 0.0, 0.5)
 		var pennant := make("castle/flag-pennant")
 		pennant.scale = Vector3.ONE * 0.55
 		pennant.position = Vector3(0.18, 1.75, 0.18)
@@ -631,7 +632,7 @@ static func fence(mask: int) -> Node3D:
 		var pillar := make("castle/wall-pillar")
 		pillar.scale = Vector3(0.5, 1.05, 0.5)
 		root.add_child(pillar)
-		naturalize(pillar, BRICK, 0.1, 1.0)  # the same brick as the wall runs
+		naturalize(pillar, WALL_BRICK, 0.0, 0.5)  # the same brick as the wall runs
 	root.scale = Vector3(1.0, 0.8, 1.0)
 	return root
 
