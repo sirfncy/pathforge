@@ -1,6 +1,6 @@
 class_name SimItems
 extends RefCounted
-## Tower items. They are made in the Item Factory or dropped by monsters, and never travel
+## Tower items. They are made in the Item Forger or dropped by monsters, and never travel
 ## on belts: the player picks one up and puts it on a tower (one per tower) or down on the
 ## ground. An item changes the tower's stats while it is equipped, and its look.
 

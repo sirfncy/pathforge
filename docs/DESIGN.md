@@ -310,7 +310,7 @@ Mac first. Single player now, multiplayer later.
 - **Tier gates:** in a quest game a tier also needs a beaten wave: tier 2 needs wave 3, tier 3
   wave 7, tier 4 wave 11 and tier 5 wave 15. Tier 3 now costs 300 minerals. Tier 4 costs 300 each
   of minerals, wood and stone; tier 5 costs 150 aether and 400 minerals. Tier 5 is the last.
-- **Tower items** (`SimItems`) never travel on belts. The **Item Factory** (it replaces the Factory and
+- **Tower items** (`SimItems`) never travel on belts. The **Item Forger** (it replaces the Factory and
   timber frames) slowly forges one item from a large pile of resources (2–3 min each). The item
   waits in the factory until the player takes it. Every third wave, one monster carries an item and
   drops it when it dies. An item can go on a tower (one per tower; a second one swaps places) or
@@ -329,6 +329,6 @@ Mac first. Single player now, multiplayer later.
 - **Water** (tier 4): a Water Pump stands next to water and fills the pipes joined to it. Any building
   next to a pipe or pump with water works 50 % faster (miners, harvesters, all factories).
   Monsters walk over pipes.
-- **Quests:** 14 in a row: towers, Town Hall, tier 2, mineral miner, Slow Tower, Item Factory,
+- **Quests:** 14 in a row: towers, Town Hall, tier 2, mineral miner, Slow Tower, Item Forger,
   equip an item, tier 3, Sniper Tower, tier 4, aether miner, Water Pump, tier 5, Storm Tower.
 - The info panel no longer shows a description under a building's name.

@@ -1,9 +1,10 @@
 class_name SimWorkshop
 extends SimArmory
-## The Item Factory (Town Hall tier 2): the Ammo Factory Plus's two-tile body, with
+## The Item Forger (Town Hall tier 2): the Ammo Factory Plus's two-tile body, with
 ## both intakes at the back. It slowly makes one tower item (SimItems) from a large pile of
-## raw materials. The finished item never leaves on a belt: it waits in the factory (held)
-## until the player takes it and puts it on a tower. Nothing new starts while one waits.
+## raw materials. The finished item never leaves on a belt: it goes to the player's
+## inventory, or waits in the forger (held) while the inventory is full. Nothing new starts
+## while one waits, and no raw materials come in while an item is being forged.
 
 const INPUT_CAP := 200  ## raw materials stored per kind (a recipe needs up to ~120)
 
@@ -22,8 +23,29 @@ func input_max() -> int:
 	return INPUT_CAP
 
 
+## True while an item is being forged or waits to be taken: no deliveries then.
+func forging() -> bool:
+	return progress > 0 or held != ""
+
+
+func accept(item: int, from_cell: Vector2i) -> bool:
+	if forging():
+		return false
+	var r := get_recipe()
+	if r.has("inputs") and stock(item) >= r.inputs.get(item, 0):
+		return false  # takes just what the recipe needs
+	return super(item, from_cell)
+
+
 func tick(world: SimWorld) -> void:
-	if recipe == "" or held != "":
+	if held != "":
+		# A finished item goes straight to the player's inventory once there is room.
+		if world.inventory.size() < SimWorld.INVENTORY_SIZE:
+			world.inventory.append(held)
+			world.events.append({"type": "forged", "item": held, "cell": cell})
+			held = ""
+		return
+	if recipe == "":
 		return
 	var r := get_recipe()
 	if not _has_inputs(r):

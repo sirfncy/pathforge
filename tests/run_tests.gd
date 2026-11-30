@@ -330,11 +330,12 @@ func _test_determinism_with_towers() -> void:
 
 func _test_wave_schedule() -> void:
 	var w := SimWorld.new(40, 30)  # real waves and real build time
-	_check(w.waves.size() == 20 and w.waves[9].get("boss", false) and w.waves[19].get("boss", false), "20 waves, bosses on 10 and 20")
+	_check(w.waves.size() == 30 and w.waves[9].get("boss", false) and w.waves[19].get("boss", false) and w.waves[29].get("boss", false), "30 waves, bosses on 10, 20 and 30")
+	_check(w.waves[9].lives == 5 and w.waves[29].lives == 5 and w.waves[9].count == 1, "a boss is one monster that costs 5 lives")
 	var sizes := {}
 	for wave in w.waves:
 		sizes[wave.count] = true
-	_check(sizes.has(5) and sizes.has(20), "wave sizes vary from 5 to 20")
+	_check(sizes.has(6) and sizes.has(22), "wave sizes vary from a few to many")
 	for i in SimWaves.PREP_TICKS:
 		w.step()
 	_check(w.spawned == 0, "no monsters during build time")
@@ -1293,14 +1294,16 @@ func _test_item_factory_and_tower_items() -> void:
 	_check(ws.accept(SimBuilding.Item.STONE, Vector2i(7, 5)), "it takes stone at the back")
 	ws.inputs[SimBuilding.Item.STONE] = 120
 	ws.inputs[SimBuilding.Item.MINERAL] = 60
+	w.step()
+	_check(not ws.accept(SimBuilding.Item.STONE, Vector2i(7, 5)), "no deliveries while forging")
 	for i in 120 * 30 + 2:
 		w.step()
-	_check(ws.held == "power" and ws.stock(SimBuilding.Item.STONE) == 0, "after two minutes the item waits in the factory")
+	_check(w.inventory.size() == 1 and w.inventory[0] == "power" and ws.held == "" and ws.stock(SimBuilding.Item.STONE) == 0, "after two minutes the item goes to the inventory")
 	var t := w.buildings.get(Vector2i(3, 3)) as SimTower
 	var dmg := t.damage
-	w.queue_command({"type": "move_item", "from": "factory", "from_cell": Vector2i(8, 5), "to": "tower", "to_cell": Vector2i(3, 3)})
+	w.queue_command({"type": "move_item", "from": "inventory", "from_cell": Vector2i.ZERO, "to": "tower", "to_cell": Vector2i(3, 3)})
 	w.step()
-	_check(t.item == "power" and ws.held == "" and t.damage == dmg * 2, "Titan's Heart doubles the tower's damage")
+	_check(t.item == "power" and w.inventory.is_empty() and t.damage == dmg * 2, "Titan's Heart doubles the tower's damage")
 	w.queue_command({"type": "move_item", "from": "tower", "from_cell": Vector2i(3, 3), "to": "ground", "to_cell": Vector2i(5, 8)})
 	w.step()
 	_check(t.item == "" and t.damage == dmg and w.ground_items.get(Vector2i(5, 8)) == "power", "taken off and put down on the ground")

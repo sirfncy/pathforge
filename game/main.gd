@@ -39,6 +39,7 @@ var _paused := false
 var _speed_index := 0
 var _dragging := false
 var _drag_last: Variant = null   ## last tile in a drag
+var _drag_reverse := -1  ## belt drag from an input: direction into it, else -1
 var _drag_head: Variant = null   ## last tile the current belt/fence drag placed
 var _drag_cells := {}             ## tiles placed by the current drag
 
@@ -53,12 +54,13 @@ func _ready() -> void:
 		loaded = SimSave.read_file()
 	if not loaded.is_empty():
 		world = SimSave.from_dict(loaded)
+		world.auto_waves = false  # waves are always started by hand
 	elif "--demo-maze" in args or "--monster-gallery" in args:
 		world = SimWorld.new(40, 30)
 	else:
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
 		world.quests = true  # the quests lead the game
-		world.auto_waves = false  # the player starts each wave (or turns on Auto)
+		world.auto_waves = false  # the player starts each wave
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
@@ -191,9 +193,6 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
-	_hud.auto_waves_toggled.connect(func(on: bool):
-		world.queue_command({"type": "auto_waves", "on": on})
-		_audio.play("click"))
 	_hud.item_take.connect(_take_item)
 	_hud.inventory_grab.connect(_grab_from_inventory)
 	_hud.inventory_release.connect(_release_inventory_drag)
@@ -283,7 +282,7 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.ACADEMY, "cell": Vector2i(16, 14), "dir": 0})
 	world.queue_command({"type": "build", "kind": C.ARMORY, "cell": Vector2i(16, 18), "dir": 0})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(16, 18), "recipe": "fire_arrows"})
-	# Late-game things: a Slow and a Storm Tower, an Item Factory, water from a pond.
+	# Late-game things: a Slow and a Storm Tower, an Item Forger, water from a pond.
 	world.tier = 5
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 20), "tower": "slow"})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
@@ -655,7 +654,7 @@ func _call_next_wave() -> void:
 var _carry := {}  # {"from": "inventory", "cell": Vector2i(slot, 0), "item": String}
 
 
-## Moves an item from a tower, the Item Factory or the ground into the inventory.
+## Moves an item from a tower, the Item Forger or the ground into the inventory.
 func _take_item(where: String, cell: Vector2i) -> void:
 	if world.item_at(where, cell) == "":
 		return
@@ -858,6 +857,18 @@ func _drag_to(c: Vector2i) -> void:
 		if _drag_cells.has(nxt):
 			break  # never go back over our own line
 		var dir := SimBuilding.DIRS.find(step)
+		if _build_id == "belt" and _drag_reverse >= 0:
+			# Dragged out from a building's input: the line flows back towards it.
+			var back := (dir + 2) % 4
+			if _bridge_over(nxt, back):
+				_drag_cells[nxt] = "bridge"
+				head = nxt
+				continue
+			if not _try_build(nxt, back, true):
+				break
+			_drag_cells[nxt] = true
+			head = nxt
+			continue
 		if _build_id == "belt":
 			# Turn the head belt (placed by this drag) so it feeds the new one.
 			if not _drag_cells.get(head) is String:  # a bridge of this drag already points on
@@ -882,6 +893,24 @@ func _drag_to(c: Vector2i) -> void:
 		_drag_cells[nxt] = true
 		head = nxt
 	_drag_head = head
+
+
+## Direction from c into a building that takes items from c (a factory's input, a tower),
+## or -1. A belt drag that starts there runs towards that input.
+func _belt_into_input(c: Vector2i) -> int:
+	for d in 4:  # something feeds c (a mine, a factory's output): the line flows away instead
+		var src := world.building_at(c + SimBuilding.DIRS[d])
+		if src is SimMiner or src is SimHarvester or (src is SimFactory and src.front() == c):
+			return -1
+	for d in 4:
+		var b := world.building_at(c + SimBuilding.DIRS[d])
+		if b == null or b.construction < 0:
+			continue
+		if (b is SimFactory or b is SimAcademy) and c in b.input_cells():
+			return d
+		if b is SimTower:
+			return d
+	return -1
 
 
 ## A dragged belt line reaching a belt that runs across it goes over it on a bridge: an
@@ -1203,7 +1232,8 @@ func _on_left_click() -> void:
 			_drag_last = c
 			_drag_cells = {}
 			_drag_head = null
-			if _try_build(c, _place_dir(c)):
+			_drag_reverse = _belt_into_input(c) if _build_id == "belt" else -1
+			if _try_build(c, _drag_reverse if _drag_reverse >= 0 else _place_dir(c)):
 				_drag_cells[c] = true
 				_drag_head = c
 		"demolish":

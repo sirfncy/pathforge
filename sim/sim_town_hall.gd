@@ -19,7 +19,7 @@ var wants := {}
 ## Cost to reach a tier, delivered to the hall by belts.
 const TIER_COSTS := {
 	2: {SimBuilding.Item.WOOD: 150, SimBuilding.Item.STONE: 150},
-	3: {SimBuilding.Item.MINERAL: 300},
+	3: {SimBuilding.Item.MINERAL: 200},
 	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.WOOD: 300, SimBuilding.Item.STONE: 300},
 	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.MINERAL: 400},
 }
@@ -28,7 +28,7 @@ const TIER_WAVES := {2: 3, 3: 7, 4: 11, 5: 15}
 
 ## What each tier unlocks (shown in the UI).
 const TIER_UNLOCKS := {
-	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Ammo Factory Plus", "The Item Factory", "The War Academy", "Belt bridges"],
+	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Ammo Factory Plus", "The Item Forger", "The War Academy", "Belt bridges"],
 	3: ["The Sniper Tower"],
 	4: ["Mines on the aether node", "Aether ammo", "Aether items", "Water pumps and pipes"],
 	5: ["The Storm Tower", "The Storm Shiv"],

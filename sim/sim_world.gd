@@ -50,7 +50,7 @@ var auto_waves := true
 var waves_cleared: int = 0
 ## Tower items lying on the ground, cell -> item id (SimItems).
 var ground_items := {}
-## Tower items the player holds (picked up, taken from towers or the Item Factory).
+## Tower items the player holds (picked up, taken from towers or the Item Forger).
 var inventory: Array[String] = []
 const INVENTORY_SIZE := 8
 ## Cells of pipes and pumps that carry water (see _recompute_water).
@@ -710,7 +710,7 @@ func _apply(cmd: Dictionary) -> void:
 				return
 			_refund_building(c)
 			var big := building_at(c) if grid.in_bounds(c) else null
-			# A tower's item, or one waiting in an Item Factory, falls to the ground.
+			# A tower's item, or one waiting in an Item Forger, falls to the ground.
 			var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
 			if big != null and big.footprint().size() > 1:
 				for f in big.footprint():
@@ -903,7 +903,7 @@ func _recompute_water() -> void:
 		b.watered = wet
 
 
-## Where an item lies, by kind of holder: "tower", "factory" (an Item Factory) or "ground".
+## Where an item lies, by kind of holder: "tower", "factory" (an Item Forger) or "ground".
 func item_at(where: String, c: Vector2i) -> String:
 	match where:
 		"tower":
@@ -947,7 +947,7 @@ func can_drop_item_at(c: Vector2i) -> bool:
 		and grid.get_resource(c) == SimGrid.Ore.NONE
 
 
-## Moves an item from a tower, Item Factory or the ground onto a tower or the ground.
+## Moves an item from a tower, Item Forger or the ground onto a tower or the ground.
 ## A tower can carry one item: one that is already there swaps places with the new one.
 func _move_item(from: String, from_cell: Vector2i, to: String, to_cell: Vector2i) -> void:
 	var item := item_at(from, from_cell)
@@ -998,8 +998,8 @@ func _spawn_waves() -> void:
 		if t % w.interval == 0 and t / w.interval < w.count:
 			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp)
 			m.wave = i
-			# Every third wave, the monster in the middle of it carries a tower item.
-			if (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2:
+			# Every third wave after the first Town Hall upgrade, the monster in the middle of it carries a tower item.
+			if tier >= 2 and (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2:
 				m.drop = SimItems.drop_for_wave(i)
 			monsters.append(m)
 			spawned += 1

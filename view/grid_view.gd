@@ -673,7 +673,9 @@ func _update_demolish_highlight(c: Variant) -> void:
 	if demolish_mode and c != null and _world.grid.in_bounds(c):
 		var b := _world.building_at(c)
 		var at: Vector2i = b.cell if b != null else c
-		if _world.grid.get_cell(at) != SimGrid.Cell.EMPTY and not _world.grid.is_terrain(at):
+		if _bridge_nodes.has(c):
+			target = _bridge_nodes[c]  # a raised belt is removed before the belt under it
+		elif _world.grid.get_cell(at) != SimGrid.Cell.EMPTY and not _world.grid.is_terrain(at):
 			target = _cell_nodes.get(at)
 	if target == _red_node:
 		return
@@ -723,14 +725,14 @@ func set_hover(c: Variant) -> void:
 	if not _building and not (existing is SimTower) and _selected != null and _world.buildings.get(_selected) is SimTower:
 		existing = _world.buildings.get(_selected)
 		rc = _selected
-	var range_type := ""
+	var range_u := 0  # the real range: research and items (Eagle Eye) included
 	if existing is SimTower:
-		range_type = existing.type
+		range_u = existing.range_units
 	elif _build_kind == SimGrid.Cell.TOWER and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY:
-		range_type = _build_tower
-	_range_ring.visible = range_type != ""
-	if range_type != "":
-		_range_ring.scale = Vector3.ONE * (SimTowerTypes.TYPES[range_type].range / float(SimWorld.UNIT)) / _gun_range
+		range_u = SimTowerTypes.TYPES[_build_tower].range
+	_range_ring.visible = range_u > 0
+	if range_u > 0:
+		_range_ring.scale = Vector3.ONE * (range_u / float(SimWorld.UNIT)) / _gun_range
 	_range_ring.position = cell_to_world(rc) + Vector3(0, 0.03, 0)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	_ghost_arrow.visible = false  # the buildings show their own input and output markers
@@ -1781,7 +1783,7 @@ func _make_armory(recipe: String) -> Node3D:
 	hopper.position = Vector3(-0.42, 0.5, 1.0)
 	root.add_child(hopper)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
-	var works := recipe == "item_works"  # the Item Factory: violet forge light, wooden roof
+	var works := recipe == "item_works"  # the Item Forger: violet forge light, wooden roof
 	var glow := _mat(Color(0.85, 0.55, 1.0) if works else Color(0.35, 0.7, 1.0), 2.5)
 	for z in [0.0, 1.0]:
 		var f := MeshInstance3D.new()
@@ -1795,7 +1797,7 @@ func _make_armory(recipe: String) -> Node3D:
 	return root
 
 
-## The Item Factory: nothing like the ammo factories. A violet hexagon spire with a big
+## The Item Forger: nothing like the ammo factories. A violet hexagon spire with a big
 ## floating crystal on the back tile, and a glowing rune circle on the front tile.
 func _make_item_works() -> Node3D:
 	var root := Node3D.new()

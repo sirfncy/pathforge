@@ -2,7 +2,7 @@ class_name SimRecipes
 extends RefCounted
 ## Factory recipes. One recipe per factory; the player switches by clicking the factory.
 ## inputs: item -> count per batch. out/out_count: what comes out. tier: Town Hall tier it
-## needs (default 1). Item Factory recipes make a tower item (item) instead of out.
+## needs (default 1). Item Forger recipes make a tower item (item) instead of out.
 
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
 const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_arrows", "aether_boulders"]  ## advanced ammo factory
@@ -45,13 +45,13 @@ const RECIPES := {
 		"inputs": {_A: 1, _S: 2},
 		"out": SimBuilding.Item.AETHER_BOULDER, "out_count": 1, "ticks": 120,
 	},
-	# Item Factory (tier 2): tower items. Slow and costly – a strong item is a big project.
-	"wisdom": {"name": "Stone of Wisdom", "item": "wisdom", "inputs": {_M: 80, _W: 60, _S: 60}, "ticks": 120 * 30},
+	# Item Forger (tier 2): tower items. Slow and costly – a strong item is a big project.
+	"wisdom": {"name": "Stone of Wisdom", "item": "wisdom", "inputs": {_M: 80, _W: 80}, "ticks": 120 * 30},
 	"haste": {"name": "Windrunner Charm", "item": "haste", "inputs": {_W: 120, _M: 50}, "ticks": 120 * 30},
 	"power": {"name": "Titan's Heart", "item": "power", "inputs": {_S: 120, _M: 60}, "ticks": 120 * 30},
-	"range": {"name": "Eagle Eye", "item": "range", "inputs": {_W: 80, _S: 80, _M: 40}, "ticks": 120 * 30},
-	"multishot": {"name": "Hydra Fang", "item": "multishot", "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
-	"bounce": {"name": "Ricochet Stone", "item": "bounce", "inputs": {_S: 100, _M: 100}, "ticks": 150 * 30},
+	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_S: 100, _M: 50}, "ticks": 120 * 30},
+	"multishot": {"name": "Hydra Fang", "item": "multishot", "tier": 3, "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
+	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_S: 100, _M: 100}, "ticks": 150 * 30},
 	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
 	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "inputs": {_A: 60, _M: 100}, "ticks": 180 * 30},
 }

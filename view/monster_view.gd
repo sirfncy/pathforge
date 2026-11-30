@@ -105,6 +105,10 @@ func _model_height(model: String, inst: Node3D) -> float:
 
 func _make_node(wave: int, speed: int) -> Node3D:
 	var look: Dictionary = LOOKS[wave % LOOKS.size()]
+	var boss: bool = wave < _world.waves.size() and _world.waves[wave].get("boss", false)
+	if boss:
+		look = LOOKS[9].duplicate()
+		look.height = 2.6  # bosses tower over the rest
 	var root := Node3D.new()
 	var model: Node3D = _scene(look.model).instantiate()
 	var h := _model_height(look.model, model)

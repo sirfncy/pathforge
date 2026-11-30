@@ -26,7 +26,6 @@ signal upgrade_chosen(cell: Vector2i, to: String)
 signal tier_up_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
-signal auto_waves_toggled(on: bool)
 signal item_take(where: String, cell: Vector2i)
 signal inventory_grab(slot: int)
 signal inventory_release(over_ui: bool)
@@ -36,15 +35,15 @@ var _thumbs: Thumbnails
 
 # Top bar
 var _next_label: Label
-var _wave_box: PanelContainer  ## next wave, the "Start wave" button and the auto toggle
+var _wave_box: PanelContainer  ## next wave, and the "Start wave" button
 var _wave_btn: Button
-var _auto_btn: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
 var _quest_key := ""
 var _time_label: Label
 var _top_lives: Array  ## [box, number] in the top-right bar
 var _top_kills: Array
+var _top_res := {}  ## item -> [chip, label]: stock in the Town Hall and storehouses
 var _fps_label: Label
 var camera: Camera3D        ## set by main; used to place markers for towers off screen
 var _edge_marks: Control    ## red markers at the screen edge pointing to empty towers
@@ -189,7 +188,19 @@ func _build_top_bar() -> void:
 	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
 
-	# Lives and kills (funds live in the buildings now, so there is no global resource count).
+	# Resources in store (Town Hall and storehouses), then lives and kills.
+	for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.AETHER]:
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 4)
+		chip.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+		var n := _small("0", UiTheme.TEXT)
+		n.add_theme_font_size_override("font_size", 15)
+		chip.add_child(n)
+		chip.tooltip_text = "%s in store (Town Hall and storehouses)" % BuildCatalog.ITEM_NAMES[item]
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.add_child(chip)
+		_top_res[item] = [chip, n]
+	row.add_child(VSeparator.new())
 	_top_lives = _stat_chip("♥", Color(0.95, 0.3, 0.3), "")
 	_top_lives[0].tooltip_text = "Lives. Every monster that escapes costs one."
 	_top_kills = _stat_chip("☠", UiTheme.TEXT_DIM, "")
@@ -265,13 +276,6 @@ func _build_top_bar() -> void:
 	_wave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	_wave_btn.pressed.connect(func(): next_wave_pressed.emit())
 	wrow.add_child(_wave_btn)
-	_auto_btn = CheckButton.new()
-	_auto_btn.text = "Auto"
-	_auto_btn.tooltip_text = "Start every wave by itself, %d s after the previous one" % (SimWaves.WAVE_GAP_TICKS / SimWorld.TICK_RATE)
-	_auto_btn.focus_mode = Control.FOCUS_NONE
-	_auto_btn.add_theme_font_size_override("font_size", 14)
-	_auto_btn.toggled.connect(func(on: bool): auto_waves_toggled.emit(on))
-	wrow.add_child(_auto_btn)
 
 
 ## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
@@ -308,7 +312,7 @@ func _update_quest_panel() -> void:
 			steps.append(["Upgrade it to Tier %d" % to, _world.tier >= to])
 		"mineral_miner": steps.append(["Build a Miner on the mineral node", false])
 		"slow_tower": steps.append(["Build a Slow Tower and feed it minerals", false])
-		"item_factory": steps.append(["Build an Item Factory", false])
+		"item_factory": steps.append(["Build an Item Forger", false])
 		"equip_item": steps.append(["Put an item on a tower (forge one, or take one a monster dropped)", false])
 		"sniper": steps.append(["Build a Sniper Tower", false])
 		"aether_miner": steps.append(["Build a Miner on the aether node", false])
@@ -539,8 +543,8 @@ func _fill_info_overview() -> void:
 	hint.custom_minimum_size.x = 260
 	_info_box.add_child(hint)
 	_info_refresh = func(hover_text: String) -> void:
-		hint.text = hover_text
-		_info_panel.visible = hover_text != ""
+		hint.text = ""
+		_info_panel.visible = false  # no hover help text in the corner
 
 
 ## [box, number label]
@@ -704,7 +708,21 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	if item == "":
-		row.add_child(_small(empty_text))
+		# An empty socket: a dashed-looking dark slot that invites dropping an item in.
+		var slot := PanelContainer.new()
+		var esb := UiTheme.panel_box(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.22), 1)
+		esb.set_corner_radius_all(6)
+		slot.add_theme_stylebox_override("panel", esb)
+		slot.custom_minimum_size = Vector2(52, 52)
+		slot.tooltip_text = "Item slot – drag an item here from your inventory"
+		var plus := _small("+", Color(1, 1, 1, 0.25))
+		plus.add_theme_font_size_override("font_size", 22)
+		plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		slot.add_child(plus)
+		row.add_child(slot)
+		if empty_text != "":
+			row.add_child(_small(empty_text))
 		return row
 	var box := PanelContainer.new()
 	var sb := UiTheme.panel_box(Color(TowerItemView.color_of(item), 0.18), TowerItemView.color_of(item), 1)
@@ -733,16 +751,53 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 	return row
 
 
-## Item Factory: pick an item to forge; inputs and progress; the finished item to take.
+## Item Forger: pick an item to forge (only those unlocked now), a clear card for the recipe
+## under the mouse, then the forge itself: inputs -> anvil with progress -> the item.
 func _fill_item_factory(cell: Vector2i) -> void:
 	var f := _world.building_at(cell) as SimWorkshop
-	var grid := GridContainer.new()
-	grid.columns = 4
+	var grid := HFlowContainer.new()
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
+	var detail := VBoxContainer.new()  # what the recipe under the mouse (or the chosen one) does
+	detail.add_theme_constant_override("separation", 4)
+	var show_detail := func(rid: String) -> void:
+		for ch in detail.get_children():
+			ch.queue_free()
+		if rid == "":
+			return
+		var rr: Dictionary = SimRecipes.RECIPES[rid]
+		var col := TowerItemView.color_of(rr.item)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 8)
+		head.add_child(_icon_rect("titem_" + rr.item, 30))
+		var nm := _title(rr.name)
+		nm.add_theme_font_size_override("font_size", 20)
+		nm.add_theme_color_override("font_color", col.lightened(0.35))
+		head.add_child(nm)
+		detail.add_child(head)
+		var eff := _small(SimItems.ITEMS[rr.item].effect, UiTheme.TEXT)
+		eff.add_theme_font_size_override("font_size", 14)
+		detail.add_child(eff)
+		var costs := HBoxContainer.new()
+		costs.add_theme_constant_override("separation", 14)
+		costs.add_child(_small("Costs", UiTheme.GOLD))
+		for item in rr.inputs:
+			var c := HBoxContainer.new()
+			c.add_theme_constant_override("separation", 4)
+			c.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+			var n := _small("%d %s" % [rr.inputs[item], BuildCatalog.ITEM_NAMES[item]], UiTheme.TEXT)
+			c.add_child(n)
+			costs.add_child(c)
+		var t := HBoxContainer.new()
+		t.add_theme_constant_override("separation", 4)
+		t.add_child(_small("Time", UiTheme.GOLD))
+		t.add_child(_small("%d s" % (rr.ticks / SimWorld.TICK_RATE), UiTheme.TEXT))
+		costs.add_child(t)
+		detail.add_child(costs)
 	for rid in f.recipe_ids():
 		var r: Dictionary = SimRecipes.RECIPES[rid]
-		var need_tier: int = r.get("tier", 1)
+		if r.get("tier", 1) > _world.tier:
+			continue  # only items that can be forged now
 		var btn := Button.new()
 		btn.text = r.name
 		btn.icon = _thumbs.get_icon("titem_" + r.item)
@@ -753,24 +808,22 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		btn.toggle_mode = true
 		btn.button_pressed = rid == f.recipe
 		btn.focus_mode = Control.FOCUS_NONE
-		var cost_txt := []
-		for item in r.inputs:
-			cost_txt.append("%d %s" % [r.inputs[item], BuildCatalog.ITEM_NAMES[item].to_lower()])
-		btn.tooltip_text = "%s\n%s\nCosts %s · %d s" % [r.name, SimItems.ITEMS[r.item].effect, ", ".join(cost_txt), r.ticks / SimWorld.TICK_RATE]
-		if need_tier > _world.tier:
-			btn.disabled = true
-			btn.tooltip_text += "\nRequires Town Hall Tier %d." % need_tier
+		btn.disabled = f.forging() and rid != f.recipe
+		btn.mouse_entered.connect(func(): show_detail.call(rid))
+		btn.mouse_exited.connect(func(): show_detail.call(f.recipe))
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		grid.add_child(btn)
 	_info_box.add_child(grid)
-	var slot := _item_slot("factory", cell, f.held, "")
-	_info_box.add_child(slot)
+	_info_box.add_child(detail)
+	show_detail.call(f.recipe)
 	if f.recipe == "":
-		_info_box.add_child(_small("Choose an item to forge – until then the factory takes nothing.", Color(1.0, 0.75, 0.3)))
+		_info_box.add_child(_small("Choose an item to forge – until then the forger takes nothing.", Color(1.0, 0.75, 0.3)))
 		return
 	var r: Dictionary = f.get_recipe()
+	var col: Color = TowerItemView.color_of(r.item)
 	var flow := HBoxContainer.new()
 	flow.add_theme_constant_override("separation", 8)
+	flow.alignment = BoxContainer.ALIGNMENT_CENTER
 	var in_cards := {}
 	var in_col := HBoxContainer.new()
 	for item in r.inputs:
@@ -780,16 +833,49 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		in_col.add_child(card.root)
 	flow.add_child(_framed(in_col, "INPUT"))
 	flow.add_child(_flow_arrow())
+	# The forge: a glowing box in the item's colour with a big percentage and a thick bar.
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	var status := _small("")
-	mid.add_child(status)
+	mid.custom_minimum_size.x = 150
+	mid.add_theme_constant_override("separation", 4)
+	var pct := _title("0 %")
+	pct.add_theme_font_size_override("font_size", 28)
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(pct)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(150, 12)
+	bar.custom_minimum_size = Vector2(140, 16)
 	bar.show_percentage = false
 	bar.max_value = r.ticks
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = col
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill", fill)
 	mid.add_child(bar)
-	flow.add_child(mid)
+	var status := _small("")
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(status)
+	var cap := _small("FORGING")
+	cap.add_theme_font_size_override("font_size", 10)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(cap)
+	var forge := PanelContainer.new()
+	var fsb := UiTheme.panel_box(Color(col.darkened(0.7), 0.6), col, 2)
+	fsb.set_content_margin_all(12)
+	fsb.shadow_color = Color(col, 0.0)
+	fsb.shadow_size = 10
+	forge.add_theme_stylebox_override("panel", fsb)
+	forge.add_child(mid)
+	flow.add_child(forge)
+	flow.add_child(_flow_arrow())
+	var out := VBoxContainer.new()
+	out.alignment = BoxContainer.ALIGNMENT_CENTER
+	var out_icon := _icon_rect("titem_" + r.item, 56)
+	out.add_child(out_icon)
+	var out_name := _small(r.name, col.lightened(0.4))
+	out_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	out.add_child(out_name)
+	out.custom_minimum_size.x = 110
+	flow.add_child(_framed(out, "OUTPUT"))
 	_info_box.add_child(flow)
 	var shown_held := f.held
 	_info_refresh = func(_h: String) -> void:
@@ -801,28 +887,37 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		var missing := false
 		for item in in_cards:
 			var have := mini(fac.stock(item), r.inputs[item])
+			if fac.forging():
+				have = r.inputs[item]  # already in the forge
 			in_cards[item].big.text = str(have)
 			in_cards[item].big.add_theme_color_override("font_color", UiTheme.GOOD if have >= r.inputs[item] else UiTheme.TEXT)
 			missing = missing or have < r.inputs[item]
 		bar.value = fac.progress
+		pct.text = "%d %%" % int(100.0 * fac.progress / r.ticks)
+		var glow := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)
+		fsb.shadow_color = Color(col, 0.55 * glow) if fac.progress > 0 else Color(col, 0.0)
+		out_icon.modulate = Color(1, 1, 1, 1) if fac.held != "" else Color(1, 1, 1, 0.35 + 0.65 * fac.progress / float(r.ticks))
 		if fac.held != "":
-			status.text = "Done – take the item"
-			status.add_theme_color_override("font_color", UiTheme.GOOD)
+			status.text = "Done – inventory full"
+			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
 		elif missing:
 			status.text = "Waiting for resources"
 			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
 		else:
-			status.text = "Forging · %d s left%s" % [ceili((r.ticks - fac.progress) / float(SimWorld.TICK_RATE) / (1.5 if fac.watered else 1.0)), "  ·  watered" if fac.watered else ""]
+			status.text = "%d s left%s" % [ceili((r.ticks - fac.progress) / float(SimWorld.TICK_RATE) / (1.5 if fac.watered else 1.0)), "  ·  watered" if fac.watered else ""]
 			status.add_theme_color_override("font_color", UiTheme.GOOD)
 
 
 ## Factory like in Satisfactory: recipe choice on top, inputs on the left, product on the right.
 func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
-	var recipes := HBoxContainer.new()
-	recipes.add_theme_constant_override("separation", 6)
+	var recipes := HFlowContainer.new()  # wraps instead of reaching under the hotbar
+	recipes.add_theme_constant_override("h_separation", 6)
+	recipes.add_theme_constant_override("v_separation", 6)
 	recipes.add_child(_small("Recipe:"))
 	for rid in f.recipe_ids():
 		var r: Dictionary = SimRecipes.RECIPES[rid]
+		if r.get("tier", 1) > _world.tier:
+			continue  # e.g. aether ammo before aether can be harvested
 		var btn := Button.new()
 		btn.text = r.name
 		btn.icon = _thumbs.get_icon(BuildCatalog.ITEM_ICON[r.out])
@@ -981,7 +1076,11 @@ func _framed(content: Control, caption: String) -> Control:
 	panel.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(content)
+	# The content sits in the middle of the box; the caption always lies at the bottom.
+	var mid := CenterContainer.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.add_child(content)
+	v.add_child(mid)
 	# Same colours as the arrows on the buildings: blue in, orange out.
 	var port_col := PORT_OUT if caption == "OUTPUT" else PORT_IN
 	var cap := _small(caption, port_col)
@@ -1037,7 +1136,7 @@ func _fill_tower(t: SimTower) -> void:
 	_info_box.add_child(lvl_row)
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
-	_info_box.add_child(_item_slot("tower", cell, t.item, "No item. Forge one in an Item Factory, or pick up one a monster dropped."))
+	_info_box.add_child(_item_slot("tower", cell, t.item, ""))
 
 	# Upgrade paths, paid with minerals from the storehouses.
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
@@ -1080,7 +1179,7 @@ func _fill_tower(t: SimTower) -> void:
 		lvl_bar.max_value = hi - lo
 		lvl_bar.value = tw.kills - lo
 		lvl_next.text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
-		warn.text = "Out of ammo! Run a belt here from a factory." if tw.ammo == 0 and not _world.infinite_ammo else ""
+		warn.text = ""  # "No ammo" in the productivity says it
 		for to in up_btns:
 			var ok: bool = _world.tier >= SimTowerTypes.TYPES[to].get("tier", 2) and _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
@@ -1370,12 +1469,12 @@ func _fill_town_hall() -> void:
 
 ## What each Town Hall unlock looks like in the panel: icon and short name.
 const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
-	"The Slow Tower": "slow", "The Ammo Factory Plus": "armory", "The Item Factory": "workshop", "The War Academy": "academy",
+	"The Slow Tower": "slow", "The Ammo Factory Plus": "armory", "The Item Forger": "workshop", "The War Academy": "academy",
 	"Belt bridges": "bridge", "The Sniper Tower": "sniper", "Mines on the aether node": "item_aether",
 	"Aether ammo": "item_aether_arrow", "Aether items": "titem_crit", "Water pumps and pipes": "pump",
 	"The Storm Tower": "storm", "The Storm Shiv": "titem_storm"}
 const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Slow Tower": "Slow Tower", "The Ammo Factory Plus": "Ammo Factory Plus", "The Item Factory": "Item Factory",
+	"The Slow Tower": "Slow Tower", "The Ammo Factory Plus": "Ammo Factory Plus", "The Item Forger": "Item Forger",
 	"The War Academy": "War Academy", "Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower",
 	"Mines on the aether node": "Aether mining", "Aether ammo": "Aether ammo", "Aether items": "Aether items",
 	"Water pumps and pipes": "Water", "The Storm Tower": "Storm Tower", "The Storm Shiv": "Storm Shiv"}
@@ -2204,31 +2303,41 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_new_ids.erase(state.build_id)  # seen: the player picked it
 		_update_new_badges()
 	var started := _world.waves_started()
-	var next := _world.ticks_to_next_wave()
 	_wave_box.visible = _world.result == SimWorld.Result.PLAYING
 	_update_quest_panel()
 	var played := _world.tick / SimWorld.TICK_RATE
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
-	_auto_btn.set_pressed_no_signal(_world.auto_waves)
-	_wave_btn.visible = started < _world.waves.size()
 	_update_inventory(state)
-	_wave_btn.disabled = _world.wave_running()
-	_wave_btn.tooltip_text = "Wait until this wave is beaten" if _wave_btn.disabled else "Send the next wave now [N]"
-	if started >= _world.waves.size():
-		_next_label.text = "Final wave"
-	elif next < 0:
-		var wv0: Dictionary = _world.waves[started]
-		_next_label.text = "Wave %d: %s" % [started + 1, wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"]
-		_next_label.add_theme_color_override("font_color", Color.WHITE)
+	_wave_btn.tooltip_text = "Send the next wave now [N]"
+	var running := _world.wave_running()
+	var shown := started - 1 if running else started  # the wave under way, else the next one
+	if shown >= _world.waves.size():
+		_next_label.text = "All waves beaten"
 	else:
-		var secs := ceili(next / float(SimWorld.TICK_RATE))
-		var wv: Dictionary = _world.waves[started]
-		var who: String = wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
-		_next_label.text = "Wave %d: %s in %s" % [started + 1, who, ("%d:%02d" % [secs / 60, secs % 60]) if secs >= 60 else ("%d s" % secs)]
-		_next_label.add_theme_color_override("font_color", Color.WHITE)
+		var wv0: Dictionary = _world.waves[shown]
+		var who0: String = wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"
+		var boss := " (Boss)" if wv0.get("boss", false) else ""
+		_next_label.text = "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
+		if running:
+			var alive := 0
+			for m in _world.monsters:
+				if m.wave == shown:
+					alive += 1
+			var left := wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
+			_next_label.text += "  -  %d left" % left
+		_next_label.add_theme_color_override("font_color", UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
+	_wave_btn.visible = not running and started < _world.waves.size()
 	(_top_lives[1] as Label).text = str(_world.lives)
 	(_top_lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)
+	if Engine.get_process_frames() % 10 == 0:
+		for item in _top_res:
+			var amount := _world.stock(item)
+			_top_res[item][1].text = str(amount)
+			var ic: TextureRect = _top_res[item][0].get_child(0)
+			if ic.texture == null:
+				ic.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[item])  # icons are made in the background
+			_top_res[item][0].visible = item != SimBuilding.Item.AETHER or _world.tier >= 4 or amount > 0
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_edge_marks.queue_redraw()
