@@ -121,6 +121,9 @@ func _on_play() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var panel := PanelContainer.new()
+	var pbox := UiTheme.panel_box()
+	pbox.set_content_margin_all(32)
+	panel.add_theme_stylebox_override("panel", pbox)
 	dim.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
@@ -131,7 +134,7 @@ func _on_play() -> void:
 	head.add_theme_font_size_override("font_size", 34)
 	box.add_child(head)
 	var hint := Label.new()
-	hint.text = "Map seed – every seed makes a different map."
+	hint.text = "Seed"
 	hint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	box.add_child(hint)
 	var row := HBoxContainer.new()
@@ -151,17 +154,13 @@ func _on_play() -> void:
 		_audio.play("click")
 		field.text = str(_random_seed()))
 	row.add_child(dice)
-	var dhint := Label.new()
-	dhint.text = "Difficulty – each step gives the monsters 20 % more health."
-	dhint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
-	box.add_child(dhint)
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 10)
 	box.add_child(drow)
 	var group := ButtonGroup.new()
 	for i in SimWorld.DIFFICULTY_NAMES.size():
 		var db := Button.new()
-		db.text = "%s  %s" % [SimWorld.DIFFICULTY_NAMES[i], "" if i == 0 else "+%d %%" % (20 * i)]
+		db.text = SimWorld.DIFFICULTY_NAMES[i]
 		db.toggle_mode = true
 		db.button_group = group
 		db.button_pressed = i == GameSession.difficulty
