@@ -60,6 +60,7 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 			stream.append(Vector2i(x + 1, y))
 			y += step
 		_try_place(world, stream, SimGrid.Cell.WATER)
+	_balance_halves(world, seed_value)
 	# Boulders: small clusters of rock.
 	for i in g.width * g.height / 120:
 		var c := Vector2i(rng.randi_range(3, g.width - 4), rng.randi_range(0, g.height - 1))
@@ -68,6 +69,64 @@ static func generate(world: SimWorld, seed_value: int) -> void:
 			cells.append(c + Vector2i(1, 0))
 		if rng.randf() < 0.3:
 			cells.append(c + Vector2i(0, 1))
+		_try_place(world, cells, SimGrid.Cell.ROCK)
+
+
+## The map's two halves on either side of the entrance–exit line should both have water and
+## rock: the emptier half (fewest water cells) gets two lakes, a stream to the map edge and
+## a few rock ridges. Uses its own random stream, so the rest of the map stays the same.
+static func _balance_halves(world: SimWorld, seed_value: int) -> void:
+	var g := world.grid
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 31 + 7
+	var mid := g.height / 2
+	var water_top := 0
+	var water_bottom := 0
+	for y in g.height:
+		for x in g.width:
+			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
+				if y < mid:
+					water_top += 1
+				else:
+					water_bottom += 1
+	var bottom := water_bottom < water_top
+	var y_lo := mid + 4 if bottom else 3
+	var y_hi := g.height - 4 if bottom else mid - 4
+	for i in 2:
+		var c := Vector2i(rng.randi_range(6 + i * 12, 16 + i * 12), rng.randi_range(y_lo, y_hi))
+		var rx := rng.randf_range(2.4, 3.8)
+		var ry := rng.randf_range(1.8, 3.0)
+		var cells: Array[Vector2i] = []
+		for y in range(c.y - 4, c.y + 5):
+			for x in range(c.x - 4, c.x + 5):
+				var d := pow((x - c.x) / rx, 2) + pow((y - c.y) / ry, 2)
+				if d <= 1.0 + rng.randf_range(-0.25, 0.15):
+					cells.append(Vector2i(x, y))
+		_try_place(world, cells, SimGrid.Cell.WATER)
+		if i == 1:  # a stream from the second lake out over the map edge
+			var step := 1 if bottom else -1
+			var x := c.x
+			var stream: Array[Vector2i] = []
+			var y := c.y
+			while y >= 0 and y < g.height:
+				if rng.randf() < 0.3:
+					x = clampi(x + rng.randi_range(-1, 1), 2, g.width - 3)
+				stream.append(Vector2i(x, y))
+				stream.append(Vector2i(x + 1, y))
+				y += step
+			_try_place(world, stream, SimGrid.Cell.WATER)
+	for i in 4:  # rock ridges
+		var x := rng.randi_range(4, g.width - 5)
+		var length := rng.randi_range(4, 8)
+		var y0 := rng.randi_range(y_lo, maxi(y_lo, y_hi - length))
+		var cells: Array[Vector2i] = []
+		var wobble := 0
+		for y in range(y0, y0 + length):
+			if rng.randf() < 0.35:
+				wobble = clampi(wobble + rng.randi_range(-1, 1), -2, 2)
+			cells.append(Vector2i(x + wobble, y))
+			if rng.randf() < 0.5:
+				cells.append(Vector2i(x + wobble + 1, y))
 		_try_place(world, cells, SimGrid.Cell.ROCK)
 
 

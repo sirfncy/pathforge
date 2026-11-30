@@ -363,6 +363,12 @@ func _build_key_art(for_key_art := true) -> void:
 	world.free_towers = true
 	world.tier = 5  # every tower look may be shown
 	world.wave_gap_ticks = 200
+	var tough: Array[Dictionary] = []
+	for wv in world.waves:  # tougher monsters, so the path is still crowded when the picture is taken
+		var d: Dictionary = wv.duplicate()
+		d.hp = d.hp * 25
+		tough.append(d)
+	world.waves = tough
 	world.queue_command({"type": "next_wave_now"})
 	world.step()
 	var path := world.flow.path_from(world.spawn_cell)
@@ -370,16 +376,19 @@ func _build_key_art(for_key_art := true) -> void:
 	for c in path:
 		on_path[c] = true
 	var spots := []
-	for i in range(6, path.size() - 6, 5):
-		for d in [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+	for i in range(5, path.size() - 5, 3):  # towers on both sides, close together
+		var placed := 0
+		for d in [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(0, 2), Vector2i(0, -2)]:
 			var c: Vector2i = path[i] + d
-			if not on_path.has(c) and world.can_build(c, SimGrid.Cell.TOWER):
+			if placed < 2 and not on_path.has(c) and not spots.has(c) and world.can_build(c, SimGrid.Cell.TOWER):
 				spots.append(c)
-				break
+				placed += 1
 	for i in spots.size():
 		var type: String = TOWER_SHOWCASE[i % TOWER_SHOWCASE.size()]
 		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
-	for i in 30 * 30:  # let the battle develop
+	for i in 30 * 16:  # let the battle develop; send waves often so the path is crowded
+		if i % 45 == 0 and world.wave_starts.size() < 10:
+			world.wave_starts.append(world.tick)  # overlapping waves (the button would wait)
 		world.step()
 	world.instant_build = false
 	_key_art = for_key_art
@@ -420,10 +429,10 @@ func _setup_key_art_camera() -> void:
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.fog_density = 0.04
+	env.fog_density = 0.012  # a light haze, so the battle stays crisp
 	env.fog_light_color = Color(0.5, 0.29, 0.18)
 	env.fog_sky_affect = 0.6
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.7
 
 
 func _save_key_art() -> void:

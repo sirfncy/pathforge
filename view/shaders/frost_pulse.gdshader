@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 // Slow Tower pulse: a bright frost wave front sweeping out over the ground, with a softer
 // trailing glow, six-fold ice-crystal spokes and fine ripples behind it.
 
