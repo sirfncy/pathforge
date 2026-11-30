@@ -1096,15 +1096,6 @@ func _framed(content: Control, caption: String) -> Control:
 
 func _fill_tower(t: SimTower) -> void:
 	var cell := t.cell
-	if t.ammo_item == SimBuilding.Item.NONE:
-		# A plain tower: pick its role.
-		_info_box.add_child(_small("Choose what this tower becomes:", UiTheme.GOLD))
-		var choice := HBoxContainer.new()
-		choice.add_theme_constant_override("separation", 6)
-		for to in SimTowerTypes.TYPES[t.type].upgrades:
-			choice.add_child(_upgrade_button(cell, to))
-		_info_box.add_child(choice)
-		return
 	# Like the factory: the ammo it needs on the left, the attack in the middle, what it
 	# deals on the right.
 	var per_min := t.ammo_per_minute()  # ammo used firing non-stop
@@ -2433,7 +2424,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	# Toast and wave banner fade out.
 	_toast_time = maxf(_toast_time - delta, 0.0)
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
-	# Countdown before the first wave: big pulsing numbers, then "They are coming!".
+	# Countdown before the first wave: big pulsing numbers.
 	var cd := _world.countdown_ticks()
 	_count_label.visible = cd > 0 and cd <= SimWaves.COUNTDOWN_TICKS  # big numbers only for the last 5 s
 	if cd > 0:
@@ -2445,11 +2436,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_count_label.modulate.a = 0.35 + 0.65 * frac
 		_count_label.add_theme_color_override("font_color", Color.WHITE)
 	if started > _last_wave:
-		if _last_wave == 0:
-			_coming_time = 2.6
-		_last_wave = started
+		_last_wave = started  # (no "They are coming!" banner: the wave banner says it)
 		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
-		_wave_banner_time = 3.0 if started > 1 else 0.0
+		_wave_banner_time = 3.0
 	if _world.result != SimWorld.Result.PLAYING:
 		_coming_time = 0.0
 		_count_label.visible = false

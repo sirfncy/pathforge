@@ -109,12 +109,24 @@ static func tower(type: String) -> Node3D:
 			naturalize(weapon, WOOD, 0.45, 0.4)
 			var banner := stack(body, "castle/flag-banner-short", 0.85, 0.7)
 			banner.position += Vector3(0.36, 0, 0.36)
-		"rockfall":
-			_stone_base(body, 0.95)
-			var top := stack(body, "castle/tower-square-mid", 0.95)
-			top.scale = Vector3(0.85, 0.35, 0.85)
-			weapon = stack(body, "td/weapon-catapult", 1.3, 1.15)
-			tint(weapon, Color(0.55, 0.5, 0.5))
+		"rockfall":  # a craggy rock outcrop with a siege catapult on top and boulders piled at its foot
+			var crag := Node3D.new()
+			body.add_child(crag)
+			for r in [["nature/rock_largeA", Vector3(-0.12, 0, 0.08), 0.0, 0.95], ["nature/rock_largeC", Vector3(0.15, 0, -0.1), 2.1, 0.9],
+					["nature/rock_tallA", Vector3(-0.22, 0, -0.2), 4.0, 0.75], ["nature/rock_largeE", Vector3(0.2, 0, 0.22), 1.0, 0.7]]:
+				var rock := stack(crag, r[0], 0.0, r[3])
+				rock.position += r[1]
+				rock.rotation.y = r[2]
+			naturalize(crag, Color(0.42, 0.4, 0.38), 0.0, 0.6)
+			var ledge := stack(body, "castle/tower-square-mid", 0.55)  # a flat stone ledge on the rocks
+			ledge.scale = Vector3(0.7, 0.18, 0.7)
+			naturalize(ledge, STONE, 0.0, 0.5)
+			weapon = stack(body, "castle/siege-catapult", 0.75, 0.6)
+			naturalize(weapon, Color(0.32, 0.24, 0.18), 0.2, 0.3)
+			for bp in [Vector3(0.38, 0.05, 0.3), Vector3(0.3, 0.05, 0.42), Vector3(0.36, 0.17, 0.36)]:
+				var bould := stack(body, "td/weapon-ammo-boulder", 0.0, 0.9)
+				bould.position += bp
+				naturalize(bould, STONE, 0.0, 0.4)  # grey stone, not the kit's orange
 		"trebuchet":
 			var base := stack(body, "castle/tower-square-base", 0.0)
 			base.scale = Vector3(0.95, 0.4, 0.95)
@@ -124,7 +136,8 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-middle-b", 1.2)
 			stack(body, "td/tower-round-top-b", 1.8)
-			weapon = stack(body, "td/weapon-ballista", 2.3, 1.15)
+			weapon = stack(body, "td/weapon-cannon", 2.3, 1.15)  # a long-barrelled gun: far, heavy shots
+			tint(weapon, Color(0.35, 0.33, 0.32))
 			var flag := stack(body, "castle/flag-banner-short", 1.9, 0.8)
 			flag.position += Vector3(0.38, 0, 0.38)
 		"volley":  # a square stone keep with a bronze repeating turret and two banners
@@ -166,10 +179,6 @@ static func tower(type: String) -> Node3D:
 			rod.position = Vector3(0, 2.0, 0)
 			body.add_child(rod)
 			weapon = _crystal(body, Color(0.55, 0.85, 1.0), 2.45, 0.22, 0.5)
-		"tower":  # not specialised yet: the stone body with an empty platform
-			stack(body, "td/tower-round-bottom-a", 0.0)
-			stack(body, "td/tower-round-middle-a", 0.6)
-			weapon = stack(body, "td/tower-round-top-a", 1.2)
 		_:  # arrow: a timber watchtower
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
@@ -180,7 +189,7 @@ static func tower(type: String) -> Node3D:
 			weapon = stack(body, "td/weapon-ballista", 1.7)
 			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
 			pennant.position += Vector3(0.36, 0, 0.36)
-	if type in ["rockfall", "trebuchet", "tower"]:
+	if type in ["trebuchet"]:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 	root.set_meta("weapon", weapon)
 	return root

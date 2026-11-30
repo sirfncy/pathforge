@@ -39,16 +39,19 @@ func draw(alpha: float) -> void:
 		alive[p.id] = true
 		var node: Node3D = _nodes.get(p.id)
 		if node == null:
-			# Arrows for the arrow family, stone boulders for the splash family (huge for the trebuchet).
+			# Arrows for the arrow family (cannonballs for the sniper), stone boulders for the splash family (huge for the trebuchet).
 			var tt := _tower_type(p.source_id)
 			var base: String = SimTowerTypes.TYPES.get(tt, {}).get("base", "arrow")
 			if base == "splash":
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
+			elif tt == "sniper":  # the cannon fires a heavy iron shot
+				node = Models.make("td/weapon-ammo-cannonball")
+				node.scale = Vector3.ONE * 1.6
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
-				node.scale = Vector3.ONE * (1.1 if tt == "sniper" else 0.8)
+				node.scale = Vector3.ONE * 0.8
 			if p.electric:
 				_make_magic(node, Color(0.55, 0.9, 1.0), 7.0)
 			elif p.magic == 2:
