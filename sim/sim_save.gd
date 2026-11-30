@@ -27,7 +27,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall", "stored": b.stored.duplicate()})
 		elif b is SimSplitter:
-			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited})
+			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited, "closed": b.closed})
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate(), "next_item": b.next_item})
 		elif b is SimFactory:
@@ -156,6 +156,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				sp.from_side = e.from_side
 				sp.progress = e.progress
 				sp.waited = e.waited
+				sp.closed = e.get("closed", 0)
 				b = sp
 			"storehouse":
 				var sh := SimStorehouse.new(e.id, e.cell, e.dir)

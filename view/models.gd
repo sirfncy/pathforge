@@ -600,11 +600,16 @@ static func _stone_base(body: Node3D, height: float) -> Node3D:
 static func fence(mask: int) -> Node3D:
 	var root := Node3D.new()
 	var count := 0
-	for d in 4:
+	for d in 8:
 		if mask & (1 << d):
 			count += 1
-	var straight := mask == 0b0101 or mask == 0b1010
-	if straight:
+	# Bits 4..7: diagonal neighbours (DIRS[k] + DIRS[k+1]), joined by slanted walls.
+	var diag_straight := mask == 0b01010000 or mask == 0b10100000
+	var straight := mask == 0b0101 or mask == 0b1010 or diag_straight
+	if diag_straight:
+		var dv: Vector2i = SimBuilding.DIRS[0] + SimBuilding.DIRS[1] if mask == 0b01010000 else SimBuilding.DIRS[1] + SimBuilding.DIRS[2]
+		root.add_child(_wall_segment(atan2(dv.x, dv.y), 1.42, 0.0))
+	elif straight:
 		root.add_child(_wall_segment(PI / 2.0 if mask == 0b0101 else 0.0, 1.0, 0.0))
 	else:
 		for d in 4:
@@ -612,6 +617,10 @@ static func fence(mask: int) -> Node3D:
 				# Half a wall from the centre to that side.
 				var yaw := -d * PI / 2.0 + PI / 2.0
 				root.add_child(_wall_segment(yaw, 0.5, 0.25))
+		for k in 4:
+			if mask & (1 << (4 + k)):
+				var v: Vector2i = SimBuilding.DIRS[k] + SimBuilding.DIRS[(k + 1) % 4]
+				root.add_child(_wall_segment(atan2(v.x, v.y), 0.71, 0.355))
 	naturalize(root, WALL_BRICK, 0.0, 0.5)  # the wall runs: varied brick
 	if count <= 1:
 		# The end of a line (or a lone wall): a pale stone tower with a pennant.

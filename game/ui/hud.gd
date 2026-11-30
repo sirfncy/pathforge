@@ -669,9 +669,30 @@ func _fill_info_building(cell: Vector2i) -> void:
 	elif b is SimSplitter:
 		var sl := _small("")
 		_info_box.add_child(sl)
+		# Outputs: each one can be shut, so items only leave by the open ones.
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.add_child(_small("Outputs:", UiTheme.TEXT_DIM))
+		var toggles := {}
+		for which in ["left", "front", "right"]:
+			var tb := Button.new()
+			tb.toggle_mode = true
+			tb.focus_mode = Control.FOCUS_NONE
+			tb.custom_minimum_size = Vector2(92, 34)
+			tb.tooltip_text = "Click to open or shut this output."
+			tb.pressed.connect(func(): _world.queue_command({"type": "splitter_toggle", "cell": cell, "side": which}))
+			row.add_child(tb)
+			toggles[which] = tb
+		_info_box.add_child(row)
 		_info_refresh = func(_h: String) -> void:
 			var sp := _world.buildings.get(cell) as SimSplitter
 			if sp != null:
+				for which in toggles:
+					var open := not sp.is_closed(SimSplitter.side_of(sp.dir, which))
+					var tb: Button = toggles[which]
+					tb.set_pressed_no_signal(open)
+					tb.text = "%s %s" % [which.capitalize(), "ON" if open else "OFF"]
+					tb.modulate = Color.WHITE if open else Color(1, 1, 1, 0.55)
 				sl.text = "Next out: %s · Holding: %s" % [["east", "south", "west", "north"][sp.next_out],
 					BuildCatalog.ITEM_NAMES.get(sp.item, "nothing") if sp.item != SimBuilding.Item.NONE else "nothing"]
 	elif b is SimBelt:
@@ -2386,7 +2407,10 @@ func refresh(state: Dictionary, delta: float) -> void:
 			var ic: TextureRect = _top_res[item][0].get_child(0)
 			if ic.texture == null:
 				ic.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[item])  # icons are made in the background
-			_top_res[item][0].visible = item != SimBuilding.Item.AETHER or _world.tier >= 4 or amount > 0
+			match item:  # resources show once they can be mined
+				SimBuilding.Item.MINERAL: _top_res[item][0].visible = _world.tier >= 2
+				SimBuilding.Item.AETHER: _top_res[item][0].visible = _world.tier >= 4 or amount > 0
+				_: _top_res[item][0].visible = true
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_edge_marks.queue_redraw()

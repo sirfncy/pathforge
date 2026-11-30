@@ -10,6 +10,7 @@ var from_side: int = 0      ## side (index in DIRS) the waiting item came from
 var next_out: int = 0       ## side that gets the next item first
 var progress: int = 0
 var waited: int = 0         ## ticks spent waiting for the output whose turn it is
+var closed: int = 0         ## bit d set: no items leave by side DIRS[d] (the player shut it)
 const MAX_WAIT := 45        ## then that output is skipped (it is jammed)       ## items cross the splitter at belt speed: 0 = entering, UNIT = leaving
 
 
@@ -31,9 +32,21 @@ func accept(p_item: int, from_cell: Vector2i) -> bool:
 func predicted_out(world: SimWorld) -> int:
 	for i in 4:
 		var side := (next_out + i) % 4
-		if side != from_side and world.building_at(cell + DIRS[side]) != null:
+		if side != from_side and not is_closed(side) and world.building_at(cell + DIRS[side]) != null:
 			return side
 	return (from_side + 2) % 4
+
+
+func is_closed(side: int) -> bool:
+	return closed & (1 << side) != 0
+
+
+## The player's toggle: "front", "left" or "right" as seen along dir.
+static func side_of(p_dir: int, which: String) -> int:
+	match which:
+		"left": return (p_dir + 3) % 4
+		"right": return (p_dir + 1) % 4
+	return p_dir
 
 
 ## Cells the splitter can hand items to (every side except where items usually come from).
@@ -56,7 +69,7 @@ func tick(world: SimWorld) -> void:
 	var start := next_out
 	for i in 4:
 		var side := (start + i) % 4
-		if side == from_side:
+		if side == from_side or is_closed(side):
 			continue
 		var target: SimBuilding = world.building_at(cell + DIRS[side])
 		if target == null or (not (target is SimTower) and target.front() == cell):
@@ -77,4 +90,4 @@ func tick(world: SimWorld) -> void:
 
 
 func state() -> Array:
-	return [id, cell, dir, item, from_side, next_out, progress, waited]
+	return [id, cell, dir, item, from_side, next_out, progress, waited, closed]

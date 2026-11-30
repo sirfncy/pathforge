@@ -542,7 +542,7 @@ const STONE := SimBuilding.Item.STONE
 
 
 func _test_building_is_free() -> void:
-	# Logistics are free; walls cost 1 stone and towers 3 stone + 1 wood from the storehouses.
+	# Logistics are free; walls cost 2 stone and arrow towers 5 wood from the storehouses.
 	var w := _factory_world()
 	w.free_towers = false
 	for spec in [[SimGrid.Cell.TOWER, Vector2i(6, 6), "arrow"], [SimGrid.Cell.FACTORY, Vector2i(3, 8), ""],
@@ -553,14 +553,14 @@ func _test_building_is_free() -> void:
 	_check(not w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "belts are free; a factory needs wood")
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(12, 8))
 	w.step()
-	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 2, SimBuilding.Item.WOOD: 3}
+	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 2, SimBuilding.Item.WOOD: 5}
 	w.queue_command({"type": "remove", "cell": Vector2i(3, 8)})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(6, 6), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(15, 2)})
 	w.step()
 	_check(w.towers.size() == 1 and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE and w.stock(SimBuilding.Item.STONE) == 0 \
 		and w.stock(SimBuilding.Item.WOOD) == 0,
-		"an arrow tower costs 3 wood, a wall 2 stone")
+		"an arrow tower costs 5 wood, a wall 2 stone")
 
 
 func _test_storehouse_is_the_bank() -> void:
@@ -885,6 +885,23 @@ func _test_splitter_shares_three_ways() -> void:
 		sp.tick(w)
 	_check(east_next and sp.item == SimBuilding.Item.NONE and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.WOOD,
 		"a full output is skipped and the next one gets the item")
+	# Shut outputs: with left and right shut, everything goes straight on.
+	for c in got:
+		(w.buildings[c] as SimBelt).item = SimBuilding.Item.NONE
+		(w.buildings[c] as SimBelt).progress = 0
+	w.queue_command({"type": "splitter_toggle", "cell": Vector2i(6, 5), "side": "left"})
+	w.queue_command({"type": "splitter_toggle", "cell": Vector2i(6, 5), "side": "right"})
+	w.step()
+	var front_only := true
+	for i in 3:
+		sp.accept(SimBuilding.Item.WOOD, Vector2i(5, 5))
+		for k in 40:
+			sp.tick(w)
+		front_only = front_only and (w.buildings[Vector2i(7, 5)] as SimBelt).item == SimBuilding.Item.WOOD \
+			and (w.buildings[Vector2i(6, 4)] as SimBelt).item == SimBuilding.Item.NONE \
+			and (w.buildings[Vector2i(6, 6)] as SimBelt).item == SimBuilding.Item.NONE
+		(w.buildings[Vector2i(7, 5)] as SimBelt).item = SimBuilding.Item.NONE
+	_check(front_only, "with left and right shut, a splitter only feeds straight on")
 
 
 ## Building a splitter on a belt replaces the belt and keeps its direction and item.
@@ -1128,7 +1145,7 @@ func _test_demolish_refunds() -> void:
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(15, 2))
 	w.step()
 	w.free_towers = false
-	(w.buildings[Vector2i(15, 2)] as SimStorehouse).stored = {SimBuilding.Item.WOOD: 3, SimBuilding.Item.STONE: 2}
+	(w.buildings[Vector2i(15, 2)] as SimStorehouse).stored = {SimBuilding.Item.WOOD: 5, SimBuilding.Item.STONE: 2}
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 4), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(10, 8)})
 	w.step()
@@ -1136,7 +1153,7 @@ func _test_demolish_refunds() -> void:
 	w.queue_command({"type": "remove", "cell": Vector2i(8, 4)})
 	w.queue_command({"type": "remove", "cell": Vector2i(10, 8)})
 	w.step()
-	_check(w.stock(SimBuilding.Item.WOOD) == 3 and w.stock(SimBuilding.Item.STONE) == 2, "demolishing refunds the tower and the wall")
+	_check(w.stock(SimBuilding.Item.WOOD) == 5 and w.stock(SimBuilding.Item.STONE) == 2, "demolishing refunds the tower and the wall")
 
 
 

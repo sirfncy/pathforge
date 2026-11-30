@@ -112,6 +112,13 @@ func _ready() -> void:
 		_build_gallery()
 	if "--key-art" in args:
 		_build_key_art()
+	for arg in args:  # dev: --walls=x,y;x,y;... places walls (e.g. to look at how they join)
+		if arg.begins_with("--walls="):
+			world.instant_build = true
+			for xy in arg.trim_prefix("--walls=").split(";"):
+				var p := xy.split(",")
+				world.queue_command({"type": "place_fence", "cell": Vector2i(int(p[0]), int(p[1]))})
+			world.step()
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)

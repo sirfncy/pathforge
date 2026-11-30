@@ -151,10 +151,10 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.PIPE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.TOWER:
 			match SimTowerTypes.TYPES.get(tower_type, {}).get("base", ""):
-				"splash": return {SimBuilding.Item.STONE: 3}
+				"splash": return {SimBuilding.Item.STONE: 5}
 				"slow": return {SimBuilding.Item.STONE: 5, SimBuilding.Item.MINERAL: 5}
 				"storm": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
-			return {SimBuilding.Item.WOOD: 3}
+			return {SimBuilding.Item.WOOD: 5}
 	return {}
 
 
@@ -692,6 +692,10 @@ func _apply(cmd: Dictionary) -> void:
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
 				f.set_recipe(cmd.recipe)
+		"splitter_toggle":  # open or shut one of a splitter's outputs ("front", "left", "right")
+			var sp: SimBuilding = buildings.get(cmd.cell)
+			if sp is SimSplitter:
+				sp.closed ^= 1 << SimSplitter.side_of(sp.dir, cmd.get("side", "front"))
 		"place_fence":
 			_build(cmd.cell, SimGrid.Cell.FENCE)
 		"place_tower":

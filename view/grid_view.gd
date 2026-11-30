@@ -1138,6 +1138,14 @@ func _fence_mask(c: Vector2i) -> int:
 		var n := c + SimBuilding.DIRS[d]
 		if g.in_bounds(n) and g.get_cell(n) == SimGrid.Cell.FENCE:
 			mask |= 1 << d
+	# Diagonal neighbours (bits 4..7) join with a slanted wall, unless a wall on one of the
+	# two tiles between them already links them.
+	for k in 4:
+		var a := k
+		var b := (k + 1) % 4
+		var n: Vector2i = c + SimBuilding.DIRS[a] + SimBuilding.DIRS[b]
+		if g.in_bounds(n) and g.get_cell(n) == SimGrid.Cell.FENCE and not (mask & (1 << a)) and not (mask & (1 << b)):
+			mask |= 1 << (4 + k)
 	return mask
 
 
