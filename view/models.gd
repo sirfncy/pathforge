@@ -129,8 +129,8 @@ static func tower(type: String) -> Node3D:
 				naturalize(bould, STONE, 0.0, 0.4)  # grey stone, not the kit's orange
 		"trebuchet":
 			var base := stack(body, "castle/tower-square-base", 0.0)
-			base.scale = Vector3(0.95, 0.4, 0.95)
-			weapon = stack(body, "castle/siege-trebuchet", 0.4, 0.55)
+			base.scale = Vector3(1.0, 0.55, 1.0)
+			weapon = stack(body, "castle/siege-trebuchet", 0.55, 0.85)
 		"sniper":  # a tall lookout tower with a hooded marksman and a long rifle on top
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
@@ -177,11 +177,12 @@ static func tower(type: String) -> Node3D:
 			body.add_child(ice)
 			weapon = ice
 		"tremor":  # a squat dark stone block with an amber crystal cluster and broken rocks
-			stack(body, "td/tower-square-bottom-a", 0.0, 1.05)
+			stack(body, "td/tower-square-bottom-a", 0.0, 1.25)
+			stack(body, "td/tower-square-top-a", 0.72, 1.1)
 			naturalize(body, Color(0.35, 0.32, 0.3), 0.0, 0.5)
 			var amber := MeshInstance3D.new()
-			amber.mesh = crystal_cluster_mesh(Color(1.0, 0.6, 0.2), 0.45, 1.6)
-			amber.position.y = 0.62
+			amber.mesh = crystal_cluster_mesh(Color(1.0, 0.6, 0.2), 0.62, 1.7)
+			amber.position.y = 1.25
 			body.add_child(amber)
 			weapon = amber
 			for rp in [Vector3(0.42, 0, 0.3), Vector3(-0.4, 0, -0.32)]:
@@ -278,6 +279,8 @@ static func tower(type: String) -> Node3D:
 			pennant.position += Vector3(0.36, 0, 0.36)
 	if type in ["trebuchet"]:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
+		tint(weapon, Color(0.45, 0.32, 0.2))  # dark oak engine
+	_dress(type, body)
 	root.set_meta("weapon", weapon)
 	return root
 
@@ -379,6 +382,153 @@ static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node
 	if gilded:
 		_part(gun, _box(Vector3(0.07, 0.03, 0.06)), gold, Vector3(0, -0.04, length * 0.55))  # bipod block
 	return root
+
+
+## Small finishing details for each tower type: trim, torches, ammo piles, runes.
+static func _dress(type: String, body: Node3D) -> void:
+	var gold := _flat_mat(Color(0.9, 0.7, 0.3))
+	gold.metallic = 0.85
+	gold.roughness = 0.3
+	var copper := _flat_mat(Color(0.75, 0.45, 0.25))
+	copper.metallic = 0.8
+	copper.roughness = 0.35
+	var iron := _flat_mat(Color(0.2, 0.2, 0.22))
+	iron.metallic = 0.6
+	var oak := _flat_mat(Color(0.36, 0.25, 0.16))
+	match type:
+		"arrow":
+			_torch(body, Vector3(-0.4, 1.1, 0.4))
+			_pile(body, "td/weapon-ammo-arrow", [Vector3(0.4, 0.0, -0.36), Vector3(0.34, 0.0, -0.42)], 0.9)
+		"volley":
+			_ring(body, 1.18, 0.42, 0.03, gold)
+			_torch(body, Vector3(-0.42, 0.8, 0.42))
+			_torch(body, Vector3(0.42, 0.8, -0.42))
+			_pile(body, "td/weapon-ammo-arrow", [Vector3(0.42, 0.0, 0.3), Vector3(0.36, 0.0, 0.42), Vector3(0.44, 0.0, 0.4)], 0.9)
+		"ranger":
+			var lb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
+			lb.position += Vector3(-0.4, 0, 0.4)
+			tint(lb, Color(0.25, 0.5, 0.25))
+			_torch(body, Vector3(0.42, 1.0, 0.42))
+			_pile(body, "td/weapon-ammo-arrow", [Vector3(-0.4, 0.0, -0.36), Vector3(-0.34, 0.0, -0.42)], 0.9)
+		"splash":
+			_pile(body, "td/weapon-ammo-boulder", [Vector3(-0.38, 0.0, 0.36), Vector3(-0.3, 0.0, 0.42), Vector3(-0.36, 0.12, 0.4)], 0.8)
+			_torch(body, Vector3(0.42, 0.7, -0.42))
+		"trebuchet":
+			_pile(body, "td/weapon-ammo-boulder", [Vector3(0.4, 0.0, 0.4), Vector3(0.32, 0.0, 0.46), Vector3(0.46, 0.0, 0.3), Vector3(0.4, 0.13, 0.4)], 1.0)
+			for corner in [Vector3(-0.47, 0, -0.47), Vector3(0.47, 0, -0.47), Vector3(-0.47, 0, 0.47)]:
+				_part(body, _box(Vector3(0.1, 0.7, 0.1)), oak, corner + Vector3(0, 0.35, 0))  # timber posts
+				_torch(body, corner + Vector3(0, 0.62, 0))
+		"rockfall":
+			_torch(body, Vector3(-0.38, 0.6, 0.38))
+			var moss := _flat_mat(Color(0.3, 0.42, 0.22))
+			_part(body, _box(Vector3(0.3, 0.05, 0.22)), moss, Vector3(-0.1, 0.52, 0.2))
+		"sniper":
+			var rb := stack(body, "castle/flag-banner-long", 1.6, 0.6)
+			rb.position += Vector3(-0.38, 0, -0.38)
+			tint(rb, Color(0.6, 0.15, 0.12))
+			_ring(body, 0.6, 0.47, 0.025, iron)
+			_ring(body, 1.2, 0.45, 0.025, iron)
+		"deadeye":
+			for y in [0.8, 1.6, 2.4]:
+				_ring(body, y, 0.5, 0.035, gold)  # gilded bands on the marble
+			for corner in [Vector3(0.42, 0, 0.42), Vector3(-0.42, 0, -0.42)]:
+				var db := stack(body, "castle/flag-banner-long", 2.3, 0.6)
+				db.position += corner
+				tint(db, Color(0.55, 0.1, 0.12))
+		"bombard":
+			_ring(body, 0.3, 0.52, 0.04, copper)
+			_ring(body, 0.82, 0.5, 0.04, copper)
+			var barrel := CylinderMesh.new()
+			barrel.top_radius = 0.1
+			barrel.bottom_radius = 0.1
+			barrel.height = 0.26
+			_part(body, barrel, oak, Vector3(-0.38, 0.13, 0.38))  # a powder keg
+			_ring(body, 0.13, 0.105, 0.015, iron).position += Vector3(-0.38, 0, 0.38)
+			_torch(body, Vector3(-0.42, 0.75, -0.42))
+		"slow":
+			_rune_ring(body, 0.04, 0.5, Color(0.45, 0.95, 1.0))
+			_ring(body, 1.2, 0.3, 0.03, gold)
+		"frost":
+			_rune_ring(body, 0.04, 0.52, Color(0.6, 0.9, 1.0))
+			var ice := _glow_mat(Color(0.7, 0.92, 1.0), 0.6)
+			for i in 8:  # icicles hanging from the crystal crown
+				var a := TAU * i / 8.0
+				var cone := CylinderMesh.new()
+				cone.top_radius = 0.035
+				cone.bottom_radius = 0.0
+				cone.height = 0.22 + 0.08 * (i % 3)
+				_part(body, cone, ice, Vector3(cos(a) * 0.36, 1.16 - cone.height * 0.5, sin(a) * 0.36))
+			for sp in [Vector3(0.4, 0, 0.3), Vector3(-0.36, 0, 0.4), Vector3(0.3, 0, -0.42)]:
+				var shard := MeshInstance3D.new()
+				shard.mesh = crystal_cluster_mesh(Color(0.6, 0.9, 1.0), 0.16, 1.2)
+				shard.position = sp
+				body.add_child(shard)
+		"tremor":
+			var lava := _glow_mat(Color(1.0, 0.55, 0.15), 2.2)
+			for i in 4:  # glowing cracks running down the monolith
+				var a := TAU * (i + 0.5) / 4.0
+				var crack := _part(body, _box(Vector3(0.04, 0.6, 0.02)), lava, Vector3(cos(a) * 0.4, 0.45, sin(a) * 0.4))
+				crack.rotation.y = -a
+				crack.rotation.z = 0.25
+			_rune_ring(body, 0.04, 0.58, Color(1.0, 0.55, 0.15))
+		"storm":
+			var halo := TorusMesh.new()
+			halo.inner_radius = 0.3
+			halo.outer_radius = 0.34
+			var h := _part(body, halo, _glow_mat(Color(0.55, 0.85, 1.0), 1.6), Vector3(0, 2.6, 0))
+			h.rotation.x = 0.5
+			_ring(body, 1.8, 0.4, 0.03, copper)
+		"tempest":
+			for corner in [Vector3(0.4, 0, 0.4), Vector3(-0.4, 0, 0.4), Vector3(0.4, 0, -0.4), Vector3(-0.4, 0, -0.4)]:
+				var rod := CylinderMesh.new()
+				rod.top_radius = 0.02
+				rod.bottom_radius = 0.04
+				rod.height = 0.5
+				_part(body, rod, copper, corner + Vector3(0, 1.95, 0))
+				_part(body, _sphere_mesh(0.05), _glow_mat(Color(0.55, 0.85, 1.0), 2.0), corner + Vector3(0, 2.22, 0))
+		"thunder":
+			for k in 4:  # copper coils up the lightning rod
+				_ring(body, 2.15 + k * 0.17, 0.13 - k * 0.015, 0.025, copper)
+			_rune_ring(body, 0.04, 0.55, Color(0.7, 0.8, 1.0))
+
+
+## A flat torus band around the tower at height y.
+static func _ring(body: Node3D, y: float, radius: float, thick: float, mat: Material) -> MeshInstance3D:
+	var t := TorusMesh.new()
+	t.inner_radius = radius - thick
+	t.outer_radius = radius + thick
+	t.rings = 6
+	t.ring_segments = 24
+	var mi := _part(body, t, mat, Vector3(0, y, 0))
+	mi.scale = Vector3(1, 0.6, 1)
+	return mi
+
+
+## A glowing rune circle on the ground around the tower.
+static func _rune_ring(body: Node3D, y: float, radius: float, c: Color) -> void:
+	_ring(body, y, radius, 0.025, _glow_mat(c, 2.0))
+
+
+## A wall torch: an iron bracket with a flame-coloured glow (no real light, for speed).
+static func _torch(body: Node3D, pos: Vector3) -> void:
+	_part(body, _box(Vector3(0.05, 0.14, 0.05)), _flat_mat(Color(0.18, 0.16, 0.15)), pos)
+	_part(body, _sphere_mesh(0.055), _glow_mat(Color(1.0, 0.6, 0.2), 3.0), pos + Vector3(0, 0.1, 0))
+
+
+## A small pile of ammo models at the tower's foot.
+static func _pile(body: Node3D, model: String, spots: Array, scale: float) -> void:
+	for i in spots.size():
+		var m := stack(body, model, 0.0, scale)
+		m.position += spots[i]
+		m.rotation.y = i * 1.7
+
+
+static func _glow_mat(c: Color, energy: float) -> StandardMaterial3D:
+	var m := _flat_mat(c)
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = energy
+	return m
 
 
 static func _flat_mat(c: Color) -> StandardMaterial3D:
