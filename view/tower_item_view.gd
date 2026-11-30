@@ -27,65 +27,154 @@ static func color_of(item: String) -> Color:
 	return COLORS.get(item, Color.WHITE)
 
 
-## The charm for an item: a shape of its own in its own colour (also used for the icons).
+## The charm for an item: a jewel of its own in its own colour, set in gold (also used for
+## the icons). Each one says what it does: Eagle Eye is an eye, Titan's Heart a heart, ...
 static func make_charm(item: String) -> Node3D:
 	var root := Node3D.new()
 	var col := color_of(item)
-	var mat := StandardMaterial3D.new()
+	var mat := StandardMaterial3D.new()  # the glowing jewel
 	mat.albedo_color = col
 	mat.emission_enabled = true
 	mat.emission = col
 	mat.emission_energy_multiplier = 1.8
+	mat.roughness = 0.15
+	mat.metallic_specular = 1.0
+	var gold := StandardMaterial3D.new()  # the setting
+	gold.albedo_color = Color(1.0, 0.76, 0.32)
+	gold.metallic = 1.0
+	gold.roughness = 0.28
+	gold.emission_enabled = true
+	gold.emission = Color(0.55, 0.36, 0.1)
+	gold.emission_energy_multiplier = 0.6
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.95, 0.93, 0.88)
+	white.emission_enabled = true
+	white.emission = Color(0.9, 0.88, 0.8)
+	white.emission_energy_multiplier = 0.5
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.04, 0.03, 0.03)
 	match item:
-		"wisdom":  # an orb with three motes circling it
-			root.add_child(_mesh(_sphere(0.2, 12), mat))
-			for i in 3:
-				var mote := _mesh(_sphere(0.06, 6), mat)
-				mote.position = Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.34
-				root.add_child(mote)
-		"haste":  # a small gem inside two spinning rings
-			root.add_child(_mesh(_gem(0.12, 0.3), mat))
+		"wisdom":  # an orb inside a crossed golden cage, motes circling it
+			root.add_child(_mesh(_sphere(0.18, 16), mat))
 			for i in 2:
-				var ring := TorusMesh.new()
-				ring.inner_radius = 0.26
-				ring.outer_radius = 0.3
-				var r := _mesh(ring, mat)
-				r.rotation = Vector3(PI / 2.0 if i == 0 else PI / 3.0, 0, i * 0.8)
+				var r := _mesh(_torus(0.23, 0.026), gold)
+				r.rotation = Vector3(PI / 2.0, i * PI / 2.0, 0)
 				root.add_child(r)
-		"multishot":  # three fangs in a triangle
 			for i in 3:
-				var f := _mesh(_gem(0.08, 0.36), mat)
-				f.position = Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.17
+				var mote := _mesh(_sphere(0.05, 6), mat)
+				mote.position = Vector3(cos(i * TAU / 3.0), 0.05, sin(i * TAU / 3.0)) * 0.36
+				root.add_child(mote)
+		"haste":  # a winged gem
+			root.add_child(_mesh(_gem(0.12, 0.34), mat))
+			for side in [-1, 1]:
+				for k in 3:
+					var feather := BoxMesh.new()
+					feather.size = Vector3(0.3 - k * 0.07, 0.035, 0.07)
+					var f := _mesh(feather, gold if k == 0 else mat)
+					f.position = Vector3(side * (0.2 + k * 0.03), 0.06 - k * 0.07, 0)
+					f.rotation.z = side * (0.5 - k * 0.25)
+					root.add_child(f)
+		"multishot":  # three fangs rising from a golden disc
+			var disc := CylinderMesh.new()
+			disc.top_radius = 0.24
+			disc.bottom_radius = 0.2
+			disc.height = 0.05
+			var d := _mesh(disc, gold)
+			d.position.y = -0.16
+			root.add_child(d)
+			for i in 3:
+				var f := _mesh(_cone(0.07, 0.4), mat)
+				f.position = Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.13 + Vector3(0, 0.05, 0)
+				f.rotation = Vector3(sin(i * TAU / 3.0), 0, -cos(i * TAU / 3.0)) * 0.3
 				root.add_child(f)
-		"power":  # a big heart-red crystal
-			root.add_child(_mesh(_gem(0.2, 0.5), mat))
-		"range":  # a tall golden spire with a ring round its middle
-			root.add_child(_mesh(_gem(0.09, 0.62), mat))
-			var halo := TorusMesh.new()
-			halo.inner_radius = 0.2
-			halo.outer_radius = 0.23
-			root.add_child(_mesh(halo, mat))
-		"crit":  # a crossed pair of crimson blades
+		"power":  # a heart: two lobes and a point, with a golden band
+			for side in [-1, 1]:
+				var lobe := _mesh(_sphere(0.15, 14), mat)
+				lobe.position = Vector3(side * 0.11, 0.08, 0)
+				root.add_child(lobe)
+			var tip := _mesh(_cone(0.22, 0.32), mat)
+			tip.rotation.z = PI
+			tip.position.y = -0.1
+			tip.scale = Vector3(1.0, 1.0, 0.65)
+			root.add_child(tip)
+			var band := _mesh(_torus(0.2, 0.025), gold)
+			band.rotation.x = PI / 2.0
+			band.position.y = 0.0
+			band.scale = Vector3(1.2, 1, 0.7)
+			root.add_child(band)
+		"range":  # an eye: white ball, golden iris, black pupil, in a golden almond frame
+			var ball := _mesh(_sphere(0.19, 16), white)
+			ball.scale = Vector3(1.3, 0.85, 0.85)
+			root.add_child(ball)
+			var iris := _mesh(_sphere(0.1, 12), mat)
+			iris.position = Vector3(0, 0, 0.12)
+			iris.scale = Vector3(1, 1, 0.5)
+			root.add_child(iris)
+			var pupil := _mesh(_sphere(0.045, 8), dark)
+			pupil.position = Vector3(0, 0, 0.165)
+			root.add_child(pupil)
+			var frame := _mesh(_torus(0.25, 0.025), gold)
+			frame.rotation.x = PI / 2.0
+			frame.scale = Vector3(1.15, 1, 0.75)
+			frame.rotation = Vector3(0, 0, 0)
+			frame.rotation_degrees = Vector3(90, 0, 0)
+			root.add_child(frame)
+		"crit":  # two crossed daggers with golden guards
 			for i in 2:
-				var blade := BoxMesh.new()
-				blade.size = Vector3(0.05, 0.5, 0.12)
-				var b := _mesh(blade, mat)
-				b.rotation = Vector3(0, i * PI / 2.0, (0.5 if i == 0 else -0.5))
-				root.add_child(b)
-		"bounce":  # a glowing ball (it bounces, see _process)
-			root.add_child(_mesh(_sphere(0.17, 10), mat))
-		"storm":  # an electric-blue crystal with sparks around it
-			root.add_child(_mesh(_gem(0.14, 0.44), mat))
+				var dag := Node3D.new()
+				var blade := _mesh(_gem(0.06, 0.5), mat)
+				blade.scale = Vector3(1, 1, 0.35)
+				blade.position.y = 0.08
+				dag.add_child(blade)
+				var guard := BoxMesh.new()
+				guard.size = Vector3(0.18, 0.035, 0.05)
+				var g := _mesh(guard, gold)
+				g.position.y = -0.17
+				dag.add_child(g)
+				var grip := _mesh(_sphere(0.035, 6), gold)
+				grip.position.y = -0.26
+				dag.add_child(grip)
+				dag.rotation.z = 0.55 if i == 0 else -0.55
+				root.add_child(dag)
+		"bounce":  # a glowing ball with a tilted golden ring, like a little planet
+			root.add_child(_mesh(_sphere(0.16, 14), mat))
+			var ring := _mesh(_torus(0.26, 0.022), gold)
+			ring.rotation = Vector3(PI / 2.0 - 0.45, 0, 0.3)
+			root.add_child(ring)
+		"storm":  # a jagged lightning crystal with sparks around it
+			for k in 3:
+				var shard := _mesh(_gem(0.09 - k * 0.015, 0.3), mat)
+				shard.position = Vector3((k % 2) * 0.07 - 0.035, 0.12 - k * 0.14, 0)
+				shard.rotation.z = 0.45 if k % 2 == 0 else -0.45
+				root.add_child(shard)
 			for i in 4:
 				var spark := BoxMesh.new()
-				spark.size = Vector3(0.03, 0.18, 0.03)
+				spark.size = Vector3(0.025, 0.14, 0.025)
 				var sp := _mesh(spark, mat)
-				sp.position = Vector3(cos(i * TAU / 4.0), 0.05, sin(i * TAU / 4.0)) * 0.26
+				sp.position = Vector3(cos(i * TAU / 4.0), 0.05, sin(i * TAU / 4.0)) * 0.28
 				sp.rotation.z = 0.6 if i % 2 == 0 else -0.6
 				root.add_child(sp)
 		_:
 			root.add_child(_mesh(_gem(0.15, 0.4), mat))
 	return root
+
+
+static func _torus(r: float, thick: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = r - thick
+	t.outer_radius = r + thick
+	t.rings = 24
+	t.ring_segments = 8
+	return t
+
+
+static func _cone(r: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.0
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 8
+	return c
 
 
 static func _mesh(m: Mesh, mat: Material) -> MeshInstance3D:

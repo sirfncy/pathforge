@@ -199,32 +199,26 @@ func _lightning(points: Array) -> void:
 	get_tree().create_timer(0.18, false).timeout.connect(mi.queue_free)
 
 
-var _pulse_mesh: TorusMesh
+var _pulse_mesh: PlaneMesh
 
 
-## Slow Tower: a pale blue ring that sweeps out to the edge of its range and fades.
+## Slow Tower: a frost wave with ice-crystal spokes sweeping out to the edge of its range.
 func _pulse(at: Vector3, radius: float) -> void:
 	if _pulse_mesh == null:
-		_pulse_mesh = TorusMesh.new()
-		_pulse_mesh.inner_radius = 0.92
-		_pulse_mesh.outer_radius = 1.0
-		_pulse_mesh.rings = 48
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(0.5, 0.95, 1.0, 0.7)
+		_pulse_mesh = PlaneMesh.new()
+		_pulse_mesh.size = Vector2(2, 2)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://view/shaders/frost_pulse.gdshader")
 		_pulse_mesh.material = m
 	var mi := MeshInstance3D.new()
 	mi.mesh = _pulse_mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(at.x, 0.15, at.z)
-	mi.scale = Vector3(0.3, 0.05, 0.3)
+	mi.position = Vector3(at.x, 0.12, at.z)
+	mi.scale = Vector3(radius, 1, radius)
 	add_child(mi)
 	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3(radius, 0.05, radius), 0.6)
-	tw.tween_property(mi, "transparency", 1.0, 0.6)
-	tw.chain().tween_callback(mi.queue_free)
+	tw.tween_method(func(v: float): mi.set_instance_shader_parameter("progress", v), 0.0, 1.0, 0.75)
+	tw.tween_callback(mi.queue_free)
 
 
 ## Monsters that leave ash instead of blood.

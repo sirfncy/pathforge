@@ -6,7 +6,7 @@ const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagg
 const SPEEDS := [1, 2, 3]
 const DIR_NAMES := ["east", "south", "west", "north"]
 ## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
-const MAP_SIZE := Vector2i(40, 60)
+const MAP_SIZE := Vector2i(38, 56)
 const MAP_SEED := 1337
 
 var world: SimWorld
@@ -287,6 +287,7 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 20), "tower": "slow"})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
 	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(25, 16), "recipe": "power"})
 	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
 		world.grid.set_cell(wc, C.WATER)
 	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4)})
@@ -400,30 +401,39 @@ func _exit_tree() -> void:
 
 
 func _setup_environment() -> void:
-	# Dystopian: overcast, cold light, low saturation and a thin grey haze over the map.
+	# Dark fantasy in the spirit of Diablo: earthy and desaturated, deep cool shadows, warm
+	# highlights, magic that glows, and a heavy vignette that pulls the eye to the middle.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.52, 0.66)  # cool fill: shadows lean blue
-	env.ambient_light_energy = 0.38
+	env.ambient_light_color = Color(0.4, 0.45, 0.6)  # cool fill: shadows lean blue
+	env.ambient_light_energy = 0.3
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.95
+	env.tonemap_exposure = 0.98
 	env.ssao_enabled = true
-	env.ssao_radius = 0.6
-	env.ssao_intensity = 1.8
+	env.ssao_radius = 0.7
+	env.ssao_intensity = 2.2
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.42, 0.43, 0.42)
-	env.fog_density = 0.0035
+	env.fog_light_color = Color(0.3, 0.3, 0.33)
+	env.fog_density = 0.004
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.86
-	env.adjustment_contrast = 1.16
-	env.adjustment_brightness = 1.02
+	env.adjustment_saturation = 0.74
+	env.adjustment_contrast = 1.24
+	env.adjustment_brightness = 0.98
+	# Grade: cool, lifted blacks and warm, slightly golden highlights (a curve per channel).
+	var grade := Gradient.new()
+	grade.set_color(0, Color(0.0, 0.012, 0.03))
+	grade.set_color(1, Color(1.0, 0.95, 0.84))
+	grade.add_point(0.5, Color(0.5, 0.47, 0.42))
+	var lut := GradientTexture1D.new()
+	lut.gradient = grade
+	env.adjustment_color_correction = lut
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -431,22 +441,31 @@ func _setup_environment() -> void:
 
 	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, 30, 0)
-	sun.light_color = Color(1.0, 0.93, 0.84)  # low, warm sun against the cool fill
-	sun.light_energy = 1.4
+	sun.rotation_degrees = Vector3(-34, 30, 0)
+	sun.light_color = Color(1.0, 0.86, 0.68)  # low, warm sun against the cool fill
+	sun.light_energy = 1.55
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.85
 	sun.shadow_blur = 0.6
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 0.6
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 75.0
-	sun.directional_shadow_split_1 = 0.45
-	sun.directional_shadow_split_2 = 0.6
-	sun.directional_shadow_split_3 = 0.8
+	# Two cascades are plenty for a top-down camera and cost half the shadow passes of four.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_blend_splits = false
+	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_split_1 = 0.5
 	sun.light_angular_distance = 0.5
 	add_child(sun)
+	var vig_layer := CanvasLayer.new()  # under the HUD, over the 3D view
+	vig_layer.layer = -1
+	var vig := ColorRect.new()
+	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = load("res://view/shaders/vignette.gdshader")
+	vig.material = vm
+	vig_layer.add_child(vig)
+	add_child(vig_layer)
 
 
 func _process(delta: float) -> void:

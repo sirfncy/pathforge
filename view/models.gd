@@ -127,16 +127,26 @@ static func tower(type: String) -> Node3D:
 			weapon = stack(body, "td/weapon-ballista", 2.3, 1.15)
 			var flag := stack(body, "castle/flag-banner-short", 1.9, 0.8)
 			flag.position += Vector3(0.38, 0, 0.38)
-		"volley":
-			stack(body, "td/tower-round-bottom-b", 0.0)
-			stack(body, "td/tower-round-middle-a", 0.6)
-			stack(body, "td/tower-round-top-a", 1.2)
-			weapon = stack(body, "td/weapon-turret", 1.7, 1.1)
+		"volley":  # a square stone keep with a bronze repeating turret and two banners
+			var keep := stack(body, "castle/tower-square-base", 0.0)
+			keep.scale = Vector3(0.9, 0.7, 0.9)
+			var mid := stack(body, "castle/tower-square-mid", 0.7)
+			mid.scale = Vector3(0.85, 0.55, 0.85)
+			naturalize(body, STONE, 0.0, 0.75)
+			weapon = stack(body, "td/weapon-turret", 1.25, 1.2)
+			tint(weapon, Color(0.85, 0.6, 0.3))
+			for corner in [Vector3(0.36, 0, 0.36), Vector3(-0.36, 0, -0.36)]:
+				var ban := stack(body, "castle/flag-banner-short", 1.15, 0.75)
+				ban.position += corner
 		"slow":  # a squat stone tower holding a big, softly glowing frost-blue crystal
 			stack(body, "td/tower-round-bottom-b", 0.0)
 			stack(body, "td/tower-round-top-a", 0.6)
 			naturalize(body, STONE, 0.0, 0.7)
-			weapon = _crystal(body, Color(0.45, 0.95, 1.0), 1.45, 0.34, 0.7)
+			var cluster := MeshInstance3D.new()  # a big frost-blue crystal cluster
+			cluster.mesh = crystal_cluster_mesh(Color(0.45, 0.95, 1.0), 0.42, 1.3)
+			cluster.position.y = 1.4
+			body.add_child(cluster)
+			weapon = cluster
 		"storm":  # a dark spire with a copper rod and a crackling crystal on top
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-b", 0.6)
@@ -174,6 +184,48 @@ static func tower(type: String) -> Node3D:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 	root.set_meta("weapon", weapon)
 	return root
+
+
+## A cluster of six-sided crystals with pointed tips, leaning out from a common root, like a
+## real mineral vein. Fits in about `size` (radius) and is made as one mesh with one material.
+static func crystal_cluster_mesh(color: Color, size: float, glow := 1.4) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# [x, z, lean x, lean z, height, radius] for each crystal, the tallest in the middle.
+	var shards := [[0.0, 0.0, 0.0, 0.0, 1.0, 0.24], [0.22, 0.08, 0.5, 0.15, 0.7, 0.17],
+		[-0.2, 0.12, -0.45, 0.25, 0.62, 0.16], [0.05, -0.22, 0.1, -0.5, 0.55, 0.15],
+		[-0.12, -0.15, -0.3, -0.35, 0.42, 0.12]]
+	for sh in shards:
+		var h: float = sh[4] * size * 1.6
+		var r: float = sh[5] * size
+		var prism := CylinderMesh.new()
+		prism.top_radius = r
+		prism.bottom_radius = r * 0.85
+		prism.height = h * 0.72
+		prism.radial_segments = 6
+		prism.rings = 1
+		var tip := CylinderMesh.new()
+		tip.top_radius = 0.0
+		tip.bottom_radius = r
+		tip.height = h * 0.28
+		tip.radial_segments = 6
+		tip.rings = 1
+		var lean := Basis(Vector3(sh[3], 0, -sh[2]).normalized() if absf(sh[2]) + absf(sh[3]) > 0 else Vector3.RIGHT,
+			Vector2(sh[2], sh[3]).length() * 0.9)
+		var base := Vector3(sh[0], 0, sh[1]) * size
+		st.append_from(prism, 0, Transform3D(lean, base + lean * Vector3(0, h * 0.36, 0)))
+		st.append_from(tip, 0, Transform3D(lean, base + lean * Vector3(0, h * 0.86, 0)))
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = glow
+	mat.roughness = 0.12
+	mat.metallic_specular = 1.0
+	mesh.surface_set_material(0, mat)
+	return mesh
 
 
 ## A glowing crystal (a stretched four-sided spike) standing at height y.

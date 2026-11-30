@@ -160,8 +160,13 @@ func setup(world: SimWorld) -> void:
 	dust_rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dust_base := _mat(Color(0.36, 0.31, 0.25), 0.0)
 	dust_base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The belt itself is dirt-coloured too: dark belt showing at the edges of the gravel strip
+	# (worst in curves) looked like black seams.
+	var dust_surface := _mat(Color(0.47, 0.4, 0.31), 0.0)
+	dust_surface.roughness = 1.0
+	dust_surface.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B]:
-		_dusty_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, dust_base, dust_rail)
+		_dusty_belt_meshes[shape] = BeltShapes.build_mesh(shape, dust_surface, dust_base, dust_rail)
 
 	_rail_mesh = BoxMesh.new()
 	_rail_mesh.size = Vector3(1.0, 0.1, 0.08)

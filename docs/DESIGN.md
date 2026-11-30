@@ -303,12 +303,12 @@ Mac first. Single player now, multiplayer later.
 
 ## Waves on demand, tower items, tiers 4–5, water
 
-- **Starting waves:** a "Start wave" button at the top sends the next wave now. Beside it, an
-  **Auto** toggle (off by default in a real game) starts each wave by itself, 90 s after the
-  previous one. The sim keeps the tick each wave started (`wave_starts`) and counts the waves
+- **Starting waves:** a "Start wave" button at the top sends the next wave now. It only shows
+  between waves: while a wave runs, the bar names it and counts the monsters left. (The sim
+  still supports auto waves for tests; the game has no toggle.) The sim keeps the tick each wave started (`wave_starts`) and counts the waves
   beaten in a row (`waves_cleared`: every monster spawned, none left alive).
 - **Tier gates:** in a quest game a tier also needs a beaten wave: tier 2 needs wave 3, tier 3
-  wave 7, tier 4 wave 11 and tier 5 wave 15. Tier 3 now costs 300 minerals. Tier 4 costs 300 each
+  wave 7, tier 4 wave 11 and tier 5 wave 15. Tier 3 costs 200 minerals. Tier 4 costs 300 each
   of minerals, wood and stone; tier 5 costs 150 aether and 400 minerals. Tier 5 is the last.
 - **Tower items** (`SimItems`) never travel on belts. The **Item Forger** (it replaces the Factory and
   timber frames) slowly forges one item from a large pile of resources (2–3 min each). The item
@@ -332,3 +332,18 @@ Mac first. Single player now, multiplayer later.
 - **Quests:** 14 in a row: towers, Town Hall, tier 2, mineral miner, Slow Tower, Item Forger,
   equip an item, tier 3, Sniper Tower, tier 4, aether miner, Water Pump, tier 5, Storm Tower.
 - The info panel no longer shows a description under a building's name.
+
+## 30 waves, Item Forger, Diablo-like look
+
+- **30 waves.** Every 10th wave (10, 20, 30) is a boss: one huge monster that costs 5 lives if
+  it gets through. Waves 1–2, 4, 7 and 9 were made tougher.
+- **Item Forger** (was Item Factory). Recipes use two resources (two inputs). Tier 2 has Stone of
+  Wisdom, Windrunner Charm and Titan's Heart; Eagle Eye and Hydra Fang come at tier 3, Ricochet
+  Stone and Assassin's Mark at tier 4, Storm Shiv at tier 5. Only unlocked recipes are shown.
+  Once forging starts, the forger takes no more resources. The finished item goes straight to the
+  inventory; if it is full, it waits and nothing new starts. Monsters drop items only after the
+  first Town Hall upgrade.
+- **Look:** earthy, desaturated grading with cool shadows and warm highlights, a heavy vignette,
+  beveled bronze-rimmed buttons and bronze-trimmed panels. Minerals are crystal clusters; the
+  Slow Tower pulses a frost wave; the Volley Tower is a square keep with a bronze turret.
+- The map is 38 × 56. Resources in store show in the top bar.

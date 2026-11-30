@@ -265,13 +265,7 @@ func _build_top_bar() -> void:
 	_wave_btn.custom_minimum_size = Vector2(120, 34)
 	_wave_btn.add_theme_font_override("font", UiTheme.title_font())
 	_wave_btn.add_theme_font_size_override("font_size", 17)
-	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:
-		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
-		bsb.set_content_margin_all(4)
-		_wave_btn.add_theme_stylebox_override(st[0], bsb)
-	var off := UiTheme.panel_box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.12), 1)
-	off.set_content_margin_all(4)
-	_wave_btn.add_theme_stylebox_override("disabled", off)
+	_style_game_button(_wave_btn, Color(0.55, 0.1, 0.07))
 	_wave_btn.add_theme_color_override("font_color", Color.WHITE)
 	_wave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	_wave_btn.pressed.connect(func(): next_wave_pressed.emit())
@@ -360,6 +354,11 @@ func _build_inventory() -> void:
 	head.add_theme_font_size_override("font_size", 11)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(head)
+	var slots := GridContainer.new()  # two columns: short enough to stay clear of the info panel
+	slots.columns = 2
+	slots.add_theme_constant_override("h_separation", 5)
+	slots.add_theme_constant_override("v_separation", 5)
+	col.add_child(slots)
 	for i in SimWorld.INVENTORY_SIZE:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(46, 46)
@@ -382,7 +381,7 @@ func _build_inventory() -> void:
 						inventory_grab.emit(slot)
 				else:
 					inventory_release.emit(_inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())))
-		col.add_child(b)
+		slots.add_child(b)
 		_inv_slots.append(b)
 	_inv_panel.add_child(col)
 	add_child(_inv_panel)
@@ -577,6 +576,9 @@ func _speed_word(speed: int) -> String:
 	return "slow"
 
 
+var _title_row: HBoxContainer  ## the selected building's name row (the level bar goes there)
+
+
 func _fill_info_building(cell: Vector2i) -> void:
 	var id := BuildCatalog.id_for(_world, cell)
 	var entry := BuildCatalog.info(id)
@@ -599,6 +601,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	if badge != "":
 		title_row.add_child(_badge(badge))
 	names.add_child(title_row)
+	_title_row = title_row
 	header.add_child(names)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -617,12 +620,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	demolish.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	demolish.add_theme_color_override("font_color", UiTheme.BAD)
 	demolish.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	var dh := UiTheme.panel_box(Color(UiTheme.BAD, 0.35), UiTheme.BAD, 1)
-	dh.set_content_margin_all(6)
-	demolish.add_theme_stylebox_override("hover", dh)
-	var dn := UiTheme.panel_box(Color(UiTheme.BAD, 0.1), Color(UiTheme.BAD, 0.6), 1)
-	dn.set_content_margin_all(6)
-	demolish.add_theme_stylebox_override("normal", dn)
+	_style_game_button(demolish, Color(0.3, 0.07, 0.06))
 	demolish.pressed.connect(func(): demolish_selected.emit())
 	header.add_child(demolish)
 	_info_box.add_child(header)
@@ -804,7 +802,7 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		btn.add_theme_constant_override("icon_max_width", 24)
 		btn.add_theme_font_size_override("font_size", 13)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(150, 32)
+		btn.custom_minimum_size = Vector2(0, 32)
 		btn.toggle_mode = true
 		btn.button_pressed = rid == f.recipe
 		btn.focus_mode = Control.FOCUS_NONE
@@ -1127,13 +1125,16 @@ func _fill_tower(t: SimTower) -> void:
 	var lvl_row := HBoxContainer.new()
 	lvl_row.add_theme_constant_override("separation", 8)
 	var lvl_bar := ProgressBar.new()
-	lvl_bar.custom_minimum_size = Vector2(150, 8)
+	lvl_bar.custom_minimum_size = Vector2(90, 8)
 	lvl_bar.show_percentage = false
 	lvl_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lvl_row.add_child(lvl_bar)
 	var lvl_next := _small("")
+	lvl_next.add_theme_font_size_override("font_size", 12)
+	lvl_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	lvl_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lvl_row.add_child(lvl_next)
-	_info_box.add_child(lvl_row)
+	_title_row.add_child(lvl_row)  # to the right of the tower's name and level
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
 	_info_box.add_child(_item_slot("tower", cell, t.item, ""))
@@ -1144,11 +1145,19 @@ func _fill_tower(t: SimTower) -> void:
 	if not upgrades.is_empty() and _world.tier >= 2:  # tower upgrades appear with Town Hall tier 2
 		var up_row := HBoxContainer.new()
 		up_row.add_theme_constant_override("separation", 6)
+		var compare := VBoxContainer.new()  # what the upgrade under the mouse changes
+		compare.add_theme_constant_override("separation", 2)
 		for to in upgrades:
 			var btn := _upgrade_button(cell, to)
+			btn.tooltip_text = ""  # the comparison below says it more clearly
+			btn.mouse_entered.connect(func(): _fill_upgrade_compare(compare, t.type, to))
+			btn.mouse_exited.connect(func():
+				for ch in compare.get_children():
+					ch.queue_free())
 			up_btns[to] = btn
 			up_row.add_child(btn)
 		_info_box.add_child(up_row)
+		_info_box.add_child(compare)
 
 	var tst := {"prod": 0.0}
 	_info_refresh = func(_h: String) -> void:
@@ -1178,11 +1187,52 @@ func _fill_tower(t: SimTower) -> void:
 		var hi := SimTower.kills_for_level(lv + 1)
 		lvl_bar.max_value = hi - lo
 		lvl_bar.value = tw.kills - lo
-		lvl_next.text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
+		lvl_next.text = "%d / %d kills" % [tw.kills, hi]
+		lvl_row.tooltip_text = "%d / %d kills to level %d" % [tw.kills, hi, lv + 1]
 		warn.text = ""  # "No ammo" in the productivity says it
 		for to in up_btns:
 			var ok: bool = _world.tier >= SimTowerTypes.TYPES[to].get("tier", 2) and _world.can_pay(_world.upgrade_cost(to))
 			(up_btns[to] as Button).disabled = not ok
+
+
+## Upgrade preview: "Arrow Tower -> Volley Tower", what it does, then every stat that changes
+## as old -> new, green when it gets better and red when worse.
+func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void:
+	for ch in box.get_children():
+		ch.queue_free()
+	var a: Dictionary = SimTowerTypes.TYPES[from]
+	var b: Dictionary = SimTowerTypes.TYPES[to]
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(_icon_rect(from, 28))
+	head.add_child(_small(a.name, UiTheme.TEXT))
+	head.add_child(_small("→", UiTheme.GOLD))
+	head.add_child(_icon_rect(to, 28))
+	var nm := _small(b.name, Color(1.0, 0.82, 0.45))
+	nm.add_theme_font_size_override("font_size", 16)
+	head.add_child(nm)
+	box.add_child(head)
+	box.add_child(_small(b.desc, UiTheme.TEXT))
+	var rows := [
+		["Damage", a.damage, b.damage, "%d", true],
+		["Shots / s", 30.0 / a.cooldown, 30.0 / b.cooldown, "%.1f", true],
+		["Damage / s", a.damage * 30.0 / a.cooldown, b.damage * 30.0 / b.cooldown, "%.0f", true],
+		["Range", a.range / 1000.0, b.range / 1000.0, "%.1f tiles", true],
+		["Splash", a.splash / 1000.0, b.splash / 1000.0, "%.1f tiles", true],
+	]
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	for r in rows:
+		if is_equal_approx(float(r[1]), float(r[2])):
+			continue
+		var better: bool = (float(r[2]) > float(r[1])) == r[4]
+		grid.add_child(_small(r[0]))
+		grid.add_child(_small(r[3] % r[1], UiTheme.TEXT_DIM))
+		grid.add_child(_small("→", UiTheme.TEXT_DIM))
+		grid.add_child(_small(r[3] % r[2], UiTheme.GOOD if better else UiTheme.BAD))
+	box.add_child(grid)
+	box.add_child(_small("Keeps its ammo, kills, level and item.", UiTheme.TEXT_DIM))
 
 
 func _upgrade_button(cell: Vector2i, to: String) -> Button:
@@ -1437,13 +1487,7 @@ func _fill_town_hall() -> void:
 	btn.custom_minimum_size = Vector2(0, 46)
 	btn.add_theme_font_override("font", UiTheme.title_font())
 	btn.add_theme_font_size_override("font_size", 20)
-	for st in [["normal", 0.85], ["hover", 1.0], ["pressed", 0.7]]:
-		var bsb := UiTheme.panel_box(Color(UiTheme.GOLD, st[1]), Color(1, 1, 1, 0.25), 1)
-		bsb.set_content_margin_all(6)
-		btn.add_theme_stylebox_override(st[0], bsb)
-	var off := UiTheme.panel_box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.12), 1)
-	off.set_content_margin_all(6)
-	btn.add_theme_stylebox_override("disabled", off)
+	_style_game_button(btn, Color(0.55, 0.1, 0.07))
 	btn.add_theme_color_override("font_color", Color.WHITE)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_disabled_color", UiTheme.TEXT_DIM)
@@ -2323,7 +2367,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 			for m in _world.monsters:
 				if m.wave == shown:
 					alive += 1
-			var left := wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
+			var left: int = wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
 			_next_label.text += "  -  %d left" % left
 		_next_label.add_theme_color_override("font_color", UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
 	_wave_btn.visible = not running and started < _world.waves.size()
@@ -2441,20 +2485,17 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_end_panel.modulate.a = clampf((_end_time - (1.2 if lost else 0.4)) / 0.8, 0.0, 1.0)
 
 
-var _afford_box: StyleBoxFlat
 ## Light background for buildings you can afford right now.
-func _affordable_box() -> StyleBoxFlat:
-	if _afford_box == null:
-		_afford_box = UiTheme.panel_box(Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.28), 1)
-		_afford_box.set_corner_radius_all(6)
-		_afford_box.set_content_margin_all(6)
-	return _afford_box
+func _affordable_box() -> StyleBox:
+	return UiTheme.game_button_styles(Color(0.2, 0.17, 0.14)).normal
 
 
-var _sel_box: StyleBoxFlat
-func _selected_box() -> StyleBoxFlat:
-	if _sel_box == null:
-		_sel_box = UiTheme.panel_box(Color(UiTheme.GOLD, 0.22), UiTheme.GOLD, 2)
-		_sel_box.set_content_margin_all(6)
-		_sel_box.set_corner_radius_all(6)
-	return _sel_box
+func _selected_box() -> StyleBox:
+	return UiTheme.game_button_styles(Color(0.2, 0.17, 0.14)).hover_pressed
+
+
+## Gives a button the beveled, bronze-rimmed game look in a colour of its own.
+func _style_game_button(b: Button, base: Color) -> void:
+	var styles := UiTheme.game_button_styles(base)
+	for st in styles:
+		b.add_theme_stylebox_override(st, styles[st])

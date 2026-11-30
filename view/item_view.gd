@@ -8,9 +8,7 @@ var _mm := {}  # SimBuilding.Item -> MultiMesh
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	var mineral := BoxMesh.new()
-	mineral.size = Vector3(0.22, 0.22, 0.22)
-	mineral.material = _glow(Color(0.3, 0.9, 1.0), 1.5)
+	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.13, 1.6)  # a small crystal cluster
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
 	var wood := CylinderMesh.new()
 	wood.top_radius = 0.08
@@ -159,7 +157,7 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			var flat: bool = b.item == SimBuilding.Item.STONE or b.item == SimBuilding.Item.AETHER
+			var flat: bool = b.item in [SimBuilding.Item.STONE, SimBuilding.Item.AETHER, SimBuilding.Item.MINERAL]
 			var sb := Basis(Vector3.UP, heading) if flat \
 				else Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			per_item[b.item].append(Transform3D(sb,
@@ -179,6 +177,9 @@ func draw(alpha: float) -> void:
 			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			if b.item == SimBuilding.Item.STONE:  # a rock lies flat, each one turned its own way
 				basis = Basis(Vector3.UP, heading + (b.id % 7) * 0.9)
+			elif b.item == SimBuilding.Item.MINERAL:  # the crystal cluster stands upright
+				basis = Basis(Vector3.UP, heading + (b.id % 5) * 1.3)
+				p.y -= 0.1
 			elif b.item == SimBuilding.Item.AETHER:  # the crystal stands upright
 				basis = Basis(Vector3.UP, heading)
 				p.y += 0.05
