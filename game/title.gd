@@ -113,9 +113,107 @@ func _open_settings() -> void:
 	p.closed.connect(p.queue_free)
 
 
+## Play opens a small panel to pick the map seed: a random one by default, which the
+## player may change, roll again or type over. Each seed makes a different map.
 func _on_play() -> void:
-	GameSession.load_on_start = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var panel := PanelContainer.new()
+	dim.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	var head := Label.new()
+	head.text = "NEW GAME"
+	head.add_theme_font_override("font", UiTheme.title_font())
+	head.add_theme_font_size_override("font_size", 34)
+	box.add_child(head)
+	var hint := Label.new()
+	hint.text = "Map seed – every seed makes a different map."
+	hint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	box.add_child(hint)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var field := LineEdit.new()
+	field.custom_minimum_size = Vector2(220, 44)
+	field.add_theme_font_size_override("font_size", 22)
+	field.max_length = 12
+	field.text = str(_random_seed())
+	row.add_child(field)
+	var dice := Button.new()
+	dice.text = "Randomize"
+	dice.custom_minimum_size = Vector2(130, 44)
+	dice.focus_mode = Control.FOCUS_NONE
+	dice.pressed.connect(func():
+		_audio.play("click")
+		field.text = str(_random_seed()))
+	row.add_child(dice)
+	var dhint := Label.new()
+	dhint.text = "Difficulty – each step gives the monsters 20 % more health."
+	dhint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	box.add_child(dhint)
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 10)
+	box.add_child(drow)
+	var group := ButtonGroup.new()
+	for i in SimWorld.DIFFICULTY_NAMES.size():
+		var db := Button.new()
+		db.text = "%s  %s" % [SimWorld.DIFFICULTY_NAMES[i], "" if i == 0 else "+%d %%" % (20 * i)]
+		db.toggle_mode = true
+		db.button_group = group
+		db.button_pressed = i == GameSession.difficulty
+		db.custom_minimum_size = Vector2(118, 44)
+		db.focus_mode = Control.FOCUS_NONE
+		db.pressed.connect(func():
+			_audio.play("click")
+			GameSession.difficulty = i)
+		drow.add_child(db)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(buttons)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(110, 44)
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(func():
+		_audio.play("click")
+		dim.queue_free())
+	buttons.add_child(back)
+	var start := Button.new()
+	start.text = "Start"
+	start.custom_minimum_size = Vector2(150, 44)
+	start.focus_mode = Control.FOCUS_NONE
+	var begin := func() -> void:
+		_audio.play("click")
+		GameSession.map_seed = _seed_from(field.text)
+		GameSession.load_on_start = false
+		get_tree().change_scene_to_file(GAME_SCENE)
+	start.pressed.connect(begin)
+	field.text_submitted.connect(func(_t: String): begin.call())
+	buttons.add_child(start)
+	# Centre the panel once its size is known.
+	var centre := func() -> void:
+		panel.reset_size()
+		panel.position = (get_viewport_rect().size - panel.size) / 2.0
+	centre.call_deferred()
+	field.grab_focus.call_deferred()
+	field.select_all.call_deferred()
+
+
+func _random_seed() -> int:
+	return randi_range(1, 999999)
+
+
+## A typed seed: a number is used as it is, any other text is hashed. Never 0 (no terrain).
+func _seed_from(text: String) -> int:
+	var t := text.strip_edges()
+	var v := int(t) if t.is_valid_int() else hash(t)
+	v = absi(v)
+	return v if v != 0 else 1
 
 
 func _on_continue() -> void:

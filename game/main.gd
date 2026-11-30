@@ -61,7 +61,9 @@ func _ready() -> void:
 	elif "--demo-maze" in args or "--monster-gallery" in args:
 		world = SimWorld.new(40, 30)
 	else:
-		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), MAP_SEED)
+		var map_seed := GameSession.map_seed if GameSession.map_seed != 0 else MAP_SEED
+		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), map_seed)
+		world.difficulty = GameSession.difficulty
 		world.quests = true  # the quests lead the game
 		world.auto_waves = false  # the player starts each wave
 	_setup_environment()

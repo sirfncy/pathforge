@@ -1315,6 +1315,15 @@ func _test_two_upgrades_each() -> void:
 	var picked := w._targets_in_range(o, 7500, 1, "strongest")
 	_check(picked.size() == 1 and picked[0] == tough, "a tower aiming at the strongest picks the toughest monster")
 	_check(w._targets_in_range(o, 8000, 1, "first", 2500).is_empty(), "a siege tower cannot hit monsters in its blind spot")
+	# Difficulty: Hard gives the monsters 20 % more hit points, Brutal 40 %.
+	var hard := _w()
+	hard.difficulty = 1
+	for i in 40:
+		hard.step()
+	_check(not hard.monsters.is_empty() and hard.monsters[0].max_hp == TEST_WAVE.hp * 120 / 100, "Hard gives the monsters 20 % more health")
+	var a_map := SimWorld.new(38, 56, SimWaves.default_waves(), 4711)
+	var b_map := SimWorld.new(38, 56, SimWaves.default_waves(), 90210)
+	_check(a_map.grid._cells != b_map.grid._cells, "different seeds make different maps")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

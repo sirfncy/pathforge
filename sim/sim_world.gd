@@ -78,6 +78,9 @@ var path_version: int = 0
 
 var _next_id: int = 1
 var _pending: Array[Dictionary] = []
+## 0 = Normal, 1 = Hard, 2 = Brutal: every step gives the monsters 20 % more hit points.
+var difficulty := 0
+const DIFFICULTY_NAMES: Array[String] = ["Normal", "Hard", "Brutal"]
 
 
 func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionary] = SimWaves.default_waves(),
@@ -994,7 +997,7 @@ func _spawn_waves() -> void:
 		var t := tick - wave_starts[i]
 		var w: Dictionary = waves[i]
 		if t % w.interval == 0 and t / w.interval < w.count:
-			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp)
+			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp * (100 + 20 * difficulty) / 100)
 			m.wave = i
 			# Every third wave after the first Town Hall upgrade, the monster in the middle of it carries a tower item.
 			if tier >= 2 and (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2:

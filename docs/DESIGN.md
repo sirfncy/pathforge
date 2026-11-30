@@ -371,3 +371,9 @@ Mac first. Single player now, multiplayer later.
 - Each tower family has its own stone colour (marble Deadeye, sooty Bombard, blue-grey Slow,
   violet Storm, slate Tempest) so look-alike round towers are told apart.
 - Dev: `--demo-maze --tower-lineup` lines up every tower type for a close look.
+
+## New game: map seed and difficulty
+
+- Play opens a "New game" panel: a map seed (random by default, can be typed or rolled again;
+  text is hashed) and a difficulty. Normal, Hard and Brutal give the monsters +0 / +20 / +40 %
+  hit points (`SimWorld.difficulty`, saved with the game). The map itself is saved as cells.

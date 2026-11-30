@@ -62,7 +62,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
 		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
-		"tier": w.tier, "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
+		"tier": w.tier, "difficulty": w.difficulty, "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "bridges": bridges, "monsters": monsters, "projectiles": projectiles,
 	}
@@ -90,6 +90,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
 	w.tier = d.tier
+	w.difficulty = d.get("difficulty", 0)
 	w.quests = d.quests
 	w.quest = d.quest
 	w.research = d.research.duplicate()
