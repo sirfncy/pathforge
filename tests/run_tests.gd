@@ -553,14 +553,14 @@ func _test_building_is_free() -> void:
 	_check(not w.buildings.has(Vector2i(3, 8)) and w.buildings.has(Vector2i(15, 8)), "belts are free; a factory needs wood")
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(12, 8))
 	w.step()
-	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 1, SimBuilding.Item.WOOD: 3}
+	(w.buildings[Vector2i(12, 8)] as SimStorehouse).stored = {SimBuilding.Item.STONE: 2, SimBuilding.Item.WOOD: 3}
 	w.queue_command({"type": "remove", "cell": Vector2i(3, 8)})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(6, 6), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(15, 2)})
 	w.step()
 	_check(w.towers.size() == 1 and w.grid.get_cell(Vector2i(15, 2)) == SimGrid.Cell.FENCE and w.stock(SimBuilding.Item.STONE) == 0 \
 		and w.stock(SimBuilding.Item.WOOD) == 0,
-		"an arrow tower costs 3 wood, a wall 1 stone")
+		"an arrow tower costs 3 wood, a wall 2 stone")
 
 
 func _test_storehouse_is_the_bank() -> void:
@@ -1128,7 +1128,7 @@ func _test_demolish_refunds() -> void:
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(15, 2))
 	w.step()
 	w.free_towers = false
-	(w.buildings[Vector2i(15, 2)] as SimStorehouse).stored = {SimBuilding.Item.WOOD: 3, SimBuilding.Item.STONE: 1}
+	(w.buildings[Vector2i(15, 2)] as SimStorehouse).stored = {SimBuilding.Item.WOOD: 3, SimBuilding.Item.STONE: 2}
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(8, 4), "tower": "arrow"})
 	w.queue_command({"type": "place_fence", "cell": Vector2i(10, 8)})
 	w.step()
@@ -1136,13 +1136,13 @@ func _test_demolish_refunds() -> void:
 	w.queue_command({"type": "remove", "cell": Vector2i(8, 4)})
 	w.queue_command({"type": "remove", "cell": Vector2i(10, 8)})
 	w.step()
-	_check(w.stock(SimBuilding.Item.WOOD) == 3 and w.stock(SimBuilding.Item.STONE) == 1, "demolishing refunds the tower and the wall")
+	_check(w.stock(SimBuilding.Item.WOOD) == 3 and w.stock(SimBuilding.Item.STONE) == 2, "demolishing refunds the tower and the wall")
 
 
 
 ## A real game: quest 1 (three towers) calls the first wave; quest 2 is the Town Hall,
 ## which takes deliveries only once the monsters are here; quest 3 is tier 2; quest 4 a
-## mineral miner. At most MAX_WALLS walls until the monsters are called.
+## mineral miner. Walls have no limit.
 func _test_first_wave_waits_for_towers() -> void:
 	var w := SimWorld.new(40, 30)
 	w.quests = true
@@ -1198,14 +1198,10 @@ func _test_first_wave_waits_for_towers() -> void:
 	walls.quests = true
 	walls.free_towers = true
 	walls.instant_build = true
-	for i in SimWorld.MAX_WALLS + 3:
+	for i in 80:
 		walls.queue_command({"type": "place_fence", "cell": Vector2i(i % 38 + 1, 2 + 2 * (i / 38))})
 	walls.step()
-	_check(walls.wall_count() == SimWorld.MAX_WALLS, "at most %d walls (got %d)" % [SimWorld.MAX_WALLS, walls.wall_count()])
-	walls.waves_begin_tick = walls.tick  # the monsters are called: no limit any more
-	walls.queue_command({"type": "place_fence", "cell": Vector2i(5, 20)})
-	walls.step()
-	_check(walls.wall_count() == SimWorld.MAX_WALLS + 1, "no wall limit once the monsters are called")
+	_check(walls.wall_count() > 60, "there is no wall limit (got %d)" % walls.wall_count())
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south

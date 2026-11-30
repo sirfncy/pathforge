@@ -864,8 +864,6 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, SimTowerTypes.TYPES[e.tower].tier]
 	elif e.kind == SimGrid.Cell.TOWN_HALL and not world.town_hall_unlocked():
 		reason = "Beat wave 3 before you build the Town Hall."
-	elif e.kind == SimGrid.Cell.FENCE and world.wall_cap_reached():
-		reason = "You can't have more than %d walls." % SimWorld.MAX_WALLS
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
 		reason = "You can only have one Town Hall."
 	elif not world.can_afford(e.kind, e.tower):

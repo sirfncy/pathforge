@@ -172,7 +172,7 @@ Mac first. Single player now, multiplayer later.
   **War Academy** (Special): global research for all towers – damage +10 %/level, attack
   speed +8 %/level, range +0.3 tiles/level, 5 levels each, costing wood, stone and minerals.
   Early waves have less HP; fresh damage on HP bars fades after 0.35 s.
-- **Costs, miner levels, 20 waves (2026-11-27):** walls cost 1 stone, towers 3 stone + 1 wood
+- **Costs, miner levels, 20 waves (2026-11-27):** walls cost 1 stone (2 from 2026-11-30, no wall limit), towers 3 stone + 1 wood
   (from storehouses). Mines and harvesters store 20 and can be upgraded to level 2 (40 stone /
   40 wood) for 60 instead of 40 per minute. 20 waves; waves 10 and 20 are single bosses
   (Warlord, Overlord) that cost 5 and 10 lives if they get through. Bigger splash radii.

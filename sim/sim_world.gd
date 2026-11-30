@@ -140,7 +140,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 	if free_towers:
 		return {}
 	match kind:
-		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 1}
+		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 2}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.WORKSHOP: return {SimBuilding.Item.WOOD: 10, SimBuilding.Item.STONE: 10}
@@ -374,7 +374,6 @@ var quest := 0
 const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "item_factory",
 	"equip_item", "tier3", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]
 const QUEST_COUNT := 16
-const MAX_WALLS := 40  ## walls standing at the same time, until the monsters have been called
 ## Finished towers of each type that complete the towers quest.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 
@@ -447,11 +446,6 @@ func _quest_done(q: int) -> bool:
 		"tier5": return tier >= 5
 		"storm_tower": return has_tower("storm")
 	return false
-
-
-## Walls are capped only in the build phase before the first quest calls the monsters.
-func wall_cap_reached() -> bool:
-	return quests and waves_begin_tick < 0 and wall_count() >= MAX_WALLS
 
 
 func finished_towers() -> int:
@@ -574,8 +568,6 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
-	if kind == SimGrid.Cell.FENCE and wall_cap_reached():
-		return false
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
