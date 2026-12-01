@@ -1181,7 +1181,6 @@ func _move_monsters() -> void:
 		while m.progress >= m.segment_length():
 			m.progress -= m.segment_length()
 			m.from_cell = m.target
-			_trample(m.target)
 			if m.target == exit_cell:
 				done = true
 				break

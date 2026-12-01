@@ -115,7 +115,9 @@ func generate(grid_view: GridView) -> void:
 		var node: Node3D = job[1]
 		_stage.add_child(node)
 		_frame(node, ICON_ZOOM.get(job[0], 1.0))
-		_sun.light_energy = 1.05 * ICON_LIGHT.get(job[0], 1.0)
+		# Brighter light all round, and more for towers (dark stone reads poorly on the dark UI).
+		var tower_icon: bool = SimTowerTypes.TYPES.has(job[0]) or BuildCatalog.by_id(job[0]).get("kind", -1) == SimGrid.Cell.TOWER
+		_sun.light_energy = 1.4 * ICON_LIGHT.get(job[0], 1.0) * (1.35 if tower_icon else 1.0)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
@@ -140,7 +142,7 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9, "splitter": 0.72, "storehouse": 0.78, "miner": 0.78}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"fence": 1.25, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"fence": 1.0, "pipe": 2.0, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 

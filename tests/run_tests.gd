@@ -1337,7 +1337,7 @@ func _test_two_upgrades_each() -> void:
 	for x in range(2, 18):
 		if tw.buildings.get(Vector2i(x, 5)) is SimBelt:
 			left += 1
-	_check(left < 16, "monsters break the belts they walk over (%d of 16 left)" % left)
+	_check(left == 16, "monsters walk over belts without breaking them (%d of 16 left)" % left)
 	# Smelter: iron and wood become an iron bar, slowly; it needs Town Hall tier 3.
 	var sw := _factory_world()
 	sw.tier = 2

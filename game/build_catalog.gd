@@ -7,7 +7,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "town_hall", "name": "Town Hall", "kind": SimGrid.Cell.TOWN_HALL, "tower": "", "key": KEY_NONE, "category": "Special",
 		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock new buildings, mineral mines and tower upgrades."},
 	{"id": "belt", "name": "Belt Mk1", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_NONE, "category": "Logistics",
-		"desc": "Moves resources and ammo. Drag to build. Monsters smash belts they walk over: cross their path with a Belt Bridge."},
+		"desc": "Moves resources and ammo. Drag to build."},
 	{"id": "belt2", "name": "Belt Mk2", "kind": SimGrid.Cell.BELT, "tower": "t2", "key": KEY_NONE, "category": "Logistics", "tier": 2,
 		"desc": "1.5× faster. Drag over old belts to upgrade them."},
 	{"id": "belt3", "name": "Belt Mk3", "kind": SimGrid.Cell.BELT, "tower": "t3", "key": KEY_NONE, "category": "Logistics", "tier": 3,

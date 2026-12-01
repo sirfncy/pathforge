@@ -1357,6 +1357,7 @@ func _fill_tower(t: SimTower) -> void:
 		aim_row.add_child(ab)
 		aim_btns[aim_id] = ab
 	_info_box.add_child(aim_row)
+	_info_box.move_child(aim_row, 0)  # right under the tower's name
 	var aim_on := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
 	var aim_off := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
@@ -1441,10 +1442,13 @@ func _recipe_tip(box: VBoxContainer, rid: String) -> void:
 		c.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
 		c.add_child(_small("%d" % rr.inputs[item], UiTheme.TEXT))
 		costs.add_child(c)
-	costs.add_child(_small("%d s" % (rr.ticks / SimWorld.TICK_RATE), UiTheme.TEXT_DIM))
+	if rr.get("water", false):  # water, shown like the other inputs
+		var wc := HBoxContainer.new()
+		wc.add_theme_constant_override("separation", 4)
+		wc.add_child(_icon_rect("pipe", 20))
+		wc.add_child(_small("Water", Color(0.55, 0.82, 1.0)))
+		costs.add_child(wc)
 	box.add_child(costs)
-	if rr.get("water", false):
-		box.add_child(_small("Needs water: the forger must stand next to a pipe with water.", Color(0.5, 0.8, 1.0)))
 
 
 func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void:
@@ -1572,7 +1576,24 @@ func _fill_academy() -> void:
 		for lv in SimAcademy.MAX_LEVEL:
 			if lv > 0:
 				row.add_child(_tree_line(Vector2(10, 3)))
-			var n := _tree_node(["I", "II", "III", "IV", "V"][lv], "%s %d – %s" % [info.name, lv + 1, info.desc], true)
+			var n := _tree_node(["I", "II", "III", "IV", "V"][lv], "", true)
+			var t_name: String = "%s %s" % [info.name, ["I", "II", "III", "IV", "V"][lv]]
+			var t_desc: String = info.desc
+			var t_cost := SimAcademy.cost(lv + 1)
+			tip(n, func(box: VBoxContainer):
+				var hd := _title(t_name)
+				hd.add_theme_font_size_override("font_size", 20)
+				box.add_child(hd)
+				box.add_child(_small(t_desc, UiTheme.TEXT))
+				var cr := HBoxContainer.new()
+				cr.add_theme_constant_override("separation", 12)
+				for item in t_cost:
+					var cc := HBoxContainer.new()
+					cc.add_theme_constant_override("separation", 4)
+					cc.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+					cc.add_child(_small(str(t_cost[item]), UiTheme.TEXT))
+					cr.add_child(cc)
+				box.add_child(cr))
 			var s_stat: String = stat
 			n.pressed.connect(func(): research_chosen.emit(s_stat))
 			row.add_child(n)
@@ -1580,22 +1601,21 @@ func _fill_academy() -> void:
 		nodes[stat] = list
 		rows.add_child(row)
 	tree.add_child(rows)
-	_info_box.add_child(tree)
-	# The chosen research: what it does and what has been delivered toward it.
-	var target_l := _small("", UiTheme.TEXT)
-	target_l.add_theme_font_size_override("font_size", 15)
-	_info_box.add_child(target_l)
-	var deliver := HBoxContainer.new()
-	deliver.add_theme_constant_override("separation", 6)
+	# To the right of the tree: what the chosen research needs, delivered so far of each.
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 18)
+	layout.add_child(tree)
+	var req := HBoxContainer.new()
+	req.add_theme_constant_override("separation", 4)
 	var have := {}
 	for item in SimAcademy.ACCEPTS:
-		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 20)
-		deliver.add_child(ic)
-		var n := _small("", UiTheme.TEXT)
-		n.custom_minimum_size.x = 64
-		deliver.add_child(n)
-		have[item] = n
-	_info_box.add_child(deliver)
+		var card := _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], "0", "of 0")
+		card.root.custom_minimum_size.x = 84
+		req.add_child(card.root)
+		have[item] = card
+	var deliver := _framed(req, "REQUIREMENTS")
+	layout.add_child(deliver)
+	_info_box.add_child(layout)
 	_info_refresh = func(_h: String) -> void:
 		var ac := _world.academy()
 		if ac == null:
@@ -1610,16 +1630,13 @@ func _fill_academy() -> void:
 				(nodes[stat][lv] as Button).disabled = state != "next" or ac.construction > 0
 		deliver.visible = ac.target != ""
 		if ac.target == "":
-			target_l.text = "Click the next node of a branch to research it."
-			target_l.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 			return
-		var info: Dictionary = SimAcademy.STATS[ac.target]
-		target_l.text = "Researching %s %d – %s. Run belts into the intakes at the back." % [info.name, _world.research[ac.target] + 1, info.desc.to_lower()]
-		target_l.add_theme_color_override("font_color", UiTheme.TEXT)
 		for item in have:
 			var need: int = ac.target_cost.get(item, 0)
-			(have[item] as Label).text = "%d / %d" % [mini(ac.stock(item), need), need]
-			(have[item] as Label).add_theme_color_override("font_color", UiTheme.GOOD if ac.stock(item) >= need else UiTheme.TEXT)
+			var card: Dictionary = have[item]
+			card.big.text = str(mini(ac.stock(item), need))
+			card.big.add_theme_color_override("font_color", UiTheme.GOOD if ac.stock(item) >= need else UiTheme.TEXT)
+			card.cap.text = "of %d" % need
 
 
 ## A node in the research tree: a small square button with a label.
@@ -1909,7 +1926,7 @@ func _info_card(icon_id: String, name: String, big_text: String, caption: String
 	extra.add_theme_font_size_override("font_size", 11)
 	extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(extra)
-	return {"root": col, "big": big, "extra": extra}
+	return {"root": col, "big": big, "extra": extra, "cap": cap}
 
 
 ## The middle column of a production panel: status word, cycle bar, cycle time and the

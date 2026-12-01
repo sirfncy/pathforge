@@ -4,6 +4,8 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform float flow_speed = 0.6;
+// Streams (quads, UV.y running top to bottom) get ragged, wobbling edges; pools stay solid.
+uniform bool stream = false;
 uniform vec3 hot : source_color = vec3(1.0, 0.55, 0.12);
 uniform vec3 crust : source_color = vec3(0.35, 0.08, 0.02);
 
@@ -20,6 +22,13 @@ void fragment() {
 	float n = noise(p) * 0.65 + noise(p * 2.3 + 7.0) * 0.35;
 	float heat = smoothstep(0.3, 0.8, n);
 	vec3 col = mix(crust, hot, heat);
+	if (stream) {
+		float wob = noise(vec2(UV.y * 8.0 - TIME * flow_speed * 8.0, 3.0)) - 0.5;
+		float edge = abs(UV.x - 0.5 + wob * 0.18) * 2.0;
+		ALPHA = 1.0 - smoothstep(0.55, 0.8, edge);
+		ALPHA_SCISSOR_THRESHOLD = 0.5;
+		col = mix(col, hot * 1.1, 1.0 - smoothstep(0.0, 0.4, edge));  // a bright core
+	}
 	ALBEDO = col;
 	EMISSION = hot * (0.6 + 2.6 * heat);
 	ROUGHNESS = 0.6;

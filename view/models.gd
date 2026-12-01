@@ -392,58 +392,95 @@ static func crystal_cluster_mesh(color: Color, size: float, glow := 1.4) -> Arra
 ## A hooded marksman standing at height y, aiming a long rifle along +Z (the way weapons
 ## face when aimed). Built from simple shapes; `gilded` gives a bigger, golden rifle.
 static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node3D:
+	# A kneeling marksman built from rounded parts: boots, a hooded cloak over a tunic with a
+	# belt and pouches, a scarf, a face under the hood, and a long rifle held to his cheek.
+	# He faces +Z (the weapon turns toward the monsters).
 	var root := Node3D.new()
 	root.position.y = y
 	root.scale = Vector3.ONE * size
 	body.add_child(root)
-	var cloth := _flat_mat(Color(0.2, 0.26, 0.17) if not gilded else Color(0.35, 0.1, 0.08))
-	var leather := _flat_mat(Color(0.28, 0.19, 0.12))
-	var skin := _flat_mat(Color(0.85, 0.66, 0.5))
-	var metal := _flat_mat(Color(0.18, 0.18, 0.2))
+	var cloak := _flat_mat(Color(0.22, 0.32, 0.2) if not gilded else Color(0.5, 0.1, 0.08))
+	var tunic := _flat_mat(Color(0.5, 0.38, 0.24) if not gilded else Color(0.86, 0.78, 0.6))
+	var leather := _flat_mat(Color(0.3, 0.19, 0.11))
+	var skin := _flat_mat(Color(0.9, 0.7, 0.55))
+	var dark := _flat_mat(Color(0.08, 0.07, 0.07))
+	var scarf := _flat_mat(Color(0.75, 0.2, 0.15) if not gilded else Color(0.95, 0.78, 0.3))
+	var metal := _flat_mat(Color(0.2, 0.2, 0.23))
 	metal.metallic = 0.7
-	metal.roughness = 0.4
-	var wood := _flat_mat(Color(0.42, 0.26, 0.14))
-	var gold := _flat_mat(Color(1.0, 0.75, 0.3))
+	metal.roughness = 0.35
+	var wood := _flat_mat(Color(0.45, 0.27, 0.14))
+	var gold := _flat_mat(Color(1.0, 0.76, 0.3))
 	gold.metallic = 1.0
-	gold.roughness = 0.3
-	for side in [-1, 1]:  # legs, braced
-		_part(root, _box(Vector3(0.07, 0.24, 0.08)), leather, Vector3(side * 0.06, 0.12, -0.02 + side * 0.03))
-	_part(root, _box(Vector3(0.2, 0.25, 0.13)), cloth, Vector3(0, 0.36, 0))  # torso
-	var cape := _part(root, _box(Vector3(0.22, 0.32, 0.03)), cloth, Vector3(0, 0.3, -0.08))
-	cape.rotation.x = 0.2
-	_part(root, _sphere_mesh(0.065), skin, Vector3(0, 0.55, 0.01))  # head
-	var hood := CylinderMesh.new()
-	hood.top_radius = 0.0
-	hood.bottom_radius = 0.085
-	hood.height = 0.16
-	hood.radial_segments = 8
-	_part(root, hood, cloth, Vector3(0, 0.6, -0.01))
-	# Arms reaching forward to the rifle at shoulder height.
-	for side in [-1, 1]:
-		var arm := _part(root, _box(Vector3(0.05, 0.05, 0.2)), cloth, Vector3(side * 0.08, 0.45, 0.09))
-		arm.rotation.y = -side * 0.25
+	gold.roughness = 0.25
+	# Legs: the left knee down on the deck, the right foot planted forward.
+	_cap(root, leather, 0.045, 0.2, Vector3(-0.07, 0.06, -0.06), Vector3(PI / 2.0 - 0.2, 0, 0))  # left shin, flat behind
+	_cap(root, tunic, 0.05, 0.2, Vector3(-0.07, 0.13, 0.02), Vector3(0.5, 0, 0))                  # left thigh, down to the knee
+	_cap(root, tunic, 0.05, 0.2, Vector3(0.07, 0.17, 0.07), Vector3(PI / 2.0, 0, 0))              # right thigh, forward
+	_cap(root, leather, 0.045, 0.2, Vector3(0.07, 0.08, 0.15), Vector3(0, 0, 0))                  # right shin, upright
+	_part(root, _box(Vector3(0.08, 0.05, 0.12)), dark, Vector3(0.07, 0.02, 0.18))                 # boot
+	# Body: tunic, belt with pouches, cloak over the back and shoulders.
+	_cap(root, tunic, 0.1, 0.3, Vector3(0, 0.33, 0.02), Vector3(0.15, 0, 0))
+	_part(root, _box(Vector3(0.21, 0.04, 0.16)), leather, Vector3(0, 0.24, 0.02))
+	for k in [-1.0, 1.0]:
+		_part(root, _box(Vector3(0.05, 0.06, 0.04)), leather, Vector3(k * 0.08, 0.22, 0.09))
+	var back := _cap(root, cloak, 0.12, 0.34, Vector3(0, 0.34, -0.05), Vector3(0.1, 0, 0))
+	back.scale = Vector3(1.15, 1.0, 0.7)
+	_part(root, _sphere_mesh(0.07), scarf, Vector3(0, 0.47, 0.03)).scale = Vector3(1.3, 0.6, 1.2)
+	# Head: face, eyes and a deep hood.
+	_part(root, _sphere_mesh(0.07), skin, Vector3(0, 0.55, 0.03))
+	for k in [-1.0, 1.0]:
+		_part(root, _sphere_mesh(0.011), dark, Vector3(k * 0.025, 0.56, 0.095))
+	var hood := _part(root, _sphere_mesh(0.09), cloak, Vector3(0, 0.58, -0.005))
+	hood.scale = Vector3(1.0, 1.05, 1.1)
+	var peak := CylinderMesh.new()
+	peak.top_radius = 0.0
+	peak.bottom_radius = 0.06
+	peak.height = 0.1
+	peak.radial_segments = 8
+	_part(root, peak, cloak, Vector3(0, 0.67, -0.04)).rotation.x = -0.5
+	# Arms reaching to the rifle: the right hand at the grip, the left under the barrel.
+	_cap(root, cloak, 0.035, 0.2, Vector3(0.09, 0.44, 0.08), Vector3(PI / 2.0 - 0.3, -0.2, 0))
+	_cap(root, cloak, 0.035, 0.24, Vector3(-0.07, 0.43, 0.13), Vector3(PI / 2.0 - 0.1, 0.35, 0))
+	_part(root, _sphere_mesh(0.03), skin, Vector3(0.05, 0.47, 0.17))
+	_part(root, _sphere_mesh(0.03), skin, Vector3(0.0, 0.46, 0.27))
+	# The rifle at the cheek.
 	var gun := Node3D.new()
-	gun.position = Vector3(0.03, 0.46, 0.05)
+	gun.position = Vector3(0.04, 0.5, 0.06)
 	root.add_child(gun)
-	var length := 0.95 if gilded else 0.75
+	var length := 1.0 if gilded else 0.78
 	var barrel := CylinderMesh.new()
 	barrel.top_radius = 0.016 if not gilded else 0.024
 	barrel.bottom_radius = barrel.top_radius
 	barrel.height = length
-	barrel.radial_segments = 6
-	var b := _part(gun, barrel, gold if gilded else metal, Vector3(0, 0, length * 0.5))
-	b.rotation.x = PI / 2.0
-	_part(gun, _box(Vector3(0.05, 0.07, 0.24)), wood, Vector3(0, -0.02, -0.06))  # stock
+	barrel.radial_segments = 8
+	_part(gun, barrel, gold if gilded else metal, Vector3(0, 0, length * 0.5)).rotation.x = PI / 2.0
+	_part(gun, _box(Vector3(0.045, 0.07, 0.3)), wood, Vector3(0, -0.025, 0.02))  # stock and fore-end
 	var scope := CylinderMesh.new()
 	scope.top_radius = 0.022
-	scope.bottom_radius = 0.022
-	scope.height = 0.18
-	scope.radial_segments = 6
-	var sc := _part(gun, scope, metal, Vector3(0, 0.05, 0.12))
-	sc.rotation.x = PI / 2.0
+	scope.bottom_radius = 0.026
+	scope.height = 0.2
+	scope.radial_segments = 8
+	_part(gun, scope, metal, Vector3(0, 0.05, 0.16)).rotation.x = PI / 2.0
+	var lens := _flat_mat(Color(0.5, 0.8, 1.0))
+	lens.emission_enabled = true
+	lens.emission = Color(0.5, 0.8, 1.0)
+	_part(gun, _sphere_mesh(0.02), lens, Vector3(0, 0.05, 0.26))
 	if gilded:
-		_part(gun, _box(Vector3(0.07, 0.03, 0.06)), gold, Vector3(0, -0.04, length * 0.55))  # bipod block
+		_part(gun, _box(Vector3(0.07, 0.03, 0.06)), gold, Vector3(0, -0.04, length * 0.55))
+		_part(gun, _sphere_mesh(0.025), gold, Vector3(0, 0, length))  # a gold muzzle
 	return root
+
+
+## A capsule (a rounded limb) of radius r and height h, placed and turned.
+static func _cap(parent: Node3D, mat: Material, r: float, h: float, pos: Vector3, rot: Vector3) -> MeshInstance3D:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = maxf(h, r * 2.0)
+	c.radial_segments = 10
+	c.rings = 4
+	var mi := _part(parent, c, mat, pos)
+	mi.rotation = rot
+	return mi
 
 
 ## Small finishing details for each tower type: trim, torches, ammo piles, runes.
