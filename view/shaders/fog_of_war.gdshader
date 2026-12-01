@@ -1,7 +1,7 @@
 // Fog of war: drifting dark clouds over the tiles the player has not lit up yet.
 // reveal is one texel per tile (1 = seen); linear filtering gives a soft edge.
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform sampler2D reveal : filter_linear, repeat_disable;
 uniform vec2 map_size = vec2(40.0, 30.0);

@@ -476,11 +476,13 @@ func _add_scenery() -> void:
 				continue
 			# Outside: denser further out, with a clearing nearest the edge.
 			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
+			if dist > MARGIN - 5:
+				continue  # past here the edge fade is fully black: nothing would show but stray tops
 			var chance := clampi((dist - 1) * 22, 0, 85)
 			if (h >> 16) % 100 >= chance:
 				if (h >> 24) % 100 < 18:
 					batch.add(small[(h >> 20) % small.size()], _xform(cell_to_world(c) + jitter, 0.0, 1.4),
-						Color(0.45, 0.6, 0.35))
+						Color(0.45, 0.6, 0.35) * clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0))
 				continue
 			var is_rock := (h >> 24) % 100 < 12
 			var list: Array = rocks if is_rock else trees
@@ -489,7 +491,8 @@ func _add_scenery() -> void:
 				# Kenney's trees are light mint green; tint them toward the darker, painted terrain.
 				# Dark, grey, almost dead trees.
 				# Lively, saturated pines and oaks, a little varied per tree.
-				var shade := 0.78 + ((h >> 28) & 3) * 0.07
+				# Trees further out sink into the dark (their tops can rise above the edge fade).
+				var shade := (0.78 + ((h >> 28) & 3) * 0.07) * clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0)
 				tint = Color(0.42 * shade, 0.78 * shade, 0.3 * shade)
 			batch.add(list[(h >> 20) % list.size()], _xform(cell_to_world(c) + jitter, (h >> 4 & 255) / 40.0,
 				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
