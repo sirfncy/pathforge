@@ -77,7 +77,7 @@ func _ready() -> void:
 	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
 	var ver := Label.new()
-	ver.text = "Pathforge – early build"
+	ver.text = "PathForge – early build"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	ver.anchor_top = 1.0
