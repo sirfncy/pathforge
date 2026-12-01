@@ -1418,6 +1418,10 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		var sbn := weapon.find_child(side_bolt, true, false) as Node3D
 		if sbn != null:
 			sbn.visible = load.visible
+	if t.type == "bombard":
+		# The bow snaps forward when it fires, then is wound back while new bolts are laid on.
+		var fr := 1.0 - t.cooldown / float(maxi(t.cooldown_ticks, 1))
+		Models.ballista_draw(weapon, smoothstep(0.5, 0.85, fr) if load.visible else 0.0)
 	var last: int = weapon.get_meta("last_cd", 0)
 	weapon.set_meta("last_cd", t.cooldown)
 	if t.cooldown > last:  # it just fired

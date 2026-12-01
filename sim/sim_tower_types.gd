@@ -61,7 +61,7 @@ const TYPES := {
 		"desc": "Boosts nearby towers: damage, attack speed or range.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.NONE,
-		"range": 3500, "damage": 0, "cooldown": 30, "projectile_speed": 0, "splash": 0,
+		"range": 4500, "damage": 0, "cooldown": 30, "projectile_speed": 0, "splash": 0,
 		"aura": true,
 	},
 	"volley": {
@@ -135,12 +135,13 @@ const TYPES := {
 		"shot_cost": 9, "pulse": true, "slow_pct": 25, "slow_ticks": 45,
 	},
 	"tempest": {
-		"name": "Tempest", "base": "storm", "upgrades": [], "tier": 5,
-		"desc": "Fast lightning that leaps through nine monsters at once.",
+		"name": "Laser", "base": "storm", "upgrades": [], "tier": 5,
+		"desc": "A pink beam that burns one monster at a time.",
 		"cost": {SimBuilding.Item.AETHER: 50},
 		"ammo_item": SimBuilding.Item.AETHER_BOLT,
-		"range": 5500, "damage": 200, "cooldown": 38, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 10, "chain": 9,
+		# One target only, but about as strong as the Thunder Spire striking three.
+		"range": 5500, "damage": 1500, "cooldown": 38, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 10, "chain": 1,
 	},
 	"thunder": {
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,

@@ -174,7 +174,7 @@ static func tower(type: String) -> Node3D:
 			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
 			stack(body, "castle/tower-hexagon-mid", 1.6, 0.8)
 			stack(body, "castle/tower-hexagon-top", 2.4, 0.8)
-			naturalize(body, Color(0.24, 0.21, 0.26), 0.0, 0.35)  # dark obsidian
+			naturalize(body, Color(0.44, 0.4, 0.47), 0.0, 0.4)  # dusky violet-grey stone
 			weapon = _marksman(body, 2.72, 1.35, true)
 		"bombard":  # Splitshot: a round iron-grey tower with one big ballista that looses three bolts at once
 			stack(body, "td/tower-round-bottom-a", 0.0)
@@ -201,8 +201,8 @@ static func tower(type: String) -> Node3D:
 				arm.rotation.y = side * 0.38  # swept back
 				var tipg := _part(weapon, _sphere_mesh(0.045), mineral, Vector3(side * 0.49, 0.13, 0.25))
 				tipg.scale = Vector3(1, 1.3, 1)
-				var string := _part(weapon, _box(Vector3(0.015, 0.015, 0.62)), cord, Vector3(side * 0.245, 0.13, 0.01))
-				string.rotation.y = -side * 0.82
+				var string := _part(weapon, _box(Vector3(0.018, 0.018, 1.0)), cord, Vector3.ZERO)
+				string.name = "string_l" if side < 0 else "string_r"
 				var sh := _part(weapon, _box(Vector3(0.05, 0.24, 0.26)), steel, Vector3(side * 0.42, 0.2, -0.12))
 				sh.rotation.y = side * 0.3
 				_part(weapon, _sphere_mesh(0.03), mineral, Vector3(side * 0.445, 0.24, -0.12))
@@ -230,6 +230,7 @@ static func tower(type: String) -> Node3D:
 			weapon.add_child(crystal)
 			_part(weapon, _box(Vector3(0.3, 0.05, 0.2)), steel, Vector3(0, 0.16, -0.34))
 			weapon.scale = Vector3.ONE * 1.45  # a big siege piece that fills the top of the tower
+			ballista_draw(weapon, 1.0)  # drawn back and loaded
 			var sb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
 			sb.position += Vector3(-0.38, 0, 0.38)
 			tint(sb, Color(0.3, 0.32, 0.4))
@@ -237,13 +238,35 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-square-bottom-a", 0.0)
 			stack(body, "td/tower-square-middle-a", 0.6)
 			stack(body, "td/tower-square-top-a", 1.2)
-			naturalize(body, WOOD, 0.2, 0.4)
+			naturalize(body, BRICK, 0.1, 1.0)  # the Arrow Tower's brown brick
 			weapon = Node3D.new()  # turns toward its target; the siege ballista itself points along +X
 			weapon.position.y = 1.65
 			body.add_child(weapon)
-			var siege := stack(weapon, "castle/siege-ballista", 0.0, 0.6)
+			var siege := stack(weapon, "castle/siege-ballista", 0.0, 0.82)
 			siege.rotation.y = -PI / 2.0  # its bolt now points along the weapon's +Z, at the monster
 			naturalize(siege, Color(0.4, 0.28, 0.18), 0.2, 0.3)
+			# Detail: iron shields either side, a quiver of spare bolts and a green pennant.
+			var rsteel := _flat_mat(Color(0.3, 0.31, 0.34))
+			rsteel.metallic = 0.7
+			rsteel.roughness = 0.4
+			var rbrass := _flat_mat(Color(0.85, 0.6, 0.28))
+			rbrass.metallic = 0.8
+			for side in [-1.0, 1.0]:
+				var rsh := _part(weapon, _box(Vector3(0.05, 0.3, 0.34)), rsteel, Vector3(side * 0.46, 0.3, 0.05))
+				rsh.rotation.y = side * 0.25
+				_part(weapon, _sphere_mesh(0.035), rbrass, Vector3(side * 0.49, 0.36, 0.05))
+				_part(weapon, _box(Vector3(0.06, 0.03, 0.3)), rbrass, Vector3(side * 0.485, 0.2, 0.05))
+			var quiver := _part(weapon, CylinderMesh.new(), _flat_mat(Color(0.35, 0.22, 0.13)), Vector3(0.3, 0.3, -0.42))
+			quiver.scale = Vector3(0.1, 0.18, 0.1)
+			for q in 4:
+				var spare := CylinderMesh.new()
+				spare.top_radius = 0.012
+				spare.bottom_radius = 0.012
+				spare.height = 0.3
+				var sp := _part(weapon, spare, _flat_mat(Color(0.55, 0.4, 0.25)), Vector3(0.27 + (q % 2) * 0.05, 0.5, -0.44 + (q / 2) * 0.05))
+				sp.rotation.z = 0.1 * (q - 1.5)
+			_part(weapon, _box(Vector3(0.025, 0.6, 0.025)), rsteel, Vector3(-0.3, 0.55, -0.4))
+			_part(weapon, _box(Vector3(0.01, 0.14, 0.24)), _flat_mat(Color(0.25, 0.5, 0.25)), Vector3(-0.3, 0.76, -0.53))
 			var gb := stack(body, "castle/flag-banner-short", 1.3, 0.75)
 			gb.position += Vector3(0.38, 0, -0.38)
 			tint(gb, Color(0.25, 0.5, 0.25))
@@ -251,7 +274,7 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-round-bottom-b", 0.0)
 			stack(body, "td/tower-round-middle-b", 0.6)
 			stack(body, "td/tower-round-crystals", 1.2)
-			naturalize(body, Color(0.75, 0.85, 0.95), 0.0, 0.5)
+			naturalize(body, Color(0.5, 0.58, 0.66), 0.0, 0.6)  # the Slow Tower's blue-grey stone
 			var ice := MeshInstance3D.new()
 			ice.mesh = crystal_cluster_mesh(Color(0.6, 0.9, 1.0), 0.5, 1.8)
 			ice.position.y = 1.75
@@ -260,7 +283,7 @@ static func tower(type: String) -> Node3D:
 		"tremor":  # a dark stone monolith, a light-blue mineral heart, and broken rocks orbiting it
 			stack(body, "td/tower-square-bottom-a", 0.0, 1.25)
 			stack(body, "td/tower-square-top-a", 0.72, 1.1)
-			naturalize(body, Color(0.33, 0.31, 0.32), 0.0, 0.5)
+			naturalize(body, Color(0.5, 0.58, 0.66), 0.0, 0.6)  # the Slow Tower's blue-grey stone
 			var heart := MeshInstance3D.new()
 			heart.mesh = crystal_cluster_mesh(Color(0.45, 0.95, 1.0), 0.6, 1.8)
 			heart.position.y = 1.25
@@ -287,9 +310,9 @@ static func tower(type: String) -> Node3D:
 			orbit.position.y = 2.15
 			body.add_child(orbit)
 			orbit.set_meta("anim", [Vector3.UP, 0.8, "spin"])
-			var beam_mat := _flat_mat(Color(1.0, 0.45, 0.95))
+			var beam_mat := _flat_mat(Color(1.0, 0.25, 0.68))  # the colour of its laser
 			beam_mat.emission_enabled = true
-			beam_mat.emission = Color(1.0, 0.45, 0.95)
+			beam_mat.emission = Color(1.0, 0.25, 0.68)
 			beam_mat.emission_energy_multiplier = 3.0
 			var pts := []
 			for i in 3:
@@ -315,6 +338,28 @@ static func tower(type: String) -> Node3D:
 				beam.rotate_object_local(Vector3.RIGHT, PI / 2.0)
 				orbit.add_child(beam)
 				beam.set_meta("anim", [Vector3.ZERO, 0.0, "flicker"])
+			# More pink rays: from a glowing core in the middle out to each crystal, and one
+			# straight up into the sky.
+			var core := _part(orbit, _sphere_mesh(0.1), beam_mat, Vector3(0, 0.12, 0))
+			core.set_meta("anim", [Vector3.ZERO, 0.0, "flicker"])
+			for i in 3:
+				var tip: Vector3 = pts[i] + Vector3(0, 0.12, 0)
+				var ray := MeshInstance3D.new()
+				var rm := CylinderMesh.new()
+				rm.top_radius = 0.015
+				rm.bottom_radius = 0.015
+				rm.height = tip.length() - 0.12 + 0.12
+				ray.mesh = rm
+				ray.material_override = beam_mat
+				ray.position = Vector3(0, 0.12, 0) + (tip - Vector3(0, 0.12, 0)) / 2.0
+				ray.look_at_from_position(ray.position, tip, Vector3.UP)
+				ray.rotate_object_local(Vector3.RIGHT, PI / 2.0)
+				orbit.add_child(ray)
+			var up_ray := CylinderMesh.new()
+			up_ray.top_radius = 0.004
+			up_ray.bottom_radius = 0.03
+			up_ray.height = 1.1
+			_part(orbit, up_ray, beam_mat, Vector3(0, 0.7, 0)).set_meta("anim", [Vector3.ZERO, 0.0, "flicker"])
 			weapon = orbit
 		"thunder":  # a tall violet hexagonal spire, a copper rod and a long orb crackling with current
 			stack(body, "castle/tower-hexagon-base", 0.0, 0.8)
@@ -369,7 +414,7 @@ static func tower(type: String) -> Node3D:
 			keep.scale = Vector3(0.9, 0.7, 0.9)
 			var mid := stack(body, "castle/tower-square-mid", 0.7)
 			mid.scale = Vector3(0.85, 0.55, 0.85)
-			naturalize(body, Color(0.76, 0.66, 0.5), 0.0, 0.6)  # warm sandstone
+			naturalize(body, BRICK, 0.1, 1.0)  # the Arrow Tower's brown brick
 			weapon = stack(body, "td/weapon-turret", 1.25, 1.2)
 			tint(weapon, Color(0.85, 0.6, 0.3))
 			for corner in [Vector3(0.36, 0, 0.36), Vector3(-0.36, 0, -0.36)]:
@@ -735,6 +780,26 @@ static func _pile(body: Node3D, model: String, spots: Array, scale: float) -> vo
 		var m := stack(body, model, 0.0, scale)
 		m.position += spots[i]
 		m.rotation.y = i * 1.7
+
+
+## Splitshot's bow: draw 1 = the string pulled back to the nock with the bolts on it,
+## 0 = released, the string straight across the bow. Places the strings and the bolts.
+static func ballista_draw(weapon: Node3D, draw: float) -> void:
+	var nock_z := lerpf(0.25, -0.2, draw)
+	for side in [-1.0, 1.0]:
+		var st := weapon.get_node_or_null("string_l" if side < 0 else "string_r") as Node3D
+		if st == null:
+			continue
+		var tip := Vector3(side * 0.49, 0.13, 0.25)
+		var nock := Vector3(0, 0.13, nock_z)
+		var d := nock - tip
+		st.position = (tip + nock) * 0.5
+		st.rotation = Vector3(0, atan2(d.x, d.z), 0)
+		st.scale = Vector3(1, 1, maxf(d.length(), 0.01))
+	for bn in ["arrow", "arrow_l", "arrow_r"]:
+		var b := weapon.get_node_or_null(bn) as Node3D
+		if b != null:
+			b.position.z = nock_z + 0.32  # the bolts ride the string
 
 
 static func _glow_mat(c: Color, energy: float) -> StandardMaterial3D:

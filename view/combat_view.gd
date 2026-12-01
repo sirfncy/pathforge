@@ -317,31 +317,33 @@ func _tremor(at: Vector3, radius: float) -> void:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring.position = Vector3(at.x, 0.1 + k * 0.005, at.z)
 		ring.scale = Vector3.ONE * 0.2
-		var col := Color(0.55, 0.85, 1.0, 0.0) if k == 0 else Color(0.85, 0.75, 0.55, 0.0)
+		var col := Color(0.25, 0.75, 1.0, 0.0) if k == 0 else Color(0.75, 0.55, 0.3, 0.0)  # mineral blue, then earth
 		ring.material_override = (_ripple_mesh.material as StandardMaterial3D).duplicate()
 		(ring.material_override as StandardMaterial3D).albedo_color = col
 		add_child(ring)
 		var life := 0.9 + k * 0.15
 		var tw := create_tween()
 		tw.tween_interval(k * 0.16)
-		tw.tween_property(ring.material_override, "albedo_color:a", 0.75 - k * 0.15, 0.12)
+		tw.tween_property(ring.material_override, "albedo_color:a", 1.0 - k * 0.12, 0.12)
 		tw.parallel().tween_property(ring, "scale", Vector3.ONE * radius * (1.0 - k * 0.12), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
 		tw.parallel().tween_property(ring.material_override, "albedo_color:a", 0.0, life).set_delay(0.25).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_callback(ring.queue_free)
 	# Dust lifting off the ground in a ring, and pebbles hopping up and falling back.
-	_burst(at + Vector3(0, 0.1, 0), Color(0.78, 0.7, 0.56) * 1.3, 24, radius * 1.2)
-	for i in 6:
+	_burst(at + Vector3(0, 0.1, 0), Color(0.72, 0.6, 0.45) * 1.4, 40, radius * 1.3)
+	_burst(at + Vector3(0, 0.3, 0), Color(0.3, 0.8, 1.0) * 3.0, 16, 1.2)  # the crystal's pulse
+	_flash(at, Color(0.35, 0.8, 1.0), 2.5, 0.5)
+	for i in 10:
 		var a := TAU * i / 6.0 + randf() * 0.5
 		var r := randf_range(0.4, radius * 0.6)
 		var stone := MeshInstance3D.new()
 		var sm := BoxMesh.new()
-		sm.size = Vector3.ONE * randf_range(0.05, 0.09)
+		sm.size = Vector3.ONE * randf_range(0.06, 0.12)
 		stone.mesh = sm
 		stone.material_override = _fx_mat(Color(0.5, 0.46, 0.42, 1.0), false)
 		var base := Vector3(at.x + cos(a) * r, 0.08, at.z + sin(a) * r)
 		stone.position = base
 		add_child(stone)
-		var hop := randf_range(0.18, 0.35)
+		var hop := randf_range(0.25, 0.5)
 		var st := create_tween()
 		st.tween_interval(r / maxf(radius, 0.1) * 0.5)
 		st.tween_property(stone, "position:y", hop, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -397,8 +399,8 @@ func _flash(at: Vector3, col: Color, energy: float, life: float) -> void:
 
 # --- Thunder Spire: forked lightning that bounces from monster to monster -------------------
 
-const THUNDER_CORE := Color(0.92, 0.97, 1.0)
-const THUNDER_GLOW := Color(0.35, 0.6, 1.0)
+const THUNDER_CORE := Color(0.6, 0.85, 1.0)
+const THUNDER_GLOW := Color(0.15, 0.35, 0.95)
 
 
 ## A jagged path from a to b by midpoint displacement: big kinks first, finer ones after.
@@ -443,12 +445,13 @@ func _fill_bolt(im: ImmediateMesh, a: Vector3, b: Vector3) -> void:
 		var dir := (b - a).normalized().rotated(Vector3.UP, randf_range(-1.1, 1.1))
 		var to := from + dir * randf_range(0.35, 0.9) + Vector3(0, randf_range(-0.4, 0.05), 0)
 		forks.append(_bolt_path(from, to, jag * 0.5))
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_GLOW * 2.0, 0.45)))
+	# A deep blue glow, alpha blended so it reads on bright ground, and a pale blue core.
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_GLOW, 0.6), false))
 	_ribbon(im, main, 0.2)
 	for fk in forks:
 		_ribbon(im, fk, 0.1, true)
 	im.surface_end()
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_CORE * 3.0, 1.0)))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_CORE * 1.4, 1.0)))
 	_ribbon(im, main, 0.045)
 	for fk in forks:
 		_ribbon(im, fk, 0.022, true)
@@ -472,8 +475,8 @@ func _thunder(pts: Array[Vector3]) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			_fill_bolt(im, a, b)
-			_burst(b, THUNDER_CORE * 6.0, 18, 2.6)
-			_burst(b, THUNDER_GLOW * 5.0, 10, 1.2)
+			_burst(b, THUNDER_CORE * 3.0, 18, 2.6)
+			_burst(b, THUNDER_GLOW * 4.0, 10, 1.2)
 			_shockwave(Vector3(b.x, 0.03, b.z), THUNDER_GLOW, 0.7, 0.25)
 			_flash(b, THUNDER_GLOW, 6.0, 0.3)
 			# It crackles: the bolt re-forks twice while it flickers, then fades.

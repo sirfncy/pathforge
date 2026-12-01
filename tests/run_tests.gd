@@ -1532,7 +1532,7 @@ func _test_slow_and_storm_towers() -> void:
 	var p0 := mine[0].progress
 	w.step()
 	_check(mine[0].progress - p0 == 50 * 55 / 100, "slowed monsters walk 45 % slower")
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "tempest"})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "thunder"})
 	w.step()
 	w.step()
 	var hurt := 0

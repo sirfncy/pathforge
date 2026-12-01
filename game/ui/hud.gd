@@ -1392,11 +1392,10 @@ func _fill_aura(t: SimTower) -> void:
 	var btns := {}
 	var on_st := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
 	var off_st := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
-	var colors := {"damage": Color(1.0, 0.55, 0.4), "speed": Color(1.0, 0.85, 0.35), "range": Color(0.5, 0.8, 1.0)}
 	for f in [["damage", "Damage"], ["speed", "Attack speed"], ["range", "Range"]]:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(150, 112)
+		b.custom_minimum_size = Vector2(140, 100)
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1404,9 +1403,7 @@ func _fill_aura(t: SimTower) -> void:
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var gc := CenterContainer.new()
 		gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var g := GlyphIcon.new("stat_" + f[0], 42)
-		g.color = colors[f[0]]
-		g.outline = Color(0, 0, 0, 0.6)
+		var g := GlyphIcon.new("stat_" + f[0], 30)  # solid white, like the hotbar icons
 		gc.add_child(g)
 		v.add_child(gc)
 		var pct := _title("+%d %%" % SimTower.AURA_PCT[f[0]])
