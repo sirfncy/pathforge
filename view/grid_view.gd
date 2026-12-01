@@ -1187,6 +1187,48 @@ func _show_min_ring(at: Vector3, min_u: int) -> void:
 		_min_ring.position = at + Vector3(0, 0.035, 0)
 
 
+## Where a tower's shot leaves from: just in front of its weapon (null if not drawn).
+func muzzle_point(cell: Vector2i) -> Variant:
+	var w: Node3D = _tower_tops.get(cell)
+	if w == null or not is_instance_valid(w) or not w.is_inside_tree():
+		return null
+	var t: SimTower = _world.buildings.get(cell)
+	if t != null and t.type == "trebuchet":
+		return w.global_position + Vector3(0, 1.0, 0)  # the sling, high over the frame
+	return w.global_position + w.global_basis.z.normalized() * 0.3 + Vector3(0, 0.15, 0)
+
+
+## A tower just fired: its weapon moves. Cannons kick back (recoil), the trebuchet swings its
+## arm over, the catapult snaps its arm forward, ballistas give a small jolt.
+func tower_fired(cell: Vector2i, type: String) -> void:
+	var w: Node3D = _tower_tops.get(cell)
+	if w == null or not is_instance_valid(w):
+		return
+	match type:
+		"trebuchet":
+			var arm := w.find_child("arm", true, false) as Node3D
+			if arm != null:
+				var tw := create_tween()
+				tw.tween_property(arm, "rotation:z", -1.8, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				tw.tween_property(arm, "rotation:z", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
+			return
+		"splash":
+			var cat := w.find_child("catapult", true, false) as Node3D
+			if cat != null:
+				var tw := create_tween()
+				tw.tween_property(cat, "rotation:x", -1.1, 0.12).set_ease(Tween.EASE_IN)
+				tw.tween_property(cat, "rotation:x", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+			return
+	var kick := 0.16 if type in ["rockfall", "bombard"] else 0.05
+	if not w.has_meta("rest"):
+		w.set_meta("rest", w.position)
+	var rest: Vector3 = w.get_meta("rest")
+	var back := rest - (w.basis.z.normalized() * kick) / maxf(w.get_parent_node_3d().global_basis.get_scale().x, 0.01)
+	var tw2 := create_tween()
+	tw2.tween_property(w, "position", back, 0.05).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(w, "position", rest, 0.35).set_trans(Tween.TRANS_SINE)
+
+
 ## Registers a moving part. mode "spin": turns around axis; "flicker": a glow that pulses;
 ## "bob": moves up and down along axis (speed = cycles per second, axis length = height);
 ## "swing": rocks back and forth around axis.

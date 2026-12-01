@@ -1450,6 +1450,12 @@ func _recipe_tip(box: VBoxContainer, rid: String) -> void:
 	box.add_child(costs)
 
 
+## Shots per second of a tower type, bursts included.
+func _shots_per_s(t: Dictionary) -> float:
+	var burst: int = t.get("burst", 1)
+	return 30.0 * burst / float(t.cooldown + t.get("burst_gap", 0) * (burst - 1))
+
+
 func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void:
 	for ch in box.get_children():
 		ch.queue_free()
@@ -1468,8 +1474,8 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 	box.add_child(_small(b.desc, UiTheme.TEXT))
 	var rows := [
 		["Damage", a.damage, b.damage, "%d", true],
-		["Shots / s", 30.0 / a.cooldown, 30.0 / b.cooldown, "%.1f", true],
-		["Damage / s", a.damage * 30.0 / a.cooldown, b.damage * 30.0 / b.cooldown, "%.0f", true],
+		["Shots / s", _shots_per_s(a), _shots_per_s(b), "%.1f", true],
+		["Damage / s", a.damage * _shots_per_s(a) * a.get("hits", 1), b.damage * _shots_per_s(b) * b.get("hits", 1), "%.0f", true],
 		["Range", a.range / 1000.0, b.range / 1000.0, "%.1f tiles", true],
 		["Splash", a.splash / 1000.0, b.splash / 1000.0, "%.1f tiles", true],
 		["Targets", a.get("hits", 1), b.get("hits", 1), "%d", true],

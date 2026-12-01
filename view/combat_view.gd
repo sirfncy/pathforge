@@ -9,6 +9,9 @@ var _shot_mesh: SphereMesh
 var _spark_mesh: SphereMesh
 
 
+var grid_view: GridView  ## for where shots leave each tower's weapon, and its recoil
+
+
 func setup(world: SimWorld) -> void:
 	_world = world
 	_shot_mesh = SphereMesh.new()
@@ -70,6 +73,13 @@ func draw(alpha: float) -> void:
 			# It leaves from the weapon on top of the tower and flies in an arc to the target.
 			node.set_meta("from", Vector2(p.prev_pos) / SimWorld.UNIT)
 			node.set_meta("h0", LAUNCH_HEIGHT.get(base, 1.8))
+			var src := _tower_cell(p.source_id)
+			if grid_view != null and src.x >= 0:
+				var mp = grid_view.muzzle_point(src)
+				if mp != null:
+					# Start exactly at the muzzle: the offset from the sim's start fades out in flight.
+					node.set_meta("off", Vector2(mp.x, mp.z) - Vector2(p.prev_pos) / SimWorld.UNIT)
+					node.set_meta("h0", mp.y)
 			node.set_meta("arc", 1.3 if base == "splash" else 0.25)
 		var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
 		var from: Vector2 = node.get_meta("from")
@@ -83,7 +93,8 @@ func draw(alpha: float) -> void:
 		var arc: float = node.get_meta("arc")
 		var y := lerpf(h0, HIT_HEIGHT, t) + arc * 4.0 * t * (1.0 - t)
 		var climb := (h0 - HIT_HEIGHT) * -1.0 + arc * 4.0 * (1.0 - 2.0 * t)  # dy/dt, for the pitch
-		node.position = Vector3(v.x, y, v.y)
+		var off: Vector2 = node.get_meta("off", Vector2.ZERO)
+		node.position = Vector3(v.x + off.x * (1.0 - t), y, v.y + off.y * (1.0 - t))
 		var vel := Vector2(p.pos - p.prev_pos)
 		if vel.length_squared() > 0.0:
 			node.rotation.y = atan2(vel.x, vel.y)  # the arrow model points along +Z
@@ -151,6 +162,13 @@ const LAUNCH_HEIGHT := {"splash": 1.35, "arrow": 1.9}
 const HIT_HEIGHT := 0.55  ## where shots meet the monsters
 
 
+func _tower_cell(id: int) -> Vector2i:
+	for t in _world.towers:
+		if t.id == id:
+			return t.cell
+	return Vector2i(-1, -1)
+
+
 func _tower_type(id: int) -> String:
 	for t in _world.towers:
 		if t.id == id:
@@ -166,6 +184,9 @@ func play_events(events: Array[Dictionary]) -> void:
 		var p: Vector2 = Vector2(e.pos) / SimWorld.UNIT
 		var at := Vector3(p.x, 0.35, p.y)
 		match e.type:
+			"shot":
+				if grid_view != null:
+					grid_view.tower_fired(Vector2i(int(p.x), int(p.y)), String(e.get("tower", "")))
 			"kill":
 				var wname: String = _world.waves[e.wave].name if e.has("wave") and e.wave < _world.waves.size() else ""
 				if wname in SPECTRAL:

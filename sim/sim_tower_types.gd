@@ -66,11 +66,11 @@ const TYPES := {
 	},
 	"volley": {
 		"name": "Volley Tower", "base": "arrow", "upgrades": [],
-		"desc": "A hail of arrows: very fast, light hits on two monsters at once. Short range, eats a lot of arrows.",
+		"desc": "Quick bursts of two arrows, each hitting two monsters. Short range.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 3200, "damage": 14, "cooldown": 6, "projectile_speed": 360, "splash": 0,
-		"shot_cost": 4, "hits": 2,
+		"range": 3200, "damage": 18, "cooldown": 27, "projectile_speed": 360, "splash": 0,
+		"shot_cost": 4, "hits": 2, "burst": 2, "burst_gap": 5,  # ~67 dps in all, like the Ranger
 	},
 	# Upgrades of the splash tower.
 	"trebuchet": {

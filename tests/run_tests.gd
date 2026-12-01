@@ -1415,6 +1415,9 @@ func _test_two_upgrades_each() -> void:
 	pw2.queue_command({"type": "set_aim", "cell": Vector2i(10, 10), "aim": "nearest"})
 	pw2.step()
 	_check((pw2.buildings[Vector2i(10, 10)] as SimTower).aim == "nearest", "a tower's priority can be set")
+	var vt := SimTower.new(1, Vector2i(1, 1), 0, "volley")
+	var rt := SimTower.new(2, Vector2i(1, 1), 0, "ranger")
+	_check(absf(vt.dps() - rt.dps()) < rt.dps() * 0.15, "Volley's bursts add up to about the Ranger's damage (%.0f vs %.0f)" % [vt.dps(), rt.dps()])
 	var kw := _w()
 	for i in 100:
 		kw.step()

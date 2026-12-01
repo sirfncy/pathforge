@@ -39,6 +39,9 @@ var chain: int = 0           ## Storm Tower: lightning through this many monster
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
 var aim := "first"           ## "first": furthest along the road; "strongest": most hit points; "nearest": closest to the tower
 var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
+var burst: int = 1           ## shots per burst (Volley: 2), burst_gap ticks apart, then the cooldown
+var burst_gap: int = 0
+var burst_left: int = 0      ## shots fired so far in the current burst
 var min_range: int = 0       ## dead zone: monsters closer than this cannot be hit (siege towers)
 var aura_focus := "damage"   ## Aura Tower: the stat it boosts ("damage", "speed" or "range")
 var boost := {}              ## boosts from Aura Towers in range: stat -> percent (set by the world)
@@ -75,6 +78,8 @@ func recompute() -> void:
 	slow_ticks = t.get("slow_ticks", 0)
 	chain = t.get("chain", 0)
 	hits = t.get("hits", 1)
+	burst = t.get("burst", 1)
+	burst_gap = t.get("burst_gap", 0)
 	aim = aim_choice if aim_choice != "" else t.get("aim", "first")
 	min_range = t.get("min_range", 0)
 	damage = damage * (100 + boost.get("damage", 0)) / 100
@@ -111,7 +116,7 @@ func has_ammo() -> bool:
 
 ## Ammo items used per minute when firing non-stop.
 func ammo_per_minute() -> float:
-	return 60.0 * SimWorld.TICK_RATE / cooldown_ticks * shot_cost / CHARGE
+	return 60.0 * SimWorld.TICK_RATE * burst / float(cooldown_ticks + burst_gap * (burst - 1)) * shot_cost / CHARGE
 
 
 ## Pays for one attack: aether ammo first (returns 2), then magic (1), then normal (0).
@@ -162,7 +167,8 @@ func shot_damage() -> int:
 func dps() -> float:
 	var hits := volley * targets() if chain == 0 else chain
 	var crit := (100 + SimItems.CRIT_CHANCE * (SimItems.CRIT_MULT - 1)) / 100.0 if item == "crit" else 1.0
-	return shot_damage() * hits * crit * SimWorld.TICK_RATE / float(cooldown_ticks)
+	var cycle := float(cooldown_ticks + burst_gap * (burst - 1))  # ticks per burst
+	return shot_damage() * hits * crit * burst * SimWorld.TICK_RATE / cycle
 
 
 func accept(p_item: int, _from_cell: Vector2i) -> bool:

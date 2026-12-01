@@ -1354,7 +1354,14 @@ func _fire_towers() -> void:
 		if targets.is_empty():
 			continue
 		events.append({"type": "shot", "pos": origin, "tower": t.type})
-		t.cooldown = t.cooldown_ticks
+		# Bursts (Volley): a few quick shots burst_gap ticks apart, then the full cooldown.
+		t.burst_left += 1
+		if t.burst_left < t.burst:
+			t.cooldown = t.burst_gap
+		else:
+			t.burst_left = 0
+			t.cooldown = t.cooldown_ticks
+
 		t.attacks += 1
 		# One attack is paid once; a volley (several boulders) or multishot comes with it.
 		var kind := 2 if t.aether_ammo > 0 else (1 if t.special_ammo > 0 else 0)

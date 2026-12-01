@@ -83,6 +83,7 @@ func _ready() -> void:
 	_combat_view = CombatView.new()
 	add_child(_combat_view)
 	_combat_view.setup(world)
+	_combat_view.grid_view = _grid_view
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
