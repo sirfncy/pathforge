@@ -1106,6 +1106,23 @@ func _drag_to(c: Vector2i) -> void:
 			head = nxt
 			continue
 		if _build_id.begins_with("belt"):
+			# Through a Wall hole: it turns to the way the line comes from (only along its own
+			# axis – a belt can't go through the wall sideways), and the line carries on beyond.
+			var hole := world.building_at(nxt) as SimBelt
+			if hole != null and hole.walled:
+				if hole.dir % 2 != dir % 2:
+					break
+				var head_belt := world.building_at(head) as SimBelt
+				if head_belt != null and not (head_belt.walled and head_belt.dir % 2 != dir % 2):
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
+				if hole.dir != dir:
+					world.queue_command({"type": "rotate", "cell": nxt, "dir": dir})
+				_drag_cells[nxt] = "hole"
+				head = nxt
+				continue
+			var head_hole := world.building_at(head) as SimBelt
+			if head_hole != null and head_hole.walled and head_hole.dir % 2 != dir % 2:
+				break  # out of a Wall hole only straight on, through the wall
 			# Turn the head belt (placed by this drag) so it feeds the new one.
 			if not _drag_cells.get(head) is String:  # a bridge of this drag already points on
 				world.queue_command({"type": "rotate", "cell": head, "dir": dir})
@@ -1408,7 +1425,8 @@ func _auto_splitter_dir(c: Vector2i) -> int:
 func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
-		"belt", "belt2", "belt3", "wall_hole": auto = _auto_belt_dir(c)
+		"belt", "belt2", "belt3": auto = _auto_belt_dir(c)
+		"wall_hole": auto = _wall_hole_dir(c)
 		"factory":
 			auto = _auto_intake_dir(c)  # a belt ending here feeds the factory's input at the back
 			if auto < 0:
@@ -1422,6 +1440,25 @@ func _place_dir(c: Vector2i) -> int:
 		"splitter": auto = _auto_splitter_dir(c)
 		"bridge": auto = _auto_bridge_dir(c)
 	return auto if auto >= 0 else _build_dir
+
+
+## A Wall hole sits in a wall line: its belt runs across the wall. Walls north and south
+## mean the belt runs east-west, walls east and west mean north-south; along that line it
+## follows the belts nearby (else it points east or south).
+func _wall_hole_dir(c: Vector2i) -> int:
+	var wall_axis := -1  # 0: the wall runs east-west, 1: north-south
+	for d in 4:
+		var n := c + SimBuilding.DIRS[d]
+		if world.grid.in_bounds(n) and world.grid.get_cell(n) in [SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE]:
+			wall_axis = d % 2
+			break
+	var belt := _auto_belt_dir(c)
+	if wall_axis < 0:
+		return belt
+	var belt_axis := 1 - wall_axis  # across the wall
+	if belt >= 0 and belt % 2 == belt_axis:
+		return belt
+	return belt_axis  # 0 east or 1 south
 
 
 ## One straight step from a toward b (x first, then y).

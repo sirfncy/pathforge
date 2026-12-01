@@ -924,24 +924,33 @@ static func fence(mask: int) -> Node3D:
 	return root
 
 
-## Wall hole: a stretch of wall across the tile (along local Z) with an opening at the bottom
-## for a belt running along local X – stone stubs either side, a stone lintel over the top
-## and a timber frame round the opening.
+## Wall hole: a stone arch across the tile (the wall runs along local Z) over a belt running
+## along local X – slim piers at the sides, voussoirs round a wide round-topped opening,
+## filled corners up to the wall's coping, and a timber arch lining the opening.
 static func wall_hole() -> Node3D:
 	var root := Node3D.new()
-	var walls := Node3D.new()
-	for side in [-1.0, 1.0]:
-		walls.add_child(_wall_segment(0.0, 0.18, side * 0.41))
-	root.add_child(walls)
-	naturalize(walls, WALL_BRICK, 0.0, 0.5)
-	walls.scale = Vector3(1.0, 0.8, 1.0)
 	var brick := _flat_mat(WALL_BRICK)
-	_part(root, _box(Vector3(0.3, 0.3, 1.0)), brick, Vector3(0, 0.66, 0))  # the lintel over the opening
-	_part(root, _box(Vector3(0.34, 0.05, 1.04)), _flat_mat(WALL_BRICK.darkened(0.15)), Vector3(0, 0.82, 0))  # its coping
+	var dark := _flat_mat(WALL_BRICK.darkened(0.15))
 	var oak := _flat_mat(Color(0.45, 0.3, 0.17))
+	var spring := 0.34  # where the arch springs from the piers
+	var r := 0.4        # the opening's half width
+	var depth := 0.3    # the wall's thickness (along X)
 	for side in [-1.0, 1.0]:
-		_part(root, _box(Vector3(0.34, 0.5, 0.07)), oak, Vector3(0, 0.25, side * 0.36))  # door posts
-	_part(root, _box(Vector3(0.34, 0.07, 0.8)), oak, Vector3(0, 0.5, 0))  # the head beam
+		_part(root, _box(Vector3(depth, spring, 0.1)), brick, Vector3(0, spring / 2.0, side * 0.45))  # piers
+		_part(root, _box(Vector3(depth, 0.26, 0.16)), brick, Vector3(0, 0.71, side * 0.42))  # filled corners
+	for k in 9:  # voussoirs round the arch
+		var a := PI * (k + 0.5) / 9.0
+		var v := _part(root, _box(Vector3(depth + 0.02, 0.1, 0.15)), brick if k % 2 == 0 else dark,
+			Vector3(0, spring + sin(a) * (r + 0.05), cos(a) * (r + 0.05)))
+		v.rotation.x = -(a - PI / 2.0)
+	_part(root, _box(Vector3(depth + 0.04, 0.06, 1.02)), dark, Vector3(0, 0.86, 0))  # coping
+	for k in 7:  # the timber lining just inside the stone
+		var a := PI * (k + 0.5) / 7.0
+		var w := _part(root, _box(Vector3(depth + 0.04, 0.04, 0.17)), oak,
+			Vector3(0, spring + sin(a) * (r - 0.02), cos(a) * (r - 0.02)))
+		w.rotation.x = -(a - PI / 2.0)
+	for side in [-1.0, 1.0]:
+		_part(root, _box(Vector3(depth + 0.04, spring, 0.05)), oak, Vector3(0, spring / 2.0, side * (r - 0.02)))  # posts
 	return root
 
 
