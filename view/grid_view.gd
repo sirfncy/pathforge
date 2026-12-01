@@ -1236,7 +1236,7 @@ func tower_fired(cell: Vector2i, type: String) -> void:
 				tw.tween_property(cat, "rotation:x", -1.1, 0.12).set_ease(Tween.EASE_IN)
 				tw.tween_property(cat, "rotation:x", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
 			return
-	var kick := 0.16 if type in ["rockfall", "bombard"] else 0.05
+	var kick := 0.16 if type == "rockfall" else 0.05
 	if not w.has_meta("rest"):
 		w.set_meta("rest", w.position)
 	var rest: Vector3 = w.get_meta("rest")
@@ -1375,8 +1375,8 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		return
 	var load: Node3D = weapon.get_meta("load") if weapon.has_meta("load") else null
 	if load == null:
-		if base == "splash" and t.type == "trebuchet":
-			return  # a different weapon model, without a bucket
+		if base == "splash" and t.type in ["trebuchet", "rockfall"]:
+			return  # a different weapon model, without a bucket (the cannon loads inside its barrel)
 		if base == "splash":  # a boulder in the bucket at the end of the catapult arm
 			load = Models.make("td/weapon-ammo-boulder")
 			Models.naturalize(load, Models.STONE)
@@ -2891,17 +2891,17 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 const PLUS_RED := Color(0.52, 0.22, 0.18)  ## Ammo Factory Plus roofs: a matte brick red
 
 
-## Smelter (3×2): a round, iron-banded stone furnace under a dome, with a tall smoking
-## chimney. Ore arrives at the back through two covered intakes – timber hoods over the belts,
-## like little sheds. A crane beside the furnace lifts a ladle of molten iron and tips it,
+## Smelter (3×2): a stone smelting hall under a steep roof, a round furnace tower at its front,
+## a tall smoking chimney. Ore arrives through two intakes on the long side, one at each end.
+## A crane beside the furnace lifts a ladle of molten iron and tips it,
 ## and the lava pours into a glowing casting pit at the front, next to the output hole.
 ## Fresh ingots cool on a rack. Local frame: the cell is (0, 0); front is +X (three tiles
 ## deep), the second row is +Z.
 func _make_smelter() -> Node3D:
 	var root := Node3D.new()
 	_ensure_port_mats()
-	_port_arrow(root, Vector2(-1, 0), true)
-	_port_arrow(root, Vector2(-1, 0), true, 1.0)
+	_port_arrow(root, Vector2(0, 1), true, 1.0)
+	_port_arrow(root, Vector2(0, 1), true, 1.0, 2.0)
 	_port_arrow(root, Vector2(1, 0), false, 0.0, 2.0)
 	var stone := _mat(Color(0.46, 0.43, 0.46), 0.0)
 	var dark := _mat(Color(0.26, 0.24, 0.27), 0.0)
@@ -2911,67 +2911,113 @@ func _make_smelter() -> Node3D:
 	var timber := _mat(Color(0.5, 0.3, 0.16), 0.0)
 	var roof_wood := _mat(Color(0.72, 0.42, 0.2), 0.0)
 	var lava := _lava_mat()
-	# A low stone yard under it all, with rounded corners of kerb stones.
+	var wall := _mat(Color(0.55, 0.5, 0.47), 0.0)
+	var glow := _mat(Color(1.0, 0.55, 0.2), 2.2)
+	# A cobbled work yard only at the front, where the iron is cast.
 	var yard := MeshInstance3D.new()
 	var ym := BoxMesh.new()
-	ym.size = Vector3(2.9, 0.08, 1.9)
+	ym.size = Vector3(1.05, 0.04, 1.9)
 	yard.mesh = ym
 	yard.material_override = stone
-	yard.position = Vector3(1.0, 0.04, 0.5)
+	yard.position = Vector3(1.98, 0.02, 0.5)
 	root.add_child(yard)
-	# The furnace: a fat round tower with iron bands, a dome and a glowing mouth.
+	# The smelting hall over the back two rows: stone walls, timber corner posts, a steep
+	# gable roof, glowing windows along both long sides and a door at the back.
+	var hall := MeshInstance3D.new()
+	var hlm := BoxMesh.new()
+	hlm.size = Vector3(1.7, 0.72, 1.86)
+	hall.mesh = hlm
+	hall.material_override = wall
+	hall.position = Vector3(0.4, 0.36, 0.5)
+	root.add_child(hall)
+	for cx in [-0.45, 1.25]:
+		for cz in [-0.43, 1.43]:
+			var cp := MeshInstance3D.new()
+			var cpb := BoxMesh.new()
+			cpb.size = Vector3(0.1, 0.76, 0.1)
+			cp.mesh = cpb
+			cp.material_override = timber
+			cp.position = Vector3(cx, 0.38, cz)
+			root.add_child(cp)
+	var roof := MeshInstance3D.new()
+	var rfm := PrismMesh.new()
+	rfm.size = Vector3(2.04, 0.62, 1.86)
+	roof.mesh = rfm
+	roof.material_override = roof_wood
+	roof.rotation.y = PI / 2.0
+	roof.position = Vector3(0.4, 1.03, 0.5)
+	root.add_child(roof)
+	for wz in [-0.44, 1.44]:
+		for wx in [0.45, 0.9]:
+			var win := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.2, 0.22, 0.04)
+			win.mesh = wm
+			win.material_override = glow
+			win.position = Vector3(wx, 0.42, wz)
+			root.add_child(win)
+	var door := MeshInstance3D.new()
+	var drm := BoxMesh.new()
+	drm.size = Vector3(0.04, 0.42, 0.32)
+	door.mesh = drm
+	door.material_override = timber
+	door.position = Vector3(-0.46, 0.21, 0.5)
+	root.add_child(door)
+	# The furnace: a fat round tower at the front of the hall, banded with iron, with a
+	# dome and a glowing mouth facing the casting yard.
+	var fx := 1.3
 	var body := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.58
-	bm.bottom_radius = 0.7
-	bm.height = 1.0
+	bm.top_radius = 0.4
+	bm.bottom_radius = 0.46
+	bm.height = 1.5
 	bm.radial_segments = 20
 	body.mesh = bm
 	body.material_override = dark
-	body.position = Vector3(0.85, 0.58, 0.5)
+	body.position = Vector3(fx, 0.75, 0.5)
 	root.add_child(body)
-	for y in [0.3, 0.62, 0.95]:
+	for y in [0.35, 0.8, 1.25]:
 		var band := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.6 + (0.95 - y) * 0.12
+		tm.inner_radius = 0.42 + (1.5 - y) * 0.04
 		tm.outer_radius = tm.inner_radius + 0.06
 		tm.rings = 8
 		tm.ring_segments = 28
 		band.mesh = tm
 		band.material_override = iron
 		band.scale = Vector3(1, 0.5, 1)
-		band.position = Vector3(0.85, y, 0.5)
+		band.position = Vector3(fx, y, 0.5)
 		root.add_child(band)
 	var dome := MeshInstance3D.new()
 	var dmm := SphereMesh.new()
-	dmm.radius = 0.6
-	dmm.height = 0.7
+	dmm.radius = 0.42
+	dmm.height = 0.5
 	dmm.radial_segments = 20
 	dmm.rings = 8
 	dome.mesh = dmm
 	dome.material_override = stone
-	dome.position = Vector3(0.85, 1.08, 0.5)
+	dome.position = Vector3(fx, 1.5, 0.5)
 	root.add_child(dome)
 	var mouth := MeshInstance3D.new()
 	var mm := CylinderMesh.new()
-	mm.top_radius = 0.2
-	mm.bottom_radius = 0.2
+	mm.top_radius = 0.17
+	mm.bottom_radius = 0.17
 	mm.height = 0.04
 	mouth.mesh = mm
 	mouth.material_override = lava
-	mouth.position = Vector3(1.53, 0.42, 0.5)
+	mouth.position = Vector3(fx + 0.45, 0.4, 0.5)
 	mouth.rotation.z = PI / 2.0
 	root.add_child(mouth)
 	_spin(mouth, Vector3.ZERO, 0.0, true)
-	# The chimney: tall and round, at the back of the dome, smoking.
+	# The chimney: tall and round, out of the back of the roof, smoking.
 	var ch := MeshInstance3D.new()
 	var chm := CylinderMesh.new()
 	chm.top_radius = 0.13
-	chm.bottom_radius = 0.18
-	chm.height = 1.5
+	chm.bottom_radius = 0.17
+	chm.height = 1.6
 	ch.mesh = chm
 	ch.material_override = dark
-	ch.position = Vector3(0.45, 1.55, 0.85)
+	ch.position = Vector3(-0.1, 1.3, 0.95)
 	root.add_child(ch)
 	var cap := MeshInstance3D.new()
 	var cpm := CylinderMesh.new()
@@ -2980,41 +3026,22 @@ func _make_smelter() -> Node3D:
 	cpm.height = 0.08
 	cap.mesh = cpm
 	cap.material_override = iron
-	cap.position = Vector3(0.45, 2.32, 0.85)
+	cap.position = Vector3(-0.1, 2.12, 0.95)
 	root.add_child(cap)
 	var smoke := GPUParticles3D.new()
 	smoke.amount = 14
 	smoke.lifetime = 2.6
 	smoke.draw_pass_1 = _smoke_mesh
 	smoke.process_material = _smoke_process
-	smoke.position = Vector3(0.45, 2.4, 0.85)
+	smoke.position = Vector3(-0.1, 2.2, 0.95)
 	root.add_child(smoke)
-	# Covered intakes at the back: a timber hood like a little shed over each belt.
-	for z in [0.0, 1.0]:
-		_tunnel(root, -0.42, z, -1.0, timber)
-		for side in [-1.0, 1.0]:
-			var post := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.06, 0.5, 0.06)
-			post.mesh = pm
-			post.material_override = timber
-			post.position = Vector3(-0.3, 0.25, z + side * 0.3)
-			root.add_child(post)
-		var hood := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.5, 0.05, 0.74)
-		hood.mesh = hm
-		hood.material_override = roof_wood
-		hood.position = Vector3(-0.2, 0.55, z)
-		hood.rotation.z = 0.3
-		root.add_child(hood)
-		var ridge := MeshInstance3D.new()
-		var rm := BoxMesh.new()
-		rm.size = Vector3(0.06, 0.06, 0.78)
-		ridge.mesh = rm
-		ridge.material_override = timber
-		ridge.position = Vector3(0.02, 0.62, z)
-		root.add_child(ridge)
+	# Intakes on the long side, one at each end: tunnels into the hall wall and the yard.
+	for ix in [0.0, 2.0]:
+		var pivot := Node3D.new()
+		pivot.position = Vector3(ix, 0, 1)
+		pivot.rotation.y = PI / 2.0  # the tunnel's outward -X faces the long side (+Z)
+		root.add_child(pivot)
+		_tunnel(pivot, -0.42, 0.0, -1.0, timber)
 	# The casting pit at the front of the first row: a stone ring around glowing iron.
 	var pit := MeshInstance3D.new()
 	var ptm := TorusMesh.new()
@@ -3025,7 +3052,7 @@ func _make_smelter() -> Node3D:
 	pit.mesh = ptm
 	pit.material_override = dark
 	pit.scale = Vector3(1, 0.5, 1)
-	pit.position = Vector3(2.0, 0.1, 0.0)
+	pit.position = Vector3(2.0, 0.1, 0.05)
 	root.add_child(pit)
 	var pool := MeshInstance3D.new()
 	var plm := CylinderMesh.new()
@@ -3034,7 +3061,7 @@ func _make_smelter() -> Node3D:
 	plm.height = 0.02
 	pool.mesh = plm
 	pool.material_override = lava
-	pool.position = Vector3(2.0, 0.1, 0.0)
+	pool.position = Vector3(2.0, 0.1, 0.05)
 	root.add_child(pool)
 	_tunnel(root, 2.42, 0.0, 1.0, timber)
 	# The crane: a post with a boom; the ladle swings up and tips, pouring into the pit.
@@ -3098,16 +3125,15 @@ func _make_smelter() -> Node3D:
 	rkm.size = Vector3(0.5, 0.06, 0.4)
 	rack.mesh = rkm
 	rack.material_override = timber
-	rack.position = Vector3(1.95, 0.1, 1.15)
+	rack.position = Vector3(2.0, 0.1, 0.95)
 	root.add_child(rack)
 	var ingot := ItemView.ingot_mesh(ItemView.IRON_BAR)
 	for k in 6:
 		var bar := MeshInstance3D.new()
 		bar.mesh = ingot
-		bar.position = Vector3(1.83 + (k % 2) * 0.24, 0.16 + (k / 4) * 0.08, 1.02 + ((k / 2) % 2) * 0.26)
+		bar.position = Vector3(1.88 + (k % 2) * 0.24, 0.16 + (k / 4) * 0.08, 0.82 + ((k / 2) % 2) * 0.26)
 		root.add_child(bar)
-	_barrel(root, Vector3(2.35, 0.08, 1.35), 0.9)
-	_crate(root, Vector3(0.0, 0.08, 1.35), 0.14, 0.4)
+	_barrel(root, Vector3(2.35, 0.08, -0.32), 0.9)
 	return root
 
 
@@ -3334,7 +3360,7 @@ func _make_pipe(mask: int, wet: bool) -> Node3D:
 	if _pipe_mat == null:
 		_pipe_mat = _mat(Color(0.72, 0.45, 0.25), 0.0)
 		_pipe_mat.metallic = 0.75
-		_pipe_mat.roughness = 0.35
+		_pipe_mat.roughness = 1.0
 		_water_mat = _mat(Color(0.35, 0.7, 1.0), 1.4)
 	var flange_mat := _mat(Color(0.5, 0.3, 0.17), 0.0)
 	flange_mat.metallic = 0.6

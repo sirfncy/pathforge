@@ -1,6 +1,6 @@
 class_name SimSmelter
 extends SimFactory
-## Smelter (Town Hall tier 3): a 2×2 furnace that slowly turns iron ore into iron bars, or
+## Smelter (Town Hall tier 3): a 3×2 furnace that slowly turns iron ore into iron bars, or
 ## iron and stone into steel. Bars and steel feed the Item Forger, tier-3 belts and the
 ## Town Hall's later tiers.
 
@@ -12,8 +12,14 @@ func recipe_ids() -> Array[String]:
 	return SimRecipes.SMELTER_ORDER
 
 
+## Two intakes on the long side (local +Z, the second row), one at each end, so they are never side by side.
 func input_cells() -> Array[Vector2i]:
-	return SimArmory.intakes_at(cell, dir)
+	return intakes_at(cell, dir)
+
+
+static func intakes_at(c: Vector2i, d: int) -> Array[Vector2i]:
+	var side := DIRS[(d + 1) % 4] * 2
+	return [c + side, c + DIRS[d] * 2 + side]
 
 
 ## 3×2 tiles: three deep (along dir) and two wide.

@@ -6,9 +6,10 @@ extends Node
 ## that follows the camera, and a few light values eased over time.
 
 const DAY_SECONDS := 210.0    ## time between nights
-const NIGHT_SECONDS := 40.0   ## how long a night lasts (including dusk and dawn)
+const NIGHT_SECONDS := 90.0   ## how long a night lasts (including a slow dusk and dawn)
 const RAIN_EVERY := 300.0     ## rain comes about this often ...
-const RAIN_SECONDS := 45.0    ## ... and lasts this long
+const RAIN_SECONDS := 60.0    ## ... and lasts this long
+const RAIN_FADE := 15.0       ## seconds for a shower to build up and to die away
 
 var env: Environment
 var sun: DirectionalLight3D
@@ -33,7 +34,7 @@ func setup(p_env: Environment, p_sun: DirectionalLight3D, p_follow: Node3D) -> v
 		if a == "--weather=night":
 			_t = DAY_SECONDS + NIGHT_SECONDS * 0.5
 		elif a == "--weather=rain":
-			_t = RAIN_EVERY - 120.0 + 10.0
+			_t = RAIN_EVERY - 120.0 + 25.0
 	_rain = GPUParticles3D.new()
 	_rain.amount = 900
 	_rain.lifetime = 0.9
@@ -67,11 +68,15 @@ func _night() -> float:
 	if p < 0.0:
 		return 0.0
 	var x := p / NIGHT_SECONDS  # 0..1 through the night
-	return smoothstep(0.0, 0.25, x) * (1.0 - smoothstep(0.75, 1.0, x))
+	return smoothstep(0.0, 0.35, x) * (1.0 - smoothstep(0.65, 1.0, x))
 
 
-func _raining() -> bool:
-	return fmod(_t + 120.0, RAIN_EVERY) < RAIN_SECONDS
+## 0 = dry, 1 = full rain: a shower builds up and dies away over RAIN_FADE seconds.
+func _wet() -> float:
+	var p := fmod(_t + 120.0, RAIN_EVERY)
+	if p >= RAIN_SECONDS:
+		return 0.0
+	return smoothstep(0.0, RAIN_FADE, p) * (1.0 - smoothstep(RAIN_SECONDS - RAIN_FADE, RAIN_SECONDS, p))
 
 
 func _process(delta: float) -> void:
@@ -79,10 +84,11 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var n := _night()
-	var wet := 1.0 if _raining() else 0.0
+	var wet := _wet()
 	sun.light_energy = lerpf(_day_energy, 0.65, n) * lerpf(1.0, 0.75, wet)
 	sun.light_color = _day_color.lerp(Color(0.55, 0.65, 1.0), n)
 	env.ambient_light_energy = lerpf(_day_ambient, 0.38, n) * lerpf(1.0, 0.85, wet)
 	_rain.emitting = wet > 0.0
+	_rain.amount_ratio = wet  # a few drops first, then the full shower
 	if follow != null:
 		_rain.global_position = follow.global_position + Vector3(0, 9, 0)

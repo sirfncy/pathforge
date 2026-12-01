@@ -176,7 +176,7 @@ static func tower(type: String) -> Node3D:
 			stack(body, "castle/tower-hexagon-top", 2.4, 0.8)
 			naturalize(body, Color(0.24, 0.21, 0.26), 0.0, 0.35)  # dark obsidian
 			weapon = _marksman(body, 2.72, 1.35, true)
-		"bombard":  # Splitshot: a round iron-grey tower with three ballistas fanned out on a turret
+		"bombard":  # Splitshot: a round iron-grey tower with one big ballista that looses three bolts at once
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
 			stack(body, "td/tower-round-top-a", 1.2)
@@ -185,11 +185,8 @@ static func tower(type: String) -> Node3D:
 			weapon.position.y = 1.62
 			body.add_child(weapon)
 			_part(weapon, CylinderMesh.new(), _flat_mat(Color(0.3, 0.3, 0.33)), Vector3(0, 0.02, 0)).scale = Vector3(0.7, 0.06, 0.7)
-			for k in [-1, 0, 1]:
-				var bal := stack(weapon, "td/weapon-ballista", 0.0, 0.62)
-				bal.position.x = k * 0.2
-				bal.rotation.y = -k * 0.3
-				naturalize(bal, Color(0.42, 0.3, 0.2), 0.2, 0.3)
+			var bal := stack(weapon, "td/weapon-ballista", 0.0, 0.85)
+			naturalize(bal, Color(0.42, 0.3, 0.2), 0.2, 0.3)
 			var sb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
 			sb.position += Vector3(-0.38, 0, 0.38)
 			tint(sb, Color(0.3, 0.32, 0.4))

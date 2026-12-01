@@ -52,9 +52,6 @@ func draw(alpha: float) -> void:
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
-			elif tt == "bombard":  # the cannon fires a heavy iron shell
-				node = Models.make("td/weapon-ammo-cannonball")
-				node.scale = Vector3.ONE * 2.4
 			elif tt in ["sniper", "deadeye"]:  # a rifle bullet
 				node = Models.make("td/weapon-ammo-bullet")
 				node.scale = Vector3.ONE * (1.6 if tt == "deadeye" else 1.2)
@@ -67,7 +64,7 @@ func draw(alpha: float) -> void:
 				_make_magic(node, ItemView.AETHER, 6.0)
 			elif p.magic == 1:
 				_make_magic(node, ItemView.MAGIC, 5.0)
-			_add_speed_lines(node, 0.09 if base == "splash" or tt in ["bombard"] else 0.04)
+			_add_speed_lines(node, 0.09 if base == "splash" else 0.04)
 			add_child(node)
 			_nodes[p.id] = node
 			# It leaves from the weapon on top of the tower and flies in an arc to the target.
