@@ -767,7 +767,7 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 			add_child(_ghost)
 	if _ghost == null:
 		return
-	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
+	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]
 	# A splitter may also be placed onto a belt: show it there too, lifted above the belt.
 	var on_belt: bool = c != null and _build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.BRIDGE] \
 		and _world.grid.in_bounds(c) and _world.buildings.get(c) is SimBelt
@@ -865,7 +865,8 @@ func set_hover(c: Variant) -> void:
 	elif _build_kind == SimGrid.Cell.TOWER and range_u > 0:
 		min_u = SimTowerTypes.TYPES[_build_tower].get("min_range", 0)
 	_show_min_ring(cell_to_world(rc), min_u)
-	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
+	# Water is open ground for this check: building there shows the ghost, red where it cannot go.
+	var empty: bool = _world.grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]
 	_ghost_arrow.visible = false  # the buildings show their own input and output markers
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
 	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 2.0)
@@ -1375,14 +1376,27 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		return
 	var load: Node3D = weapon.get_meta("load") if weapon.has_meta("load") else null
 	if load == null:
-		if base == "splash" and t.type in ["trebuchet", "rockfall"]:
-			return  # a different weapon model, without a bucket (the cannon loads inside its barrel)
-		if base == "splash":  # a boulder in the bucket at the end of the catapult arm
+		if t.type == "rockfall":
+			return  # the cannon loads inside its barrel: nothing shows
+		if t.type == "trebuchet":  # a big boulder in the sling, high over the frame (the muzzle)
+			if not weapon.is_inside_tree():
+				return
+			load = Models.make("td/weapon-ammo-boulder")
+			Models.naturalize(load, Models.STONE)
+			var ws := maxf(weapon.global_basis.get_scale().y, 0.01)
+			load.scale = Vector3.ONE * 2.6 / ws
+			load.position = Vector3(0, 1.0 / ws, 0)
+			weapon.add_child(load)
+			weapon.set_meta("load_pos", load.position)
+			weapon.set_meta("load_scale", load.scale.x)
+		elif base == "splash":  # a boulder in the bucket at the end of the catapult arm
 			load = Models.make("td/weapon-ammo-boulder")
 			Models.naturalize(load, Models.STONE)
 			load.scale = Vector3.ONE * 1.8
 			load.position = LOAD_POS
 			weapon.add_child(load)
+			weapon.set_meta("load_pos", LOAD_POS)
+			weapon.set_meta("load_scale", 1.8)
 		else:  # the ballista model has its own bolt: shown while loaded
 			load = weapon.find_child("arrow", true, false) as Node3D
 			if load == null:
@@ -1390,6 +1404,19 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		weapon.set_meta("load", load)
 	var ready: bool = (t.has_ammo() or _world.infinite_ammo) and t.cooldown < t.cooldown_ticks / 2
 	load.visible = ready and t.construction <= 0
+	if base == "splash" and weapon.has_meta("load_pos"):
+		# The stone is lifted up into the bucket (or sling) and rests there a while before the
+		# shot: it appears at 40 % of the reload, rises until 60 %, then waits.
+		var f := 1.0 - t.cooldown / float(maxi(t.cooldown_ticks, 1))
+		load.visible = (t.has_ammo() or _world.infinite_ammo) and t.construction <= 0 and f >= 0.4
+		var k := smoothstep(0.4, 0.6, f)
+		var lp: Vector3 = weapon.get_meta("load_pos")
+		load.position = lp + Vector3(0, -0.4 * (1.0 - k), 0)
+		load.scale = Vector3.ONE * float(weapon.get_meta("load_scale")) * lerpf(0.5, 1.0, k)
+	for side_bolt in ["arrow_l", "arrow_r"]:  # Splitshot's two extra bolts
+		var sbn := weapon.find_child(side_bolt, true, false) as Node3D
+		if sbn != null:
+			sbn.visible = load.visible
 	var last: int = weapon.get_meta("last_cd", 0)
 	weapon.set_meta("last_cd", t.cooldown)
 	if t.cooldown > last:  # it just fired
@@ -2046,7 +2073,7 @@ func _flowers(parent: Node3D, pos: Vector3) -> void:
 var _constructing := {}  # rising model -> SimBuilding
 var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
-const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.56, 0.48, 0.56)]  ## wood, stone, a faint aether mauve
+const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.5, 0.47, 0.5)]  ## wood, stone, a barely-there aether mauve
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
 var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
@@ -2947,6 +2974,59 @@ func _make_smelter() -> Node3D:
 	roof.rotation.y = PI / 2.0
 	roof.position = Vector3(0.4, 1.03, 0.5)
 	root.add_child(roof)
+	# Roof detail: rows of darker shingles down both slopes, a timber ridge beam, barge
+	# boards along the gable ends and a little louvred vent on the ridge.
+	var shingle := _mat(Color(0.58, 0.32, 0.16), 0.0)
+	var slope := atan2(0.62, 1.02)
+	for side in [-1.0, 1.0]:
+		for k in 4:
+			var t := (k + 0.35) / 4.0
+			var sh := MeshInstance3D.new()
+			var shm := BoxMesh.new()
+			shm.size = Vector3(1.92, 0.025, 0.07)
+			sh.mesh = shm
+			sh.material_override = shingle
+			sh.position = Vector3(0.4, 0.72 + 0.62 * t + 0.015, 0.5 + side * 1.02 * (1.0 - t))
+			sh.rotation.x = side * slope
+			root.add_child(sh)
+		for gx in [-0.53, 1.33]:  # barge boards on the gable ends
+			var bb := MeshInstance3D.new()
+			var bbm2 := BoxMesh.new()
+			bbm2.size = Vector3(0.06, 0.05, 1.22)
+			bb.mesh = bbm2
+			bb.material_override = timber
+			bb.position = Vector3(gx, 1.04, 0.5 + side * 0.51)
+			bb.rotation.x = side * slope
+			root.add_child(bb)
+	var ridge_beam := MeshInstance3D.new()
+	var rbm := BoxMesh.new()
+	rbm.size = Vector3(1.98, 0.08, 0.1)
+	ridge_beam.mesh = rbm
+	ridge_beam.material_override = timber
+	ridge_beam.position = Vector3(0.4, 1.35, 0.5)
+	root.add_child(ridge_beam)
+	var vent := MeshInstance3D.new()
+	var vm := BoxMesh.new()
+	vm.size = Vector3(0.24, 0.18, 0.24)
+	vent.mesh = vm
+	vent.material_override = timber
+	vent.position = Vector3(0.55, 1.45, 0.5)
+	root.add_child(vent)
+	var vent_glow := MeshInstance3D.new()
+	var vgm := BoxMesh.new()
+	vgm.size = Vector3(0.26, 0.05, 0.2)
+	vent_glow.mesh = vgm
+	vent_glow.material_override = glow
+	vent_glow.position = Vector3(0.55, 1.45, 0.5)
+	root.add_child(vent_glow)
+	var vent_cap := MeshInstance3D.new()
+	var vcm := PrismMesh.new()
+	vcm.size = Vector3(0.36, 0.14, 0.34)
+	vent_cap.mesh = vcm
+	vent_cap.material_override = roof_wood
+	vent_cap.rotation.y = PI / 2.0
+	vent_cap.position = Vector3(0.55, 1.61, 0.5)
+	root.add_child(vent_cap)
 	for wz in [-0.44, 1.44]:
 		for wx in [0.45, 0.9]:
 			var win := MeshInstance3D.new()
@@ -3297,7 +3377,9 @@ func _make_item_works() -> Node3D:
 		lump.position = mid_pt + Vector3(cos(a) * 0.59, 0.19, sin(a) * 0.59)
 		root.add_child(lump)
 	# Two framed holes at the back where the belts deliver, and a copper water inlet on the
-	# side (local -Z) with a blue sight glass: pipes join here.
+	# side (local -Z) of the first tile, with a blue sight glass: a pipe on the tile next to
+	# it joins it, flange to flange. An arrow on the ground marks it as an input.
+	_port_arrow(root, Vector2(0, -1), true)
 	var frame_mat := _mat(Color(0.28, 0.25, 0.3), 0.0)
 	_tunnel(root, -0.42, 0.0, -1.0, frame_mat)
 	_tunnel(root, -0.42, 1.0, -1.0, frame_mat)
@@ -3311,7 +3393,7 @@ func _make_item_works() -> Node3D:
 	ilm.height = 0.3
 	inlet.mesh = ilm
 	inlet.material_override = copper
-	inlet.position = Vector3(0.5, 0.22, -0.36)
+	inlet.position = Vector3(0.0, 0.2, -0.36)
 	inlet.rotation.x = PI / 2.0
 	root.add_child(inlet)
 	for zz in [-0.48, -0.26]:
@@ -3322,7 +3404,7 @@ func _make_item_works() -> Node3D:
 		flm.height = 0.04
 		fl.mesh = flm
 		fl.material_override = copper
-		fl.position = Vector3(0.5, 0.22, zz)
+		fl.position = Vector3(0.0, 0.2, zz)
 		fl.rotation.x = PI / 2.0
 		root.add_child(fl)
 	var sight := MeshInstance3D.new()
@@ -3332,7 +3414,7 @@ func _make_item_works() -> Node3D:
 	sgm.height = 0.06
 	sight.mesh = sgm
 	sight.material_override = _mat(Color(0.35, 0.7, 1.0), 1.4)
-	sight.position = Vector3(0.5, 0.22, -0.37)
+	sight.position = Vector3(0.0, 0.2, -0.37)
 	sight.rotation.x = PI / 2.0
 	root.add_child(sight)
 	return root
@@ -3345,6 +3427,8 @@ func _pipe_mask(c: Vector2i) -> int:
 		var n: SimBuilding = _world.building_at(c + SimBuilding.DIRS[d])
 		if n is SimPipe or n is SimPump:
 			m |= 1 << d
+		elif n is SimWorkshop and c == n.cell + SimBuilding.DIRS[(n.dir + 3) % 4]:
+			m |= 1 << d  # the Item Forger's water inlet: the pipe runs right into it
 	return m
 
 

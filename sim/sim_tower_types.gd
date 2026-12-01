@@ -10,7 +10,7 @@ const TYPES := {
 	# "strongest" = most hit points), "min_range" (dead zone in units), "chain", "pulse".
 	"arrow": {
 		"name": "Arrow Tower", "base": "arrow", "upgrades": ["volley", "ranger"], "tier": 1,
-		"desc": "Fast arrows at the monster closest to the exit. Ammo: arrows (wood).",
+		"desc": "Fast arrows at the monster closest to the exit.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.ARROW,
 		"range": 3500, "damage": 37, "cooldown": 30, "projectile_speed": 300, "splash": 0,
@@ -18,7 +18,7 @@ const TYPES := {
 	},
 	"splash": {
 		"name": "Splash Tower", "base": "splash", "upgrades": ["trebuchet", "rockfall"], "tier": 1,
-		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone).",
+		"desc": "Hurls boulders that hit everything around the impact.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.BOULDER,
 		"range": 4000, "damage": 120, "cooldown": 150, "projectile_speed": 180, "splash": 1700,
@@ -28,7 +28,7 @@ const TYPES := {
 	# Built directly at Town Hall tier 3: arrow ammo, very long range, slow and heavy.
 	"sniper": {
 		"name": "Sniper Tower", "base": "arrow", "upgrades": ["deadeye", "bombard"], "tier": 3,
-		"desc": "Shoots very far at the toughest monster in range. Ammo: magic arrows.",
+		"desc": "Shoots very far at the toughest monster in range.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
 		"range": 7500, "damage": 190, "cooldown": 80, "projectile_speed": 520, "splash": 0,
@@ -38,7 +38,7 @@ const TYPES := {
 	# Built directly at tier 2: no damage, its pulse slows every monster around it. Ammo: minerals.
 	"slow": {
 		"name": "Slow Tower", "base": "slow", "upgrades": ["frost", "tremor"], "tier": 2,
-		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals.",
+		"desc": "Pulses magic that slows every monster nearby. No damage.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.MINERAL,
 		"range": 3000, "damage": 0, "cooldown": 40, "projectile_speed": 0, "splash": 0,
@@ -48,7 +48,7 @@ const TYPES := {
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
-		"desc": "Chain lightning through five monsters at once. Ammo: aether bolts.",
+		"desc": "Chain lightning through five monsters at once.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.AETHER_BOLT,
 		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,

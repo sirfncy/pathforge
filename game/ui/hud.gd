@@ -589,11 +589,14 @@ func _build_info_panel() -> void:
 	_info_panel.offset_top = -118
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_info_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_info_panel.custom_minimum_size = Vector2(470, 180)
+	_info_panel.custom_minimum_size = Vector2(560, 210)
 	_info_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var ipb := UiTheme.panel_box()
+	ipb.set_content_margin_all(18)
+	_info_panel.add_theme_stylebox_override("panel", ipb)
 	add_child(_info_panel)
 	_info_box = VBoxContainer.new()
-	_info_box.add_theme_constant_override("separation", 6)
+	_info_box.add_theme_constant_override("separation", 12)
 	_info_panel.add_child(_info_box)
 
 
@@ -649,7 +652,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		_info_key = key
 		_info_panel.visible = true  # the overview hides it when there is nothing to show
 		_clear_info()
-		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else Vector2(470, 180)
+		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else Vector2(560, 210)
 		_info_box.alignment = BoxContainer.ALIGNMENT_CENTER if key == "none" else BoxContainer.ALIGNMENT_BEGIN
 		# Shrink or grow from the bottom-left corner, keeping the same 10 px margin.
 		_info_panel.offset_top = _info_panel.offset_bottom
@@ -945,15 +948,21 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 	v.add_theme_constant_override("separation", -2)
 	var name_l := _small(SimItems.item_name(item), UiTheme.TEXT)
 	name_l.add_theme_font_size_override("font_size", 15)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(name_l)
-	v.add_child(_small(SimItems.ITEMS[item].effect))
 	inner.add_child(v)
 	var take := Button.new()
-	take.text = "Take" if where == "factory" else "Take off"
 	take.focus_mode = Control.FOCUS_NONE
-	take.custom_minimum_size = Vector2(90, 34)
+	take.custom_minimum_size = Vector2(38, 38)
 	take.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	take.tooltip_text = "Pick it up, then click a tower to put it on – or open ground to put it down."
+	var tg := GlyphIcon.new("take", 22)
+	var tcc := CenterContainer.new()
+	tcc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tcc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tcc.add_child(tg)
+	take.add_child(tcc)
+	_style_game_button(take, Color(0.2, 0.16, 0.13))
+	tip(take, func(tb: VBoxContainer): tb.add_child(_small("Take" if where == "factory" else "Take off", UiTheme.TEXT)))
 	take.pressed.connect(func(): item_take.emit(where, cell))
 	inner.add_child(take)
 	box.add_child(inner)
@@ -1308,26 +1317,56 @@ func _framed(content: Control, caption: String) -> Control:
 ## Aura Tower: pick the stat it boosts for every tower in its range.
 func _fill_aura(t: SimTower) -> void:
 	var cell := t.cell
+	# Three big cards with an icon each: sword, lightning bolt, rings. The chosen one glows red.
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var group := ButtonGroup.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var btns := {}
+	var on_st := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
+	var off_st := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
+	var colors := {"damage": Color(1.0, 0.55, 0.4), "speed": Color(1.0, 0.85, 0.35), "range": Color(0.5, 0.8, 1.0)}
 	for f in [["damage", "Damage"], ["speed", "Attack speed"], ["range", "Range"]]:
 		var b := Button.new()
-		b.text = "%s +%d %%" % [f[1], SimTower.AURA_PCT[f[0]]]
-		b.toggle_mode = true
-		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(130, 40)
-		b.pressed.connect(func(): _world.queue_command({"type": "aura_focus", "cell": cell, "focus": f[0]}))
+		b.custom_minimum_size = Vector2(150, 112)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 6)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var gc := CenterContainer.new()
+		gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var g := GlyphIcon.new("stat_" + f[0], 42)
+		g.color = colors[f[0]]
+		g.outline = Color(0, 0, 0, 0.6)
+		gc.add_child(g)
+		v.add_child(gc)
+		var pct := _title("+%d %%" % SimTower.AURA_PCT[f[0]])
+		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pct.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(pct)
+		var cap := _small(f[1].to_upper())
+		cap.add_theme_font_size_override("font_size", 11)
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(cap)
+		b.add_child(v)
+		var focus: String = f[0]
+		b.pressed.connect(func(): _world.queue_command({"type": "aura_focus", "cell": cell, "focus": focus}))
 		row.add_child(b)
-		btns[f[0]] = b
+		btns[focus] = b
 	_info_box.add_child(row)
 	_info_refresh = func(_h: String) -> void:
 		var at := _world.buildings.get(cell) as SimTower
 		if at != null:
 			for k in btns:
-				(btns[k] as Button).set_pressed_no_signal(k == at.aura_focus)
+				var on: bool = k == at.aura_focus
+				var ab: Button = btns[k]
+				if ab.get_meta("on", null) != on:
+					ab.set_meta("on", on)
+					var sty: Dictionary = on_st if on else off_st
+					for st in sty:
+						ab.add_theme_stylebox_override(st, sty[st])
 
 
 func _fill_tower(t: SimTower) -> void:
@@ -1335,6 +1374,9 @@ func _fill_tower(t: SimTower) -> void:
 	# Like the factory: the ammo it needs on the left, the attack in the middle, what it
 	# deals on the right.
 	var per_min := t.ammo_per_minute()  # ammo used firing non-stop
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 6
+	_info_box.add_child(gap)
 	var flow := HBoxContainer.new()
 	flow.add_theme_constant_override("separation", 8)
 	flow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1375,7 +1417,7 @@ func _fill_tower(t: SimTower) -> void:
 	# The item slot, with the upgrade paths to its right (paid with minerals). Upgrades the
 	# Town Hall has not unlocked yet are not shown; hovering one shows what it changes.
 	var slot_row := HBoxContainer.new()
-	slot_row.add_theme_constant_override("separation", 10)
+	slot_row.add_theme_constant_override("separation", 12)
 	slot_row.add_child(_item_slot("tower", cell, t.item, ""))
 	_info_box.add_child(slot_row)
 	# Priority: which monster the tower shoots – three small icons with tooltips.
@@ -1549,7 +1591,7 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	var info: Dictionary = SimTowerTypes.TYPES[to]
 	var cost := _world.upgrade_cost(to)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(225, 58)
+	b.custom_minimum_size = Vector2(240, 64)
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = "Upgrade to %s\n%s\nKeeps its ammo, kills and level." % [info.name, info.desc]
 	var need_tier: int = info.get("tier", 2)
@@ -1565,7 +1607,9 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(ic)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", -2)
+	v.add_theme_constant_override("separation", 0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER  # name and price in the middle, top to bottom
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var name_l := _small(info.name, UiTheme.TEXT)
 	name_l.add_theme_font_size_override("font_size", 15)

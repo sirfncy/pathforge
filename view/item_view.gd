@@ -10,7 +10,7 @@ func setup(world: SimWorld) -> void:
 	_world = world
 	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.19, 1.6)  # a small crystal cluster
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
-	var wood := log_bundle_mesh(_glow(Color(0.5, 0.33, 0.18), 0.0), _glow(Color(0.82, 0.66, 0.42), 0.0))
+	var wood := log_bundle_mesh(_glow(Color(0.66, 0.44, 0.24), 0.0), _glow(Color(1.0, 0.86, 0.6), 0.25))  # light bark, bright cut ends: they show on the brown wooden belts
 	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
 	var boulder := SphereMesh.new()
 	boulder.radius = 0.15

@@ -185,8 +185,31 @@ static func tower(type: String) -> Node3D:
 			weapon.position.y = 1.62
 			body.add_child(weapon)
 			_part(weapon, CylinderMesh.new(), _flat_mat(Color(0.3, 0.3, 0.33)), Vector3(0, 0.02, 0)).scale = Vector3(0.7, 0.06, 0.7)
-			var bal := stack(weapon, "td/weapon-ballista", 0.0, 0.85)
-			naturalize(bal, Color(0.42, 0.3, 0.2), 0.2, 0.3)
+			var bal := stack(weapon, "td/weapon-ballista", 0.04, 1.05)
+			naturalize(bal, Color(0.36, 0.24, 0.16), 0.2, 0.3)  # dark oak
+			# Three bolts on the rail, fanned out: the middle one is the model's own.
+			var mid_bolt := bal.find_child("arrow", true, false) as Node3D
+			if mid_bolt != null:
+				for side in [-1, 1]:
+					var extra := mid_bolt.duplicate() as Node3D
+					extra.name = "arrow_l" if side < 0 else "arrow_r"
+					extra.rotation.y = side * 0.24
+					extra.position.y += 0.02
+					mid_bolt.get_parent().add_child(extra)
+			# Iron shields either side of the bow, studded with brass, and a red pennant.
+			var plate := _flat_mat(Color(0.28, 0.29, 0.32))
+			plate.metallic = 0.7
+			plate.roughness = 0.35
+			var stud := _flat_mat(Color(0.85, 0.6, 0.28))
+			stud.metallic = 0.8
+			for side in [-1.0, 1.0]:
+				var sh := _part(weapon, _box(Vector3(0.05, 0.26, 0.26)), plate, Vector3(side * 0.36, 0.22, 0.08))
+				sh.rotation.y = side * 0.35
+				_part(weapon, _box(Vector3(0.06, 0.05, 0.05)), stud, Vector3(side * 0.385, 0.3, 0.08))
+				_part(weapon, _box(Vector3(0.06, 0.05, 0.05)), stud, Vector3(side * 0.385, 0.14, 0.08))
+			var pole := _part(weapon, _box(Vector3(0.025, 0.5, 0.025)), plate, Vector3(-0.22, 0.45, -0.26))
+			pole.name = "pole"
+			_part(weapon, _box(Vector3(0.01, 0.12, 0.2)), _flat_mat(Color(0.7, 0.12, 0.1)), Vector3(-0.22, 0.62, -0.36))
 			var sb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
 			sb.position += Vector3(-0.38, 0, 0.38)
 			tint(sb, Color(0.3, 0.32, 0.4))
@@ -195,8 +218,12 @@ static func tower(type: String) -> Node3D:
 			stack(body, "td/tower-square-middle-a", 0.6)
 			stack(body, "td/tower-square-top-a", 1.2)
 			naturalize(body, WOOD, 0.2, 0.4)
-			weapon = stack(body, "castle/siege-ballista", 1.65, 0.6)
-			naturalize(weapon, Color(0.4, 0.28, 0.18), 0.2, 0.3)
+			weapon = Node3D.new()  # turns toward its target; the siege ballista itself points along +X
+			weapon.position.y = 1.65
+			body.add_child(weapon)
+			var siege := stack(weapon, "castle/siege-ballista", 0.0, 0.6)
+			siege.rotation.y = -PI / 2.0  # its bolt now points along the weapon's +Z, at the monster
+			naturalize(siege, Color(0.4, 0.28, 0.18), 0.2, 0.3)
 			var gb := stack(body, "castle/flag-banner-short", 1.3, 0.75)
 			gb.position += Vector3(0.38, 0, -0.38)
 			tint(gb, Color(0.25, 0.5, 0.25))
@@ -583,7 +610,7 @@ static func _dress(type: String, body: Node3D) -> void:
 			_ring(body, 1.2, 0.45, 0.025, iron)
 		"deadeye":
 			for y in [0.8, 1.6, 2.4]:
-				_ring(body, y, 0.5, 0.035, iron)  # blackened iron bands
+				_ring(body, y, 0.5, 0.035, _glow_mat(Color(0.45, 0.9, 1.0), 1.6))  # bands of glowing mineral
 			for corner in [Vector3(0.42, 0, 0.42), Vector3(-0.42, 0, -0.42)]:
 				var db := stack(body, "castle/flag-banner-long", 2.3, 0.6)
 				db.position += corner

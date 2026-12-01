@@ -52,9 +52,9 @@ func draw(alpha: float) -> void:
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
-			elif tt in ["sniper", "deadeye"]:  # a rifle bullet
-				node = Models.make("td/weapon-ammo-bullet")
-				node.scale = Vector3.ONE * (1.6 if tt == "deadeye" else 1.2)
+			elif tt in MINERAL_ARROWS:  # big arrows that glow like minerals
+				node = Models.make("td/weapon-ammo-arrow")
+				node.scale = Vector3.ONE * (1.35 if tt == "deadeye" else 1.1)
 			else:
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * 0.8
@@ -62,6 +62,8 @@ func draw(alpha: float) -> void:
 				_make_magic(node, Color(0.55, 0.9, 1.0), 7.0)
 			elif p.magic == 2:
 				_make_magic(node, ItemView.AETHER, 6.0)
+			elif tt in MINERAL_ARROWS:
+				_make_magic(node, MINERAL_GLOW, 4.5)
 			elif p.magic == 1:
 				_make_magic(node, ItemView.MAGIC, 5.0)
 			_add_speed_lines(node, 0.09 if base == "splash" else 0.04)
@@ -115,7 +117,19 @@ func _add_speed_lines(node: Node3D, width: float) -> void:
 		_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_trail_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_trail_mat.albedo_color = Color(1, 1, 1, 0.32)
+		_trail_mat.albedo_color = Color(0.95, 0.97, 1.0, 0.55)
+		# Bright at the shot, fading to nothing at the far end (the cylinder's UV runs top to bottom).
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0))
+		fade.set_color(1, Color(1, 1, 1, 1))
+		fade.add_point(0.6, Color(1, 1, 1, 0.35))
+		var ft := GradientTexture2D.new()
+		ft.gradient = fade
+		ft.width = 4
+		ft.height = 64
+		ft.fill_from = Vector2(0, 0)
+		ft.fill_to = Vector2(0, 1)
+		_trail_mat.albedo_texture = ft
 		_trail_mat.disable_fog = true
 		_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_trail_mesh = CylinderMesh.new()
@@ -126,8 +140,8 @@ func _add_speed_lines(node: Node3D, width: float) -> void:
 		_trail_mesh.rings = 1
 		_trail_mesh.material = _trail_mat
 	var inv := 1.0 / maxf(node.scale.x, 0.01)
-	for off in [Vector2(0, 0), Vector2(1.6, 0.6), Vector2(-1.6, -0.5)]:
-		var length := 0.9 if off == Vector2.ZERO else 0.55
+	for off in [Vector2(0, 0), Vector2(1.4, 0.6), Vector2(-1.4, -0.5)]:
+		var length := 2.0 if off == Vector2.ZERO else 1.2
 		var streak := MeshInstance3D.new()
 		streak.mesh = _trail_mesh
 		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -152,6 +166,11 @@ func _make_magic(node: Node3D, col: Color, energy: float) -> void:
 		_glow_mats[col] = m
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = _glow_mats[col]
+
+
+## The Sniper Tower and its upgrades shoot arrows that glow like minerals.
+const MINERAL_ARROWS := ["sniper", "deadeye", "bombard"]
+const MINERAL_GLOW := Color(0.45, 0.9, 1.0)
 
 
 ## Height where a shot leaves its tower: the catapult arm, the ballista on top.
@@ -209,7 +228,14 @@ func play_events(events: Array[Dictionary]) -> void:
 					var mp = grid_view.muzzle_point(Vector2i(int(zp.x), int(zp.y)))
 					if mp != null:
 						top = mp
-				_lightning(e.points, top)
+				var pts := _zap_points(e.points, top)
+				match _tower_type(int(e.get("id", -1))):
+					"storm":
+						_tornado(pts)
+					"tempest":
+						_beam(pts)
+					_:
+						_thunder(pts)
 			"pulse":
 				var pr: float = e.radius / float(SimWorld.UNIT)
 				match String(e.get("tower", "slow")):
@@ -256,50 +282,266 @@ func play_events(events: Array[Dictionary]) -> void:
 				_float_text(at + Vector3(0, 2.8, 0), SimTowerTypes.TYPES[e.to].name.to_upper(), Color(0.7, 0.92, 1.0))
 
 
-var _bolt_mat: StandardMaterial3D
+## The chain's points in the world: from the weapon on top of the tower, then each monster.
+func _zap_points(points: Array, top: Vector3) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for i in points.size():
+		var q := Vector2(points[i]) / SimWorld.UNIT
+		out.append(Vector3(q.x, 2.6 if i == 0 else HIT_HEIGHT, q.y))
+	if top != Vector3.ZERO and not out.is_empty():
+		out[0] = top
+	return out
 
 
-## Chain lightning: a jagged bright line through the points, gone in a blink.
-func _lightning(points: Array, top := Vector3.ZERO) -> void:
-	if _bolt_mat == null:
-		_bolt_mat = StandardMaterial3D.new()
-		_bolt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_bolt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_bolt_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_bolt_mat.albedo_color = Color(0.85, 0.6, 1.0) * 4.0  # aether violet-white
-	var im := ImmediateMesh.new()
-	var mi := MeshInstance3D.new()
-	mi.mesh = im
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _bolt_mat)
-	for i in points.size() - 1:
-		var a := Vector2(points[i]) / SimWorld.UNIT
-		var b := Vector2(points[i + 1]) / SimWorld.UNIT
-		var pa := Vector3(a.x, 2.6 if i == 0 else HIT_HEIGHT, a.y)
-		if i == 0 and top != Vector3.ZERO:
-			pa = top  # from the crystal on top of the tower
-		var pb := Vector3(b.x, HIT_HEIGHT, b.y)
-		var prev := pa
-		for k in range(1, 7):  # a zig-zag in six steps
-			var t := k / 6.0
-			var p := pa.lerp(pb, t)
-			if k < 6:
-				p += Vector3(randf_range(-0.15, 0.15), randf_range(-0.12, 0.12), randf_range(-0.15, 0.15))
-			var side := (p - prev).cross(Vector3.UP).normalized() * 0.07 + Vector3(0, 0.06, 0)
-			for v in [prev - side, prev + side, p + side, prev - side, p + side, p - side]:
-				im.surface_add_vertex(v)
-			prev = p
-		_burst(pb, Color(0.8, 0.55, 1.0) * 5.0, 12, 2.0)
-	im.surface_end()
-	add_child(mi)
-	if top != Vector3.ZERO:
-		_burst(top, Color(0.85, 0.6, 1.0) * 6.0, 16, 1.5)  # the crystal flares as it fires
-	# The bolt flickers once and fades, rather than vanishing in a blink.
+var _fx_mats := {}  ## key -> material for the storm effects
+
+
+## An unshaded, additive glow in one colour (or plain alpha blending when add is false).
+func _fx_mat(col: Color, add := true) -> StandardMaterial3D:
+	var key := "%s:%s" % [col, add]
+	if not _fx_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if add:
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.disable_fog = true
+		m.albedo_color = col
+		_fx_mats[key] = m
+	return _fx_mats[key]
+
+
+## A short-lived light where something strikes.
+func _flash(at: Vector3, col: Color, energy: float, life: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = 3.0
+	l.shadow_enabled = false
+	l.position = at + Vector3(0, 0.4, 0)
+	add_child(l)
 	var tw := create_tween()
-	tw.tween_property(mi, "transparency", 0.6, 0.06)
-	tw.tween_property(mi, "transparency", 0.0, 0.05)
-	tw.tween_property(mi, "transparency", 1.0, 0.22)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_property(l, "light_energy", 0.0, life)
+	tw.tween_callback(l.queue_free)
+
+
+# --- Thunder Spire: forked lightning that bounces from monster to monster -------------------
+
+const THUNDER_CORE := Color(0.92, 0.97, 1.0)
+const THUNDER_GLOW := Color(0.35, 0.6, 1.0)
+
+
+## A jagged path from a to b by midpoint displacement: big kinks first, finer ones after.
+func _bolt_path(a: Vector3, b: Vector3, jag: float) -> PackedVector3Array:
+	var pts := PackedVector3Array([a, b])
+	var d := jag
+	for _it in 5:
+		var nxt := PackedVector3Array()
+		for i in pts.size() - 1:
+			nxt.append(pts[i])
+			var mid := (pts[i] + pts[i + 1]) * 0.5
+			mid += Vector3(randf_range(-d, d), randf_range(-d, d) * 0.6, randf_range(-d, d))
+			nxt.append(mid)
+		nxt.append(pts[pts.size() - 1])
+		pts = nxt
+		d *= 0.55
+	return pts
+
+
+## A flat ribbon through the points (the camera looks down on it), tapering at the end.
+func _ribbon(im: ImmediateMesh, pts: PackedVector3Array, width: float, taper := false) -> void:
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var w0 := width * (1.0 - float(i) / pts.size() if taper else 1.0)
+		var w1 := width * (1.0 - float(i + 1) / pts.size() if taper else 1.0)
+		var side := (b - a).cross(Vector3.UP).normalized()
+		if side == Vector3.ZERO:
+			side = Vector3.RIGHT
+		for v in [a - side * w0, a + side * w0, b + side * w1, a - side * w0, b + side * w1, b - side * w1]:
+			im.surface_add_vertex(v)
+
+
+## Fills one bolt: a wide blue glow, a white-hot core and a few forks branching off.
+func _fill_bolt(im: ImmediateMesh, a: Vector3, b: Vector3) -> void:
+	im.clear_surfaces()
+	var jag := clampf(a.distance_to(b) * 0.12, 0.12, 0.5)
+	var main := _bolt_path(a, b, jag)
+	var forks: Array[PackedVector3Array] = []
+	for _f in randi_range(2, 4):
+		var from := main[randi_range(4, main.size() - 6)]
+		var dir := (b - a).normalized().rotated(Vector3.UP, randf_range(-1.1, 1.1))
+		var to := from + dir * randf_range(0.35, 0.9) + Vector3(0, randf_range(-0.4, 0.05), 0)
+		forks.append(_bolt_path(from, to, jag * 0.5))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_GLOW * 2.0, 0.45)))
+	_ribbon(im, main, 0.2)
+	for fk in forks:
+		_ribbon(im, fk, 0.1, true)
+	im.surface_end()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_CORE * 3.0, 1.0)))
+	_ribbon(im, main, 0.045)
+	for fk in forks:
+		_ribbon(im, fk, 0.022, true)
+	im.surface_end()
+
+
+func _thunder(pts: Array[Vector3]) -> void:
+	if pts.size() < 2:
+		return
+	_burst(pts[0], THUNDER_GLOW * 6.0, 20, 1.8)  # the spire's crystal flares
+	_flash(pts[0], THUNDER_GLOW, 4.0, 0.25)
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var tw := create_tween()
+		tw.tween_interval(i * 0.07)  # it jumps from monster to monster, one after the other
+		tw.tween_callback(func() -> void:
+			var im := ImmediateMesh.new()
+			var mi := MeshInstance3D.new()
+			mi.mesh = im
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			_fill_bolt(im, a, b)
+			_burst(b, THUNDER_CORE * 6.0, 18, 2.6)
+			_burst(b, THUNDER_GLOW * 5.0, 10, 1.2)
+			_shockwave(Vector3(b.x, 0.03, b.z), THUNDER_GLOW, 0.7, 0.25)
+			_flash(b, THUNDER_GLOW, 6.0, 0.3)
+			# It crackles: the bolt re-forks twice while it flickers, then fades.
+			var ft := create_tween()
+			ft.tween_property(mi, "transparency", 0.7, 0.04)
+			ft.tween_callback(func() -> void: _fill_bolt(im, a, b))
+			ft.tween_property(mi, "transparency", 0.0, 0.03)
+			ft.tween_interval(0.05)
+			ft.tween_callback(func() -> void: _fill_bolt(im, a, b))
+			ft.tween_property(mi, "transparency", 0.5, 0.04)
+			ft.tween_property(mi, "transparency", 0.0, 0.03)
+			ft.tween_property(mi, "transparency", 1.0, 0.2)
+			ft.tween_callback(mi.queue_free))
+
+
+# --- Tempest: a straight pink beam, like a laser from an eye ---------------------------------
+
+const BEAM_PINK := Color(1.0, 0.28, 0.72)
+
+
+func _beam_segment(a: Vector3, b: Vector3, width: float) -> Node3D:
+	var root := Node3D.new()
+	var dir := b - a
+	var y := dir.normalized()
+	var x := y.cross(Vector3.UP).normalized()
+	if x == Vector3.ZERO:
+		x = Vector3.RIGHT
+	var z := x.cross(y)
+	root.transform = Transform3D(Basis(x, y, z), (a + b) * 0.5)
+	for layer in [[width, Color(BEAM_PINK, 0.35)], [width * 0.55, Color(BEAM_PINK * 2.0, 0.7)], [width * 0.22, Color(Color(1.0, 0.85, 0.95) * 3.0, 1.0)]]:
+		var cm := CylinderMesh.new()
+		cm.top_radius = layer[0]
+		cm.bottom_radius = layer[0]
+		cm.height = dir.length()
+		cm.radial_segments = 10
+		cm.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = _fx_mat(layer[1])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	add_child(root)
+	return root
+
+
+func _beam(pts: Array[Vector3]) -> void:
+	if pts.size() < 2:
+		return
+	_burst(pts[0], BEAM_PINK * 6.0, 18, 1.4)
+	_flash(pts[0], BEAM_PINK, 4.0, 0.35)
+	for i in pts.size() - 1:
+		var seg := _beam_segment(pts[i], pts[i + 1], 0.13 if i == 0 else 0.07)
+		var b := pts[i + 1]
+		_burst(b, BEAM_PINK * 5.0, 14, 2.0)
+		_shockwave(Vector3(b.x, 0.03, b.z), BEAM_PINK, 0.6, 0.3)
+		if i == 0:
+			_flash(b, BEAM_PINK, 5.0, 0.35)
+		# The beam holds for a moment, then narrows to a thread and is gone.
+		seg.scale = Vector3(0.3, 1.0, 0.3)
+		var tw := create_tween()
+		tw.tween_property(seg, "scale", Vector3(1.15, 1.0, 1.15), 0.05)
+		tw.tween_property(seg, "scale", Vector3(1.0, 1.0, 1.0), 0.12)
+		tw.tween_property(seg, "scale", Vector3(0.0, 1.0, 0.0), 0.2).set_ease(Tween.EASE_IN)
+		tw.tween_callback(seg.queue_free)
+
+
+# --- Storm Tower: a little tornado spins out and runs from monster to monster ----------------
+
+
+## A funnel: stacked rings, narrow at the ground and wide at the top, each a bit off-centre.
+func _make_tornado() -> Node3D:
+	var root := Node3D.new()
+	var spin := Node3D.new()
+	spin.name = "spin"
+	root.add_child(spin)
+	var layers := 7
+	for i in layers:
+		var t := i / float(layers - 1)
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.06 + t * 0.32
+		tm.outer_radius = tm.inner_radius + 0.05 + t * 0.05
+		tm.rings = 24
+		tm.ring_segments = 6
+		var mi := MeshInstance3D.new()
+		mi.mesh = tm
+		mi.material_override = _fx_mat(Color(0.86, 0.9, 0.97, 0.75 - t * 0.25), false)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(sin(t * 5.0) * 0.05, 0.08 + t * 1.0, cos(t * 5.0) * 0.05)
+		mi.scale = Vector3(1, 0.5, 1)
+		spin.add_child(mi)
+	var core := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.3
+	cm.bottom_radius = 0.04
+	cm.height = 1.1
+	cm.radial_segments = 10
+	core.mesh = cm
+	core.material_override = _fx_mat(Color(0.72, 0.8, 0.9, 0.38), false)
+	core.position.y = 0.6
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spin.add_child(core)
+	# Debris whirling round it: leaves and bits of grit.
+	for k in 6:
+		var bit := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.03, 0.05)
+		bit.mesh = bm
+		bit.material_override = _fx_mat(Color(0.45, 0.55, 0.3, 0.9) if k % 2 == 0 else Color(0.5, 0.42, 0.32, 0.9), false)
+		var a := TAU * k / 6.0
+		bit.position = Vector3(cos(a) * (0.2 + 0.05 * k), 0.2 + 0.13 * k, sin(a) * (0.2 + 0.05 * k))
+		spin.add_child(bit)
+	return root
+
+
+func _tornado(pts: Array[Vector3]) -> void:
+	if pts.size() < 2:
+		return
+	var tor := _make_tornado()
+	tor.position = Vector3(pts[0].x, 0.0, pts[0].z)
+	tor.scale = Vector3.ONE * 0.2
+	add_child(tor)
+	_burst(pts[0], Color(0.9, 0.95, 1.0) * 3.0, 16, 1.6)
+	var hop := 0.16
+	var total := hop * (pts.size() - 1) + 0.45
+	var spin := tor.get_node("spin") as Node3D
+	var st := create_tween()
+	st.tween_property(spin, "rotation:y", -TAU * total * 3.0, total)
+	var mv := create_tween()
+	mv.tween_property(tor, "scale", Vector3.ONE * 1.5, 0.12)
+	for i in range(1, pts.size()):
+		var g := Vector3(pts[i].x, 0.0, pts[i].z)
+		mv.tween_property(tor, "position", g, hop).set_trans(Tween.TRANS_SINE)
+		mv.tween_callback(func() -> void:
+			_burst(g + Vector3(0, 0.4, 0), Color(0.85, 0.9, 0.95) * 2.5, 14, 2.2)
+			_shockwave(Vector3(g.x, 0.03, g.z), Color(0.85, 0.92, 1.0), 0.6, 0.3))
+	mv.tween_property(tor, "scale", Vector3(0.0, 1.4, 0.0), 0.3).set_ease(Tween.EASE_IN)
+	mv.tween_callback(tor.queue_free)
 
 
 var _pulse_mesh: PlaneMesh
@@ -387,8 +629,8 @@ func _shockwave(at: Vector3, color: Color, radius: float, life: float) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.9
 	tm.outer_radius = 1.0
-	tm.rings = 6
-	tm.ring_segments = 40
+	tm.rings = 48  # round, not a hexagon
+	tm.ring_segments = 6
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

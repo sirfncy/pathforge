@@ -162,6 +162,22 @@ func _ready() -> void:
 		for b in world.buildings.values():
 			if b is SimSmelter or b is SimWorkshop:
 				print("big building at ", b.cell, " ", b)
+	for a in args:  # dev: --fx-test=storm|tempest|thunder fires that effect over and over
+		if str(a).begins_with("--fx-test="):
+			var kind := str(a).get_slice("=", 1)
+			var ft := Timer.new()
+			ft.wait_time = 0.25
+			ft.autostart = true
+			ft.timeout.connect(func() -> void:
+				var c := Vector3(20, 0, 15)
+				var pts: Array[Vector3] = [c + Vector3(0, 2.6, 0), c + Vector3(2.5, 0.55, 1.0), c + Vector3(3.5, 0.55, 3.0), c + Vector3(1.5, 0.55, 4.0)]
+				if kind == "storm":
+					_combat_view._tornado(pts)
+				elif kind == "tempest":
+					_combat_view._beam(pts)
+				else:
+					_combat_view._thunder(pts))
+			add_child(ft)
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
@@ -303,6 +319,7 @@ func _connect_hud() -> void:
 			return
 		world.queue_command({"type": "upgrade", "cell": cell, "to": to})
 		_hud.show_toast("Upgraded to %s" % SimTowerTypes.TYPES[to].name, false)
+		_select(null)  # the panel closes once the upgrade is chosen
 		_audio.play("build"))
 	_hud.begin_pressed.connect(func():
 		_paused = false

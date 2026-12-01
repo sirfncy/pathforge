@@ -52,7 +52,7 @@ var waves_cleared: int = 0
 var ground_items := {}
 ## Tower items the player holds (picked up, taken from towers or the Item Forger).
 var inventory: Array[String] = []
-const INVENTORY_SIZE := 8
+const INVENTORY_SIZE := 10
 ## Cells of pipes and pumps that carry water (see _recompute_water).
 var water := {}
 ## Tick when the first wave starts, or -1 while still in the calm build phase.
@@ -1463,7 +1463,7 @@ func _zap(origin: Vector2i, first: SimMonster, n: int, dmg: int, source_id: int)
 		points.append(m.pos)
 		_damage(m, dmg, source_id)
 		m = _nearest_monster(m.pos, SimItems.CHAIN_RANGE, hit)
-	events.append({"type": "zap", "pos": origin, "points": points})
+	events.append({"type": "zap", "pos": origin, "points": points, "id": source_id})
 
 
 ## A deterministic dice roll 0..99 for a tower's shot (the same on every machine).

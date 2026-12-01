@@ -40,6 +40,10 @@ func _draw() -> void:
 			"aim_strongest": _heart(o, s, c, w_add)
 			"drop": _drop(o, s, Color(0.45, 0.78, 1.0) if pass_i == 1 else c, w_add)
 			"aim_nearest": _crosshair(o, s, c, w_add)
+			"take": _take(o, s, c, w_add)
+			"stat_damage": _sword(o, s, c, w_add)
+			"stat_speed": _bolt(o, s, c, w_add)
+			"stat_range": _rings(o, s, c, w_add)
 			"aim_first": _chevrons(o, s, c, w_add)
 
 
@@ -180,6 +184,38 @@ func _heart(o: Vector2, s: float, c: Color, w: float) -> void:
 	if w > 0.0:
 		draw_polyline(pts, c, w + 1.0, true)
 	draw_colored_polygon(pts, c)
+
+
+## Take an item: an arrow lifting it up out of a tray.
+func _take(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_polyline(PackedVector2Array([_p(o, s, 0.18, 0.6), _p(o, s, 0.18, 0.84), _p(o, s, 0.82, 0.84), _p(o, s, 0.82, 0.6)]), c, s * 0.09 + w, true)
+	draw_line(_p(o, s, 0.5, 0.66), _p(o, s, 0.5, 0.2), c, s * 0.1 + w, true)
+	draw_polyline(PackedVector2Array([_p(o, s, 0.3, 0.38), _p(o, s, 0.5, 0.16), _p(o, s, 0.7, 0.38)]), c, s * 0.1 + w, true)
+
+
+## Damage: a sword, point up.
+func _sword(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_colored_polygon(PackedVector2Array([_p(o, s, 0.5, 0.06), _p(o, s, 0.59, 0.18), _p(o, s, 0.57, 0.64),
+		_p(o, s, 0.43, 0.64), _p(o, s, 0.41, 0.18)]), c)
+	draw_line(_p(o, s, 0.24, 0.66), _p(o, s, 0.76, 0.66), c, s * 0.1 + w, true)
+	draw_line(_p(o, s, 0.5, 0.66), _p(o, s, 0.5, 0.86), c, s * 0.1 + w, true)
+	draw_circle(_p(o, s, 0.5, 0.91), s * 0.06 + w / 2.0, c)
+
+
+## Attack speed: a lightning bolt.
+func _bolt(o: Vector2, s: float, c: Color, w: float) -> void:
+	var pts := PackedVector2Array([_p(o, s, 0.6, 0.04), _p(o, s, 0.2, 0.56), _p(o, s, 0.47, 0.56),
+		_p(o, s, 0.38, 0.96), _p(o, s, 0.8, 0.4), _p(o, s, 0.53, 0.4)])
+	if w > 0.0:
+		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
+
+
+## Range: rings spreading from a dot.
+func _rings(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_circle(_p(o, s, 0.5, 0.5), s * 0.1 + w / 2.0, c)
+	draw_arc(_p(o, s, 0.5, 0.5), s * 0.25, 0.0, TAU, 28, c, s * 0.07 + w, true)
+	draw_arc(_p(o, s, 0.5, 0.5), s * 0.41, 0.0, TAU, 36, c, s * 0.06 + w, true)
 
 
 ## Nearest: a crosshair.

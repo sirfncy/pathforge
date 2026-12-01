@@ -66,6 +66,10 @@ static func make_charm(item: String) -> Node3D:
 				root.add_child(mote)
 		"haste":  # a winged gem
 			root.add_child(_mesh(_gem(0.12, 0.34), mat))
+			for yy in [0.19, -0.19]:
+				var cap := _mesh(_sphere(0.03, 8), gold)
+				cap.position.y = yy
+				root.add_child(cap)
 			for side in [-1, 1]:
 				for k in 3:
 					var feather := BoxMesh.new()
@@ -83,25 +87,30 @@ static func make_charm(item: String) -> Node3D:
 			d.position.y = -0.16
 			root.add_child(d)
 			for i in 3:
-				var f := _mesh(_cone(0.07, 0.4), mat)
+				var f := _mesh(_cone(0.07, 0.4), white)  # ivory fangs ...
 				f.position = Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.13 + Vector3(0, 0.05, 0)
 				f.rotation = Vector3(sin(i * TAU / 3.0), 0, -cos(i * TAU / 3.0)) * 0.3
 				root.add_child(f)
-		"power":  # a heart: two lobes and a point, with a golden band
-			for side in [-1, 1]:
-				var lobe := _mesh(_sphere(0.15, 14), mat)
-				lobe.position = Vector3(side * 0.11, 0.08, 0)
-				root.add_child(lobe)
-			var tip := _mesh(_cone(0.22, 0.32), mat)
-			tip.rotation.z = PI
-			tip.position.y = -0.1
-			tip.scale = Vector3(1.0, 1.0, 0.65)
-			root.add_child(tip)
-			var band := _mesh(_torus(0.2, 0.025), gold)
-			band.rotation.x = PI / 2.0
-			band.position.y = 0.0
-			band.scale = Vector3(1.2, 1, 0.7)
-			root.add_child(band)
+				var tip := _mesh(_cone(0.035, 0.14), mat)  # ... dipped in glowing venom
+				tip.transform = f.transform.translated_local(Vector3(0, 0.12, 0))
+				root.add_child(tip)
+			var mgem := _mesh(_gem(0.07, 0.12), mat)
+			mgem.position.y = -0.11
+			root.add_child(mgem)
+		"power":  # a real heart shape, cut like a jewel, in a golden frame with a little crown
+			var heart := _heart_poly(0.21)
+			root.add_child(_mesh(_extrude(heart, 0.13), _two_sided(mat)))
+			var rim := _mesh(_extrude(heart, 0.07), _two_sided(gold))
+			rim.scale = Vector3(1.16, 1.16, 1.0)
+			rim.position = Vector3(0, -0.01, -0.02)
+			root.add_child(rim)
+			var shine := _mesh(_sphere(0.04, 8), white)
+			shine.position = Vector3(-0.09, 0.1, 0.07)
+			root.add_child(shine)
+			for k in 3:  # a tiny golden crown over the notch
+				var pt := _mesh(_cone(0.025, 0.08), gold)
+				pt.position = Vector3((k - 1) * 0.045, 0.2 + (0.015 if k == 1 else 0.0), 0)
+				root.add_child(pt)
 		"range":  # an eye: white ball, golden iris, black pupil, in a golden almond frame
 			var ball := _mesh(_sphere(0.19, 16), white)
 			ball.scale = Vector3(1.3, 0.85, 0.85)
@@ -134,6 +143,9 @@ static func make_charm(item: String) -> Node3D:
 				var grip := _mesh(_sphere(0.035, 6), gold)
 				grip.position.y = -0.26
 				dag.add_child(grip)
+				var pg := _mesh(_gem(0.03, 0.06), mat)
+				pg.position.y = -0.31
+				dag.add_child(pg)
 				dag.rotation.z = 0.55 if i == 0 else -0.55
 				root.add_child(dag)
 		"bounce":  # a glowing ball with a tilted golden ring, like a little planet
@@ -141,22 +153,78 @@ static func make_charm(item: String) -> Node3D:
 			var ring := _mesh(_torus(0.26, 0.022), gold)
 			ring.rotation = Vector3(PI / 2.0 - 0.45, 0, 0.3)
 			root.add_child(ring)
-		"storm":  # a jagged lightning crystal with sparks around it
-			for k in 3:
-				var shard := _mesh(_gem(0.09 - k * 0.015, 0.3), mat)
-				shard.position = Vector3((k % 2) * 0.07 - 0.035, 0.12 - k * 0.14, 0)
-				shard.rotation.z = 0.45 if k % 2 == 0 else -0.45
-				root.add_child(shard)
-			for i in 4:
-				var spark := BoxMesh.new()
-				spark.size = Vector3(0.025, 0.14, 0.025)
-				var sp := _mesh(spark, mat)
-				sp.position = Vector3(cos(i * TAU / 4.0), 0.05, sin(i * TAU / 4.0)) * 0.28
-				sp.rotation.z = 0.6 if i % 2 == 0 else -0.6
-				root.add_child(sp)
+			var ring2 := _mesh(_torus(0.31, 0.01), gold)
+			ring2.rotation = ring.rotation
+			root.add_child(ring2)
+			var moon := _mesh(_sphere(0.045, 8), white)
+			moon.position = Vector3(0.3, 0.12, 0.1)
+			root.add_child(moon)
+		"storm":  # a lightning-bolt blade with a gold hilt, little sparks orbiting it
+			var bolt := PackedVector2Array([Vector2(0.06, 0.3), Vector2(-0.12, 0.0), Vector2(0.0, 0.0),
+				Vector2(-0.07, -0.28), Vector2(0.13, 0.06), Vector2(0.01, 0.06), Vector2(0.11, 0.3)])
+			root.add_child(_mesh(_extrude(bolt, 0.07), _two_sided(mat)))
+			var guard := BoxMesh.new()
+			guard.size = Vector3(0.2, 0.035, 0.08)
+			var gm := _mesh(guard, gold)
+			gm.position.y = -0.3
+			root.add_child(gm)
+			var grip := CylinderMesh.new()
+			grip.top_radius = 0.025
+			grip.bottom_radius = 0.025
+			grip.height = 0.1
+			var gp := _mesh(grip, dark)
+			gp.position.y = -0.37
+			root.add_child(gp)
+			var pommel := _mesh(_sphere(0.035, 8), gold)
+			pommel.position.y = -0.43
+			root.add_child(pommel)
+			for i in 3:
+				var spark := _mesh(_gem(0.025, 0.09), mat)
+				spark.position = Vector3(cos(i * TAU / 3.0), 0.0, sin(i * TAU / 3.0)) * 0.24
+				root.add_child(spark)
 		_:
 			root.add_child(_mesh(_gem(0.15, 0.4), mat))
 	return root
+
+
+## A heart outline, size = half its width.
+static func _heart_poly(size: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 40:
+		var t := TAU * i / 40.0
+		var x := 16.0 * pow(sin(t), 3)
+		var y := 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
+		pts.append(Vector2(x, y + 2.0) / 16.0 * size)
+	return pts
+
+
+## A flat shape given some thickness: front and back faces and the sides between them.
+static func _extrude(poly: PackedVector2Array, depth: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hz := depth / 2.0
+	var tris := Geometry2D.triangulate_polygon(poly)
+	for i in range(0, tris.size(), 3):
+		for z in [hz, -hz]:
+			for k in 3:
+				var q := poly[tris[i + k]]
+				st.add_vertex(Vector3(q.x, q.y, z))
+	var n := poly.size()
+	for i in n:
+		var a := poly[i]
+		var b := poly[(i + 1) % n]
+		for v in [Vector3(a.x, a.y, hz), Vector3(b.x, b.y, hz), Vector3(b.x, b.y, -hz),
+				Vector3(a.x, a.y, hz), Vector3(b.x, b.y, -hz), Vector3(a.x, a.y, -hz)]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## The same material, drawn from both sides (extruded shapes need no winding care then).
+static func _two_sided(m: StandardMaterial3D) -> StandardMaterial3D:
+	var d := m.duplicate() as StandardMaterial3D
+	d.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return d
 
 
 static func _torus(r: float, thick: float) -> TorusMesh:
@@ -243,7 +311,7 @@ func _process(delta: float) -> void:
 			root.add_child(charm)
 			if k.begins_with("t:"):
 				root.add_child(_ring(color_of(item)))  # the tower's foot glows in the item's colour
-				charm.scale = Vector3.ONE * 2.4
+				charm.scale = Vector3.ONE * 1.45
 			else:
 				charm.scale = Vector3.ONE * 1.3
 			root.position = Vector3(c.x + 0.5, 0, c.y + 0.5)
@@ -255,5 +323,3 @@ func _process(delta: float) -> void:
 		var bob := absf(sin(_time * 3.0 + phase)) * 0.35 if item == "bounce" else sin(_time * 2.0 + phase) * 0.08
 		ch.position.y = want[k][2] + bob
 		ch.rotation.y = _time * (4.0 if item == "haste" else 1.2) + phase
-		if item == "storm":  # electric flicker
-			ch.visible = fmod(_time * 13.0 + phase, 1.0) > 0.12
