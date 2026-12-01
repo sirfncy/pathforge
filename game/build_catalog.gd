@@ -21,7 +21,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "miner", "name": "Miner", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a stone, mineral or iron node. Extracts it and feeds belts and buildings on every side."},
 	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
-		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
+		"desc": "Turns wood into arrows or stone into boulders."},
 	{"id": "armory", "name": "Ammo Factory Plus", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders (2.5× damage). From Tier 4, aether makes aether ammo (4.5× damage)."},
 	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,

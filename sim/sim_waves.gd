@@ -20,7 +20,7 @@ static func default_waves() -> Array[Dictionary]:
 	# 30 waves. Every 10th is a boss: one huge monster; letting it through costs 5 lives.
 	return [
 		{"name": "Crawler", "hp": 160, "speed": 42, "count": 12, "interval": 26},
-		{"name": "Runner", "hp": 170, "speed": 72, "count": 18, "interval": 17},
+		{"name": "Runner", "hp": 140, "speed": 68, "count": 14, "interval": 17},
 		{"name": "Shell", "hp": 320, "speed": 44, "count": 10, "interval": 50},
 		{"name": "Swarm", "hp": 180, "speed": 85, "count": 20, "interval": 13},
 		{"name": "Beast", "hp": 650, "speed": 40, "count": 6, "interval": 70},

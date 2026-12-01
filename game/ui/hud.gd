@@ -996,7 +996,6 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	gap.custom_minimum_size.y = 8
 	_info_box.add_child(gap)
 	if f.recipe == "":
-		_info_box.add_child(_small("Choose a recipe – until then the factory takes nothing.", Color(1.0, 0.75, 0.3)))
 		return
 
 	# Satisfactory-style: an input card and an output card with rates per minute, and in the
@@ -2588,7 +2587,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 		if _end_tiles.get_child_count() == 0:
 			var secs := _world.tick / SimWorld.TICK_RATE
 			for st in [["%d/%d" % [waves_done, _world.waves.size()], "WAVES"], [str(_world.killed), "SLAIN"],
-					[str(_world.lives), "LIVES LEFT"], ["%d:%02d" % [secs / 60, secs % 60], "TIME"], [str(_world.towers.size()), "TOWERS"]]:
+					[str(_world.lives), "LIVES LEFT"] if _world.result != SimWorld.Result.LOST else [], ["%d:%02d" % [secs / 60, secs % 60], "TIME"], [str(_world.towers.size()), "TOWERS"]]:
+				if st.is_empty():
+					continue  # no "lives left" on a defeat
 				var tile := PanelContainer.new()
 				var tb := UiTheme.panel_box(Color(0, 0, 0, 0.45), Color(UiTheme.BRONZE, 0.6), 1)
 				tb.set_content_margin_all(10)

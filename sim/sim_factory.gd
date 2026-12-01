@@ -3,8 +3,8 @@ extends SimBuilding
 ## Factory with a recipe (see SimRecipes). One input port at the back, one output port at
 ## the front (opposite sides). Stores raw materials, produces and passes the product on.
 
-const INPUT_MAX := 100   ## per item type
-const OUTPUT_MAX := 30
+const INPUT_MAX := 20    ## raw materials stored per kind
+const OUTPUT_MAX := 5   ## finished ammo waiting to leave
 
 var recipe: String = ""  ## "" = none chosen yet: the factory takes nothing and does nothing
 var inputs := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0}  ## stock per raw material

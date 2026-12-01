@@ -844,7 +844,7 @@ func sync() -> void:
 			if b is SimFactory:
 				key += ":%s:%d" % [b.recipe, b.dir]  # recipe colour and output side
 			if b is SimSplitter:
-				key += ":%d" % splitter_mask(b)  # redraw when belts are connected
+				key += ":%d:%d" % [splitter_mask(b), int(_splitter_wooden(b))]  # redraw when belts are connected
 			if b is SimTownHall:
 				key += ":%d" % _world.tier  # the hall grows with its tier
 			if b is SimPipe:
@@ -1438,10 +1438,13 @@ func _store_mask(sh: SimStorehouse) -> int:
 ## wood, stones, a crystal cluster for minerals, rusty ore, and stacks of bars and steel.
 func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 	var root := Node3D.new()
-	# An open, roofless timber bin, so what it holds is in plain view from above.
+	# A timber shed under a slate roof, so full that its goods spill out on every side.
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
-	frame.scale = Vector3(0.98, 0.45, 0.98)
+	frame.scale = Vector3(0.9, 1.1, 0.9)
+	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
+	roof.scale = Vector3(0.82, 0.35, 0.82)
 	Models.naturalize(frame, Models.WOOD, 0.15)
+	Models.naturalize(roof, Models.SLATE)
 	var floor_box := MeshInstance3D.new()
 	var fbm := BoxMesh.new()
 	fbm.size = Vector3(0.9, 0.04, 0.9)
@@ -1457,9 +1460,9 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 		if mask & (1 << i):
 			kinds.append(SimStorehouse.ACCEPTS[i])
 	var I := SimBuilding.Item
-	var w := 0.78 / maxf(kinds.size(), 1)
+	var w := 1.1 / maxf(kinds.size(), 1)
 	for k in kinds.size():
-		var x0 := -0.39 + w * (k + 0.5)
+		var x0 := -0.55 + w * (k + 0.5)
 		var pile := Node3D.new()
 		pile.position.x = x0
 		root.add_child(pile)
@@ -1468,20 +1471,20 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 			I.WOOD:
 				for r in 3:
 					var lg := Models.stack(pile, "nature/log_stack", 0.0, 0.58)
-					lg.position.z = -0.27 + r * 0.27
+					lg.position.z = -0.46 + r * 0.46
 					lg.scale.x = minf(0.58, w * 0.9)
 			I.STONE, I.IRON:
 				for r in 4:
 					for c in cols:
 						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.42)
-						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.3 + r * 0.2)
+						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.5 + r * 0.33)
 						st.rotation.y = (r * 3 + c) * 1.1
 						Models.tint(st, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.66, 0.66, 0.63))
 			I.MINERAL:
 				for r in 3:
 					var cr := MeshInstance3D.new()
 					cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.32, 1.8)
-					cr.position = Vector3(0, 0, -0.26 + r * 0.26)
+					cr.position = Vector3(0, 0, -0.46 + r * 0.46)
 					pile.add_child(cr)
 			I.IRON_BAR, I.STEEL:
 				var col := ItemView.IRON_BAR if kinds[k] == I.IRON_BAR else ItemView.STEEL
@@ -1491,7 +1494,7 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 						for c in cols:
 							var bar := MeshInstance3D.new()
 							bar.mesh = bar_mesh
-							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.16, 0.05 + lay * 0.1, -0.3 + r * 0.2)
+							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.16, 0.05 + lay * 0.1, -0.48 + r * 0.32)
 							pile.add_child(bar)
 	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
 	_port_arrow(root, Vector2(1, 0), false)
@@ -1732,6 +1735,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		_splitter_box.size = Vector3(0.9, 0.34, 0.9)
 		_splitter_box.material = _mat(Color(0.46, 0.3, 0.17), 0.0)
 	# Preview: input at the back (local -X), outputs front, left and right.
+	var wooden := _splitter_wooden(sp)
 	var mask := splitter_mask(sp) if sp != null else (1 | (1 << 2) | (2 << 4) | (1 << 6))
 	for d in 4:
 		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input, 3 = output the player shut
@@ -1769,7 +1773,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		# Half a belt from the centre to that edge, running outward for outputs, inward for inputs.
 		var flow := d if kind == 1 else (d + 2) % 4
 		var stub := MeshInstance3D.new()
-		stub.mesh = _railless_belt()
+		stub.mesh = _railless_belt(wooden)
 		if sp != null:
 			_moving_belts[stub] = sp
 		var off := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y) * 0.25
@@ -1787,7 +1791,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	var tm := BoxMesh.new()
 	tm.size = Vector3(0.56, 0.2, 0.56)
 	tunnel.mesh = tm
-	tunnel.material_override = _hole()
+	tunnel.material_override = _mat(Color(0.3, 0.2, 0.11), 0.0) if wooden else _hole()
 	tunnel.position.y = 0.22
 	inner.add_child(tunnel)
 	var box := MeshInstance3D.new()
@@ -1879,11 +1883,30 @@ var _belt_no_rails: ArrayMesh
 
 ## The straight belt without its side rails, so splitter stubs flow seamlessly into the
 ## belts next to them.
-func _railless_belt() -> ArrayMesh:
+func _railless_belt(wood := false) -> ArrayMesh:
+	if wood:
+		if _wood_belt_no_rails == null:
+			_wood_belt_no_rails = (_wood_belt_meshes[BeltShapes.STRAIGHT] as ArrayMesh).duplicate() as ArrayMesh
+			_wood_belt_no_rails.surface_remove(2)
+		return _wood_belt_no_rails
 	if _belt_no_rails == null:
 		_belt_no_rails = (_belt_meshes[BeltShapes.STRAIGHT] as ArrayMesh).duplicate() as ArrayMesh
 		_belt_no_rails.surface_remove(2)  # surface 2 = the rails
 	return _belt_no_rails
+
+
+var _wood_belt_no_rails: ArrayMesh
+
+
+## Is a splitter joined to wooden (Mk1) belts? Then its floor and belt stubs are wooden too.
+func _splitter_wooden(sp: SimSplitter) -> bool:
+	if sp == null:
+		return true
+	for d in 4:
+		var n := _world.building_at(sp.cell + SimBuilding.DIRS[d])
+		if n is SimBelt:
+			return n.tier == 1
+	return true
 
 
 var _splitter_box: BoxMesh
@@ -1942,7 +1965,7 @@ func _make_harvester() -> Node3D:
 	var mm := BoxMesh.new()
 	mm.size = Vector3(0.2, 0.03, 0.12)
 	moss.mesh = mm
-	moss.material_override = _mat(Color(0.3, 0.45, 0.16), 0.0)
+	moss.material_override = _mat(Color(0.33, 0.22, 0.13), 0.0)  # a patched, darker board
 	moss.position = Vector3(0.22, 0.03, -0.05)
 	roof.add_child(moss)
 	var lamp := MeshInstance3D.new()
@@ -2346,7 +2369,7 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 		lintel.position = Vector3(x + end * 0.02, 0.42, 0)
 		root.add_child(lintel)
 		var stub := MeshInstance3D.new()  # a bit of belt running into the hole
-		stub.mesh = _railless_belt()
+		stub.mesh = _railless_belt(true)
 		stub.transform = Transform3D(Basis.from_scale(Vector3(0.3, 1, 1)), Vector3(x + end * 0.12, 0, 0))
 		root.add_child(stub)
 	# The forge: glowing doors on the second row, in the recipe's colour.
