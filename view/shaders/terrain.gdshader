@@ -41,11 +41,11 @@ void fragment() {
 	float fine = fbm(p * 5.0 + 31.0);
 
 	// Grass: two green tones, dry patches and a fine "brush texture".
-	vec3 grass_dark = vec3(0.1, 0.2, 0.06);
-	vec3 grass_light = vec3(0.2, 0.34, 0.1);
-	vec3 grass_dry = vec3(0.33, 0.31, 0.14);
+	vec3 grass_dark = vec3(0.11, 0.25, 0.05);
+	vec3 grass_light = vec3(0.22, 0.42, 0.09);
+	vec3 grass_dry = vec3(0.3, 0.38, 0.11);
 	vec3 col = mix(grass_dark, grass_light, smoothstep(0.3, 0.7, big));
-	col = mix(col, grass_dry, smoothstep(0.5, 0.75, mid) * 0.75);
+	col = mix(col, grass_dry, smoothstep(0.5, 0.75, mid) * 0.4);
 	col *= 0.82 + 0.36 * fine;
 
 	vec2 uv = p / map_size;
@@ -55,7 +55,7 @@ void fragment() {
 
 	// Dirt path with a frayed edge.
 	// A clear, light sandy road with a darker trodden rim, so the monsters' way stands out.
-	vec3 dirt = mix(vec3(0.5, 0.37, 0.24), vec3(0.62, 0.48, 0.32), fine);
+	vec3 dirt = mix(vec3(0.62, 0.5, 0.3), vec3(0.74, 0.62, 0.38), fine);
 	float road = m.r + ragged * 0.6;
 	col = mix(col, col * 0.55, smoothstep(0.28, 0.38, road) * (1.0 - smoothstep(0.42, 0.5, road)));
 	col = mix(col, dirt, smoothstep(0.4, 0.5, road));

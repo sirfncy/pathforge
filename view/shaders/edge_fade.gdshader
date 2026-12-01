@@ -18,6 +18,6 @@ void fragment() {
 	vec2 outside = max(max(-p, p - map_size), vec2(0.0));
 	float d = length(outside);
 	float a = smoothstep(fade_start, fade_end, d);
-	ALBEDO = vec3(0.0);
+	ALBEDO = vec3(0.16, 0.14, 0.22);  // a deep violet dusk around the island
 	ALPHA = a * a * (3.0 - 2.0 * a);
 }
