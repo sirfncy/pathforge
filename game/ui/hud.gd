@@ -678,34 +678,61 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_info_box.add_child(_small("Full of water – buildings next to it work 50 % faster." if wet
 			else "Dry – join it to a Water Pump standing next to water.", UiTheme.GOOD if wet else Color(1.0, 0.75, 0.3)))
 	elif b is SimSplitter:
-		var sl := _small("")
-		_info_box.add_child(sl)
-		# Outputs: each one can be shut, so items only leave by the open ones.
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.add_child(_small("Outputs:", UiTheme.TEXT_DIM))
+		# A little map of the splitter: items come in at the bottom; the three outputs sit
+		# around it. Click one to shut it (red cross) or open it again (blue arrow).
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
 		var toggles := {}
-		for which in ["left", "front", "right"]:
-			var tb := Button.new()
-			tb.toggle_mode = true
-			tb.focus_mode = Control.FOCUS_NONE
-			tb.custom_minimum_size = Vector2(92, 34)
-			tb.tooltip_text = "Click to open or shut this output."
-			tb.pressed.connect(func(): _world.queue_command({"type": "splitter_toggle", "cell": cell, "side": which}))
-			row.add_child(tb)
-			toggles[which] = tb
-		_info_box.add_child(row)
+		var layout := ["", "front", "", "left", "core", "right", "", "in", ""]
+		for slot in layout:
+			match slot:
+				"":
+					var sp_gap := Control.new()
+					sp_gap.custom_minimum_size = Vector2(54, 54)
+					grid.add_child(sp_gap)
+				"core":
+					var core := _icon_rect("splitter", 54)
+					grid.add_child(core)
+				"in":
+					var inl := _small("▲", PORT_IN)
+					inl.custom_minimum_size = Vector2(54, 54)
+					inl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					inl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+					inl.add_theme_font_size_override("font_size", 26)
+					grid.add_child(inl)
+				_:
+					var tb := Button.new()
+					tb.custom_minimum_size = Vector2(54, 54)
+					tb.focus_mode = Control.FOCUS_NONE
+					tb.add_theme_font_size_override("font_size", 28)
+					tb.tooltip_text = "%s output – click to open or shut" % slot.capitalize()
+					var which: String = slot
+					tb.pressed.connect(func(): _world.queue_command({"type": "splitter_toggle", "cell": cell, "side": which}))
+					grid.add_child(tb)
+					toggles[slot] = tb
+		var holder := CenterContainer.new()
+		holder.add_child(grid)
+		_info_box.add_child(holder)
+		var glyph := {"front": "▲", "left": "◀", "right": "▶"}
+		var open_box := UiTheme.game_button_styles(Color(0.12, 0.3, 0.42))
+		var shut_box := UiTheme.game_button_styles(Color(0.32, 0.08, 0.07))
 		_info_refresh = func(_h: String) -> void:
 			var sp := _world.buildings.get(cell) as SimSplitter
 			if sp != null:
 				for which in toggles:
 					var open := not sp.is_closed(SimSplitter.side_of(sp.dir, which))
 					var tb: Button = toggles[which]
-					tb.set_pressed_no_signal(open)
-					tb.text = "%s %s" % [which.capitalize(), "ON" if open else "OFF"]
-					tb.modulate = Color.WHITE if open else Color(1, 1, 1, 0.55)
-				sl.text = "Next out: %s · Holding: %s" % [["east", "south", "west", "north"][sp.next_out],
-					BuildCatalog.ITEM_NAMES.get(sp.item, "nothing") if sp.item != SimBuilding.Item.NONE else "nothing"]
+					if tb.get_meta("open", null) == open:
+						continue
+					tb.set_meta("open", open)
+					tb.text = glyph[which] if open else "✕"
+					tb.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0) if open else Color(1.0, 0.4, 0.35))
+					tb.add_theme_color_override("font_hover_color", Color.WHITE)
+					var styles: Dictionary = open_box if open else shut_box
+					for st in styles:
+						tb.add_theme_stylebox_override(st, styles[st])
 	elif b is SimBelt:
 		# Throughput and how often the belt stands still (smoothed over the last ~10 s).
 		var l := _small("", UiTheme.TEXT)
@@ -1090,7 +1117,7 @@ func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
 	stored.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(stored)
 	return {"root": col, "fill": func(n: int) -> void:
-		stored.text = "Stored %d / %d" % [n, cap]}
+		stored.text = "" if cap <= 1 else "Stored %d / %d" % [n, cap]}  # towers store nothing
 
 
 ## A card with its caption as a tab along the bottom (INPUT / OUTPUT).
@@ -1611,6 +1638,10 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 	row.add_theme_constant_override("separation", 16)
 	var labels := {}
 	for item in SimStorehouse.ACCEPTS:
+		var need := 3 if item in [SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL] \
+			else (2 if item == SimBuilding.Item.MINERAL else 1)
+		if _world.tier < need:
+			continue  # only goods the player can get yet
 		var chip := HBoxContainer.new()
 		chip.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 30))
 		var l := _small("", UiTheme.TEXT)
@@ -1619,8 +1650,18 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 		labels[item] = l
 		row.add_child(chip)
 	_info_box.add_child(row)
-	var fill := _small("")
-	_info_box.add_child(fill)
+	var fill_bar := ProgressBar.new()
+	fill_bar.show_percentage = false
+	fill_bar.custom_minimum_size = Vector2(260, 22)
+	fill_bar.max_value = SimStorehouse.CAPACITY
+	var fill := _small("", UiTheme.TEXT)
+	fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fill.add_theme_constant_override("outline_size", 4)
+	fill.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	fill_bar.add_child(fill)
+	_info_box.add_child(fill_bar)
 	_info_refresh = func(_h: String) -> void:
 		var s2 := _world.buildings.get(cell) as SimStorehouse
 		if s2 == null:
@@ -1630,7 +1671,8 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 			var n: int = s2.stored.get(item, 0)
 			total += n
 			(labels[item] as Label).text = str(n)
-		fill.text = "Filled %d / %d" % [total, SimStorehouse.CAPACITY]
+		fill_bar.value = total
+		fill.text = "%d / %d" % [total, SimStorehouse.CAPACITY]
 
 
 func _fill_miner(m: SimMiner) -> void:

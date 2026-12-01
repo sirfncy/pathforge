@@ -508,9 +508,10 @@ func _add_fog(g: SimGrid) -> void:
 	_fog_img = Image.create(g.width, g.height, false, Image.FORMAT_L8)
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(g.width, g.height)
+	plane.size = Vector2(g.width + MARGIN * 2, g.height + MARGIN * 2)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://view/shaders/fog_of_war.gdshader")
+	mat.set_shader_parameter("margin", float(MARGIN))
 	mat.set_shader_parameter("reveal", _fog_tex)
 	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
 	mat.render_priority = 1
@@ -848,6 +849,8 @@ func sync() -> void:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
 				key += ":%d:%d:%d:%d" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1), b.tier]
+			if b is SimStorehouse:
+				key += ":%d" % _store_mask(b)  # redraw when a kind of goods comes or goes
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
@@ -1316,7 +1319,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				return Node3D.new()
 			return _make_smelter()
 		SimGrid.Cell.STOREHOUSE:
-			return _make_storehouse()
+			return _make_storehouse(b as SimStorehouse)
 		SimGrid.Cell.SPLITTER:
 			return _make_splitter(b as SimSplitter)
 		SimGrid.Cell.ARMORY:
@@ -1416,7 +1419,18 @@ func _batch_rock(batch: StaticBatch, c: Vector2i) -> void:
 
 
 ## Storehouse: a timber shed with stacked logs and stone.
-func _make_storehouse() -> Node3D:
+## Bit per kind of goods (SimStorehouse.ACCEPTS order) that the storehouse holds.
+func _store_mask(sh: SimStorehouse) -> int:
+	var m := 0
+	for i in SimStorehouse.ACCEPTS.size():
+		if sh.stock(SimStorehouse.ACCEPTS[i]) > 0:
+			m |= 1 << i
+	return m
+
+
+## Storehouse: an open timber shed. It shows what it holds: a pile of logs once there is
+## wood, stones, a crystal cluster for minerals, rusty ore, and stacks of bars and steel.
+func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 	var root := Node3D.new()
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
 	frame.scale = Vector3(0.95, 1.1, 0.95)
@@ -1424,11 +1438,37 @@ func _make_storehouse() -> Node3D:
 	roof.scale = Vector3(0.95, 0.35, 0.95)
 	Models.naturalize(frame, Models.WOOD, 0.15)
 	Models.naturalize(roof, Models.SLATE)
-	var logs := Models.stack(root, "nature/log_stackLarge", 0.0, 0.7)
-	logs.position += Vector3(0.15, 0, 0.3)
-	var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
-	stones.position += Vector3(-0.25, 0, -0.3)
-	Models.tint(stones, Color(0.62, 0.62, 0.6))
+	var mask := _store_mask(sh) if sh != null else 0b11  # the icon shows wood and stone
+	var I := SimBuilding.Item
+	var spots := [Vector3(0.2, 0, 0.25), Vector3(-0.22, 0, -0.25), Vector3(-0.22, 0, 0.25), Vector3(0.2, 0, -0.25), Vector3(0, 0, 0), Vector3(0.05, 0, -0.05)]
+	for i in SimStorehouse.ACCEPTS.size():
+		if not (mask & (1 << i)):
+			continue
+		var at: Vector3 = spots[i]
+		match SimStorehouse.ACCEPTS[i]:
+			I.WOOD:
+				var logs := Models.stack(root, "nature/log_stackLarge", 0.0, 0.6)
+				logs.position += at
+			I.STONE:
+				var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
+				stones.position += at
+				Models.tint(stones, Color(0.62, 0.62, 0.6))
+			I.MINERAL:
+				var cr := MeshInstance3D.new()
+				cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.3, 1.6)
+				cr.position = at
+				root.add_child(cr)
+			I.IRON:
+				var ore := Models.stack(root, "castle/rocks-small", 0.0, 0.4)
+				ore.position += at
+				Models.tint(ore, ItemView.IRON_ORE)
+			I.IRON_BAR, I.STEEL:
+				var col := ItemView.IRON_BAR if SimStorehouse.ACCEPTS[i] == I.IRON_BAR else ItemView.STEEL
+				for k in 4:
+					var bar := MeshInstance3D.new()
+					bar.mesh = ItemView.ingot_mesh(col)
+					bar.position = at + Vector3((k % 2) * 0.08 - 0.04, 0.05 + (k / 2) * 0.1, 0)
+					root.add_child(bar)
 	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
 	_port_arrow(root, Vector2(1, 0), false)
 	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -1452,9 +1492,26 @@ func _port_arrow(parent: Node3D, side: Vector2, inward: bool, z_off := 0.0, x_of
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
 func _make_miner() -> Node3D:
 	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
-	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
-	Models.naturalize(frame, Models.WOOD, 0.15)
-	frame.scale = Vector3(1.0, 1.05, 1.0)
+	# An open timber derrick: four legs leaning in to a head frame, so the drill shows.
+	var leg_mat := _mat(Color(0.45, 0.3, 0.17), 0.0)
+	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var leg := MeshInstance3D.new()
+		var lgm := BoxMesh.new()
+		lgm.size = Vector3(0.07, 1.25, 0.07)
+		leg.mesh = lgm
+		leg.material_override = leg_mat
+		var foot := Vector3(corner.x * 0.42, 0, corner.y * 0.42)
+		var top := Vector3(corner.x * 0.16, 1.15, corner.y * 0.16)
+		leg.position = (foot + top) / 2.0
+		leg.basis = Basis(Vector3.UP.cross(top - foot).normalized(), Vector3.UP.angle_to(top - foot)) if not (top - foot).normalized().is_equal_approx(Vector3.UP) else Basis()
+		root.add_child(leg)
+	var head_frame := MeshInstance3D.new()
+	var hfm := BoxMesh.new()
+	hfm.size = Vector3(0.44, 0.1, 0.44)
+	head_frame.mesh = hfm
+	head_frame.material_override = leg_mat
+	head_frame.position.y = 1.12
+	root.add_child(head_frame)
 	# A big drill bit boring down into the node, on a shaft from a geared head up top.
 	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
 	steel.metallic = 0.75
@@ -1464,21 +1521,21 @@ func _make_miner() -> Node3D:
 	root.add_child(drill)
 	var bit := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.26
-	bm.bottom_radius = 0.02
-	bm.height = 0.62
+	bm.top_radius = 0.36
+	bm.bottom_radius = 0.03
+	bm.height = 0.8
 	bm.radial_segments = 6
 	bit.mesh = bm
 	bit.material_override = steel
-	bit.position.y = -0.12  # half sunk into the ground
+	bit.position.y = 0.0  # its tip sunk into the ground
 	drill.add_child(bit)
 	for k in 3:  # the spiral flutes
 		var fl := MeshInstance3D.new()
 		var fm := BoxMesh.new()
-		fm.size = Vector3(0.5 - k * 0.13, 0.03, 0.06)
+		fm.size = Vector3(0.7 - k * 0.18, 0.04, 0.08)
 		fl.mesh = fm
 		fl.material_override = _mat(Color(0.4, 0.42, 0.45), 0.0)
-		fl.position.y = 0.1 - k * 0.12
+		fl.position.y = 0.25 - k * 0.15
 		fl.rotation.y = k * 1.05
 		drill.add_child(fl)
 	var shaft := MeshInstance3D.new()
@@ -1493,8 +1550,8 @@ func _make_miner() -> Node3D:
 	_spin(drill, Vector3.UP, 7.0)
 	var wheel := MeshInstance3D.new()
 	wheel.mesh = _gear_mesh
-	wheel.position = Vector3(0, 1.12, 0)
-	wheel.scale = Vector3.ONE * 1.5
+	wheel.position = Vector3(0, 1.22, 0)
+	wheel.scale = Vector3.ONE * 1.3
 	root.add_child(wheel)
 	_spinners.append(wheel)
 	var dust := GPUParticles3D.new()  # rock dust where the bit bites
@@ -1505,8 +1562,6 @@ func _make_miner() -> Node3D:
 	dust.position.y = 0.05
 	dust.scale = Vector3.ONE * 0.5
 	root.add_child(dust)
-	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.7)
-	logs.position += Vector3(-0.3, 0, 0.32)
 	return root
 
 
@@ -1634,7 +1689,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	if _splitter_box == null:
 		_splitter_box = BoxMesh.new()
 		_splitter_box.size = Vector3(0.9, 0.34, 0.9)
-		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
+		_splitter_box.material = _mat(Color(0.46, 0.3, 0.17), 0.0)
 	# Preview: input at the back (local -X), outputs front, left and right.
 	var mask := splitter_mask(sp) if sp != null else (1 | (1 << 2) | (2 << 4) | (1 << 6))
 	for d in 4:
@@ -1706,12 +1761,58 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 		post.material_override = _splitter_box.material
 		post.position = Vector3(corner.x * 0.39, 0.18, corner.y * 0.39)
 		inner.add_child(post)
-	var cog := MeshInstance3D.new()
-	cog.mesh = _gear_mesh
-	cog.position.y = 0.68
-	cog.scale = Vector3.ONE * 1.6
-	inner.add_child(cog)
-	_spinners.append(cog)
+	# A sturdy wooden crate: dark timber edges, iron corner caps and a lid plate on top.
+	var frame_mat := _mat(Color(0.24, 0.15, 0.08), 0.0)
+	var cap_mat := _mat(Color(0.3, 0.3, 0.32), 0.0)
+	cap_mat.metallic = 0.7
+	var top_y := 0.65
+	for k in 4:
+		var e := MeshInstance3D.new()
+		var em := BoxMesh.new()
+		em.size = Vector3(0.94, 0.07, 0.08)
+		e.mesh = em
+		e.material_override = frame_mat
+		e.transform = Transform3D(Basis(Vector3.UP, k * PI / 2.0), Vector3(SimBuilding.DIRS[k].x, 0, SimBuilding.DIRS[k].y) * 0.43 + Vector3(0, top_y, 0))
+		inner.add_child(e)
+	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var capm := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(0.14, 0.1, 0.14)
+		capm.mesh = cbm
+		capm.material_override = cap_mat
+		capm.position = Vector3(corner.x * 0.43, top_y + 0.01, corner.y * 0.43)
+		inner.add_child(capm)
+	var lid := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.6, 0.03, 0.6)
+	lid.mesh = lm
+	lid.material_override = _mat(Color(0.5, 0.33, 0.18), 0.0)
+	lid.position.y = top_y
+	inner.add_child(lid)
+	# Painted on the lid: a bright arrow toward every open output (it pulses while it works),
+	# a red cross toward every output the player shut.
+	var live := _mat(Color(0.55, 0.9, 1.0), 2.4)
+	var shut := _mat(Color(0.95, 0.2, 0.15), 1.6)
+	for d in 4:
+		var kind := (mask >> (d * 2)) & 3
+		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+		if kind == 1:
+			var ar := MeshInstance3D.new()
+			ar.mesh = _arrow_mesh
+			ar.material_override = live
+			ar.transform = Transform3D(Basis(Vector3.UP, dir_yaw(d)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 1.5),
+				dv * 0.2 + Vector3(0, top_y + 0.03, 0))
+			inner.add_child(ar)
+			_spin(ar, Vector3.ZERO, 0.0, true)
+		elif kind == 3:
+			for k in [-1.0, 1.0]:
+				var bar := MeshInstance3D.new()
+				var xm := BoxMesh.new()
+				xm.size = Vector3(0.04, 0.03, 0.2)
+				bar.mesh = xm
+				bar.material_override = shut
+				bar.transform = Transform3D(Basis(Vector3.UP, k * PI / 4.0), dv * 0.2 + Vector3(0, top_y + 0.03, 0))
+				inner.add_child(bar)
 	return root
 
 
@@ -1774,7 +1875,7 @@ func _make_harvester() -> Node3D:
 	am.size = Vector3(0.16, 0.1, 0.03)
 	head.mesh = am
 	head.material_override = _mat(Color(0.62, 0.63, 0.66), 0.0)
-	head.position = Vector3(0.07, 0.03, 0)
+	head.position = Vector3(0.07, 0.4, 0)  # the blade sits at the far end of the handle
 	axe.add_child(head)
 	axe.position = Vector3(0.05, 0.3, 0)
 	_spin(axe, Vector3(0, 0, 0.75), 1.1, false, "swing")  # the axe keeps chopping

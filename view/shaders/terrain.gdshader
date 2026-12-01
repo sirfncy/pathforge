@@ -41,9 +41,9 @@ void fragment() {
 	float fine = fbm(p * 5.0 + 31.0);
 
 	// Grass: two green tones, dry patches and a fine "brush texture".
-	vec3 grass_dark = vec3(0.12, 0.23, 0.07);
-	vec3 grass_light = vec3(0.24, 0.39, 0.11);
-	vec3 grass_dry = vec3(0.37, 0.35, 0.16);
+	vec3 grass_dark = vec3(0.1, 0.2, 0.06);
+	vec3 grass_light = vec3(0.2, 0.34, 0.1);
+	vec3 grass_dry = vec3(0.33, 0.31, 0.14);
 	vec3 col = mix(grass_dark, grass_light, smoothstep(0.3, 0.7, big));
 	col = mix(col, grass_dry, smoothstep(0.5, 0.75, mid) * 0.75);
 	col *= 0.82 + 0.36 * fine;
@@ -59,6 +59,14 @@ void fragment() {
 	float road = m.r + ragged * 0.6;
 	col = mix(col, col * 0.55, smoothstep(0.28, 0.38, road) * (1.0 - smoothstep(0.42, 0.5, road)));
 	col = mix(col, dirt, smoothstep(0.4, 0.5, road));
+	// A few small pebbles in the gravel: little round stones, dark or pale.
+	vec2 pc = p * 7.0;
+	vec2 pid = floor(pc);
+	float pr = fract(sin(dot(pid, vec2(12.9898, 78.233))) * 43758.5453);
+	vec2 pctr = vec2(fract(pr * 13.7), fract(pr * 71.3)) * 0.6 + 0.2;
+	float pebble = (1.0 - smoothstep(0.12, 0.2, length(fract(pc) - pctr))) * step(0.82, pr);
+	vec3 pebble_col = pr > 0.91 ? vec3(0.72, 0.68, 0.6) : vec3(0.3, 0.27, 0.24);
+	col = mix(col, pebble_col, pebble * smoothstep(0.45, 0.55, road));
 
 	// Natural terrain from the mask alpha: 0.5 = rock (bare stony ground), 0 = lake bed.
 	vec4 tm = inside ? texture(terrain_mask, uv) : vec4(0.0);

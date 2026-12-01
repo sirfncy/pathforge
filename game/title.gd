@@ -113,8 +113,8 @@ func _open_settings() -> void:
 	p.closed.connect(p.queue_free)
 
 
-## Play opens a "New game" card: a live preview of the map for the seed on the left; on the
-## right the seed (type one, or roll the dice), the difficulty (‹ Normal ›) and START.
+## Play opens a "New game" card: the seed (type one, or roll the dice), the difficulty
+## (‹ Normal ›) and START.
 func _on_play() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -128,18 +128,6 @@ func _on_play() -> void:
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 28)
 	panel.add_child(cols)
-	# The map preview, framed in bronze.
-	var frame := PanelContainer.new()
-	var fbox := UiTheme.panel_box(Color(0, 0, 0, 0.6), UiTheme.BRONZE, 2)
-	fbox.set_content_margin_all(4)
-	frame.add_theme_stylebox_override("panel", fbox)
-	var preview := TextureRect.new()
-	preview.custom_minimum_size = Vector2(190, 280)
-	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	frame.add_child(preview)
-	cols.add_child(frame)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 16)
 	right.custom_minimum_size.x = 300
@@ -229,14 +217,9 @@ func _on_play() -> void:
 		get_tree().change_scene_to_file(GAME_SCENE)
 	start.pressed.connect(begin)
 	field.text_submitted.connect(func(_t: String): begin.call())
-	var refresh := func() -> void:
-		preview.texture = _map_preview(_seed_from(field.text))
-	field.text_changed.connect(func(_t: String): refresh.call())
 	dice.pressed.connect(func():
 		_audio.play("click")
-		field.text = str(_random_seed())
-		refresh.call())
-	refresh.call()
+		field.text = str(_random_seed()))
 	var centre := func() -> void:
 		panel.reset_size()
 		panel.position = (get_viewport_rect().size - panel.size) / 2.0
@@ -249,33 +232,6 @@ func _caption(text: String) -> Label:
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	return l
-
-
-## A small top-down picture of the map a seed makes: grass, the monsters' path, water,
-## rock and the resource nodes.
-func _map_preview(seed_value: int) -> ImageTexture:
-	var w := SimWorld.new(38, 56, SimWaves.default_waves(), seed_value)
-	var g := w.grid
-	var img := Image.create(g.width, g.height, false, Image.FORMAT_RGB8)
-	var on_path := {}
-	for c in w.flow.path_from(w.spawn_cell):
-		on_path[c] = true
-	var ore_cols := {SimGrid.Ore.WOOD: Color(0.12, 0.3, 0.1), SimGrid.Ore.STONE: Color(0.72, 0.72, 0.7),
-		SimGrid.Ore.MINERAL: Color(0.3, 0.85, 1.0), SimGrid.Ore.IRON: Color(0.7, 0.4, 0.25), SimGrid.Ore.AETHER: Color(1.0, 0.45, 0.95)}
-	for y in g.height:
-		for x in g.width:
-			var c := Vector2i(x, y)
-			var col := Color(0.3, 0.45, 0.16) if (x + y) % 2 == 0 else Color(0.28, 0.43, 0.15)
-			match g.get_cell(c):
-				SimGrid.Cell.WATER: col = Color(0.2, 0.36, 0.45)
-				SimGrid.Cell.ROCK: col = Color(0.38, 0.35, 0.33)
-			if on_path.has(c):
-				col = Color(0.7, 0.57, 0.38)
-			var ore := g.get_resource(c)
-			if ore != SimGrid.Ore.NONE:
-				col = ore_cols.get(ore, col)
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
 
 
 func _random_seed() -> int:
