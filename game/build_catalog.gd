@@ -30,7 +30,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Slowly smelts iron into iron bars, or iron and stone into steel."},
 	{"id": "pump", "name": "Water Pump", "kind": SimGrid.Cell.PUMP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 4,
 		"desc": "Built next to water. Fills the pipes joined to it: every building next to a pipe with water works 50 % faster."},
-	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 2,
+	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
 	{"id": "pipe", "name": "Pipe", "kind": SimGrid.Cell.PIPE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 4,
 		"desc": "Carries water from a pump. Buildings next to a pipe with water work 50 % faster. Drag to build; monsters walk over it."},

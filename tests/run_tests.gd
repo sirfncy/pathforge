@@ -1110,6 +1110,7 @@ func _test_armory_makes_special_ammo() -> void:
 ## The Academy's research raises every tower's stats.
 func _test_academy_research() -> void:
 	var w := _w(20, 11)
+	w.tier = 3  # the War Academy needs Town Hall tier 3
 	w.reserve.clear()
 	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
 	_build(w, SimGrid.Cell.ACADEMY, Vector2i(14, 8))
@@ -1410,8 +1411,8 @@ func _test_two_upgrades_each() -> void:
 ## The War Academy needs Town Hall tier 2.
 func _test_academy_needs_tier2() -> void:
 	var t1 := _w(20, 11)
-	t1.tier = 1
-	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 2")
+	t1.tier = 2
+	_check(not t1.can_build(Vector2i(5, 5), SimGrid.Cell.ACADEMY), "the War Academy needs Town Hall tier 3")
 
 
 ## The Item Factory forges an item from a big pile of resources; it stays in the factory

@@ -619,8 +619,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
-	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 2
-		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
+	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 3
+		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var on_node := grid.get_resource(c) != SimGrid.Ore.NONE
