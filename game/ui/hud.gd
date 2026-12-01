@@ -758,8 +758,6 @@ func _fill_info_building(cell: Vector2i) -> void:
 	var badge := ""
 	if b is SimTower and b.ammo_item != SimBuilding.Item.NONE:
 		badge = "LEVEL %d" % b.level()
-	elif b is SimMiner:
-		badge = "LEVEL %d" % b.level
 	elif b is SimTownHall:
 		badge = "TIER %d" % _world.tier
 	if badge != "":
@@ -800,7 +798,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 	if b != null and b.construction > 0:
 		# One tall bar with the text inside it.
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(300, 30)
+		bar.custom_minimum_size = Vector2(340, 30)
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER  # half the panel, in the middle
 		bar.max_value = maxi(b.construction_total, 1)
 		bar.show_percentage = false
 		var lab := Label.new()
@@ -852,8 +851,27 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_academy()
 	elif b is SimPipe or b is SimPump:
 		var wet: bool = _world.water.has(cell)
-		_info_box.add_child(_small("Full of water – buildings next to it work 50 % faster." if wet
-			else "Dry – join it to a Water Pump standing next to water.", UiTheme.GOOD if wet else Color(1.0, 0.75, 0.3)))
+		# A cut-away pipe: water streams through it when it is joined to a pump, else it is empty.
+		var pipe_view := PanelContainer.new()
+		var pv := StyleBoxFlat.new()
+		pv.bg_color = Color(0.08, 0.07, 0.07)
+		pv.border_color = Color(0.72, 0.45, 0.25)
+		pv.set_border_width_all(4)
+		pv.set_corner_radius_all(16)
+		pipe_view.add_theme_stylebox_override("panel", pv)
+		pipe_view.custom_minimum_size = Vector2(340, 34)
+		pipe_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if wet:
+			var flow_rect := ColorRect.new()
+			flow_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var fm := ShaderMaterial.new()
+			fm.shader = _water_shader()
+			flow_rect.material = fm
+			pipe_view.add_child(flow_rect)
+		_info_box.add_child(pipe_view)
+		var pl := _small("Water flowing" if wet else "Empty", UiTheme.GOOD if wet else UiTheme.TEXT_DIM)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_info_box.add_child(pl)
 	elif b is SimSplitter:
 		# A little map of the splitter: items come in at the bottom; the three outputs sit
 		# around it. Click one to shut it (red cross) or open it again (blue arrow).
@@ -916,9 +934,10 @@ func _fill_info_building(cell: Vector2i) -> void:
 		var cap: float = [60.0, 60.0, 90.0, 120.0][bl.tier]  # items per minute at full speed
 		var gauge := ProgressBar.new()
 		gauge.show_percentage = false
-		gauge.custom_minimum_size = Vector2(300, 26)
+		gauge.custom_minimum_size = Vector2(340, 30)  # like the construction bar
 		gauge.max_value = cap
-		var gl := _small("", UiTheme.TEXT)
+		var gl := _small("", Color.WHITE)
+		gl.add_theme_font_size_override("font_size", 14)
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		gl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -926,10 +945,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 		gl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 		gauge.add_child(gl)
 		var grow := HBoxContainer.new()
-		grow.add_theme_constant_override("separation", 10)
-		var tier_l := _badge("MK%d" % bl.tier)
-		tier_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		grow.add_child(tier_l)
+		grow.alignment = BoxContainer.ALIGNMENT_CENTER
 		grow.add_child(gauge)
 		_info_box.add_child(grow)
 		var fill_sb := StyleBoxFlat.new()
@@ -957,6 +973,24 @@ func _fill_info_building(cell: Vector2i) -> void:
 
 ## A tower item's slot: its icon, name and effect, and a button to take it.
 var _stripes: Shader
+var _water: Shader
+
+
+## Water streaming to the right with ripples and glints: the inside of a pipe that is full.
+func _water_shader() -> Shader:
+	if _water == null:
+		_water = Shader.new()
+		_water.code = """shader_type canvas_item;
+void fragment() {
+	float x = FRAGCOORD.x * 0.05 - TIME * 3.0;
+	float wave = sin(x + UV.y * 3.0) * 0.5 + 0.5;
+	float glint = smoothstep(0.92, 1.0, sin(x * 1.7 + 1.3) * sin(UV.y * 6.0 + TIME));
+	vec3 deep = vec3(0.1, 0.35, 0.7);
+	vec3 light = vec3(0.35, 0.7, 1.0);
+	COLOR = vec4(mix(deep, light, wave * 0.6 + (1.0 - abs(UV.y - 0.5) * 2.0) * 0.3) + glint * 0.6, 1.0);
+}
+"""
+	return _water
 
 
 ## Soft diagonal stripes that glide to the right, with a slow sheen: for building progress.
@@ -1040,9 +1074,12 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 ## under the mouse, then the forge itself: inputs -> anvil with progress -> the item.
 func _fill_item_factory(cell: Vector2i) -> void:
 	var f := _world.building_at(cell) as SimWorkshop
-	var grid := HFlowContainer.new()
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
+	# What to forge: a card per item, its icon with the name under it (like the Ammo Factory).
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 6)
+	grid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var on_st := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
+	var off_st := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
 	var detail := VBoxContainer.new()  # what the recipe under the mouse (or the chosen one) does
 	detail.add_theme_constant_override("separation", 4)
 	var show_detail := func(rid: String) -> void:
@@ -1090,16 +1127,31 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		if r.get("tier", 1) > _world.tier:
 			continue  # only items that can be forged now
 		var btn := Button.new()
-		btn.text = r.name
-		btn.icon = _thumbs.get_icon("titem_" + r.item)
-		btn.add_theme_constant_override("icon_max_width", 24)
-		btn.add_theme_font_size_override("font_size", 13)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0, 32)
-		btn.toggle_mode = true
-		btn.button_pressed = rid == f.recipe
+		btn.custom_minimum_size = Vector2(78, 84)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.disabled = f.forging() and rid != f.recipe
+		if btn.disabled:
+			btn.modulate = Color(1, 1, 1, 0.45)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := _icon_rect("titem_" + r.item, 36)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
+		var nl := _small(r.name, UiTheme.TEXT)
+		nl.add_theme_font_size_override("font_size", 11)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.custom_minimum_size.x = 72
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(nl)
+		btn.add_child(v)
+		var sty: Dictionary = on_st if rid == f.recipe else off_st
+		for st in sty:
+			btn.add_theme_stylebox_override(st, sty[st])
 		var tip_rid: String = rid
 		tip(btn, func(box: VBoxContainer): _recipe_tip(box, tip_rid))
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
@@ -1301,7 +1353,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	flow.add_child(mid_box)
 	flow.add_child(_flow_arrow())
 
-	var out_card := _rate_card(r.out, per_min * r.out_count, SimFactory.OUTPUT_MAX)
+	var out_card := _rate_card(r.out, per_min * r.out_count, f.output_max())
 	flow.add_child(_framed(out_card.root, "OUTPUT"))
 	_info_box.add_child(flow)
 
@@ -1327,7 +1379,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		if fac.construction > 0:
 			word = "Building"
 			col = UiTheme.TEXT_DIM
-		elif fac.output + r.out_count > SimFactory.OUTPUT_MAX:
+		elif fac.output + r.out_count > fac.output_max():
 			word = "Output full"
 			col = UiTheme.BAD
 		elif missing:
@@ -1727,6 +1779,7 @@ func _fill_academy() -> void:
 	# then takes exactly what that node costs, and it completes once everything is delivered.
 	var tree := HBoxContainer.new()
 	tree.add_theme_constant_override("separation", 0)
+	tree.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # not stretched: the trunk ends at the last branch
 	var root_node := _tree_node("★", "War Academy – the start of every branch", false)
 	root_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_style_tree_node(root_node, "done")
@@ -1787,6 +1840,7 @@ func _fill_academy() -> void:
 	# To the right of the tree: what the chosen research needs, delivered so far of each.
 	var layout := HBoxContainer.new()
 	layout.add_theme_constant_override("separation", 18)
+	layout.alignment = BoxContainer.ALIGNMENT_CENTER
 	layout.add_child(tree)
 	var req := HBoxContainer.new()
 	req.add_theme_constant_override("separation", 4)
@@ -1878,7 +1932,16 @@ func _style_tree_node(b: Button, state: String) -> void:
 func _fill_town_hall() -> void:
 	var next := _world.tier + 1
 	if _world.tier >= SimTownHall.MAX_TIER:
-		_info_box.add_child(_small("Highest tier reached – everything is unlocked.", UiTheme.TEXT))
+		var done := HBoxContainer.new()  # centred, with a green tick in front
+		done.alignment = BoxContainer.ALIGNMENT_CENTER
+		done.add_theme_constant_override("separation", 10)
+		var tick := GlyphIcon.new("check", 26)
+		tick.color = UiTheme.GOOD
+		done.add_child(tick)
+		var dl := _small("Highest tier reached – everything is unlocked.", UiTheme.TEXT)
+		dl.add_theme_font_size_override("font_size", 16)
+		done.add_child(dl)
+		_info_box.add_child(done)
 		return
 	var cost := _world.next_tier_cost()
 	# Like the factory: what has to be delivered on the left, what the next tier gives on the right.
@@ -2054,23 +2117,11 @@ func _fill_miner(m: SimMiner) -> void:
 	var out_card := _rate_card(m.item, 60.0 * SimWorld.TICK_RATE / m.interval(), SimMiner.BUFFER_MAX)
 	flow.add_child(_framed(out_card.root, "OUTPUT"))
 	_info_box.add_child(flow)
-	var up: Button = null
-	if m.level < 2 and _world.tier >= 2:  # extractor upgrades come with Town Hall tier 2
-		var cost := m.upgrade_cost()
-		var item: int = cost.keys()[0]
-		up = Button.new()
-		up.text = "Level 2: %d / min  (%d %s)" % [60 * SimWorld.TICK_RATE / SimMiner.INTERVAL_L2, cost[item], BuildCatalog.ITEM_NAMES[item].to_lower()]
-		up.focus_mode = Control.FOCUS_NONE
-		up.add_theme_font_size_override("font_size", 13)
-		up.pressed.connect(func(): miner_upgrade.emit(cell))
-		_info_box.add_child(up)
 	var st := {"prod": 0.0}
 	_info_refresh = func(_h: String) -> void:
 		var mn := _world.buildings.get(cell) as SimMiner
 		if mn == null:
 			return
-		if up != null:
-			up.disabled = not _world.can_pay(mn.upgrade_cost())
 		out_card.fill.call(mn.buffer)
 		var full: bool = mn.buffer >= SimMiner.BUFFER_MAX
 		var word := "Extracting"

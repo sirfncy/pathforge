@@ -8,6 +8,15 @@ func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
 	super(p_id, p_cell, p_dir)  # no recipe until the player picks one
 
 
+## Big batches: room for two loads of raw material and two batches of bars.
+func input_max() -> int:
+	return 180
+
+
+func output_max() -> int:
+	return 90
+
+
 func recipe_ids() -> Array[String]:
 	return SimRecipes.SMELTER_ORDER
 

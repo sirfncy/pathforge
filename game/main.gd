@@ -1418,7 +1418,8 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
-			var onto_belt: bool = _build_id in ["splitter", "bridge"] and world.building_at(c) is SimBelt
+			var onto_belt: bool = (_build_id in ["splitter", "bridge"] and world.building_at(c) is SimBelt) \
+				or (_build_id == "bridge" and world.building_at(c) is SimPipe)  # a bridge also goes over a pipe
 			if not onto_belt and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it
 				_set_mode("none")

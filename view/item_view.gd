@@ -43,8 +43,7 @@ func setup(world: SimWorld) -> void:
 	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
 	_add(SimBuilding.Item.STEEL, steel_mesh())
 	_add(SimBuilding.Item.AETHER_BOLT, aether_bolt_mesh())
-	var glass := Models.crystal_cluster_mesh(Color(0.85, 0.55, 1.0), 0.16, 2.2)
-	_add(SimBuilding.Item.AETHER_GLASS, glass)
+	_add(SimBuilding.Item.AETHER_GLASS, powder_jar_mesh())
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
@@ -52,7 +51,7 @@ const MAGIC_SHAFT := Color(0.55, 0.4, 1.0)   ## the magic arrow's violet shaft
 const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
 const IRON_ORE := Color(0.55, 0.32, 0.22)     ## rusty iron ore
 const IRON_BAR := Color(0.7, 0.62, 0.54)      ## warm grey iron ingots
-const STEEL := Color(0.28, 0.36, 0.5)         ## blue-black steel bars
+const STEEL := Color(0.62, 0.72, 0.86)        ## bright blue-silver steel bars
 
 
 ## An ingot: a bar, wider at the bottom, lying flat.
@@ -62,14 +61,72 @@ static func aether_bolt_mesh() -> ArrayMesh:
 	return Models.crystal_cluster_mesh(AETHER, 0.12, 3.0)
 
 
-## Steel: a long, flat, blue-black bar with a bright polished top – unlike the stubby iron ingot.
+## Aether powder: a round, squat glass jar with a brass lid, glowing pink powder inside.
+static func powder_jar_mesh(s := 1.0) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.85, 0.9, 1.0, 0.35)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.1
+	glass.metallic_specular = 1.0
+	var powder := StandardMaterial3D.new()
+	powder.albedo_color = AETHER
+	powder.emission_enabled = true
+	powder.emission = AETHER
+	powder.emission_energy_multiplier = 1.6
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.85, 0.62, 0.3)
+	brass.metallic = 0.8
+	brass.roughness = 0.35
+	var parts := [
+		[_cyl(0.085, 0.085, 0.1), powder, 0.055],    # the powder, filling most of the jar
+		[_sph(0.075, 0.03), powder, 0.105],          # a heaped top
+		[_cyl(0.1, 0.095, 0.15), glass, 0.075],      # the glass
+		[_cyl(0.07, 0.07, 0.035), brass, 0.165],     # the lid
+		[_cyl(0.025, 0.025, 0.03), brass, 0.19],     # its knob
+	]
+	for p in parts:
+		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			verts[i] = (verts[i] + Vector3(0, p[2], 0)) * s
+		arr[Mesh.ARRAY_VERTEX] = verts
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, p[1])
+	return out
+
+
+static func _cyl(top: float, bottom: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = 16
+	c.rings = 1
+	return c
+
+
+static func _sph(r: float, h: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = h * 2.0
+	m.radial_segments = 16
+	m.rings = 4
+	m.is_hemisphere = true
+	return m
+
+
+## Steel: a long, flat, bright blue-silver bar with a faint sheen – unlike the stubby iron ingot.
 static func steel_mesh() -> BoxMesh:
 	var m := BoxMesh.new()
-	m.size = Vector3(0.36, 0.05, 0.08)
+	m.size = Vector3(0.36, 0.07, 0.09)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = STEEL
-	mat.metallic = 0.95
-	mat.roughness = 0.18
+	mat.metallic = 0.55
+	mat.roughness = 0.25
+	mat.emission_enabled = true  # a faint sheen, so it reads clearly on belts and in icons
+	mat.emission = STEEL
+	mat.emission_energy_multiplier = 0.25
 	m.material = mat
 	return m
 

@@ -1393,11 +1393,11 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		elif base == "splash":  # a boulder in the bucket at the end of the catapult arm
 			load = Models.make("td/weapon-ammo-boulder")
 			Models.naturalize(load, Models.STONE)
-			load.scale = Vector3.ONE * 1.8
+			load.scale = Vector3.ONE * 1.35
 			load.position = LOAD_POS
 			weapon.add_child(load)
 			weapon.set_meta("load_pos", LOAD_POS)
-			weapon.set_meta("load_scale", 1.8)
+			weapon.set_meta("load_scale", 1.35)
 		else:  # the ballista model has its own bolt: shown while loaded
 			load = weapon.find_child("arrow", true, false) as Node3D
 			if load == null:
@@ -2488,7 +2488,8 @@ func _make_factory(recipe: String) -> Node3D:
 	Models.naturalize(roof, Models.SLATE)  # dark slate, not toy blue
 	var chimney := MeshInstance3D.new()
 	chimney.mesh = _chimney_mesh
-	chimney.position = Vector3(-0.25, 1.05, -0.25)
+	chimney.scale = Vector3(1.5, 1.6, 1.5)  # a tall, fat stack
+	chimney.position = Vector3(-0.25, 1.2, -0.25)
 	root.add_child(chimney)
 	var furnace := MeshInstance3D.new()
 	furnace.mesh = _furnace_mesh
@@ -2497,12 +2498,14 @@ func _make_factory(recipe: String) -> Node3D:
 	furnace.rotation.y = PI / 2.0
 	root.add_child(furnace)
 	var smoke := GPUParticles3D.new()
-	smoke.amount = 10
-	smoke.lifetime = 2.2
+	smoke.amount = 24
+	smoke.lifetime = 3.0
 	smoke.draw_pass_1 = _smoke_mesh
 	smoke.process_material = _smoke_process
-	smoke.position = Vector3(-0.25, 1.35, -0.25)
+	smoke.scale = Vector3.ONE * 1.4
+	smoke.position = Vector3(-0.25, 1.7, -0.25)
 	root.add_child(smoke)
+	_factory_works(root, Vector3(-0.47, 0.4, 0.15), Vector3(0.3, 0.0, 0.46))
 	# Moving parts: a big gear turning on the wall and a hammer pounding on the roof.
 	var gear := MeshInstance3D.new()
 	gear.mesh = _gear_mesh
@@ -2654,6 +2657,83 @@ func _add_intake_holes(node: Node3D, sides: Array, dist: float) -> void:
 
 ## Armory: two dark stone halls side by side (the second tile is local +Z), a mineral-blue
 ## furnace glow, hoppers at the back of both tiles and the output chute at the front of the first.
+## Moving parts for the ammo factories: a spoked flywheel turning on the back wall (at
+## wheel_at, facing -X) and a piston pumping up and down in its frame (at piston_at).
+func _factory_works(root: Node3D, wheel_at: Vector3, piston_at: Vector3) -> void:
+	var iron := _mat(Color(0.25, 0.25, 0.28), 0.0)
+	iron.metallic = 0.7
+	iron.roughness = 0.4
+	var brass := _mat(Color(0.8, 0.58, 0.3), 0.0)
+	brass.metallic = 0.8
+	var wheel := Node3D.new()
+	wheel.position = wheel_at
+	wheel.rotation.z = PI / 2.0  # its axle along X
+	root.add_child(wheel)
+	var rim := MeshInstance3D.new()
+	var rmm := TorusMesh.new()
+	rmm.inner_radius = 0.17
+	rmm.outer_radius = 0.21
+	rmm.rings = 24
+	rmm.ring_segments = 6
+	rim.mesh = rmm
+	rim.material_override = iron
+	wheel.add_child(rim)
+	for k in 3:
+		var spoke := MeshInstance3D.new()
+		var spm2 := BoxMesh.new()
+		spm2.size = Vector3(0.4, 0.03, 0.03)
+		spoke.mesh = spm2
+		spoke.material_override = iron
+		spoke.rotation.y = k * PI / 3.0
+		wheel.add_child(spoke)
+	var hub := MeshInstance3D.new()
+	var hbm2 := CylinderMesh.new()
+	hbm2.top_radius = 0.05
+	hbm2.bottom_radius = 0.05
+	hbm2.height = 0.08
+	hub.mesh = hbm2
+	hub.material_override = brass
+	wheel.add_child(hub)
+	_spin(wheel, Vector3.UP, 1.6)
+	# The piston: two posts and a cap, the rod pumping between them.
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var pbm := BoxMesh.new()
+		pbm.size = Vector3(0.05, 0.5, 0.05)
+		post.mesh = pbm
+		post.material_override = iron
+		post.position = piston_at + Vector3(0, 0.25, side * 0.09)
+		root.add_child(post)
+	var top_bar := MeshInstance3D.new()
+	var tbm := BoxMesh.new()
+	tbm.size = Vector3(0.07, 0.05, 0.24)
+	top_bar.mesh = tbm
+	top_bar.material_override = iron
+	top_bar.position = piston_at + Vector3(0, 0.52, 0)
+	root.add_child(top_bar)
+	var rod := Node3D.new()
+	rod.position = piston_at + Vector3(0, 0.08, 0)
+	root.add_child(rod)
+	var rod_m := MeshInstance3D.new()
+	var rdm := CylinderMesh.new()
+	rdm.top_radius = 0.025
+	rdm.bottom_radius = 0.025
+	rdm.height = 0.36
+	rod_m.mesh = rdm
+	rod_m.material_override = brass
+	rod_m.position.y = 0.18
+	rod.add_child(rod_m)
+	var head := MeshInstance3D.new()
+	var hdm := CylinderMesh.new()
+	hdm.top_radius = 0.07
+	hdm.bottom_radius = 0.07
+	hdm.height = 0.07
+	head.mesh = hdm
+	head.material_override = iron
+	rod.add_child(head)
+	_spin(rod, Vector3(0, 0.16, 0), 1.4, false, "bob")
+
+
 func _make_armory(recipe: String) -> Node3D:
 	var root := _make_factory(recipe)  # first tile: a factory body with its ports
 	for c in root.get_children():
@@ -2862,18 +2942,27 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 	# Chimney with smoke.
 	var chimney := MeshInstance3D.new()
 	var cm := BoxMesh.new()
-	cm.size = Vector3(0.24, 0.8, 0.24)
+	cm.size = Vector3(0.34, 1.2, 0.34)
 	chimney.mesh = cm
 	chimney.material_override = _mat(Color(0.55, 0.4, 0.33), 0.0)
-	chimney.position = Vector3(0.0, 1.5, 0.95)
+	chimney.position = Vector3(0.0, 1.7, 0.95)
 	root.add_child(chimney)
+	var cap_ring := MeshInstance3D.new()
+	var crm := BoxMesh.new()
+	crm.size = Vector3(0.42, 0.08, 0.42)
+	cap_ring.mesh = crm
+	cap_ring.material_override = _mat(Color(0.3, 0.26, 0.24), 0.0)
+	cap_ring.position = Vector3(0.0, 2.3, 0.95)
+	root.add_child(cap_ring)
 	var smoke := GPUParticles3D.new()
-	smoke.amount = 12
-	smoke.lifetime = 2.4
+	smoke.amount = 30
+	smoke.lifetime = 3.2
 	smoke.draw_pass_1 = _smoke_mesh
 	smoke.process_material = _smoke_process
-	smoke.position = Vector3(0.0, 1.95, 0.95)
+	smoke.scale = Vector3.ONE * 1.6
+	smoke.position = Vector3(0.0, 2.4, 0.95)
 	root.add_child(smoke)
+	_factory_works(root, Vector3(-0.47, 0.42, 0.25), Vector3(1.47, 0.0, 0.95))
 	# A big gear turning on the side wall.
 	var gear := MeshInstance3D.new()
 	gear.mesh = _gear_mesh

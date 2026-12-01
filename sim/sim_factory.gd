@@ -17,6 +17,11 @@ func input_max() -> int:
 	return INPUT_MAX
 
 
+## Finished products it can hold before it stops.
+func output_max() -> int:
+	return OUTPUT_MAX
+
+
 ## Recipes this building can run.
 func recipe_ids() -> Array[String]:
 	return SimRecipes.ORDER
@@ -77,7 +82,7 @@ func tick(world: SimWorld) -> void:
 	if recipe == "":
 		return
 	var r := get_recipe()
-	if _has_inputs(r) and output + r.out_count <= OUTPUT_MAX:
+	if _has_inputs(r) and output + r.out_count <= output_max():
 		progress += work(world)
 		if progress >= r.ticks:
 			progress = 0

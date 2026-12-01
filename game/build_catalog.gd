@@ -27,7 +27,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Forges tower items."},
 	{"id": "smelter", "name": "Smelter", "kind": SimGrid.Cell.SMELTER, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,
-		"desc": "Smelts iron, steel and aether glass."},
+		"desc": "Smelts iron, steel and aether powder."},
 	{"id": "pump", "name": "Water Pump", "kind": SimGrid.Cell.PUMP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 4,
 		"desc": "Pumps water into pipes."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
@@ -73,7 +73,7 @@ const ITEM_NAMES := {
 	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
 	SimBuilding.Item.AETHER: "Aether", SimBuilding.Item.AETHER_ARROW: "Aether Arrows", SimBuilding.Item.AETHER_BOULDER: "Aether Boulders",
 	SimBuilding.Item.IRON: "Iron", SimBuilding.Item.IRON_BAR: "Iron Bars", SimBuilding.Item.STEEL: "Steel",
-	SimBuilding.Item.AETHER_BOLT: "Aether Bolts", SimBuilding.Item.AETHER_GLASS: "Aether Glass",
+	SimBuilding.Item.AETHER_BOLT: "Aether Bolts", SimBuilding.Item.AETHER_GLASS: "Aether Powder",
 }
 ## Icon key for an item.
 const ITEM_ICON := {

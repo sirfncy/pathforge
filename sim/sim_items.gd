@@ -15,7 +15,7 @@ const BOUNCES := 5            ## Ricochet Stone (made with steel): hops after th
 const BOUNCE_PCT := 75        ## ... each with this share of the damage ...
 const BOUNCE_RANGE := 3000    ## ... to a monster this close (units)
 const STORM_EVERY := 3        ## Storm Shiv: every 3rd attack ...
-const STORM_TARGETS := 9      ## ... chain lightning through this many monsters (aether glass)
+const STORM_TARGETS := 9      ## ... chain lightning through this many monsters (aether powder)
 const CHAIN_RANGE := 2500     ## how far lightning jumps from one monster to the next
 
 const ITEMS := {

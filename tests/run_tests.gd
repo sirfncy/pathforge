@@ -1125,15 +1125,15 @@ func _test_academy_research() -> void:
 	_check(w.research.damage == 0, "the storehouses do not pay for research")
 	var ac: SimAcademy = w.academy()
 	var intake: Vector2i = ac.input_cells()[1]
-	_check(not ac.accept(SimBuilding.Item.WOOD, intake), "without a chosen research the academy takes nothing")
+	_check(ac.target == SimAcademy.ORDER[0], "the academy always has a research chosen: the first branch to begin with")
 	w.queue_command({"type": "research_target", "stat": "speed"})
 	w.step()
 	_check(ac.accept(SimBuilding.Item.WOOD, intake) and not ac.accept(SimBuilding.Item.WOOD, ac.cell + SimBuilding.DIRS[ac.dir]),
 		"the academy takes what its research needs, through its intakes at the back only")
 	ac.stored = SimAcademy.cost(1).duplicate()
 	w.step()
-	_check(w.research.speed == 1 and ac.target == "" and ac.stock(SimBuilding.Item.WOOD) == 0,
-		"the research completes by itself once everything is delivered")
+	_check(w.research.speed == 1 and ac.target == "speed" and ac.stock(SimBuilding.Item.WOOD) == 0,
+		"the research completes by itself and the branch goes on to its next level")
 	ac.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
 	w.queue_command({"type": "research", "stat": "damage"})
 	w.step()
@@ -1347,10 +1347,10 @@ func _test_two_upgrades_each() -> void:
 	sw.step()
 	var sm: SimSmelter = sw.buildings[Vector2i(5, 3)]
 	sm.set_recipe("iron_bars")
-	sm.inputs = {SimBuilding.Item.IRON: 15}
-	for i in 10 * 30 + 2:
+	sm.inputs = {SimBuilding.Item.IRON: 90}
+	for i in 60 * 30 + 2:
 		sm.tick(sw)
-	_check(sm.output == 1 or sw.buildings.get(sm.front()) != null, "the Smelter makes an iron bar in about 10 s")
+	_check(sm.output >= 44, "the Smelter turns 90 iron into 45 iron bars in about a minute (%d)" % sm.output)
 	# Belt tiers: a stone belt laid over a wooden one upgrades it in place and runs faster.
 	var bw := _factory_world()
 	bw.free_towers = true

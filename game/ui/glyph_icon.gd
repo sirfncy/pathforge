@@ -41,6 +41,7 @@ func _draw() -> void:
 			"drop": _drop(o, s, Color(0.45, 0.78, 1.0) if pass_i == 1 else c, w_add)
 			"aim_nearest": _crosshair(o, s, c, w_add)
 			"take": _take(o, s, c, w_add)
+			"check": _check(o, s, c, w_add)
 			"stat_damage": _sword(o, s, c, w_add)
 			"stat_speed": _bolt(o, s, c, w_add)
 			"stat_range": _rings(o, s, c, w_add)
@@ -191,6 +192,12 @@ func _take(o: Vector2, s: float, c: Color, w: float) -> void:
 	draw_polyline(PackedVector2Array([_p(o, s, 0.18, 0.6), _p(o, s, 0.18, 0.84), _p(o, s, 0.82, 0.84), _p(o, s, 0.82, 0.6)]), c, s * 0.09 + w, true)
 	draw_line(_p(o, s, 0.5, 0.66), _p(o, s, 0.5, 0.2), c, s * 0.1 + w, true)
 	draw_polyline(PackedVector2Array([_p(o, s, 0.3, 0.38), _p(o, s, 0.5, 0.16), _p(o, s, 0.7, 0.38)]), c, s * 0.1 + w, true)
+
+
+## Done: a tick in a rounded box.
+func _check(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_rect(Rect2(_p(o, s, 0.08, 0.08), Vector2(0.84, 0.84) * s), c, false, s * 0.08 + w)
+	draw_polyline(PackedVector2Array([_p(o, s, 0.26, 0.52), _p(o, s, 0.43, 0.7), _p(o, s, 0.76, 0.3)]), c, s * 0.12 + w, true)
 
 
 ## Damage: a sword, point up.

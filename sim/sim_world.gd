@@ -1010,15 +1010,37 @@ func _tick_buildings() -> void:
 ## The academy's chosen research completes once everything it costs has been delivered.
 func _finish_research() -> void:
 	var ac := academy()
-	if ac == null or ac.target == "" or ac.construction > 0 or not ac.can_pay(ac.target_cost):
+	if ac == null:
+		return
+	_ensure_research_target(ac)
+	if ac.target == "" or ac.construction > 0 or not ac.can_pay(ac.target_cost):
 		return
 	ac.pay(ac.target_cost)
 	research[ac.target] = research.get(ac.target, 0) + 1
 	for t in towers:
 		t.recompute()
 	events.append({"type": "research_done", "stat": ac.target, "level": research[ac.target], "pos": cell_center(ac.cell)})
+	# Something is always chosen: the same branch goes on to its next level, or the first
+	# branch that still has one.
+	var done_stat: String = ac.target
 	ac.target = ""
 	ac.target_cost = {}
+	if research.get(done_stat, 0) < SimAcademy.MAX_LEVEL:
+		ac.target = done_stat
+		ac.target_cost = SimAcademy.cost(research[done_stat] + 1)
+	_ensure_research_target(ac)
+
+
+## The academy always has a research chosen: the first branch not yet at its last level.
+func _ensure_research_target(ac: SimAcademy) -> void:
+	if ac.target != "":
+		return
+	for stat in SimAcademy.ORDER:
+		var lv: int = research.get(stat, 0)
+		if lv < SimAcademy.MAX_LEVEL:
+			ac.target = stat
+			ac.target_cost = SimAcademy.cost(lv + 1)
+			return
 
 
 func _start_construction(b: SimBuilding, kind: int) -> void:

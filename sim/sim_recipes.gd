@@ -50,21 +50,22 @@ const RECIPES := {
 		"inputs": {_A: 1, _S: 2},
 		"out": SimBuilding.Item.AETHER_BOULDER, "out_count": 1, "ticks": 120,
 	},
-	# Smelter (tier 3): slow on purpose – bars and steel are precious.
+	# Smelter (tier 3): big batches. 90 iron -> 45 bars; 45 iron + 45 stone -> 45 steel;
+	# 30 aether -> 40 aether powder (the id stays "aether_glass" so old saves load).
 	"iron_bars": {
 		"name": "Iron Bars",
-		"inputs": {_I: 15},
-		"out": SimBuilding.Item.IRON_BAR, "out_count": 1, "ticks": 10 * 30,
+		"inputs": {_I: 90},
+		"out": SimBuilding.Item.IRON_BAR, "out_count": 45, "ticks": 60 * 30,
 	},
 	"steel": {
 		"name": "Steel",
-		"inputs": {_I: 15, _S: 10},
-		"out": SimBuilding.Item.STEEL, "out_count": 1, "ticks": 16 * 30,
+		"inputs": {_I: 45, _S: 45},
+		"out": SimBuilding.Item.STEEL, "out_count": 45, "ticks": 48 * 30,
 	},
 	"aether_glass": {
-		"name": "Aether Glass", "tier": 4,
-		"inputs": {_A: 10},
-		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 1, "ticks": 14 * 30,
+		"name": "Aether Powder", "tier": 4,
+		"inputs": {_A: 30},
+		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 40, "ticks": 42 * 30,
 	},
 	# Ammo Factory Plus (tier 4): aether bolts, the only ammo of the Storm Tower and its upgrades.
 	"aether_bolts": {
