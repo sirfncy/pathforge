@@ -527,7 +527,7 @@ func _setup_environment() -> void:
 	# highlights, magic that glows, and a heavy vignette that pulls the eye to the middle.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.025, 0.02, 0.04)
+	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.62, 0.7)  # soft fill: bright, friendly shadows
 	env.ambient_light_energy = 0.55
