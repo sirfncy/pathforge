@@ -1440,9 +1440,9 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 	var root := Node3D.new()
 	# A timber shed under a slate roof, so full that its goods spill out on every side.
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
-	frame.scale = Vector3(0.9, 1.1, 0.9)
+	frame.scale = Vector3(0.7, 1.1, 0.7)
 	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
-	roof.scale = Vector3(0.82, 0.35, 0.82)
+	roof.scale = Vector3(0.66, 0.35, 0.66)
 	Models.naturalize(frame, Models.WOOD, 0.15)
 	Models.naturalize(roof, Models.SLATE)
 	var floor_box := MeshInstance3D.new()
@@ -1460,9 +1460,9 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 		if mask & (1 << i):
 			kinds.append(SimStorehouse.ACCEPTS[i])
 	var I := SimBuilding.Item
-	var w := 1.1 / maxf(kinds.size(), 1)
+	var w := 1.2 / maxf(kinds.size(), 1)
 	for k in kinds.size():
-		var x0 := -0.55 + w * (k + 0.5)
+		var x0 := -0.6 + w * (k + 0.5)
 		var pile := Node3D.new()
 		pile.position.x = x0
 		root.add_child(pile)
@@ -1471,20 +1471,20 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 			I.WOOD:
 				for r in 3:
 					var lg := Models.stack(pile, "nature/log_stack", 0.0, 0.58)
-					lg.position.z = -0.46 + r * 0.46
+					lg.position.z = -0.52 + r * 0.52
 					lg.scale.x = minf(0.58, w * 0.9)
 			I.STONE, I.IRON:
 				for r in 4:
 					for c in cols:
 						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.42)
-						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.5 + r * 0.33)
+						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.56 + r * 0.37)
 						st.rotation.y = (r * 3 + c) * 1.1
 						Models.tint(st, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.66, 0.66, 0.63))
 			I.MINERAL:
 				for r in 3:
 					var cr := MeshInstance3D.new()
 					cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.32, 1.8)
-					cr.position = Vector3(0, 0, -0.46 + r * 0.46)
+					cr.position = Vector3(0, 0, -0.52 + r * 0.52)
 					pile.add_child(cr)
 			I.IRON_BAR, I.STEEL:
 				var col := ItemView.IRON_BAR if kinds[k] == I.IRON_BAR else ItemView.STEEL
@@ -1494,7 +1494,7 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 						for c in cols:
 							var bar := MeshInstance3D.new()
 							bar.mesh = bar_mesh
-							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.16, 0.05 + lay * 0.1, -0.48 + r * 0.32)
+							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.16, 0.05 + lay * 0.1, -0.54 + r * 0.36)
 							pile.add_child(bar)
 	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
 	_port_arrow(root, Vector2(1, 0), false)

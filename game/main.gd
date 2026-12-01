@@ -131,6 +131,19 @@ func _ready() -> void:
 				world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(int(p[0]), int(p[1])),
 					"dir": int(p[2]), "tower": "t%s" % p[3]})
 			world.step()
+	for arg in args:  # dev: --place=KIND,x,y,dir;... builds anything (KIND = a SimGrid.Cell name); storehouses come full
+		if arg.begins_with("--place="):
+			world.instant_build = true
+			world.free_towers = true
+			for spec in arg.trim_prefix("--place=").split(";"):
+				var p := spec.split(",")
+				world.queue_command({"type": "build", "kind": SimGrid.Cell[p[0]], "cell": Vector2i(int(p[1]), int(p[2])),
+					"dir": int(p[3]) if p.size() > 3 else 0})
+			world.step()
+			for b in world.buildings.values():
+				if b is SimStorehouse:
+					for item in SimStorehouse.ACCEPTS:
+						b.stored[item] = 20
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
