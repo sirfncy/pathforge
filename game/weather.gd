@@ -29,8 +29,13 @@ func setup(p_env: Environment, p_sun: DirectionalLight3D, p_follow: Node3D) -> v
 	_day_color = sun.light_color
 	_day_ambient = env.ambient_light_energy
 	_t = randf() * 60.0
+	for a in OS.get_cmdline_user_args():  # dev: --weather=night or --weather=rain to look at it
+		if a == "--weather=night":
+			_t = DAY_SECONDS + NIGHT_SECONDS * 0.5
+		elif a == "--weather=rain":
+			_t = RAIN_EVERY - 120.0 + 10.0
 	_rain = GPUParticles3D.new()
-	_rain.amount = 500
+	_rain.amount = 900
 	_rain.lifetime = 0.9
 	_rain.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 16, 40))
 	var pm := ParticleProcessMaterial.new()
@@ -43,11 +48,11 @@ func setup(p_env: Environment, p_sun: DirectionalLight3D, p_follow: Node3D) -> v
 	pm.gravity = Vector3(0, -9, 0)
 	_rain.process_material = pm
 	var drop := QuadMesh.new()
-	drop.size = Vector2(0.015, 0.4)
+	drop.size = Vector2(0.025, 0.55)
 	var dm := StandardMaterial3D.new()
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.albedo_color = Color(0.75, 0.82, 0.95, 0.45)
+	dm.albedo_color = Color(0.82, 0.88, 1.0, 0.6)
 	dm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	drop.material = dm
 	_rain.draw_pass_1 = drop
@@ -75,9 +80,9 @@ func _process(delta: float) -> void:
 	_t += delta
 	var n := _night()
 	var wet := 1.0 if _raining() else 0.0
-	sun.light_energy = lerpf(_day_energy, 0.3, n) * lerpf(1.0, 0.7, wet)
+	sun.light_energy = lerpf(_day_energy, 0.65, n) * lerpf(1.0, 0.75, wet)
 	sun.light_color = _day_color.lerp(Color(0.55, 0.65, 1.0), n)
-	env.ambient_light_energy = lerpf(_day_ambient, 0.25, n) * lerpf(1.0, 0.85, wet)
+	env.ambient_light_energy = lerpf(_day_ambient, 0.38, n) * lerpf(1.0, 0.85, wet)
 	_rain.emitting = wet > 0.0
 	if follow != null:
 		_rain.global_position = follow.global_position + Vector3(0, 9, 0)

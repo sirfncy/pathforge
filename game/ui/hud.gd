@@ -870,7 +870,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 	elif b is SimBelt:
 		# How much of the belt's capacity is in use: a gauge, "used / max" items per minute.
 		var bl := b as SimBelt
-		var cap := bl.speed() * SimWorld.TICK_RATE * 60.0 / SimWorld.UNIT  # items per minute at full speed
+		var cap: float = [60.0, 60.0, 90.0, 120.0][bl.tier]  # items per minute at full speed
 		var gauge := ProgressBar.new()
 		gauge.show_percentage = false
 		gauge.custom_minimum_size = Vector2(300, 26)
@@ -2827,6 +2827,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 		else:
 			hb.remove_theme_stylebox_override("normal")
 
+	# The building panel sits above the hotbar, and above the open category row too.
+	var panel_bottom := -118.0 - (_cat_panel.size.y + 6.0 if _cat_panel.visible else 0.0)
+	if not is_equal_approx(_info_panel.offset_bottom, panel_bottom):
+		_info_panel.offset_bottom = panel_bottom
+		_info_panel.offset_top = panel_bottom
 	# The open category stands out (active), the others not.
 	for cat in _cat_btns:
 		var cb: Button = _cat_btns[cat]

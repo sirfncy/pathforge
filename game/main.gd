@@ -214,7 +214,7 @@ func _ready() -> void:
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
 	_hud.camera = _rig.camera
-	if not _key_art and not "--shot" in str(args):  # dynamic weather: a short night now and then, some rain
+	if not _key_art and (not "--shot" in str(args) or "--weather" in str(args)):  # dynamic weather: short nights, some rain
 		var weather := Weather.new()
 		add_child(weather)
 		weather.setup(_world_env.environment, _sun, _rig)
