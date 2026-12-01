@@ -110,7 +110,11 @@ func generate(grid_view: GridView) -> void:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := _viewport.get_texture().get_image()
-		_icons[job[0]] = ImageTexture.create_from_image(_centred(img))
+		if job[0].begins_with("titem_"):
+			img = _lol_frame(_centred(img), TowerItemView.color_of(job[0].trim_prefix("titem_")))
+		else:
+			img = _centred(img)
+		_icons[job[0]] = ImageTexture.create_from_image(img)
 		node.queue_free()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	ready_all.emit()
@@ -129,6 +133,39 @@ const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall":
 ## Dark icons get more light so they read on the dark UI.
 const ICON_LIGHT := {"wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
+
+
+## Tower item icons in the style of a MOBA item shop: the item over a deep radial glow in
+## its own colour, a dark vignette, a bevelled gold frame and a soft inner highlight.
+static func _lol_frame(item: Image, tint: Color) -> Image:
+	var n := item.get_width()
+	var out := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) / 2.0
+	for y in n:
+		for x in n:
+			var d := (Vector2(x, y) - c).length() / (n * 0.5)
+			var bg := tint.darkened(0.55).lerp(Color(0.03, 0.02, 0.03), clampf(d * 0.9, 0.0, 1.0))
+			bg = bg.lerp(tint.lightened(0.2), clampf(0.45 - d, 0.0, 0.45))  # the glow behind it
+			out.set_pixel(x, y, Color(bg, 1.0))
+	# The item, scaled down a little so the frame never covers it.
+	var small := item.duplicate() as Image
+	small.resize(int(n * 0.86), int(n * 0.86), Image.INTERPOLATE_LANCZOS)
+	var off := Vector2i((n - small.get_width()) / 2, (n - small.get_height()) / 2)
+	out.blend_rect(small, Rect2i(Vector2i.ZERO, small.get_size()), off)
+	# Bevelled gold frame: bright top-left, dark bottom-right, a thin dark line inside.
+	var gold := Color(0.85, 0.66, 0.3)
+	for y in n:
+		for x in n:
+			var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+			if e <= 4:
+				var lit := 1.25 if (x < n - y) else 0.7
+				var g := Color(gold.r * lit, gold.g * lit, gold.b * lit)
+				if e == 0 or e == 4:
+					g = g.darkened(0.55)
+				out.set_pixel(x, y, g)
+			elif e == 5:
+				out.set_pixel(x, y, Color(0, 0, 0, 1))
+	return out
 
 
 ## Moves the drawn part of an icon to the middle of the image (the camera looks down at an

@@ -113,79 +113,115 @@ func _open_settings() -> void:
 	p.closed.connect(p.queue_free)
 
 
-## Play opens a small panel to pick the map seed: a random one by default, which the
-## player may change, roll again or type over. Each seed makes a different map.
+## Play opens a "New game" card: a live preview of the map for the seed on the left; on the
+## right the seed (type one, or roll the dice), the difficulty (‹ Normal ›) and START.
 func _on_play() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var panel := PanelContainer.new()
 	var pbox := UiTheme.panel_box()
-	pbox.set_content_margin_all(32)
+	pbox.set_content_margin_all(28)
 	panel.add_theme_stylebox_override("panel", pbox)
 	dim.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	panel.add_child(box)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 28)
+	panel.add_child(cols)
+	# The map preview, framed in bronze.
+	var frame := PanelContainer.new()
+	var fbox := UiTheme.panel_box(Color(0, 0, 0, 0.6), UiTheme.BRONZE, 2)
+	fbox.set_content_margin_all(4)
+	frame.add_theme_stylebox_override("panel", fbox)
+	var preview := TextureRect.new()
+	preview.custom_minimum_size = Vector2(190, 280)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	frame.add_child(preview)
+	cols.add_child(frame)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 16)
+	right.custom_minimum_size.x = 300
+	cols.add_child(right)
+	var head_row := HBoxContainer.new()
+	right.add_child(head_row)
 	var head := Label.new()
 	head.text = "NEW GAME"
 	head.add_theme_font_override("font", UiTheme.title_font())
-	head.add_theme_font_size_override("font_size", 34)
-	box.add_child(head)
-	var hint := Label.new()
-	hint.text = "Seed"
-	hint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
-	box.add_child(hint)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	box.add_child(row)
-	var field := LineEdit.new()
-	field.custom_minimum_size = Vector2(220, 44)
-	field.add_theme_font_size_override("font_size", 22)
-	field.max_length = 12
-	field.text = str(_random_seed())
-	row.add_child(field)
-	var dice := Button.new()
-	dice.text = "Randomize"
-	dice.custom_minimum_size = Vector2(130, 44)
-	dice.focus_mode = Control.FOCUS_NONE
-	dice.pressed.connect(func():
-		_audio.play("click")
-		field.text = str(_random_seed()))
-	row.add_child(dice)
-	var drow := HBoxContainer.new()
-	drow.add_theme_constant_override("separation", 10)
-	box.add_child(drow)
-	var group := ButtonGroup.new()
-	for i in SimWorld.DIFFICULTY_NAMES.size():
-		var db := Button.new()
-		db.text = SimWorld.DIFFICULTY_NAMES[i]
-		db.toggle_mode = true
-		db.button_group = group
-		db.button_pressed = i == GameSession.difficulty
-		db.custom_minimum_size = Vector2(118, 44)
-		db.focus_mode = Control.FOCUS_NONE
-		db.pressed.connect(func():
-			_audio.play("click")
-			GameSession.difficulty = i)
-		drow.add_child(db)
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 10)
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	box.add_child(buttons)
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(110, 44)
-	back.focus_mode = Control.FOCUS_NONE
-	back.pressed.connect(func():
+	head.add_theme_font_size_override("font_size", 40)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_row.add_child(head)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 22)
+	close.pressed.connect(func():
 		_audio.play("click")
 		dim.queue_free())
-	buttons.add_child(back)
+	head_row.add_child(close)
+	# Seed: a big field with a dice button inside its row.
+	right.add_child(_caption("SEED"))
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 6)
+	right.add_child(seed_row)
+	var field := LineEdit.new()
+	field.custom_minimum_size = Vector2(0, 48)
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_font_override("font", UiTheme.title_font())
+	field.add_theme_font_size_override("font_size", 30)
+	field.max_length = 12
+	field.text = str(_random_seed())
+	seed_row.add_child(field)
+	var dice := Button.new()
+	dice.text = "⚄"
+	dice.tooltip_text = "Random seed"
+	dice.custom_minimum_size = Vector2(48, 48)
+	dice.add_theme_font_size_override("font_size", 28)
+	dice.focus_mode = Control.FOCUS_NONE
+	seed_row.add_child(dice)
+	# Difficulty: one selector, ‹ and › to step through.
+	right.add_child(_caption("DIFFICULTY"))
+	var diff_row := HBoxContainer.new()
+	diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	right.add_child(diff_row)
+	var diff_label := Label.new()
+	diff_label.custom_minimum_size.x = 180
+	diff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	diff_label.add_theme_font_override("font", UiTheme.title_font())
+	diff_label.add_theme_font_size_override("font_size", 30)
+	var diff_colors := [UiTheme.GOOD, Color(1.0, 0.72, 0.3), UiTheme.BAD]
+	var show_diff := func() -> void:
+		diff_label.text = SimWorld.DIFFICULTY_NAMES[GameSession.difficulty].to_upper()
+		diff_label.add_theme_color_override("font_color", diff_colors[GameSession.difficulty])
+	for step in [-1, 1]:
+		var arrow := Button.new()
+		arrow.text = "‹" if step < 0 else "›"
+		arrow.flat = true
+		arrow.focus_mode = Control.FOCUS_NONE
+		arrow.add_theme_font_size_override("font_size", 34)
+		arrow.pressed.connect(func():
+			_audio.play("click")
+			GameSession.difficulty = posmod(GameSession.difficulty + step, SimWorld.DIFFICULTY_NAMES.size())
+			show_diff.call())
+		diff_row.add_child(arrow)
+		if step < 0:
+			diff_row.add_child(diff_label)
+	show_diff.call()
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(gap)
 	var start := Button.new()
-	start.text = "Start"
-	start.custom_minimum_size = Vector2(150, 44)
+	start.text = "START"
+	start.custom_minimum_size = Vector2(0, 58)
 	start.focus_mode = Control.FOCUS_NONE
+	start.add_theme_font_override("font", UiTheme.title_font())
+	start.add_theme_font_size_override("font_size", 32)
+	var sstyles := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
+	for st in sstyles:
+		start.add_theme_stylebox_override(st, sstyles[st])
+	right.add_child(start)
 	var begin := func() -> void:
 		_audio.play("click")
 		GameSession.map_seed = _seed_from(field.text)
@@ -193,14 +229,53 @@ func _on_play() -> void:
 		get_tree().change_scene_to_file(GAME_SCENE)
 	start.pressed.connect(begin)
 	field.text_submitted.connect(func(_t: String): begin.call())
-	buttons.add_child(start)
-	# Centre the panel once its size is known.
+	var refresh := func() -> void:
+		preview.texture = _map_preview(_seed_from(field.text))
+	field.text_changed.connect(func(_t: String): refresh.call())
+	dice.pressed.connect(func():
+		_audio.play("click")
+		field.text = str(_random_seed())
+		refresh.call())
+	refresh.call()
 	var centre := func() -> void:
 		panel.reset_size()
 		panel.position = (get_viewport_rect().size - panel.size) / 2.0
 	centre.call_deferred()
-	field.grab_focus.call_deferred()
-	field.select_all.call_deferred()
+
+
+func _caption(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	return l
+
+
+## A small top-down picture of the map a seed makes: grass, the monsters' path, water,
+## rock and the resource nodes.
+func _map_preview(seed_value: int) -> ImageTexture:
+	var w := SimWorld.new(38, 56, SimWaves.default_waves(), seed_value)
+	var g := w.grid
+	var img := Image.create(g.width, g.height, false, Image.FORMAT_RGB8)
+	var on_path := {}
+	for c in w.flow.path_from(w.spawn_cell):
+		on_path[c] = true
+	var ore_cols := {SimGrid.Ore.WOOD: Color(0.12, 0.3, 0.1), SimGrid.Ore.STONE: Color(0.72, 0.72, 0.7),
+		SimGrid.Ore.MINERAL: Color(0.3, 0.85, 1.0), SimGrid.Ore.IRON: Color(0.7, 0.4, 0.25), SimGrid.Ore.AETHER: Color(1.0, 0.45, 0.95)}
+	for y in g.height:
+		for x in g.width:
+			var c := Vector2i(x, y)
+			var col := Color(0.3, 0.45, 0.16) if (x + y) % 2 == 0 else Color(0.28, 0.43, 0.15)
+			match g.get_cell(c):
+				SimGrid.Cell.WATER: col = Color(0.2, 0.36, 0.45)
+				SimGrid.Cell.ROCK: col = Color(0.38, 0.35, 0.33)
+			if on_path.has(c):
+				col = Color(0.7, 0.57, 0.38)
+			var ore := g.get_resource(c)
+			if ore != SimGrid.Ore.NONE:
+				col = ore_cols.get(ore, col)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 func _random_seed() -> int:

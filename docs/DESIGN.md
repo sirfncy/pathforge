@@ -377,3 +377,21 @@ Mac first. Single player now, multiplayer later.
 - Play opens a "New game" panel: a map seed (random by default, can be typed or rolled again;
   text is hashed) and a difficulty. Normal, Hard and Brutal give the monsters +0 / +20 / +40 %
   hit points (`SimWorld.difficulty`, saved with the game). The map itself is saved as cells.
+
+## Big update (2026-12-01)
+
+- **Fog of war** in real games: only the path and its nearest wood/stone node start out seen;
+  every building (not belts or pipes) lights up a radius of 5. Unseen tiles can't be built on.
+- **Look:** bright, warm goblin style; a light sandy road with a dark rim.
+- **Factories are 2×2** (Ammo Factory, Plus, Item Forger, Academy, Smelter): two intakes behind
+  the back row, output in front of the front row. Moving gears, hammers, chopping axe, big drill.
+- **Iron** (tier 3 mining) and the **Smelter** (tier 3): iron bars (2 iron + 1 wood, 10 s) and
+  steel (3 iron + 2 stone, 16 s). Bars and steel feed Town Hall tiers 4–5, the Item Forger and
+  Iron Belts. **Belt tiers:** wood (free), stone (×1.5, tier 2), iron (×2, tier 3); lay a faster
+  belt over a slower one to upgrade it.
+- **Aura Tower** (tier 5): no attack; +25 % damage, +25 % attack speed or +15 % range to towers
+  in range (stacks).
+- Towers store no ammo (one round at a time). Splitters feed only belts that start at them.
+  Monsters smash ground belts they walk over (bridges are safe). Resource nodes move with the seed.
+- Victory screen with statistics; seed shown in the top-left corner; New Game card with a map
+  preview, seed dice and a ‹ difficulty › selector.
