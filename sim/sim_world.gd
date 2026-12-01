@@ -1384,7 +1384,7 @@ func _fire_towers() -> void:
 					m.slow_pct = t.slow_pct
 					if pulse_dmg > 0:  # Tremor Tower: the pulse also hurts
 						_damage(m, pulse_dmg, t.id)
-			events.append({"type": "pulse", "pos": origin, "radius": t.range_units})
+			events.append({"type": "pulse", "pos": origin, "radius": t.range_units, "tower": t.type})
 			continue
 		var dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100
 		if t.chain > 0:  # Storm Tower

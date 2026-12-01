@@ -151,13 +151,15 @@ static func tower(type: String) -> Node3D:
 			_part(weapon, _sphere_mesh(0.08), glow, Vector3(0, 0.25, 0.43))  # a glowing charge in the mouth
 			for k in [-1.0, 1.0]:
 				_part(weapon, _box(Vector3(0.05, 0.05, 0.5)), brass, Vector3(k * 0.15, 0.17, 0.1)).rotation.x = -0.25  # brass bands
-			for bp in [Vector3(0.38, 0.0, 0.3), Vector3(0.3, 0.0, 0.42), Vector3(0.36, 0.1, 0.38)]:
-				var shot := stack(body, "td/weapon-ammo-cannonball", 0.0, 1.4)
-				shot.position += bp
+			weapon.scale = Vector3.ONE * 1.4  # a big gun: the ball sits in its mouth
 		"trebuchet":
 			var base := stack(body, "castle/tower-square-base", 0.0)
 			base.scale = Vector3(1.0, 0.55, 1.0)
-			weapon = stack(body, "castle/siege-trebuchet", 0.55, 0.85)
+			weapon = Node3D.new()  # turns toward the monsters (+Z); the engine inside throws along +Z
+			weapon.position.y = 0.55
+			body.add_child(weapon)
+			var engine := stack(weapon, "castle/siege-trebuchet", 0.0, 0.85)
+			engine.rotation.y = -PI / 2.0
 		"sniper":  # a tall lookout tower with a hooded marksman and a long rifle on top
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-a", 0.6)
@@ -172,17 +174,25 @@ static func tower(type: String) -> Node3D:
 			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
 			stack(body, "castle/tower-hexagon-mid", 1.6, 0.8)
 			stack(body, "castle/tower-hexagon-top", 2.4, 0.8)
-			naturalize(body, Color(0.86, 0.83, 0.76), 0.0, 0.35)  # pale marble
+			naturalize(body, Color(0.24, 0.21, 0.26), 0.0, 0.35)  # dark obsidian
 			weapon = _marksman(body, 2.72, 1.35, true)
-		"bombard":  # a squat round fort with a huge cannon and a pile of shells
-			stack(body, "td/tower-round-base", 0.0, 1.1)
-			stack(body, "td/tower-round-bottom-b", 0.25, 1.0)
-			naturalize(body, Color(0.27, 0.25, 0.24), 0.0, 0.5)  # soot-blackened stone
-			weapon = stack(body, "td/weapon-cannon", 0.85, 1.6)
-			tint(weapon, Color(0.25, 0.24, 0.24))
-			for bp in [Vector3(0.36, 0.0, 0.3), Vector3(0.3, 0.0, 0.4), Vector3(0.36, 0.1, 0.38)]:
-				var shell := stack(body, "td/weapon-ammo-cannonball", 0.0, 1.4)
-				shell.position += bp
+		"bombard":  # Splitshot: a round iron-grey tower with three ballistas fanned out on a turret
+			stack(body, "td/tower-round-bottom-a", 0.0)
+			stack(body, "td/tower-round-middle-a", 0.6)
+			stack(body, "td/tower-round-top-a", 1.2)
+			naturalize(body, Color(0.48, 0.47, 0.5), 0.0, 0.5)  # iron-grey stone (tier 4)
+			weapon = Node3D.new()
+			weapon.position.y = 1.62
+			body.add_child(weapon)
+			_part(weapon, CylinderMesh.new(), _flat_mat(Color(0.3, 0.3, 0.33)), Vector3(0, 0.02, 0)).scale = Vector3(0.7, 0.06, 0.7)
+			for k in [-1, 0, 1]:
+				var bal := stack(weapon, "td/weapon-ballista", 0.0, 0.62)
+				bal.position.x = k * 0.2
+				bal.rotation.y = -k * 0.3
+				naturalize(bal, Color(0.42, 0.3, 0.2), 0.2, 0.3)
+			var sb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
+			sb.position += Vector3(-0.38, 0, 0.38)
+			tint(sb, Color(0.3, 0.32, 0.4))
 		"ranger":  # a tall square timber tower with a big siege ballista and a green banner
 			stack(body, "td/tower-square-bottom-a", 0.0)
 			stack(body, "td/tower-square-middle-a", 0.6)
@@ -203,58 +213,103 @@ static func tower(type: String) -> Node3D:
 			ice.position.y = 1.75
 			body.add_child(ice)
 			weapon = ice
-		"tremor":  # a squat dark stone block with an amber crystal cluster and broken rocks
+		"tremor":  # a dark stone monolith, a light-blue mineral heart, and broken rocks orbiting it
 			stack(body, "td/tower-square-bottom-a", 0.0, 1.25)
 			stack(body, "td/tower-square-top-a", 0.72, 1.1)
-			naturalize(body, Color(0.35, 0.32, 0.3), 0.0, 0.5)
-			var amber := MeshInstance3D.new()
-			amber.mesh = crystal_cluster_mesh(Color(1.0, 0.6, 0.2), 0.62, 1.7)
-			amber.position.y = 1.25
-			body.add_child(amber)
-			weapon = amber
-			for rp in [Vector3(0.42, 0, 0.3), Vector3(-0.4, 0, -0.32)]:
-				var rk := stack(body, "nature/rock_smallA", 0.0, 0.8)
-				rk.position += rp
-				naturalize(rk, Color(0.4, 0.37, 0.35), 0.0, 0.4)
-		"tempest":  # the storm spire with three floating crystals circling a copper crown
+			naturalize(body, Color(0.33, 0.31, 0.32), 0.0, 0.5)
+			var heart := MeshInstance3D.new()
+			heart.mesh = crystal_cluster_mesh(Color(0.45, 0.95, 1.0), 0.6, 1.8)
+			heart.position.y = 1.25
+			body.add_child(heart)
+			weapon = heart
+			var orbit := Node3D.new()  # rock shards circling the crystal
+			orbit.position.y = 1.55
+			body.add_child(orbit)
+			orbit.set_meta("anim", [Vector3.UP, 1.4, "spin"])
+			for i in 5:
+				var a := TAU * i / 5.0
+				var rk := stack(orbit, "nature/rock_smallA", 0.0, 0.5)
+				rk.position = Vector3(cos(a) * 0.5, sin(i * 1.7) * 0.08, sin(a) * 0.5)
+				rk.rotation = Vector3(i, i * 2, 0)
+				naturalize(rk, Color(0.42, 0.4, 0.42), 0.0, 0.4)
+		"tempest":  # a violet spire with three aether crystals held far apart, power arcing between them
 			stack(body, "td/tower-square-bottom-a", 0.0)
 			stack(body, "td/tower-square-middle-a", 0.6)
 			stack(body, "td/tower-square-top-a", 1.2)
-			naturalize(body, Color(0.3, 0.38, 0.5), 0.0, 0.4)  # slate blue
-			var crown := MeshInstance3D.new()
-			var tor := TorusMesh.new()
-			tor.inner_radius = 0.28
-			tor.outer_radius = 0.34
+			naturalize(body, Color(0.36, 0.3, 0.46), 0.0, 0.4)  # aether violet stone
 			var cu := _flat_mat(Color(0.75, 0.45, 0.25))
 			cu.metallic = 0.8
-			tor.material = cu
-			crown.mesh = tor
-			crown.position.y = 2.0
-			body.add_child(crown)
 			var orbit := Node3D.new()
-			orbit.position.y = 2.2
+			orbit.position.y = 2.15
 			body.add_child(orbit)
+			orbit.set_meta("anim", [Vector3.UP, 0.8, "spin"])
+			var beam_mat := _flat_mat(Color(1.0, 0.45, 0.95))
+			beam_mat.emission_enabled = true
+			beam_mat.emission = Color(1.0, 0.45, 0.95)
+			beam_mat.emission_energy_multiplier = 3.0
+			var pts := []
 			for i in 3:
-				var cr := _crystal(orbit, Color(0.55, 0.85, 1.0), 0.0, 0.12, 0.34)
-				cr.position += Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.32
+				var p := Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.55
+				pts.append(p)
+				var cr := MeshInstance3D.new()
+				cr.mesh = crystal_cluster_mesh(Color(1.0, 0.45, 0.95), 0.22, 2.6)
+				cr.position = p
+				orbit.add_child(cr)
+				_part(orbit, CylinderMesh.new(), cu, p + Vector3(0, -0.12, 0)).scale = Vector3(0.12, 0.1, 0.12)
+			for i in 3:  # the arcs between the crystals
+				var a: Vector3 = pts[i]
+				var b: Vector3 = pts[(i + 1) % 3]
+				var beam := MeshInstance3D.new()
+				var bm := CylinderMesh.new()
+				bm.top_radius = 0.02
+				bm.bottom_radius = 0.02
+				bm.height = a.distance_to(b)
+				beam.mesh = bm
+				beam.material_override = beam_mat
+				beam.position = (a + b) / 2.0 + Vector3(0, 0.12, 0)
+				beam.look_at_from_position(beam.position, b + Vector3(0, 0.12, 0), Vector3.UP)
+				beam.rotate_object_local(Vector3.RIGHT, PI / 2.0)
+				orbit.add_child(beam)
+				beam.set_meta("anim", [Vector3.ZERO, 0.0, "flicker"])
 			weapon = orbit
-		"thunder":  # a tall hexagonal spire, a heavy copper lightning rod and a big crystal
+		"thunder":  # a tall violet hexagonal spire, a copper rod and a long orb crackling with current
 			stack(body, "castle/tower-hexagon-base", 0.0, 0.8)
 			stack(body, "castle/tower-hexagon-mid", 0.8, 0.8)
 			stack(body, "castle/tower-hexagon-top", 1.6, 0.8)
-			naturalize(body, Color(0.3, 0.3, 0.34), 0.0, 0.4)
-			var trod := MeshInstance3D.new()
-			var tcyl := CylinderMesh.new()
-			tcyl.top_radius = 0.05
-			tcyl.bottom_radius = 0.1
-			tcyl.height = 1.0
+			naturalize(body, Color(0.3, 0.26, 0.38), 0.0, 0.4)
 			var tcu := _flat_mat(Color(0.75, 0.45, 0.25))
 			tcu.metallic = 0.8
-			tcyl.material = tcu
-			trod.mesh = tcyl
-			trod.position.y = 2.5
-			body.add_child(trod)
-			weapon = _crystal(body, Color(0.7, 0.8, 1.0), 2.95, 0.3, 0.7)
+			var trod := CylinderMesh.new()
+			trod.top_radius = 0.05
+			trod.bottom_radius = 0.1
+			trod.height = 0.6
+			_part(body, trod, tcu, Vector3(0, 2.3, 0))
+			var orb_root := Node3D.new()
+			orb_root.position.y = 2.95
+			body.add_child(orb_root)
+			var glass := _flat_mat(Color(0.95, 0.75, 1.0))
+			glass.emission_enabled = true
+			glass.emission = Color(1.0, 0.45, 0.95)
+			glass.emission_energy_multiplier = 2.2
+			var orb := _part(orb_root, _sphere_mesh(0.22), glass, Vector3.ZERO)
+			orb.scale = Vector3(1.0, 1.7, 1.0)  # long, egg-like
+			orb.set_meta("anim", [Vector3.ZERO, 0.0, "flicker"])
+			var spark := _flat_mat(Color(1.0, 0.85, 1.0))
+			spark.emission_enabled = true
+			spark.emission = Color(1.0, 0.8, 1.0)
+			spark.emission_energy_multiplier = 4.0
+			for k in 3:  # rings of current running round the orb
+				var ring := Node3D.new()
+				ring.rotation = Vector3(0.6 * k, k * 1.2, 0.3)
+				orb_root.add_child(ring)
+				var tm := TorusMesh.new()
+				tm.inner_radius = 0.27 + k * 0.03
+				tm.outer_radius = 0.29 + k * 0.03
+				tm.rings = 24
+				tm.ring_segments = 4
+				_part(ring, tm, spark, Vector3.ZERO).scale = Vector3(1.0, 1.0, 1.0)
+				ring.set_meta("anim", [Vector3(0, 1, 0), 2.5 + k, "spin"])
+			weapon = orb_root
 		"volley":  # a square stone keep with a bronze repeating turret and two banners
 			var keep := stack(body, "castle/tower-square-base", 0.0)
 			keep.scale = Vector3(0.9, 0.7, 0.9)
@@ -299,25 +354,26 @@ static func tower(type: String) -> Node3D:
 			gem.position.y = -0.15
 			orbit.add_child(gem)
 			weapon = orbit
-		"storm":  # a dark spire with a copper rod and a crackling crystal on top
+		"storm":  # a round violet tower; an aether crystal held in a copper claw, slowly turning
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-b", 0.6)
 			stack(body, "td/tower-round-top-b", 1.2)
-			naturalize(body, Color(0.33, 0.3, 0.4), 0.0, 0.45)  # dark violet stone
-			var rod := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.04
-			cyl.bottom_radius = 0.07
-			cyl.height = 0.7
-			var copper := StandardMaterial3D.new()
-			copper.albedo_color = Color(0.75, 0.45, 0.25)
+			naturalize(body, Color(0.36, 0.3, 0.44), 0.0, 0.45)  # aether violet stone
+			var copper := _flat_mat(Color(0.75, 0.45, 0.25))
 			copper.metallic = 0.8
 			copper.roughness = 0.35
-			cyl.material = copper
-			rod.mesh = cyl
-			rod.position = Vector3(0, 2.0, 0)
-			body.add_child(rod)
-			weapon = _crystal(body, Color(0.55, 0.85, 1.0), 2.45, 0.22, 0.5)
+			for k in 3:  # the claw's three prongs
+				var a := TAU * k / 3.0
+				var prong := _part(body, _box(Vector3(0.05, 0.5, 0.05)), copper, Vector3(cos(a) * 0.2, 2.05, sin(a) * 0.2))
+				prong.rotation = Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35)
+			var heart := Node3D.new()
+			heart.position.y = 2.15
+			body.add_child(heart)
+			var cr := MeshInstance3D.new()
+			cr.mesh = crystal_cluster_mesh(Color(1.0, 0.45, 0.95), 0.36, 2.6)
+			heart.add_child(cr)
+			heart.set_meta("anim", [Vector3.UP, 0.9, "spin"])
+			weapon = heart
 		_:  # arrow: a goblin watchtower – stone footing, timber storey, a ballista on the deck
 			var footing := stack(body, "td/tower-round-bottom-a", 0.0)
 			naturalize(footing, STONE, 0.0, 0.6)
@@ -399,19 +455,19 @@ static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node
 	root.position.y = y
 	root.scale = Vector3.ONE * size
 	body.add_child(root)
-	var cloak := _flat_mat(Color(0.22, 0.32, 0.2) if not gilded else Color(0.5, 0.1, 0.08))
-	var tunic := _flat_mat(Color(0.5, 0.38, 0.24) if not gilded else Color(0.86, 0.78, 0.6))
+	var cloak := _flat_mat(Color(0.22, 0.32, 0.2) if not gilded else Color(0.07, 0.06, 0.08))
+	var tunic := _flat_mat(Color(0.5, 0.38, 0.24) if not gilded else Color(0.3, 0.06, 0.06))
 	var leather := _flat_mat(Color(0.3, 0.19, 0.11))
 	var skin := _flat_mat(Color(0.9, 0.7, 0.55))
 	var dark := _flat_mat(Color(0.08, 0.07, 0.07))
-	var scarf := _flat_mat(Color(0.75, 0.2, 0.15) if not gilded else Color(0.95, 0.78, 0.3))
+	var scarf := _flat_mat(Color(0.75, 0.2, 0.15) if not gilded else Color(0.45, 0.03, 0.03))
 	var metal := _flat_mat(Color(0.2, 0.2, 0.23))
 	metal.metallic = 0.7
 	metal.roughness = 0.35
 	var wood := _flat_mat(Color(0.45, 0.27, 0.14))
-	var gold := _flat_mat(Color(1.0, 0.76, 0.3))
-	gold.metallic = 1.0
-	gold.roughness = 0.25
+	var gold := _flat_mat(Color(0.2, 0.18, 0.2))  # the Deadeye's rifle: blackened steel
+	gold.metallic = 0.9
+	gold.roughness = 0.3
 	# Legs: the left knee down on the deck, the right foot planted forward.
 	_cap(root, leather, 0.045, 0.2, Vector3(-0.07, 0.06, -0.06), Vector3(PI / 2.0 - 0.2, 0, 0))  # left shin, flat behind
 	_cap(root, tunic, 0.05, 0.2, Vector3(-0.07, 0.13, 0.02), Vector3(0.5, 0, 0))                  # left thigh, down to the knee
@@ -461,9 +517,11 @@ static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node
 	scope.height = 0.2
 	scope.radial_segments = 8
 	_part(gun, scope, metal, Vector3(0, 0.05, 0.16)).rotation.x = PI / 2.0
-	var lens := _flat_mat(Color(0.5, 0.8, 1.0))
+	var lens_col := Color(1.0, 0.15, 0.1) if gilded else Color(0.5, 0.8, 1.0)  # an evil red eye
+	var lens := _flat_mat(lens_col)
 	lens.emission_enabled = true
-	lens.emission = Color(0.5, 0.8, 1.0)
+	lens.emission = lens_col
+	lens.emission_energy_multiplier = 2.5 if gilded else 1.0
 	_part(gun, _sphere_mesh(0.02), lens, Vector3(0, 0.05, 0.26))
 	if gilded:
 		_part(gun, _box(Vector3(0.07, 0.03, 0.06)), gold, Vector3(0, -0.04, length * 0.55))
@@ -528,11 +586,11 @@ static func _dress(type: String, body: Node3D) -> void:
 			_ring(body, 1.2, 0.45, 0.025, iron)
 		"deadeye":
 			for y in [0.8, 1.6, 2.4]:
-				_ring(body, y, 0.5, 0.035, gold)  # gilded bands on the marble
+				_ring(body, y, 0.5, 0.035, iron)  # blackened iron bands
 			for corner in [Vector3(0.42, 0, 0.42), Vector3(-0.42, 0, -0.42)]:
 				var db := stack(body, "castle/flag-banner-long", 2.3, 0.6)
 				db.position += corner
-				tint(db, Color(0.55, 0.1, 0.12))
+				tint(db, Color(0.3, 0.04, 0.05))
 		"bombard":
 			_ring(body, 0.3, 0.52, 0.04, copper)
 			_ring(body, 0.82, 0.5, 0.04, copper)
@@ -562,18 +620,18 @@ static func _dress(type: String, body: Node3D) -> void:
 				shard.position = sp
 				body.add_child(shard)
 		"tremor":
-			var lava := _glow_mat(Color(1.0, 0.55, 0.15), 2.2)
+			var lava := _glow_mat(Color(0.45, 0.9, 1.0), 2.2)  # cracks glowing mineral-blue
 			for i in 4:  # glowing cracks running down the monolith
 				var a := TAU * (i + 0.5) / 4.0
 				var crack := _part(body, _box(Vector3(0.04, 0.6, 0.02)), lava, Vector3(cos(a) * 0.4, 0.45, sin(a) * 0.4))
 				crack.rotation.y = -a
 				crack.rotation.z = 0.25
-			_rune_ring(body, 0.04, 0.58, Color(1.0, 0.55, 0.15))
+			_rune_ring(body, 0.04, 0.58, Color(0.45, 0.9, 1.0))
 		"storm":
 			var halo := TorusMesh.new()
 			halo.inner_radius = 0.3
 			halo.outer_radius = 0.34
-			var h := _part(body, halo, _glow_mat(Color(0.55, 0.85, 1.0), 1.6), Vector3(0, 2.6, 0))
+			var h := _part(body, halo, _glow_mat(Color(1.0, 0.5, 0.95), 1.6), Vector3(0, 2.15, 0))
 			h.rotation.x = 0.5
 			_ring(body, 1.8, 0.4, 0.03, copper)
 		"tempest":
@@ -583,11 +641,11 @@ static func _dress(type: String, body: Node3D) -> void:
 				rod.bottom_radius = 0.04
 				rod.height = 0.5
 				_part(body, rod, copper, corner + Vector3(0, 1.95, 0))
-				_part(body, _sphere_mesh(0.05), _glow_mat(Color(0.55, 0.85, 1.0), 2.0), corner + Vector3(0, 2.22, 0))
+				_part(body, _sphere_mesh(0.05), _glow_mat(Color(1.0, 0.5, 0.95), 2.0), corner + Vector3(0, 2.22, 0))
 		"thunder":
 			for k in 4:  # copper coils up the lightning rod
 				_ring(body, 2.15 + k * 0.17, 0.13 - k * 0.015, 0.025, copper)
-			_rune_ring(body, 0.04, 0.55, Color(0.7, 0.8, 1.0))
+			_rune_ring(body, 0.04, 0.55, Color(1.0, 0.5, 0.95))
 
 
 ## A flat torus band around the tower at height y.

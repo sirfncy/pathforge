@@ -1195,6 +1195,11 @@ func muzzle_point(cell: Vector2i) -> Variant:
 	var t: SimTower = _world.buildings.get(cell)
 	if t != null and t.type == "trebuchet":
 		return w.global_position + Vector3(0, 1.0, 0)  # the sling, high over the frame
+	var bolt := w.find_child("arrow", true, false) as Node3D  # a ballista's bolt, a cannon's barrel
+	if bolt == null:
+		bolt = w.find_child("barrel", true, false) as Node3D
+	if bolt != null:
+		return bolt.global_position + w.global_basis.z.normalized() * 0.2
 	return w.global_position + w.global_basis.z.normalized() * 0.3 + Vector3(0, 0.15, 0)
 
 
@@ -1287,18 +1292,15 @@ func draw() -> void:
 		var origin := SimWorld.cell_center(c)
 		var best: SimMonster = null
 		var best_rem := 0
-		for m in _world.monsters:
-			var d := m.pos - origin
-			if d.x * d.x + d.y * d.y > t.range_units * t.range_units:
-				continue
-			var rem := _world.remaining_distance(m)
-			if best == null or rem < best_rem:
-				best = m
-				best_rem = rem
-		if best != null and (t.has_ammo() or _world.infinite_ammo):  # no ammo: the weapon stays still
+		var picked := _world._targets_in_range(origin, t.range_units, 1, t.aim, t.min_range)  # the tower's own priority
+		if not picked.is_empty():
+			best = picked[0]
+		var turns: bool = t.chain == 0 and not t.pulse and not t.is_aura()  # crystals and orbs spin by themselves
+		if turns and best != null and (t.has_ammo() or _world.infinite_ammo):  # no ammo: the weapon stays still
 			var dir := Vector2(best.pos - origin)
 			var target_yaw := atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET
-			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 0.25)
+			# A smooth, frame-rate independent turn toward the target.
+			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 1.0 - exp(-7.0 * get_process_delta_time()))
 		_animate_weapon(weapon, t)
 
 
@@ -1387,6 +1389,10 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
 				_tower_tops[c] = t.get_meta("weapon")
+				for an in t.find_children("*", "Node3D", true, false):  # moving parts the model marked
+					if an.has_meta("anim"):
+						var spec: Array = an.get_meta("anim")
+						_spin(an, spec[0], spec[1], false, spec[2])
 				var base: String = SimTowerTypes.TYPES.get(b.type, {}).get("base", "arrow") if b is SimTower else "arrow"
 				_add_intake_holes(t, [0, 1, 2, 3], 0.49 if base == "splash" else 0.42)
 			return t
@@ -1922,7 +1928,7 @@ func _flowers(parent: Node3D, pos: Vector3) -> void:
 var _constructing := {}  # rising model -> SimBuilding
 var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
-const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.72, 0.46, 0.66)]  ## wood, stone, muted aether pink
+const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.56, 0.48, 0.56)]  ## wood, stone, a faint aether mauve
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
 var _global_scroll := 0.0  # shared scroll of all moving belts (cells)

@@ -206,9 +206,25 @@ func play_events(events: Array[Dictionary]) -> void:
 				if e.get("crit", false):
 					_float_text(at + Vector3(0, 0.7, 0), "CRIT!", Color(1.0, 0.25, 0.35))
 			"zap":
-				_lightning(e.points)
+				var top := Vector3.ZERO
+				if grid_view != null and not e.points.is_empty():
+					var zp := Vector2(e.points[0]) / SimWorld.UNIT
+					var mp = grid_view.muzzle_point(Vector2i(int(zp.x), int(zp.y)))
+					if mp != null:
+						top = mp
+				_lightning(e.points, top)
 			"pulse":
-				_pulse(at, e.radius / float(SimWorld.UNIT))
+				var pr: float = e.radius / float(SimWorld.UNIT)
+				match String(e.get("tower", "slow")):
+					"frost":  # a white blizzard ring and ice shards flung out
+						_pulse(at, pr, Color(0.85, 0.97, 1.0))
+						_burst(at + Vector3(0, 1.4, 0), Color(0.8, 0.95, 1.0) * 4.0, 40, pr * 2.5)
+					"tremor":  # the ground heaves: rolling shock rings and dust, no ice
+						_shockwave(at, Color(0.55, 0.85, 1.0), pr, 0.55)
+						_shockwave(at, Color(0.9, 0.75, 0.5), pr * 0.7, 0.75)
+						_burst(at + Vector3(0, 0.2, 0), Color(0.75, 0.65, 0.5) * 1.5, 30, pr * 2.0)
+					_:
+						_pulse(at, pr, Color(0.45, 0.9, 1.0))
 			"drop":
 				var col := TowerItemView.color_of(e.item)
 				_burst(at + Vector3(0, 0.5, 0), col * 4.0, 60, 3.0)
@@ -247,11 +263,13 @@ var _bolt_mat: StandardMaterial3D
 
 
 ## Chain lightning: a jagged bright line through the points, gone in a blink.
-func _lightning(points: Array) -> void:
+func _lightning(points: Array, top := Vector3.ZERO) -> void:
 	if _bolt_mat == null:
 		_bolt_mat = StandardMaterial3D.new()
 		_bolt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_bolt_mat.albedo_color = Color(0.6, 0.9, 1.0) * 4.0
+		_bolt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_bolt_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_bolt_mat.albedo_color = Color(0.85, 0.6, 1.0) * 4.0  # aether violet-white
 	var im := ImmediateMesh.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = im
@@ -261,6 +279,8 @@ func _lightning(points: Array) -> void:
 		var a := Vector2(points[i]) / SimWorld.UNIT
 		var b := Vector2(points[i + 1]) / SimWorld.UNIT
 		var pa := Vector3(a.x, 2.6 if i == 0 else HIT_HEIGHT, a.y)
+		if i == 0 and top != Vector3.ZERO:
+			pa = top  # from the crystal on top of the tower
 		var pb := Vector3(b.x, HIT_HEIGHT, b.y)
 		var prev := pa
 		for k in range(1, 7):  # a zig-zag in six steps
@@ -268,29 +288,41 @@ func _lightning(points: Array) -> void:
 			var p := pa.lerp(pb, t)
 			if k < 6:
 				p += Vector3(randf_range(-0.15, 0.15), randf_range(-0.12, 0.12), randf_range(-0.15, 0.15))
-			var side := (p - prev).cross(Vector3.UP).normalized() * 0.04 + Vector3(0, 0.04, 0)
+			var side := (p - prev).cross(Vector3.UP).normalized() * 0.07 + Vector3(0, 0.06, 0)
 			for v in [prev - side, prev + side, p + side, prev - side, p + side, p - side]:
 				im.surface_add_vertex(v)
 			prev = p
-		_burst(pb, Color(0.5, 0.9, 1.0) * 5.0, 10, 2.0)
+		_burst(pb, Color(0.8, 0.55, 1.0) * 5.0, 12, 2.0)
 	im.surface_end()
 	add_child(mi)
-	get_tree().create_timer(0.18, false).timeout.connect(mi.queue_free)
+	if top != Vector3.ZERO:
+		_burst(top, Color(0.85, 0.6, 1.0) * 6.0, 16, 1.5)  # the crystal flares as it fires
+	# The bolt flickers once and fades, rather than vanishing in a blink.
+	var tw := create_tween()
+	tw.tween_property(mi, "transparency", 0.6, 0.06)
+	tw.tween_property(mi, "transparency", 0.0, 0.05)
+	tw.tween_property(mi, "transparency", 1.0, 0.22)
+	tw.tween_callback(mi.queue_free)
 
 
 var _pulse_mesh: PlaneMesh
 
 
 ## Slow Tower: a frost wave with ice-crystal spokes sweeping out to the edge of its range.
-func _pulse(at: Vector3, radius: float) -> void:
-	if _pulse_mesh == null:
-		_pulse_mesh = PlaneMesh.new()
-		_pulse_mesh.size = Vector2(2, 2)
+var _pulse_meshes := {}  ## tint -> plane with the frost-wave shader in that colour
+
+
+func _pulse(at: Vector3, radius: float, tint := Color(0.45, 0.9, 1.0)) -> void:
+	if not _pulse_meshes.has(tint):
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(2, 2)
 		var m := ShaderMaterial.new()
 		m.shader = load("res://view/shaders/frost_pulse.gdshader")
-		_pulse_mesh.material = m
+		m.set_shader_parameter("tint", tint)
+		pm.material = m
+		_pulse_meshes[tint] = pm
 	var mi := MeshInstance3D.new()
-	mi.mesh = _pulse_mesh
+	mi.mesh = _pulse_meshes[tint]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(at.x, 0.12, at.z)
 	mi.scale = Vector3(radius, 1, radius)
