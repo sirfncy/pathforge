@@ -775,6 +775,8 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 	var on_belt: bool = c != null and _build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.BRIDGE] \
 		and _world.grid.in_bounds(c) and (_world.buildings.get(c) is SimBelt \
 		or (_build_kind == SimGrid.Cell.BRIDGE and _world.buildings.get(c) is SimPipe))
+	on_belt = on_belt or (c != null and _build_kind == SimGrid.Cell.WALL_HOLE and _world.grid.in_bounds(c) \
+		and (_world.buildings.get(c) is SimBelt or _world.grid.get_cell(c) == SimGrid.Cell.FENCE))
 	empty = empty or on_belt
 	_ghost.visible = empty
 	if empty:

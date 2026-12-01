@@ -929,8 +929,8 @@ static func fence(mask: int) -> Node3D:
 ## filled corners up to the wall's coping, and a timber arch lining the opening.
 static func wall_hole() -> Node3D:
 	var root := Node3D.new()
-	var brick := _flat_mat(WALL_BRICK)
-	var dark := _flat_mat(WALL_BRICK.darkened(0.15))
+	var brick := _flat_mat(WALL_BRICK.darkened(0.12))  # matches the textured brick of the walls
+	var dark := _flat_mat(WALL_BRICK.darkened(0.25))
 	var oak := _flat_mat(Color(0.45, 0.3, 0.17))
 	var spring := 0.34  # where the arch springs from the piers
 	var r := 0.4        # the opening's half width

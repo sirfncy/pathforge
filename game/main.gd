@@ -968,6 +968,16 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
 		return true
+	# A Wall hole on a wall: the wall gets an opening.
+	if e.kind == SimGrid.Cell.WALL_HOLE and world.grid.get_cell(c) == SimGrid.Cell.FENCE:
+		if not world.can_afford(SimGrid.Cell.WALL_HOLE):
+			if not quiet:
+				_hud.show_toast("Not enough resources in your storehouses.")
+				_audio.play("error")
+			return false
+		world.queue_command({"type": "build", "kind": SimGrid.Cell.WALL_HOLE, "cell": c, "dir": dir})
+		_audio.play("build")
+		return true
 	# A wall or a Wall hole on a belt: the belt goes through a gap in the wall.
 	if e.kind in [SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE] and world.building_at(c) is SimBelt:
 		if not world.can_build(c, SimGrid.Cell.WALL_HOLE):
@@ -1121,8 +1131,11 @@ func _drag_to(c: Vector2i) -> void:
 				head = nxt
 				continue
 			var head_hole := world.building_at(head) as SimBelt
-			if head_hole != null and head_hole.walled and head_hole.dir % 2 != dir % 2:
-				break  # out of a Wall hole only straight on, through the wall
+			if head_hole != null and head_hole.walled:
+				if head_hole.dir % 2 != dir % 2:
+					break  # out of a Wall hole only straight on, through the wall
+				if head_hole.dir != dir:
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir})  # it faces the way the line leaves
 			# Turn the head belt (placed by this drag) so it feeds the new one.
 			if not _drag_cells.get(head) is String:  # a bridge of this drag already points on
 				world.queue_command({"type": "rotate", "cell": head, "dir": dir})
@@ -1497,7 +1510,17 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
+			# A belt drag may start from a Wall hole: the line runs out of it.
+			var hole_start := world.building_at(c) as SimBelt
+			if _build_id.begins_with("belt") and hole_start != null and hole_start.walled:
+				_dragging = true
+				_drag_last = c
+				_drag_cells = {c: "hole"}
+				_drag_head = c
+				_drag_reverse = -1
+				return
 			var onto_belt: bool = (_build_id in ["splitter", "bridge", "fence", "wall_hole"] and world.building_at(c) is SimBelt) \
+				or (_build_id == "wall_hole" and world.grid.get_cell(c) == SimGrid.Cell.FENCE) \
 				or (_build_id == "bridge" and world.building_at(c) is SimPipe)  # a bridge also goes over a pipe
 			if not onto_belt and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it

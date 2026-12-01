@@ -1365,6 +1365,12 @@ func _test_two_upgrades_each() -> void:
 	hw.step()
 	var hb2 := hw.buildings.get(Vector2i(3, 8)) as SimBelt
 	_check(hb2 != null and hb2.walled and hb2.accept(SimBuilding.Item.WOOD, Vector2i(2, 8)), "a Wall hole built on its own carries items like a belt")
+	_build(hw, SimGrid.Cell.FENCE, Vector2i(6, 6))
+	hw.step()
+	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(6, 6), 1)
+	hw.step()
+	var hb3 := hw.buildings.get(Vector2i(6, 6)) as SimBelt
+	_check(hb3 != null and hb3.walled and hw.grid.get_cell(Vector2i(6, 6)) == SimGrid.Cell.WALL_HOLE, "a Wall hole built on a wall turns it into one")
 	# A splitter right at a big factory's output takes what it makes (the factory hands it
 	# over from the tile next to the splitter, not from its far corner).
 	var fw := _factory_world()

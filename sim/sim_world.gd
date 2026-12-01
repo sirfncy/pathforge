@@ -925,6 +925,20 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
 		return
+	# A Wall hole built on a wall: the wall gets an opening with a belt through it. The tile
+	# blocks the monsters as before; the wall's stone comes back.
+	if kind == SimGrid.Cell.WALL_HOLE and grid.in_bounds(c) and grid.get_cell(c) == SimGrid.Cell.FENCE and buildings.get(c) == null:
+		if not can_afford(kind):
+			return
+		_pay(cost_of(kind))
+		_deposit(cost_of(SimGrid.Cell.FENCE))
+		grid.set_cell(c, kind)
+		var wh := SimBelt.new(_new_id(), c, posmod(dir, 4))
+		wh.walled = true
+		buildings[c] = wh
+		_register_footprint(wh)
+		_start_construction(wh, kind)
+		return
 	# A wall (or a Wall hole) built on a belt makes that belt a Wall hole.
 	if kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and buildings.get(c) is SimBelt:
 		if can_build(c, SimGrid.Cell.WALL_HOLE) and can_afford(SimGrid.Cell.WALL_HOLE):
