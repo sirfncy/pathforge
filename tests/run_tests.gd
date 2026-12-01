@@ -1401,7 +1401,7 @@ func _test_two_upgrades_each() -> void:
 	gw.queue_command({"type": "cheat", "code": "givemeeverything"})
 	gw.step()
 	gw.step()
-	_check(gw.tier == SimTownHall.MAX_TIER and gw.waves_cleared == 15 and gw.stock(SimBuilding.Item.STEEL) >= 1000000,
+	_check(gw.tier == SimTownHall.MAX_TIER and gw.waves_cleared == 15 and gw.stock(SimBuilding.Item.AETHER) >= 1000000,
 		"givemeeverything: top tier, all resources, 15 waves beaten (cleared %d)" % gw.waves_cleared)
 	var ew := SimWorld.new(38, 56, SimWaves.default_waves(), 7)
 	ew.endless = true

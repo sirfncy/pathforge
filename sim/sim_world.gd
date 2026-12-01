@@ -171,9 +171,9 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.SMELTER: return {SimBuilding.Item.STONE: 30, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.BELT:
-			match tower_type:  # the belt tier: "t2" stone and wood, "t3" iron
+			match tower_type:  # the belt tier: "t2" stone and wood, "t3" aether
 				"t2": return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
-				"t3": return {SimBuilding.Item.IRON_BAR: 1}
+				"t3": return {SimBuilding.Item.AETHER: 1}
 		SimGrid.Cell.WORKSHOP: return {SimBuilding.Item.WOOD: 10, SimBuilding.Item.STONE: 10}
 		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
 		SimGrid.Cell.BRIDGE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
@@ -185,7 +185,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 				"splash": return {SimBuilding.Item.STONE: 5}
 				"slow": return {SimBuilding.Item.STONE: 5, SimBuilding.Item.MINERAL: 5}
 				"storm": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
-				"aura": return {SimBuilding.Item.STEEL: 10, SimBuilding.Item.MINERAL: 40}
+				"aura": return {SimBuilding.Item.AETHER: 20, SimBuilding.Item.MINERAL: 40}
 			return {SimBuilding.Item.WOOD: 5}
 	return {}
 
@@ -763,7 +763,7 @@ func _apply(cmd: Dictionary) -> void:
 						m.hp = 0
 				"givemeeverything":  # top tier, every resource, and the first 15 waves beaten
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
-							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
+							SimBuilding.Item.AETHER]:
 						reserve[item] = 1000000
 					if tier < SimTownHall.MAX_TIER:
 						tier = SimTownHall.MAX_TIER
@@ -784,7 +784,7 @@ func _apply(cmd: Dictionary) -> void:
 						killed += w.count
 				"greedisgood":
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
-							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
+							SimBuilding.Item.AETHER]:
 						reserve[item] = 1000000
 				var code:
 					if code.begins_with("unlocktier") and code.trim_prefix("unlocktier").is_valid_int():
@@ -890,7 +890,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		_start_construction(sp, kind)
 		return
 	var belt_tier := clampi(int(tower_type.substr(1)), 1, 3) if kind == SimGrid.Cell.BELT and tower_type.begins_with("t") else 1
-	if belt_tier > tier:
+	if belt_tier > tier or (belt_tier == 3 and tier < 4):  # Mk3 runs on aether: Town Hall tier 4
 		return  # tier-2 belts need Town Hall tier 2, tier-3 belts tier 3
 	# A faster belt can be laid over a slower one: it takes its place and keeps its item.
 	var old_belt: SimBuilding = buildings.get(c)

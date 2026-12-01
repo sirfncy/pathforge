@@ -10,7 +10,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Moves resources and ammo. Drag to build."},
 	{"id": "belt2", "name": "Belt Mk2", "kind": SimGrid.Cell.BELT, "tower": "t2", "key": KEY_NONE, "category": "Logistics", "tier": 2,
 		"desc": "1.5× faster. Drag over old belts to upgrade them."},
-	{"id": "belt3", "name": "Belt Mk3", "kind": SimGrid.Cell.BELT, "tower": "t3", "key": KEY_NONE, "category": "Logistics", "tier": 3,
+	{"id": "belt3", "name": "Belt Mk3", "kind": SimGrid.Cell.BELT, "tower": "t3", "key": KEY_NONE, "category": "Logistics", "tier": 4,
 		"desc": "2× faster. Drag over old belts to upgrade them."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},

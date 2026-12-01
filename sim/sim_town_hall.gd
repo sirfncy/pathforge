@@ -9,9 +9,9 @@ extends SimBuilding
 
 const MAX_TIER := 5
 const SIZE := 2  ## the hall covers SIZE × SIZE tiles; its cell is the top-left one
-const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.AETHER, Item.IRON_BAR, Item.STEEL]
+const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.AETHER, Item.IRON]
 
-var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.AETHER: 0, Item.IRON_BAR: 0, Item.STEEL: 0}
+var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.AETHER: 0, Item.IRON: 0}
 ## What the next tier still needs, {item: total}: the hall only takes these, up to the amount.
 ## Empty at the highest tier – then it takes nothing. Set by the world (SimWorld.next_tier_cost).
 var wants := {}
@@ -20,8 +20,8 @@ var wants := {}
 const TIER_COSTS := {
 	2: {SimBuilding.Item.WOOD: 150, SimBuilding.Item.STONE: 150},
 	3: {SimBuilding.Item.MINERAL: 200},
-	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.IRON_BAR: 40},
-	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.STEEL: 40},
+	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.IRON: 120},
+	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.MINERAL: 400},
 }
 ## Quest games: the wave that must be beaten before the hall can reach a tier.
 const TIER_WAVES := {2: 3, 3: 7, 4: 11, 5: 15}

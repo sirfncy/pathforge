@@ -1874,7 +1874,7 @@ func _flowers(parent: Node3D, pos: Vector3) -> void:
 var _constructing := {}  # rising model -> SimBuilding
 var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
-const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.35, 0.6, 0.85)]  ## wood, stone, iron
+const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(1.0, 0.45, 0.9)]  ## wood, stone, aether pink
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
 var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
