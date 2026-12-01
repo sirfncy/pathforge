@@ -14,7 +14,7 @@ const TYPES := {
 		"cost": {},
 		"ammo_item": SimBuilding.Item.ARROW,
 		"range": 3500, "damage": 37, "cooldown": 30, "projectile_speed": 300, "splash": 0,
-		"shot_cost": 6,  # 60 shots a minute from 30 arrows
+		"shot_cost": 3,  # 60 shots a minute from 15 arrows
 	},
 	"splash": {
 		"name": "Splash Tower", "base": "splash", "upgrades": ["trebuchet", "rockfall"], "tier": 1,

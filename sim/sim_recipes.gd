@@ -26,8 +26,8 @@ const RECIPES := {
 	},
 	"boulders": {
 		"name": "Boulders",
-		"inputs": {_S: 2},
-		"out": SimBuilding.Item.BOULDER, "out_count": 1, "ticks": 120,  # 30 stone -> 15 boulders a minute
+		"inputs": {_S: 1},
+		"out": SimBuilding.Item.BOULDER, "out_count": 1, "ticks": 60,  # 30 stone -> 30 boulders a minute
 	},
 	# Ammo Factory Plus: magic ammo from minerals, aether ammo from aether (tier 4).
 	"fire_arrows": {
