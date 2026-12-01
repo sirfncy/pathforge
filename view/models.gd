@@ -292,16 +292,27 @@ static func tower(type: String) -> Node3D:
 			rod.position = Vector3(0, 2.0, 0)
 			body.add_child(rod)
 			weapon = _crystal(body, Color(0.55, 0.85, 1.0), 2.45, 0.22, 0.5)
-		_:  # arrow: a timber watchtower
-			stack(body, "td/tower-round-bottom-a", 0.0)
-			stack(body, "td/tower-round-middle-a", 0.6)
-			stack(body, "td/tower-round-top-a", 1.2)
-			var frame := stack(body, "td/wood-structure-high", 0.0)
-			frame.scale = Vector3(1.05, 1.2, 1.05)
-			naturalize(body, WOOD, 0.15)  # a timber watchtower
+		_:  # arrow: a goblin watchtower – stone footing, timber storey, a ballista on the deck
+			var footing := stack(body, "td/tower-round-bottom-a", 0.0)
+			naturalize(footing, STONE, 0.0, 0.6)
+			var storey := stack(body, "td/tower-round-middle-a", 0.6)
+			naturalize(storey, WOOD, 0.25, 0.5)
+			var deck := stack(body, "td/tower-round-top-a", 1.2)
+			naturalize(deck, Color(0.42, 0.28, 0.16), 0.25, 0.4)
 			weapon = stack(body, "td/weapon-ballista", 1.7)
-			var pennant := stack(body, "castle/flag-pennant", 1.55, 0.7)
-			pennant.position += Vector3(0.36, 0, 0.36)
+			naturalize(weapon, Color(0.55, 0.38, 0.22), 0.3, 0.3)
+			var banner := stack(body, "castle/flag-banner-long", 1.25, 0.62)
+			banner.position += Vector3(-0.36, 0, 0.36)
+			tint(banner, Color(0.8, 0.22, 0.16))
+			var pennant := stack(body, "castle/flag-pennant", 1.6, 0.7)
+			pennant.position += Vector3(0.36, 0, -0.36)
+			tint(pennant, Color(0.95, 0.75, 0.25))
+			# A ladder up the side.
+			var rung_mat := _flat_mat(Color(0.5, 0.33, 0.18))
+			for side in [-0.09, 0.09]:
+				_part(body, _box(Vector3(0.03, 1.25, 0.03)), rung_mat, Vector3(0.42, 0.62, side)).rotation.z = -0.08
+			for k in 6:
+				_part(body, _box(Vector3(0.03, 0.025, 0.2)), rung_mat, Vector3(0.4 + k * 0.008, 0.12 + k * 0.2, 0))
 	if type in ["trebuchet"]:
 		naturalize(body, BRICK, 0.1, 1.0)  # brick with varied shades
 		tint(weapon, Color(0.45, 0.32, 0.2))  # dark oak engine

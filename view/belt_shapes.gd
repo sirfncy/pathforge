@@ -53,11 +53,11 @@ static func lift(shape: int, t: float) -> float:
 
 
 static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
-	var b: SimBuilding = world.buildings.get(from)
+	var b: SimBuilding = world.building_at(from)
 	if b is SimMiner:
 		return true  # mines output to every side
 	if b is SimSplitter:
-		var t: SimBuilding = world.buildings.get(into)
+		var t: SimBuilding = world.building_at(into)
 		return t != null and t.front() != from  # splitters feed every side that leads away
 	return b != null and not (b is SimTower) and b.front() == into
 

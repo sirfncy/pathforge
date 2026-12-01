@@ -80,6 +80,7 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_sub: Label
 var _end_stats: Label
+var _end_tiles: HBoxContainer
 var _blood: ColorRect
 var _end_time := 0.0
 var _menu_panel: PanelContainer
@@ -2222,8 +2223,12 @@ func _build_overlays() -> void:
 	_end_sub.add_theme_font_size_override("font_size", 18)
 	_end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ev.add_child(_end_sub)
-	_end_stats = _small("", UiTheme.TEXT)
-	_end_stats.add_theme_font_size_override("font_size", 16)
+	_end_tiles = HBoxContainer.new()  # stat tiles: a big number over a small caption
+	_end_tiles.alignment = BoxContainer.ALIGNMENT_CENTER
+	_end_tiles.add_theme_constant_override("separation", 10)
+	ev.add_child(_end_tiles)
+	_end_stats = _small("", UiTheme.TEXT_DIM)
+	_end_stats.add_theme_font_size_override("font_size", 15)
 	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ev.add_child(_end_stats)
 	var spacer := Control.new()
@@ -2580,22 +2585,36 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_end_title.add_theme_color_override("font_color", UiTheme.BAD if lost else UiTheme.GOOD)
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
 			else "The last of them lies still. The pass holds."
-		var best: SimTower = null
-		for t in _world.towers:
-			if best == null or t.kills > best.kills:
-				best = t
-		var secs := _world.tick / SimWorld.TICK_RATE
-		var lines := PackedStringArray([
-			"Waves   %d / %d" % [waves_done, _world.waves.size()],
-			"Monsters slain   %d" % _world.killed,
-			"Lives left   %d" % _world.lives,
-			"Time   %d:%02d" % [secs / 60, secs % 60],
-			"Towers   %d" % _world.towers.size(),
-			"%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed],
-		])
-		if best != null and best.kills > 0:
-			lines.insert(5, "Best tower   %s  (%d kills)" % [SimTowerTypes.TYPES[best.type].name, best.kills])
-		_end_stats.text = "\n".join(lines)
+		if _end_tiles.get_child_count() == 0:
+			var best: SimTower = null
+			for t in _world.towers:
+				if best == null or t.kills > best.kills:
+					best = t
+			var secs := _world.tick / SimWorld.TICK_RATE
+			for st in [["%d/%d" % [waves_done, _world.waves.size()], "WAVES"], [str(_world.killed), "SLAIN"],
+					[str(_world.lives), "LIVES LEFT"], ["%d:%02d" % [secs / 60, secs % 60], "TIME"], [str(_world.towers.size()), "TOWERS"]]:
+				var tile := PanelContainer.new()
+				var tb := UiTheme.panel_box(Color(0, 0, 0, 0.45), Color(UiTheme.BRONZE, 0.6), 1)
+				tb.set_content_margin_all(10)
+				tile.add_theme_stylebox_override("panel", tb)
+				tile.custom_minimum_size = Vector2(104, 0)
+				var col := VBoxContainer.new()
+				col.add_theme_constant_override("separation", 0)
+				var num := _title(st[0])
+				num.add_theme_font_size_override("font_size", 34)
+				num.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
+				num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				col.add_child(num)
+				var cap := _small(st[1], UiTheme.TEXT_DIM)
+				cap.add_theme_font_size_override("font_size", 11)
+				cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				col.add_child(cap)
+				tile.add_child(col)
+				_end_tiles.add_child(tile)
+			var foot := "%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed]
+			if best != null and best.kills > 0:
+				foot = "Best tower: %s (%d kills)   ·   %s" % [SimTowerTypes.TYPES[best.type].name, best.kills, foot]
+			_end_stats.text = foot
 		var esb := _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if esb != null:
 			esb.border_color = UiTheme.BAD if lost else UiTheme.GOOD

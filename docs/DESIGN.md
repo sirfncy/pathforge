@@ -387,7 +387,7 @@ Mac first. Single player now, multiplayer later.
   the back row, output in front of the front row. Moving gears, hammers, chopping axe, big drill.
 - **Iron** (tier 3 mining) and the **Smelter** (tier 3): iron bars (2 iron + 1 wood, 10 s) and
   steel (3 iron + 2 stone, 16 s). Bars and steel feed Town Hall tiers 4–5, the Item Forger and
-  Iron Belts. **Belt tiers:** wood (free), stone (×1.5, tier 2), iron (×2, tier 3); lay a faster
+  Belt Mk3. **Belt tiers:** Mk1 wood (free), Mk2 stone (×1.5, tier 2), Mk3 iron (×2, tier 3); lay a faster
   belt over a slower one to upgrade it.
 - **Aura Tower** (tier 5): no attack; +25 % damage, +25 % attack speed or +15 % range to towers
   in range (stacks).

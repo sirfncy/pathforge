@@ -131,7 +131,7 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"fence": 1.9, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 

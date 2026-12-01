@@ -86,7 +86,7 @@ var map_seed := 0  ## the seed the map was made from (shown in the corner)
 var fog := false
 var revealed := PackedByteArray()
 var reveal_version := 0
-const REVEAL_RADIUS := 5
+const REVEAL_RADIUS := 7
 const DIFFICULTY_NAMES: Array[String] = ["Normal", "Hard", "Brutal"]
 
 
@@ -727,7 +727,7 @@ func _apply(cmd: Dictionary) -> void:
 				return
 			var rb: SimBuilding = buildings.get(cmd.cell)
 			var new_dir := posmod(cmd.dir, 4)
-			if rb != null and not (rb is SimTower):
+			if rb != null and not (rb is SimTower) and rb.footprint().size() == 1:  # big buildings never turn
 				if rb is SimBelt and belt_faces_belt(rb.cell, new_dir):
 					return  # two belts may never point into each other
 				rb.dir = new_dir
@@ -794,7 +794,7 @@ func belt_starts_at(belt: SimBelt, src: Vector2i) -> bool:
 
 
 func _feeds_belt(from: Vector2i, into: Vector2i) -> bool:
-	var b: SimBuilding = buildings.get(from)
+	var b: SimBuilding = building_at(from)
 	if b == null or b is SimTower:
 		return false
 	if b is SimMiner or b is SimSplitter:
@@ -824,7 +824,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		sp.item = old.item
 		sp.from_side = (old.dir + 2) % 4
 		for d in 4:  # on a curve the item came in from the side that feeds the belt
-			var feeder: SimBuilding = buildings.get(c + SimBuilding.DIRS[d])
+			var feeder: SimBuilding = building_at(c + SimBuilding.DIRS[d])
 			if feeder is SimBelt and feeder.front() == c:
 				sp.from_side = d
 				break

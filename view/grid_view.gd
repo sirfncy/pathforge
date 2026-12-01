@@ -1440,36 +1440,49 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 	Models.naturalize(frame, Models.WOOD, 0.15)
 	Models.naturalize(roof, Models.SLATE)
 	var mask := _store_mask(sh) if sh != null else 0b11  # the icon shows wood and stone
-	var I := SimBuilding.Item
-	var spots := [Vector3(0.2, 0, 0.25), Vector3(-0.22, 0, -0.25), Vector3(-0.22, 0, 0.25), Vector3(0.2, 0, -0.25), Vector3(0, 0, 0), Vector3(0.05, 0, -0.05)]
+	# The floor is shared out in strips between the kinds of goods it holds; each strip is
+	# heaped full, so a storehouse with stone in it looks full of stone.
+	var kinds: Array = []
 	for i in SimStorehouse.ACCEPTS.size():
-		if not (mask & (1 << i)):
-			continue
-		var at: Vector3 = spots[i]
-		match SimStorehouse.ACCEPTS[i]:
+		if mask & (1 << i):
+			kinds.append(SimStorehouse.ACCEPTS[i])
+	var I := SimBuilding.Item
+	var w := 0.78 / maxf(kinds.size(), 1)
+	for k in kinds.size():
+		var x0 := -0.39 + w * (k + 0.5)
+		var pile := Node3D.new()
+		pile.position.x = x0
+		root.add_child(pile)
+		var cols := maxi(1, int(w / 0.2))
+		match kinds[k]:
 			I.WOOD:
-				var logs := Models.stack(root, "nature/log_stackLarge", 0.0, 0.6)
-				logs.position += at
-			I.STONE:
-				var stones := Models.stack(root, "castle/rocks-small", 0.0, 0.45)
-				stones.position += at
-				Models.tint(stones, Color(0.62, 0.62, 0.6))
+				for r in 3:
+					var lg := Models.stack(pile, "nature/log_stack", 0.0, 0.42)
+					lg.position.z = -0.27 + r * 0.27
+					lg.scale.x = w / 0.42 * 0.9 * 0.42
+			I.STONE, I.IRON:
+				for r in 4:
+					for c in cols:
+						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.3)
+						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.3 + r * 0.2)
+						st.rotation.y = (r * 3 + c) * 1.1
+						Models.tint(st, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.66, 0.66, 0.63))
 			I.MINERAL:
-				var cr := MeshInstance3D.new()
-				cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.3, 1.6)
-				cr.position = at
-				root.add_child(cr)
-			I.IRON:
-				var ore := Models.stack(root, "castle/rocks-small", 0.0, 0.4)
-				ore.position += at
-				Models.tint(ore, ItemView.IRON_ORE)
+				for r in 3:
+					var cr := MeshInstance3D.new()
+					cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.22, 1.6)
+					cr.position = Vector3(0, 0, -0.26 + r * 0.26)
+					pile.add_child(cr)
 			I.IRON_BAR, I.STEEL:
-				var col := ItemView.IRON_BAR if SimStorehouse.ACCEPTS[i] == I.IRON_BAR else ItemView.STEEL
-				for k in 4:
-					var bar := MeshInstance3D.new()
-					bar.mesh = ItemView.ingot_mesh(col)
-					bar.position = at + Vector3((k % 2) * 0.08 - 0.04, 0.05 + (k / 2) * 0.1, 0)
-					root.add_child(bar)
+				var col := ItemView.IRON_BAR if kinds[k] == I.IRON_BAR else ItemView.STEEL
+				var bar_mesh := ItemView.ingot_mesh(col)
+				for r in 4:
+					for lay in 3:
+						for c in cols:
+							var bar := MeshInstance3D.new()
+							bar.mesh = bar_mesh
+							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.16, 0.05 + lay * 0.1, -0.3 + r * 0.2)
+							pile.add_child(bar)
 	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
 	_port_arrow(root, Vector2(1, 0), false)
 	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -1513,6 +1526,22 @@ func _make_miner() -> Node3D:
 	head_frame.material_override = leg_mat
 	head_frame.position.y = 1.12
 	root.add_child(head_frame)
+	# The open ground of the node: a dark bore hole ringed with broken rock and spoil.
+	var hole := MeshInstance3D.new()
+	var hcm := CylinderMesh.new()
+	hcm.top_radius = 0.4
+	hcm.bottom_radius = 0.4
+	hcm.height = 0.02
+	hole.mesh = hcm
+	hole.material_override = _hole()
+	hole.position.y = 0.012
+	root.add_child(hole)
+	for k in 7:
+		var a := TAU * k / 7.0 + 0.3
+		var chunk := Models.stack(root, "castle/rocks-small", 0.0, 0.32 + (k % 3) * 0.06)
+		chunk.position += Vector3(cos(a) * 0.46, 0, sin(a) * 0.46)
+		chunk.rotation.y = k * 1.3
+		Models.tint(chunk, Color(0.55, 0.53, 0.5))
 	# A big drill bit boring down into the node, on a shaft from a geared head up top.
 	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
 	steel.metallic = 0.75
@@ -1792,12 +1821,12 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	inner.add_child(lid)
 	# Painted on the lid: a bright arrow toward every open output (it pulses while it works),
 	# a red cross toward every output the player shut.
-	var live := _mat(Color(0.55, 0.9, 1.0), 2.4)
+	var live := _mat(Color(1.0, 0.72, 0.25), 2.4)  # yellow: outputs (blue is for inputs)
 	var shut := _mat(Color(0.95, 0.2, 0.15), 1.6)
 	for d in 4:
 		var kind := (mask >> (d * 2)) & 3
 		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
-		if kind == 1:
+		if kind == 1 and sp != null:  # only on a built splitter: the preview shows no outputs yet
 			var ar := MeshInstance3D.new()
 			ar.mesh = _arrow_mesh
 			ar.material_override = live
@@ -1822,7 +1851,7 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 func splitter_mask(sp: SimSplitter) -> int:
 	var mask := 0
 	for d in 4:
-		var n: SimBuilding = _world.buildings.get(sp.cell + SimBuilding.DIRS[d])
+		var n: SimBuilding = _world.building_at(sp.cell + SimBuilding.DIRS[d])
 		if n == null:
 			continue
 		var kind := 0
@@ -1851,69 +1880,119 @@ var _splitter_box: BoxMesh
 
 ## Harvester: a lumber camp – a chopping stump with a spinning saw blade and stacked logs.
 func _make_harvester() -> Node3D:
+	# A goblin lumber camp: a timber chopping machine – a post with a turning gear drives an
+	# arm that brings an axe blade down onto a log on the chopping stump – a lean-to shed
+	# with stacked logs behind it, and split firewood at the front.
 	var outer := Node3D.new()
 	var root := Node3D.new()
-	root.scale = Vector3.ONE * 1.35  # a lumber camp should read clearly next to the trees
+	root.scale = Vector3.ONE * 1.3
 	outer.add_child(root)
-	var frame := Models.stack(root, "td/wood-structure", 0.0)
-	Models.naturalize(frame, Models.WOOD, 0.15)
-	frame.scale = Vector3(0.8, 0.55, 0.8)
-	Models.stack(root, "nature/stump_old", 0.0, 1.1)
-	# An axe sunk into the chopping stump.
-	var axe := Node3D.new()
-	axe.position = Vector3(0, 0.32, 0)
-	axe.rotation = Vector3(0, 0.6, -0.5)
-	root.add_child(axe)
-	var handle := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.04, 0.42, 0.04)
-	handle.mesh = hm
-	handle.material_override = _mat(Color(0.45, 0.3, 0.17), 0.0)
-	handle.position.y = 0.21
-	axe.add_child(handle)
-	var head := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.16, 0.1, 0.03)
-	head.mesh = am
-	head.material_override = _mat(Color(0.62, 0.63, 0.66), 0.0)
-	head.position = Vector3(0.07, 0.4, 0)  # the blade sits at the far end of the handle
-	axe.add_child(head)
-	axe.position = Vector3(0.05, 0.3, 0)
-	_spin(axe, Vector3(0, 0, 0.75), 1.1, false, "swing")  # the axe keeps chopping
-	var block_log := MeshInstance3D.new()  # the log being split on the stump
-	var blm := CylinderMesh.new()
-	blm.top_radius = 0.07
-	blm.bottom_radius = 0.07
-	blm.height = 0.3
-	block_log.mesh = blm
-	block_log.material_override = _mat(Color(0.5, 0.33, 0.18), 0.0)
-	block_log.position = Vector3(-0.05, 0.3, 0)
-	block_log.rotation.x = PI / 2.0
-	root.add_child(block_log)
-	var chips := GPUParticles3D.new()  # wood chips fly off with every blow
-	chips.amount = 8
-	chips.lifetime = 0.8
+	var wood := _mat(Color(0.47, 0.31, 0.17), 0.0)
+	var dark := _mat(Color(0.3, 0.2, 0.11), 0.0)
+	var steel := _mat(Color(0.7, 0.72, 0.75), 0.0)
+	steel.metallic = 0.8
+	steel.roughness = 0.3
+	var bark := _mat(Color(0.42, 0.27, 0.15), 0.0)
+	var cut := _mat(Color(0.86, 0.7, 0.45), 0.0)
+	# Lean-to shed at the back with a pile of logs under it.
+	for x in [-0.34, 0.34]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.06, 0.62, 0.06)
+		post.mesh = pm
+		post.material_override = dark
+		post.position = Vector3(x, 0.31, -0.36)
+		root.add_child(post)
+	var lean := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.84, 0.04, 0.38)
+	lean.mesh = lm
+	lean.material_override = _mat(Color(0.55, 0.36, 0.2), 0.0)
+	lean.position = Vector3(0, 0.58, -0.26)
+	lean.rotation.x = 0.35
+	root.add_child(lean)
+	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.62)
+	logs.position += Vector3(0, 0, -0.3)
+	# The chopping stump with a log standing on it, ready to be split.
+	var stump := Models.stack(root, "nature/stump_old", 0.0, 0.9)
+	stump.position += Vector3(0.14, 0, 0.12)
+	var block := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.07
+	bm.bottom_radius = 0.075
+	bm.height = 0.16
+	bm.material = bark
+	block.mesh = bm
+	block.position = Vector3(0.14, 0.33, 0.12)
+	root.add_child(block)
+	var top_cut := MeshInstance3D.new()
+	var tcm := CylinderMesh.new()
+	tcm.top_radius = 0.066
+	tcm.bottom_radius = 0.066
+	tcm.height = 0.005
+	top_cut.mesh = tcm
+	top_cut.material_override = cut
+	top_cut.position = Vector3(0.14, 0.415, 0.12)
+	root.add_child(top_cut)
+	# The machine: a post with a gear and a pivoting arm carrying the blade.
+	var mpost := MeshInstance3D.new()
+	var mpm := BoxMesh.new()
+	mpm.size = Vector3(0.09, 0.78, 0.09)
+	mpost.mesh = mpm
+	mpost.material_override = wood
+	mpost.position = Vector3(-0.3, 0.39, 0.12)
+	root.add_child(mpost)
+	var gear := MeshInstance3D.new()
+	gear.mesh = _gear_mesh
+	gear.scale = Vector3.ONE * 0.8
+	gear.position = Vector3(-0.3, 0.5, 0.2)
+	gear.rotation.x = PI / 2.0
+	root.add_child(gear)
+	_spin(gear, Vector3.UP, 3.0)
+	var arm := Node3D.new()
+	arm.position = Vector3(-0.3, 0.74, 0.12)
+	root.add_child(arm)
+	var beam := MeshInstance3D.new()
+	var bem := BoxMesh.new()
+	bem.size = Vector3(0.5, 0.05, 0.05)
+	beam.mesh = bem
+	beam.material_override = dark
+	beam.position = Vector3(0.22, 0, 0)
+	arm.add_child(beam)
+	var blade := MeshInstance3D.new()
+	var blm := BoxMesh.new()
+	blm.size = Vector3(0.05, 0.16, 0.17)
+	blade.mesh = blm
+	blade.material_override = steel
+	blade.position = Vector3(0.44, -0.09, 0)
+	arm.add_child(blade)
+	_spin(arm, Vector3(0, 0, 0.42), 1.1, false, "swing")
+	# Split firewood at the front, and chips flying off the block.
+	for k in 4:
+		var piece := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.2, 0.05, 0.06)
+		piece.mesh = fm
+		piece.material_override = cut if k % 2 == 0 else bark
+		piece.position = Vector3(0.22 + (k % 2) * 0.03, 0.03 + (k / 2) * 0.05, 0.36 - (k % 2) * 0.07)
+		piece.rotation.y = 0.4 + k * 0.2
+		root.add_child(piece)
+	var chips := GPUParticles3D.new()
+	chips.amount = 6
+	chips.lifetime = 0.7
 	var cpm := ParticleProcessMaterial.new()
 	cpm.direction = Vector3(0, 1, 0)
-	cpm.spread = 60.0
-	cpm.initial_velocity_min = 0.6
-	cpm.initial_velocity_max = 1.2
+	cpm.spread = 70.0
+	cpm.initial_velocity_min = 0.5
+	cpm.initial_velocity_max = 1.0
 	cpm.gravity = Vector3(0, -3, 0)
-	cpm.scale_min = 0.5
-	cpm.color = Color(0.85, 0.68, 0.42)
 	chips.process_material = cpm
 	var chip_mesh := BoxMesh.new()
-	chip_mesh.size = Vector3(0.04, 0.015, 0.03)
-	var chip_mat := StandardMaterial3D.new()
-	chip_mat.albedo_color = Color(0.85, 0.68, 0.42)
-	chip_mesh.material = chip_mat
+	chip_mesh.size = Vector3(0.03, 0.012, 0.025)
+	chip_mesh.material = cut
 	chips.draw_pass_1 = chip_mesh
-	chips.position = Vector3(0, 0.36, 0)
+	chips.position = Vector3(0.14, 0.42, 0.12)
 	root.add_child(chips)
-	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.8)
-	logs.position += Vector3(0.28, 0, -0.3)
-	var logs2 := Models.stack(root, "nature/log_stack", 0.0, 0.6)
-	logs2.position += Vector3(-0.3, 0, 0.3)
 	return outer
 
 
@@ -2046,7 +2125,7 @@ func _update_warnings() -> void:
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER, SimGrid.Cell.PUMP]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.PUMP]
 var _foundation_mat: StandardMaterial3D
 
 
@@ -2475,7 +2554,7 @@ func _make_item_works() -> Node3D:
 func _pipe_mask(c: Vector2i) -> int:
 	var m := 0
 	for d in 4:
-		var n: SimBuilding = _world.buildings.get(c + SimBuilding.DIRS[d])
+		var n: SimBuilding = _world.building_at(c + SimBuilding.DIRS[d])
 		if n is SimPipe or n is SimPump:
 			m |= 1 << d
 	return m
