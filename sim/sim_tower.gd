@@ -39,6 +39,9 @@ var chain: int = 0           ## Storm Tower: lightning through this many monster
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
 var aim := "first"           ## "first": closest to the exit; "strongest": most hit points
 var min_range: int = 0       ## dead zone: monsters closer than this cannot be hit (siege towers)
+var aura_focus := "damage"   ## Aura Tower: the stat it boosts ("damage", "speed" or "range")
+var boost := {}              ## boosts from Aura Towers in range: stat -> percent (set by the world)
+const AURA_PCT := {"damage": 25, "speed": 25, "range": 15}
 
 
 func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0, p_type: String = "arrow") -> void:
@@ -73,6 +76,9 @@ func recompute() -> void:
 	hits = t.get("hits", 1)
 	aim = t.get("aim", "first")
 	min_range = t.get("min_range", 0)
+	damage = damage * (100 + boost.get("damage", 0)) / 100
+	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + boost.get("speed", 0)))
+	range_units = range_units * (100 + boost.get("range", 0)) / 100
 	match item:
 		"haste": cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + SimItems.HASTE_PCT))
 		"power": damage = damage * (100 + SimItems.POWER_PCT) / 100
@@ -92,7 +98,13 @@ func special_item() -> int:
 	return SimRecipes.SPECIAL_OF.get(ammo_item, Item.NONE)
 
 
+func is_aura() -> bool:
+	return SimTowerTypes.TYPES[type].get("aura", false)
+
+
 func has_ammo() -> bool:
+	if is_aura():
+		return true  # needs none
 	return ammo > 0 or special_ammo > 0 or aether_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost or aether_credit >= shot_cost
 
 

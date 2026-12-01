@@ -249,6 +249,30 @@ static func tower(type: String) -> Node3D:
 			cluster.position.y = 1.4
 			body.add_child(cluster)
 			weapon = cluster
+		"aura":  # a pale obelisk on a round dais, a golden ring and a gem floating above it
+			stack(body, "td/tower-round-base", 0.0, 1.1)
+			stack(body, "castle/tower-hexagon-mid", 0.25, 0.7)
+			stack(body, "castle/tower-hexagon-top", 0.95, 0.7)
+			naturalize(body, Color(0.88, 0.85, 0.78), 0.0, 0.3)
+			var gold := _flat_mat(Color(0.95, 0.75, 0.3))
+			gold.metallic = 0.9
+			gold.roughness = 0.25
+			gold.emission_enabled = true
+			gold.emission = Color(1.0, 0.75, 0.3)
+			gold.emission_energy_multiplier = 0.6
+			var orbit := Node3D.new()
+			orbit.position.y = 1.85
+			body.add_child(orbit)
+			var halo := TorusMesh.new()
+			halo.inner_radius = 0.36
+			halo.outer_radius = 0.42
+			var hr := _part(orbit, halo, gold, Vector3.ZERO)
+			hr.rotation.x = 0.35
+			var gem := MeshInstance3D.new()
+			gem.mesh = crystal_cluster_mesh(Color(1.0, 0.85, 0.4), 0.3, 2.2)
+			gem.position.y = -0.15
+			orbit.add_child(gem)
+			weapon = orbit
 		"storm":  # a dark spire with a copper rod and a crackling crystal on top
 			stack(body, "td/tower-round-bottom-a", 0.0)
 			stack(body, "td/tower-round-middle-b", 0.6)

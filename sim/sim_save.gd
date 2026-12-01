@@ -17,7 +17,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier})
 		elif b is SimMiner:
@@ -129,6 +129,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.aether_credit = e.aether_credit
 				t.item = e.item
 				t.attacks = e.attacks
+				t.aura_focus = e.get("aura_focus", "damage")
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)

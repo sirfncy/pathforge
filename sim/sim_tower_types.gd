@@ -54,6 +54,16 @@ const TYPES := {
 		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 6, "chain": 5,
 	},
+	# Built directly at tier 5: no attack. Boosts every tower in its range in one stat the
+	# player picks (aura_focus): damage, attack speed or range. Needs no ammo.
+	"aura": {
+		"name": "Aura Tower", "base": "aura", "upgrades": [], "tier": 5,
+		"desc": "Boosts nearby towers: damage, attack speed or range.",
+		"cost": {},
+		"ammo_item": SimBuilding.Item.NONE,
+		"range": 3500, "damage": 0, "cooldown": 30, "projectile_speed": 0, "splash": 0,
+		"aura": true,
+	},
 	"volley": {
 		"name": "Volley Tower", "base": "arrow", "upgrades": [],
 		"desc": "A hail of arrows: very fast, light hits on two monsters at once. Short range, eats a lot of arrows.",

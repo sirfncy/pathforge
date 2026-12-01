@@ -661,6 +661,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_item_factory(cell)
 	elif b is SimFactory:
 		_fill_factory(cell, b)
+	elif b is SimTower and b.is_aura():
+		_fill_aura(b)
 	elif b is SimTower:
 		_fill_tower(b)
 	elif b is SimMiner:
@@ -1122,6 +1124,31 @@ func _framed(content: Control, caption: String) -> Control:
 	v.add_child(tab)
 	panel.add_child(v)
 	return panel
+
+
+## Aura Tower: pick the stat it boosts for every tower in its range.
+func _fill_aura(t: SimTower) -> void:
+	var cell := t.cell
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var group := ButtonGroup.new()
+	var btns := {}
+	for f in [["damage", "Damage"], ["speed", "Attack speed"], ["range", "Range"]]:
+		var b := Button.new()
+		b.text = "%s +%d %%" % [f[1], SimTower.AURA_PCT[f[0]]]
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(130, 40)
+		b.pressed.connect(func(): _world.queue_command({"type": "aura_focus", "cell": cell, "focus": f[0]}))
+		row.add_child(b)
+		btns[f[0]] = b
+	_info_box.add_child(row)
+	_info_refresh = func(_h: String) -> void:
+		var at := _world.buildings.get(cell) as SimTower
+		if at != null:
+			for k in btns:
+				(btns[k] as Button).set_pressed_no_signal(k == at.aura_focus)
 
 
 func _fill_tower(t: SimTower) -> void:

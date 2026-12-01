@@ -1359,6 +1359,17 @@ func _test_two_upgrades_each() -> void:
 	bw.step()
 	var ub: SimBelt = bw.buildings[Vector2i(3, 3)]
 	_check(ub.tier == 2 and ub.speed() > SimBelt.SPEED, "a stone belt replaces a wooden one and is faster")
+	# Aura Tower: towers in its range get its boost; it never fires itself.
+	var aw := _w()
+	aw.tier = 5
+	aw.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 10), "tower": "arrow"})
+	aw.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 10), "tower": "aura"})
+	aw.step()
+	aw.queue_command({"type": "aura_focus", "cell": Vector2i(12, 10), "focus": "range"})
+	for i in 31:
+		aw.step()
+	var boosted: SimTower = aw.buildings[Vector2i(10, 10)]
+	_check(boosted.range_units > SimTowerTypes.TYPES.arrow.range, "an Aura Tower set to range makes nearby towers reach further")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

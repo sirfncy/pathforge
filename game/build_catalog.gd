@@ -46,6 +46,8 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Shoots very far and always aims at the toughest monster in range: slow, heavy shots. Ammo: arrows or magic arrows."},
 	{"id": "slow", "name": "Slow Tower", "kind": SimGrid.Cell.TOWER, "tower": "slow", "key": KEY_NONE, "category": "Defense", "tier": 2,
 		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals, straight from a belt."},
+	{"id": "aura", "name": "Aura Tower", "kind": SimGrid.Cell.TOWER, "tower": "aura", "key": KEY_NONE, "category": "Defense", "tier": 5,
+		"desc": "Boosts nearby towers: damage, attack speed or range."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "Chain lightning through five monsters at once. Ammo: aether."},
 ]

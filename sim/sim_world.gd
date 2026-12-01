@@ -176,6 +176,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 				"splash": return {SimBuilding.Item.STONE: 5}
 				"slow": return {SimBuilding.Item.STONE: 5, SimBuilding.Item.MINERAL: 5}
 				"storm": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
+				"aura": return {SimBuilding.Item.STEEL: 10, SimBuilding.Item.MINERAL: 40}
 			return {SimBuilding.Item.WOOD: 5}
 	return {}
 
@@ -364,6 +365,7 @@ func step() -> void:
 		_tick_buildings()
 		_move_monsters()
 		_move_projectiles()
+		_apply_auras()
 		_fire_towers()
 		_remove_dead()
 		_update_cleared()
@@ -724,6 +726,10 @@ func _apply(cmd: Dictionary) -> void:
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
 				f.set_recipe(cmd.recipe)
+		"aura_focus":  # an Aura Tower's boosted stat
+			var at: SimBuilding = buildings.get(cmd.cell)
+			if at is SimTower and at.is_aura() and cmd.get("focus", "") in SimTower.AURA_PCT:
+				at.aura_focus = cmd.focus
 		"splitter_toggle":  # open or shut one of a splitter's outputs ("front", "left", "right")
 			var sp: SimBuilding = buildings.get(cmd.cell)
 			if sp is SimSplitter:
@@ -1094,6 +1100,28 @@ func _move_monsters() -> void:
 		else:
 			survivors.append(m)
 	monsters = survivors
+
+
+## Aura Towers boost the towers within their range. Recomputed twice a second; a tower's
+## stats are only rebuilt when its boosts change. Boosts from several auras add up.
+func _apply_auras() -> void:
+	if tick % 15 != 0:
+		return
+	var auras: Array[SimTower] = []
+	for t in towers:
+		if t.is_aura() and t.construction <= 0:
+			auras.append(t)
+	for t in towers:
+		var want := {}
+		if not t.is_aura():
+			var p := cell_center(t.cell)
+			for a in auras:
+				var d := cell_center(a.cell) - p
+				if d.x * d.x + d.y * d.y <= a.range_units * a.range_units:
+					want[a.aura_focus] = want.get(a.aura_focus, 0) + SimTower.AURA_PCT[a.aura_focus]
+		if want != t.boost:
+			t.boost = want
+			t.recompute()
 
 
 ## Monsters smash the belts they walk over (raised belts on a bridge are out of reach).
