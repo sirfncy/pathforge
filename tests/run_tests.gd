@@ -1351,6 +1351,32 @@ func _test_two_upgrades_each() -> void:
 	for i in 60 * 30 + 2:
 		sm.tick(sw)
 	_check(sm.output >= 44, "the Smelter turns 90 iron into 45 iron bars in about a minute (%d)" % sm.output)
+	# Wall hole: a wall built on a belt keeps the belt (items still flow) but blocks monsters.
+	var hw := _factory_world()
+	hw.free_towers = true
+	_build(hw, SimGrid.Cell.BELT, Vector2i(3, 6), 0)
+	hw.step()
+	_build(hw, SimGrid.Cell.FENCE, Vector2i(3, 6))
+	hw.step()
+	var hb := hw.buildings.get(Vector2i(3, 6)) as SimBelt
+	_check(hb != null and hb.walled and hw.grid.get_cell(Vector2i(3, 6)) == SimGrid.Cell.WALL_HOLE and not hw.grid.is_walkable(Vector2i(3, 6)),
+		"a wall on a belt makes a Wall hole: still a belt, but monsters can't pass")
+	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(3, 8), 0)
+	hw.step()
+	var hb2 := hw.buildings.get(Vector2i(3, 8)) as SimBelt
+	_check(hb2 != null and hb2.walled and hb2.accept(SimBuilding.Item.WOOD, Vector2i(2, 8)), "a Wall hole built on its own carries items like a belt")
+	# A splitter right at a big factory's output takes what it makes (the factory hands it
+	# over from the tile next to the splitter, not from its far corner).
+	var fw := _factory_world()
+	_build(fw, SimGrid.Cell.FACTORY, Vector2i(5, 3), 0)
+	fw.step()
+	var fac: SimFactory = fw.buildings[Vector2i(5, 3)]
+	_build(fw, SimGrid.Cell.SPLITTER, fac.front(), 0)
+	fw.step()
+	fac.set_recipe("arrows")
+	fac.output = 1
+	fac.tick(fw)
+	_check((fw.buildings[fac.front()] as SimSplitter).item == SimBuilding.Item.ARROW, "a splitter at a factory's output receives its ammo")
 	# Belt tiers: a stone belt laid over a wooden one upgrades it in place and runs faster.
 	var bw := _factory_world()
 	bw.free_towers = true

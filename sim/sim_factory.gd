@@ -96,7 +96,9 @@ func tick(world: SimWorld) -> void:
 ## Products leave through the output port: the front. Inputs come in on the other sides.
 func _push_out(world: SimWorld, item: int) -> bool:
 	var target: SimBuilding = world.building_at(front())
-	return target != null and leads_away(target) and target.accept(item, cell)
+	# Handed over from the footprint tile right behind the output (not the corner cell, which
+	# is two or three tiles away on the big factories): a splitter checks where items come from.
+	return target != null and leads_away(target) and target.accept(item, front() - DIRS[dir])
 
 
 func state() -> Array:

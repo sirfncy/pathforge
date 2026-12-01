@@ -5,6 +5,7 @@ extends SimBuilding
 
 const SPEED := 34  ## units per tick: a cell in ~1 s, about 60 items a minute (Mk1)
 
+var walled := false  ## a Wall hole: the belt runs through a wall here, and monsters cannot pass
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 var passed: int = 0    ## items handed on so far (for throughput stats; not part of the game state)

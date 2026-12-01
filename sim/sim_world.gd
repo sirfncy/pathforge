@@ -167,6 +167,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		return {}
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 2}
+		SimGrid.Cell.WALL_HOLE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.SMELTER: return {SimBuilding.Item.STONE: 30, SimBuilding.Item.WOOD: 10}
@@ -323,6 +324,8 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.SMELTER))
 	elif b is SimBelt:
 		_add_cost(refund, cost_of(SimGrid.Cell.BELT, "t%d" % b.tier))
+		if b.walled:
+			_add_cost(refund, cost_of(SimGrid.Cell.WALL_HOLE))
 	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse) and not (b is SimSmelter):
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
@@ -607,14 +610,29 @@ func total_monsters() -> int:
 ## Can one build here? All buildings block and may never close the path completely,
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
+var _testing_hole := false  ## can_build is checking a wall on a belt as if the tile were open
+
+
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
+	# A Wall hole (or a wall) on a ground belt: the belt stays and the wall goes round it.
+	# The tile then blocks the monsters, so it is checked as if a wall stood there.
+	if not _testing_hole and kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and grid.in_bounds(c) and buildings.get(c) is SimBelt:
+		var on: SimBelt = buildings[c]
+		if on.walled or bridges.has(c) or grid.get_cell(c) != SimGrid.Cell.BELT:
+			return false
+		grid.set_cell(c, SimGrid.Cell.EMPTY)
+		_testing_hole = true
+		var ok := can_build(c, SimGrid.Cell.FENCE)
+		_testing_hole = false
+		grid.set_cell(c, SimGrid.Cell.BELT)
+		return ok
 	if not near_revealed(c):
 		return false  # deep in the fog of war: only near the lit land can you build
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
 		var under: SimBuilding = buildings.get(c)
-		return tier >= 2 and (under is SimBelt or under is SimPipe) and not bridges.has(c)  # over a belt or a pipe
+		return tier >= 2 and ((under is SimBelt and not under.walled) or under is SimPipe) and not bridges.has(c)  # over a belt or a pipe
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
@@ -907,6 +925,15 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
 		return
+	# A wall (or a Wall hole) built on a belt makes that belt a Wall hole.
+	if kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and buildings.get(c) is SimBelt:
+		if can_build(c, SimGrid.Cell.WALL_HOLE) and can_afford(SimGrid.Cell.WALL_HOLE):
+			_pay(cost_of(SimGrid.Cell.WALL_HOLE))
+			(buildings[c] as SimBelt).walled = true
+			grid.set_cell(c, SimGrid.Cell.WALL_HOLE)
+			fences_built += 1
+			_recompute_flow()
+		return
 	var belt_tier := clampi(int(tower_type.substr(1)), 1, 3) if kind == SimGrid.Cell.BELT and tower_type.begins_with("t") else 1
 	if belt_tier > tier or (belt_tier == 3 and tier < 4):  # Mk3 runs on aether: Town Hall tier 4
 		return  # tier-2 belts need Town Hall tier 2, tier-3 belts tier 3
@@ -946,6 +973,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			var bl := SimBelt.new(_new_id(), c, dir)
 			bl.tier = clampi(int(tower_type.substr(1)), 1, 3) if tower_type.begins_with("t") else 1
 			b = bl
+		SimGrid.Cell.WALL_HOLE:  # a wooden belt through a gap in a wall
+			var wh := SimBelt.new(_new_id(), c, dir)
+			wh.walled = true
+			b = wh
 		SimGrid.Cell.HARVESTER:
 			var hv := SimHarvester.new(_new_id(), c, dir)
 			hv.item = ore_item(grid.get_resource(c))

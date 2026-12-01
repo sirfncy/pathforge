@@ -924,6 +924,27 @@ static func fence(mask: int) -> Node3D:
 	return root
 
 
+## Wall hole: a stretch of wall across the tile (along local Z) with an opening at the bottom
+## for a belt running along local X – stone stubs either side, a stone lintel over the top
+## and a timber frame round the opening.
+static func wall_hole() -> Node3D:
+	var root := Node3D.new()
+	var walls := Node3D.new()
+	for side in [-1.0, 1.0]:
+		walls.add_child(_wall_segment(0.0, 0.18, side * 0.41))
+	root.add_child(walls)
+	naturalize(walls, WALL_BRICK, 0.0, 0.5)
+	walls.scale = Vector3(1.0, 0.8, 1.0)
+	var brick := _flat_mat(WALL_BRICK)
+	_part(root, _box(Vector3(0.3, 0.3, 1.0)), brick, Vector3(0, 0.66, 0))  # the lintel over the opening
+	_part(root, _box(Vector3(0.34, 0.05, 1.04)), _flat_mat(WALL_BRICK.darkened(0.15)), Vector3(0, 0.82, 0))  # its coping
+	var oak := _flat_mat(Color(0.45, 0.3, 0.17))
+	for side in [-1.0, 1.0]:
+		_part(root, _box(Vector3(0.34, 0.5, 0.07)), oak, Vector3(0, 0.25, side * 0.36))  # door posts
+	_part(root, _box(Vector3(0.34, 0.07, 0.8)), oak, Vector3(0, 0.5, 0))  # the head beam
+	return root
+
+
 ## Kenney's narrow wall covers x -0.5..0 along z; centre it on the tile, then turn it.
 ## length scales it along its run, shift moves it out from the centre (for half walls).
 static func _wall_segment(yaw: float, length: float, shift: float) -> Node3D:

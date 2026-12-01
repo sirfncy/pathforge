@@ -911,7 +911,7 @@ func sync() -> void:
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
-				key += ":%d:%d:%d:%d" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1), b.tier]
+				key += ":%d:%d:%d:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1), b.tier, b.walled]
 			if b is SimStorehouse:
 				key += ":%d" % _store_mask(b)  # redraw when a kind of goods comes or goes
 			if _decor.has(c):
@@ -1450,8 +1450,9 @@ func _fence_mask(c: Vector2i) -> int:
 	var mask := 0
 	for d in 4:
 		var n := c + SimBuilding.DIRS[d]
-		if g.in_bounds(n) and g.get_cell(n) == SimGrid.Cell.FENCE:
-			mask |= 1 << d
+		if g.in_bounds(n) and (g.get_cell(n) == SimGrid.Cell.FENCE \
+				or (g.get_cell(n) == SimGrid.Cell.WALL_HOLE and _world.building_at(n) is SimBelt and (_world.building_at(n) as SimBelt).dir % 2 != d % 2)):
+			mask |= 1 << d  # a Wall hole joins walls that meet its wall (across its belt)
 	# Diagonal neighbours (bits 4..7) join with a slanted wall, unless a wall on one of the
 	# two tiles between them already links them.
 	for k in 4:
@@ -1502,6 +1503,10 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				var base: String = SimTowerTypes.TYPES.get(b.type, {}).get("base", "arrow") if b is SimTower else "arrow"
 				_add_intake_holes(t, [0, 1, 2, 3], 0.49 if base == "splash" else 0.42)
 			return t
+		SimGrid.Cell.WALL_HOLE:  # the belt, with a stretch of wall over it and a framed opening
+			var hole := _make_building(SimGrid.Cell.BELT, c, b, preview)
+			hole.add_child(Models.wall_hole())
+			return hole
 		SimGrid.Cell.BELT:
 			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
 			var belt := Node3D.new()

@@ -968,6 +968,21 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
 		return true
+	# A wall or a Wall hole on a belt: the belt goes through a gap in the wall.
+	if e.kind in [SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE] and world.building_at(c) is SimBelt:
+		if not world.can_build(c, SimGrid.Cell.WALL_HOLE):
+			if not quiet:
+				_hud.show_toast("A wall here would block the monsters' path.")
+				_audio.play("error")
+			return false
+		if not world.can_afford(SimGrid.Cell.WALL_HOLE):
+			if not quiet:
+				_hud.show_toast("Not enough resources in your storehouses.")
+				_audio.play("error")
+			return false
+		world.queue_command({"type": "build", "kind": SimGrid.Cell.WALL_HOLE, "cell": c, "dir": dir})
+		_audio.play("build")
+		return true
 	# A faster belt laid over a slower one upgrades it.
 	var under: SimBuilding = world.building_at(c)
 	if e.kind == SimGrid.Cell.BELT and under is SimBelt and e.tower.begins_with("t") and int(e.tower.substr(1)) > under.tier:
@@ -1393,7 +1408,7 @@ func _auto_splitter_dir(c: Vector2i) -> int:
 func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
-		"belt", "belt2", "belt3": auto = _auto_belt_dir(c)
+		"belt", "belt2", "belt3", "wall_hole": auto = _auto_belt_dir(c)
 		"factory":
 			auto = _auto_intake_dir(c)  # a belt ending here feeds the factory's input at the back
 			if auto < 0:
@@ -1445,7 +1460,7 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
-			var onto_belt: bool = (_build_id in ["splitter", "bridge"] and world.building_at(c) is SimBelt) \
+			var onto_belt: bool = (_build_id in ["splitter", "bridge", "fence", "wall_hole"] and world.building_at(c) is SimBelt) \
 				or (_build_id == "bridge" and world.building_at(c) is SimPipe)  # a bridge also goes over a pipe
 			if not onto_belt and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 				_select(c)  # clicking an existing building shows it

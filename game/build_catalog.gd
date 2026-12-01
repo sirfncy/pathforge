@@ -38,6 +38,8 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Stores resources from belts."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Makes the monsters' path longer."},
+	{"id": "wall_hole", "name": "Wall Hole", "kind": SimGrid.Cell.WALL_HOLE, "tower": "", "key": KEY_NONE, "category": "Defense",
+		"desc": "A belt through a wall. Monsters can't pass."},
 	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
 		"desc": "Fast arrows at the monster nearest the exit."},
 	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_NONE, "category": "Defense",
@@ -128,6 +130,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.PIPE: return "pipe"
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
+		SimGrid.Cell.WALL_HOLE: return "wall_hole"
 		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"
 		SimGrid.Cell.MINER: return "miner"
 		SimGrid.Cell.HARVESTER: return "harvester"

@@ -19,7 +19,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
 				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice})
 		elif b is SimBelt:
-			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier})
+			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
@@ -145,6 +145,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				belt.item = e.item
 				belt.progress = e.progress
 				belt.tier = e.get("tier", 1)
+				belt.walled = e.get("walled", false)
 				b = belt
 			"miner", "harvester":
 				var m: SimMiner = SimHarvester.new(e.id, e.cell, e.dir) if e.kind == "harvester" else SimMiner.new(e.id, e.cell, e.dir)
