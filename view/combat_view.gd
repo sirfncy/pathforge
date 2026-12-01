@@ -202,7 +202,12 @@ func play_events(events: Array[Dictionary]) -> void:
 		match e.type:
 			"shot":
 				if grid_view != null:
-					grid_view.tower_fired(Vector2i(int(p.x), int(p.y)), String(e.get("tower", "")))
+					var sc := Vector2i(int(p.x), int(p.y))
+					grid_view.tower_fired(sc, String(e.get("tower", "")))
+					if String(e.get("tower", "")) in MINERAL_ARROWS:  # a mineral flash at the muzzle
+						var fm = grid_view.muzzle_point(sc)
+						if fm != null:
+							_burst(fm, MINERAL_GLOW * 5.0, 10, 1.4)
 			"kill":
 				var wname: String = _world.waves[e.wave].name if e.has("wave") and e.wave < _world.waves.size() else ""
 				if wname in SPECTRAL:
@@ -230,12 +235,13 @@ func play_events(events: Array[Dictionary]) -> void:
 						top = mp
 				var pts := _zap_points(e.points, top)
 				match _tower_type(int(e.get("id", -1))):
-					"storm":
-						_tornado(pts)
 					"tempest":
 						_beam(pts)
 					_:
 						_thunder(pts)
+			"tornado":
+				var to := Vector2(e.to) / SimWorld.UNIT
+				_tornado_run(Vector3(p.x, 0.0, p.y), Vector3(to.x, 0.0, to.y))
 			"pulse":
 				var pr: float = e.radius / float(SimWorld.UNIT)
 				match String(e.get("tower", "slow")):
@@ -243,9 +249,7 @@ func play_events(events: Array[Dictionary]) -> void:
 						_pulse(at, pr, Color(0.85, 0.97, 1.0))
 						_burst(at + Vector3(0, 1.4, 0), Color(0.8, 0.95, 1.0) * 4.0, 40, pr * 2.5)
 					"tremor":  # the ground heaves: rolling shock rings and dust, no ice
-						_shockwave(at, Color(0.55, 0.85, 1.0), pr, 0.55)
-						_shockwave(at, Color(0.9, 0.75, 0.5), pr * 0.7, 0.75)
-						_burst(at + Vector3(0, 0.2, 0), Color(0.75, 0.65, 0.5) * 1.5, 30, pr * 2.0)
+						_tremor(at, pr)
 					_:
 						_pulse(at, pr, Color(0.45, 0.9, 1.0))
 			"drop":
@@ -280,6 +284,71 @@ func play_events(events: Array[Dictionary]) -> void:
 				_burst(at + Vector3(0, 0.8, 0), Color(0.6, 0.9, 1.0) * 6.0, 90, 4.5)
 				_burst(at + Vector3(0, 2.5, 0), Color(1.0, 0.9, 0.5) * 6.0, 50, 2.5)
 				_float_text(at + Vector3(0, 2.8, 0), SimTowerTypes.TYPES[e.to].name.to_upper(), Color(0.7, 0.92, 1.0))
+
+
+## Tremor Tower: the ground rolls. Three soft ripples spread out one after another, a ring
+## of dust lifts off the ground and little stones hop up and settle.
+var _ripple_mesh: PlaneMesh
+
+
+func _tremor(at: Vector3, radius: float) -> void:
+	if _ripple_mesh == null:
+		var g := Gradient.new()  # a soft band near the edge of the disc, nothing inside
+		g.offsets = PackedFloat32Array([0.0, 0.62, 0.82, 0.92, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 128
+		tex.height = 128
+		_ripple_mesh = PlaneMesh.new()
+		_ripple_mesh.size = Vector2(2, 2)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = tex
+		m.disable_fog = true
+		_ripple_mesh.material = m
+	for k in 3:
+		var ring := MeshInstance3D.new()
+		ring.mesh = _ripple_mesh
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position = Vector3(at.x, 0.1 + k * 0.005, at.z)
+		ring.scale = Vector3.ONE * 0.2
+		var col := Color(0.55, 0.85, 1.0, 0.0) if k == 0 else Color(0.85, 0.75, 0.55, 0.0)
+		ring.material_override = (_ripple_mesh.material as StandardMaterial3D).duplicate()
+		(ring.material_override as StandardMaterial3D).albedo_color = col
+		add_child(ring)
+		var life := 0.9 + k * 0.15
+		var tw := create_tween()
+		tw.tween_interval(k * 0.16)
+		tw.tween_property(ring.material_override, "albedo_color:a", 0.75 - k * 0.15, 0.12)
+		tw.parallel().tween_property(ring, "scale", Vector3.ONE * radius * (1.0 - k * 0.12), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(ring.material_override, "albedo_color:a", 0.0, life).set_delay(0.25).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_callback(ring.queue_free)
+	# Dust lifting off the ground in a ring, and pebbles hopping up and falling back.
+	_burst(at + Vector3(0, 0.1, 0), Color(0.78, 0.7, 0.56) * 1.3, 24, radius * 1.2)
+	for i in 6:
+		var a := TAU * i / 6.0 + randf() * 0.5
+		var r := randf_range(0.4, radius * 0.6)
+		var stone := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3.ONE * randf_range(0.05, 0.09)
+		stone.mesh = sm
+		stone.material_override = _fx_mat(Color(0.5, 0.46, 0.42, 1.0), false)
+		var base := Vector3(at.x + cos(a) * r, 0.08, at.z + sin(a) * r)
+		stone.position = base
+		add_child(stone)
+		var hop := randf_range(0.18, 0.35)
+		var st := create_tween()
+		st.tween_interval(r / maxf(radius, 0.1) * 0.5)
+		st.tween_property(stone, "position:y", hop, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		st.parallel().tween_property(stone, "rotation", Vector3(randf() * 3, randf() * 3, 0), 0.4)
+		st.tween_property(stone, "position:y", 0.08, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		st.tween_property(stone, "scale", Vector3.ZERO, 0.4).set_delay(0.3)
+		st.tween_callback(stone.queue_free)
 
 
 ## The chain's points in the world: from the weapon on top of the tower, then each monster.
@@ -434,7 +503,8 @@ func _beam_segment(a: Vector3, b: Vector3, width: float) -> Node3D:
 		x = Vector3.RIGHT
 	var z := x.cross(y)
 	root.transform = Transform3D(Basis(x, y, z), (a + b) * 0.5)
-	for layer in [[width, Color(BEAM_PINK, 0.35)], [width * 0.55, Color(BEAM_PINK * 2.0, 0.7)], [width * 0.22, Color(Color(1.0, 0.85, 0.95) * 3.0, 1.0)]]:
+	# Deep pink, alpha blended (not added), so it stays strong on bright grass; a hot core.
+	for layer in [[width, Color(0.95, 0.15, 0.6, 0.35), false], [width * 0.55, Color(1.0, 0.2, 0.65, 0.85), false], [width * 0.2, Color(1.0, 0.7, 0.9, 1.0), true]]:
 		var cm := CylinderMesh.new()
 		cm.top_radius = layer[0]
 		cm.bottom_radius = layer[0]
@@ -443,7 +513,7 @@ func _beam_segment(a: Vector3, b: Vector3, width: float) -> Node3D:
 		cm.rings = 1
 		var mi := MeshInstance3D.new()
 		mi.mesh = cm
-		mi.material_override = _fx_mat(layer[1])
+		mi.material_override = _fx_mat(layer[1], layer[2])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 	add_child(root)
@@ -519,28 +589,33 @@ func _make_tornado() -> Node3D:
 	return root
 
 
-func _tornado(pts: Array[Vector3]) -> void:
-	if pts.size() < 2:
-		return
+## The Storm Tower's tornado: it spins up at the tower's foot and runs over the ground in a
+## straight line to the target, weaving a little from side to side, then blows itself out.
+func _tornado_run(from: Vector3, to: Vector3) -> void:
 	var tor := _make_tornado()
-	tor.position = Vector3(pts[0].x, 0.0, pts[0].z)
-	tor.scale = Vector3.ONE * 0.2
+	tor.position = from
+	tor.scale = Vector3.ONE * 0.3
 	add_child(tor)
-	_burst(pts[0], Color(0.9, 0.95, 1.0) * 3.0, 16, 1.6)
-	var hop := 0.16
-	var total := hop * (pts.size() - 1) + 0.45
+	_burst(from + Vector3(0, 0.3, 0), Color(0.9, 0.95, 1.0) * 3.0, 16, 1.6)
+	var dist := from.distance_to(to)
+	var run := clampf(dist / 9.0, 0.25, 0.9)  # about nine tiles a second
+	var side := (to - from).cross(Vector3.UP).normalized()
 	var spin := tor.get_node("spin") as Node3D
 	var st := create_tween()
-	st.tween_property(spin, "rotation:y", -TAU * total * 3.0, total)
+	st.tween_property(spin, "rotation:y", -TAU * (run + 0.5) * 3.0, run + 0.5)
+	var grow := create_tween()
+	grow.tween_property(tor, "scale", Vector3.ONE * 1.5, 0.12)
+	var wobble := randf() * TAU
 	var mv := create_tween()
-	mv.tween_property(tor, "scale", Vector3.ONE * 1.5, 0.12)
-	for i in range(1, pts.size()):
-		var g := Vector3(pts[i].x, 0.0, pts[i].z)
-		mv.tween_property(tor, "position", g, hop).set_trans(Tween.TRANS_SINE)
-		mv.tween_callback(func() -> void:
-			_burst(g + Vector3(0, 0.4, 0), Color(0.85, 0.9, 0.95) * 2.5, 14, 2.2)
-			_shockwave(Vector3(g.x, 0.03, g.z), Color(0.85, 0.92, 1.0), 0.6, 0.3))
-	mv.tween_property(tor, "scale", Vector3(0.0, 1.4, 0.0), 0.3).set_ease(Tween.EASE_IN)
+	mv.tween_method(func(t: float) -> void:
+		tor.position = from.lerp(to, t) + side * sin(t * TAU * 1.5 + wobble) * 0.22 * sin(t * PI)
+		if randf() < 0.25:  # dust kicked up along its track
+			_burst(tor.position + Vector3(0, 0.15, 0), Color(0.75, 0.68, 0.55) * 1.6, 4, 1.2),
+		0.0, 1.0, run)
+	mv.tween_callback(func() -> void:
+		_burst(to + Vector3(0, 0.4, 0), Color(0.85, 0.9, 0.95) * 2.5, 18, 2.4)
+		_shockwave(Vector3(to.x, 0.03, to.z), Color(0.85, 0.92, 1.0), 0.8, 0.3))
+	mv.tween_property(tor, "scale", Vector3(0.0, 1.6, 0.0), 0.3).set_ease(Tween.EASE_IN)
 	mv.tween_callback(tor.queue_free)
 
 

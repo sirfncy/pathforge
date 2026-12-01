@@ -19,6 +19,7 @@ var _t := 0.0
 var _day_energy := 1.75
 var _day_color := Color(1.0, 0.93, 0.8)
 var _day_ambient := 0.55
+var _day_shadow := 0.65
 var _rain: GPUParticles3D
 
 
@@ -29,6 +30,7 @@ func setup(p_env: Environment, p_sun: DirectionalLight3D, p_follow: Node3D) -> v
 	_day_energy = sun.light_energy
 	_day_color = sun.light_color
 	_day_ambient = env.ambient_light_energy
+	_day_shadow = sun.shadow_opacity
 	_t = randf() * 60.0
 	for a in OS.get_cmdline_user_args():  # dev: --weather=night or --weather=rain to look at it
 		if a == "--weather=night":
@@ -85,9 +87,11 @@ func _process(delta: float) -> void:
 	_t += delta
 	var n := _night()
 	var wet := _wet()
-	sun.light_energy = lerpf(_day_energy, 0.65, n) * lerpf(1.0, 0.75, wet)
-	sun.light_color = _day_color.lerp(Color(0.55, 0.65, 1.0), n)
-	env.ambient_light_energy = lerpf(_day_ambient, 0.38, n) * lerpf(1.0, 0.85, wet)
+	# Rain: an overcast sky – the sun is much weaker and grey-blue, shadows go soft.
+	sun.light_energy = lerpf(_day_energy, 0.65, n) * lerpf(1.0, 0.45, wet)
+	sun.light_color = _day_color.lerp(Color(0.55, 0.65, 1.0), n).lerp(Color(0.7, 0.75, 0.85), wet * 0.7)
+	sun.shadow_opacity = lerpf(_day_shadow, 0.3, wet)
+	env.ambient_light_energy = lerpf(_day_ambient, 0.38, n) * lerpf(1.0, 0.8, wet)
 	_rain.emitting = wet > 0.0
 	_rain.amount_ratio = wet  # a few drops first, then the full shower
 	if follow != null:

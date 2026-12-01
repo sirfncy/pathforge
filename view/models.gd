@@ -184,32 +184,52 @@ static func tower(type: String) -> Node3D:
 			weapon = Node3D.new()
 			weapon.position.y = 1.62
 			body.add_child(weapon)
-			_part(weapon, CylinderMesh.new(), _flat_mat(Color(0.3, 0.3, 0.33)), Vector3(0, 0.02, 0)).scale = Vector3(0.7, 0.06, 0.7)
-			var bal := stack(weapon, "td/weapon-ballista", 0.04, 1.05)
-			naturalize(bal, Color(0.36, 0.24, 0.16), 0.2, 0.3)  # dark oak
-			# Three bolts on the rail, fanned out: the middle one is the model's own.
-			var mid_bolt := bal.find_child("arrow", true, false) as Node3D
-			if mid_bolt != null:
-				for side in [-1, 1]:
-					var extra := mid_bolt.duplicate() as Node3D
-					extra.name = "arrow_l" if side < 0 else "arrow_r"
-					extra.rotation.y = side * 0.24
-					extra.position.y += 0.02
-					mid_bolt.get_parent().add_child(extra)
-			# Iron shields either side of the bow, studded with brass, and a red pennant.
-			var plate := _flat_mat(Color(0.28, 0.29, 0.32))
-			plate.metallic = 0.7
-			plate.roughness = 0.35
-			var stud := _flat_mat(Color(0.85, 0.6, 0.28))
-			stud.metallic = 0.8
+			_part(weapon, CylinderMesh.new(), _flat_mat(Color(0.3, 0.3, 0.33)), Vector3(0, 0.02, 0)).scale = Vector3(0.8, 0.06, 0.8)
+			# A big repeating ballista built here: an oak stock, a wide iron bow with glowing
+			# mineral tips, a taut string, three mineral bolts fanned out on the rail and a
+			# mineral crystal mounted at the back that powers it.
+			var oak := _flat_mat(Color(0.36, 0.24, 0.16))
+			var steel := _flat_mat(Color(0.28, 0.29, 0.32))
+			steel.metallic = 0.7
+			steel.roughness = 0.35
+			var mineral := _glow_mat(Color(0.3, 0.8, 1.0), 0.7)  # cyan, not blown out to white
+			var cord := _flat_mat(Color(0.85, 0.82, 0.72))
+			_part(weapon, _box(Vector3(0.16, 0.1, 0.86)), oak, Vector3(0, 0.12, 0.05))  # stock
+			_part(weapon, _box(Vector3(0.24, 0.06, 0.14)), steel, Vector3(0, 0.12, 0.42))  # bow mount
 			for side in [-1.0, 1.0]:
-				var sh := _part(weapon, _box(Vector3(0.05, 0.26, 0.26)), plate, Vector3(side * 0.36, 0.22, 0.08))
-				sh.rotation.y = side * 0.35
-				_part(weapon, _box(Vector3(0.06, 0.05, 0.05)), stud, Vector3(side * 0.385, 0.3, 0.08))
-				_part(weapon, _box(Vector3(0.06, 0.05, 0.05)), stud, Vector3(side * 0.385, 0.14, 0.08))
-			var pole := _part(weapon, _box(Vector3(0.025, 0.5, 0.025)), plate, Vector3(-0.22, 0.45, -0.26))
-			pole.name = "pole"
-			_part(weapon, _box(Vector3(0.01, 0.12, 0.2)), _flat_mat(Color(0.7, 0.12, 0.1)), Vector3(-0.22, 0.62, -0.36))
+				var arm := _part(weapon, _box(Vector3(0.46, 0.07, 0.07)), steel, Vector3(side * 0.27, 0.13, 0.34))
+				arm.rotation.y = side * 0.38  # swept back
+				var tipg := _part(weapon, _sphere_mesh(0.045), mineral, Vector3(side * 0.49, 0.13, 0.25))
+				tipg.scale = Vector3(1, 1.3, 1)
+				var string := _part(weapon, _box(Vector3(0.015, 0.015, 0.62)), cord, Vector3(side * 0.245, 0.13, 0.01))
+				string.rotation.y = -side * 0.82
+				var sh := _part(weapon, _box(Vector3(0.05, 0.24, 0.26)), steel, Vector3(side * 0.42, 0.2, -0.12))
+				sh.rotation.y = side * 0.3
+				_part(weapon, _sphere_mesh(0.03), mineral, Vector3(side * 0.445, 0.24, -0.12))
+			var bolt_head := _flat_mat(Color(0.75, 0.78, 0.82))
+			bolt_head.metallic = 0.8
+			for k in [-1, 0, 1]:
+				var bolt := Node3D.new()
+				bolt.name = "arrow" if k == 0 else ("arrow_l" if k < 0 else "arrow_r")
+				bolt.position = Vector3(0, 0.2, 0.12)
+				bolt.rotation.y = k * 0.22
+				weapon.add_child(bolt)
+				var shaft := CylinderMesh.new()
+				shaft.top_radius = 0.018
+				shaft.bottom_radius = 0.018
+				shaft.height = 0.62
+				_part(bolt, shaft, mineral, Vector3(0, 0, 0.12)).rotation.x = PI / 2.0
+				var head := CylinderMesh.new()
+				head.top_radius = 0.0
+				head.bottom_radius = 0.045
+				head.height = 0.12
+				_part(bolt, head, bolt_head, Vector3(0, 0, 0.48)).rotation.x = PI / 2.0
+			var crystal := MeshInstance3D.new()
+			crystal.mesh = crystal_cluster_mesh(Color(0.3, 0.8, 1.0), 0.2, 0.8)
+			crystal.position = Vector3(0, 0.17, -0.34)
+			weapon.add_child(crystal)
+			_part(weapon, _box(Vector3(0.3, 0.05, 0.2)), steel, Vector3(0, 0.16, -0.34))
+			weapon.scale = Vector3.ONE * 1.45  # a big siege piece that fills the top of the tower
 			var sb := stack(body, "castle/flag-banner-long", 1.25, 0.6)
 			sb.position += Vector3(-0.38, 0, 0.38)
 			tint(sb, Color(0.3, 0.32, 0.4))
@@ -333,6 +353,16 @@ static func tower(type: String) -> Node3D:
 				tm.ring_segments = 4
 				_part(ring, tm, spark, Vector3.ZERO).scale = Vector3(1.0, 1.0, 1.0)
 				ring.set_meta("anim", [Vector3(0, 1, 0), 2.5 + k, "spin"])
+			# Pulsing current: arcs leap between the rod's coils and the orb.
+			var arcs := CrackleArcs.new()
+			arcs.color = Color(0.85, 0.55, 1.0)
+			for k in 4:
+				var a := TAU * k / 4.0
+				arcs.anchors.append(Vector3(cos(a) * 0.13, 2.2 + k * 0.15, sin(a) * 0.13))
+			for k in 5:
+				var a := TAU * k / 5.0 + 0.4
+				arcs.anchors.append(Vector3(cos(a) * 0.2, 2.95 + sin(a * 2.0) * 0.25, sin(a) * 0.2))
+			body.add_child(arcs)
 			weapon = orb_root
 		"volley":  # a square stone keep with a bronze repeating turret and two banners
 			var keep := stack(body, "castle/tower-square-base", 0.0)
@@ -534,6 +564,10 @@ static func _marksman(body: Node3D, y: float, size: float, gilded: bool) -> Node
 	barrel.height = length
 	barrel.radial_segments = 8
 	_part(gun, barrel, gold if gilded else metal, Vector3(0, 0, length * 0.5)).rotation.x = PI / 2.0
+	var muzzle := Node3D.new()  # shots leave from the end of the barrel (see GridView.muzzle_point)
+	muzzle.name = "barrel"
+	muzzle.position = Vector3(0, 0, length - 0.2)
+	gun.add_child(muzzle)
 	_part(gun, _box(Vector3(0.045, 0.07, 0.3)), wood, Vector3(0, -0.025, 0.02))  # stock and fore-end
 	var scope := CylinderMesh.new()
 	scope.top_radius = 0.022
@@ -610,7 +644,7 @@ static func _dress(type: String, body: Node3D) -> void:
 			_ring(body, 1.2, 0.45, 0.025, iron)
 		"deadeye":
 			for y in [0.8, 1.6, 2.4]:
-				_ring(body, y, 0.5, 0.035, _glow_mat(Color(0.45, 0.9, 1.0), 1.6))  # bands of glowing mineral
+				_ring(body, y, 0.5, 0.035, _glow_mat(Color(0.25, 0.75, 1.0), 0.6))  # bands of glowing mineral
 			for corner in [Vector3(0.42, 0, 0.42), Vector3(-0.42, 0, -0.42)]:
 				var db := stack(body, "castle/flag-banner-long", 2.3, 0.6)
 				db.position += corner
@@ -677,8 +711,8 @@ static func _ring(body: Node3D, y: float, radius: float, thick: float, mat: Mate
 	var t := TorusMesh.new()
 	t.inner_radius = radius - thick
 	t.outer_radius = radius + thick
-	t.rings = 6
-	t.ring_segments = 24
+	t.rings = 32  # smooth, not a hexagon
+	t.ring_segments = 6
 	var mi := _part(body, t, mat, Vector3(0, y, 0))
 	mi.scale = Vector3(1, 0.6, 1)
 	return mi

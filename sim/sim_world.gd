@@ -614,7 +614,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
 		var under: SimBuilding = buildings.get(c)
-		return tier >= 2 and under is SimBelt and not bridges.has(c)
+		return tier >= 2 and (under is SimBelt or under is SimPipe) and not bridges.has(c)  # over a belt or a pipe
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
@@ -1387,7 +1387,10 @@ func _fire_towers() -> void:
 			events.append({"type": "pulse", "pos": origin, "radius": t.range_units, "tower": t.type})
 			continue
 		var dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100
-		if t.chain > 0:  # Storm Tower
+		if t.chain > 0 and t.type == "storm":  # Storm Tower: a tornado along the ground
+			_tornado(origin, targets[0], t.chain, dmg, t.id)
+			continue
+		if t.chain > 0:  # Tempest and Thunder Spire: chained beams and lightning
 			_zap(origin, targets[0], t.chain, dmg, t.id)
 			continue
 		var n := 0
@@ -1437,6 +1440,28 @@ func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first
 			found.pop_back()
 			rems.pop_back()
 	return found
+
+
+const TORNADO_WIDTH := 600  ## how close to its track a monster must be to be caught (units)
+
+
+## The Storm Tower's tornado: it runs in a straight line over the ground from the tower to
+## the target and hits every monster along its track (up to n, nearest the tower first).
+func _tornado(origin: Vector2i, target: SimMonster, n: int, dmg: int, source_id: int) -> void:
+	var a := Vector2(origin)
+	var b := Vector2(target.pos)
+	var caught: Array = []
+	for m in monsters:
+		if m.hp <= 0:
+			continue
+		var q := Geometry2D.get_closest_point_to_segment(Vector2(m.pos), a, b)
+		if m != target and q.distance_to(Vector2(m.pos)) <= TORNADO_WIDTH:
+			caught.append([a.distance_to(Vector2(m.pos)), m])
+	caught.sort_custom(func(x, y): return x[0] < y[0])
+	for i in mini(n - 1, caught.size()):
+		_damage(caught[i][1], dmg, source_id)
+	_damage(target, dmg, source_id)  # the target is always hit
+	events.append({"type": "tornado", "pos": origin, "to": target.pos, "id": source_id})
 
 
 func _nearest_monster(at: Vector2i, within: int, skip: Dictionary) -> SimMonster:

@@ -165,6 +165,9 @@ func _ready() -> void:
 	for a in args:  # dev: --fx-test=storm|tempest|thunder fires that effect over and over
 		if str(a).begins_with("--fx-test="):
 			var kind := str(a).get_slice("=", 1)
+			if world.fog:  # see the effect in daylight, not under the fog of war
+				world.revealed.fill(1)
+				world.reveal_version += 1
 			var ft := Timer.new()
 			ft.wait_time = 0.25
 			ft.autostart = true
@@ -172,7 +175,9 @@ func _ready() -> void:
 				var c := Vector3(20, 0, 15)
 				var pts: Array[Vector3] = [c + Vector3(0, 2.6, 0), c + Vector3(2.5, 0.55, 1.0), c + Vector3(3.5, 0.55, 3.0), c + Vector3(1.5, 0.55, 4.0)]
 				if kind == "storm":
-					_combat_view._tornado(pts)
+					_combat_view._tornado_run(Vector3(c.x, 0, c.z), Vector3(c.x + 4.0, 0, c.z + 2.0))
+				elif kind == "tremor":
+					_combat_view._tremor(Vector3(c.x, 0, c.z), 3.0)
 				elif kind == "tempest":
 					_combat_view._beam(pts)
 				else:
@@ -281,6 +286,9 @@ func _connect_hud() -> void:
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
 	_hud.item_take.connect(_take_item)
+	_hud.item_slot_clicked.connect(func(cell: Vector2i):
+		if _mode == "carry":
+			_drop_carry(cell))
 	_hud.inventory_grab.connect(_grab_from_inventory)
 	_hud.inventory_release.connect(_release_inventory_drag)
 	_hud.tier_up_pressed.connect(func():
@@ -556,7 +564,7 @@ func _setup_environment() -> void:
 	env.ambient_light_color = Color(0.62, 0.62, 0.7)  # soft fill: bright, friendly shadows
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.92  # a touch under 1: highlights keep their colour
 	env.ssao_enabled = true
 	env.ssao_radius = 0.7
 	env.ssao_intensity = 1.4
@@ -842,7 +850,13 @@ func _grab_from_inventory(slot: int) -> void:
 ## The mouse was let go after pressing an inventory slot: drop the item where it points,
 ## unless it is still over the inventory (then it was a click: carry on until the next click).
 func _release_inventory_drag(over_ui: bool) -> void:
-	if _mode != "carry" or over_ui:
+	if _mode != "carry":
+		return
+	var slot_cell = _hud.tower_slot_under_mouse()  # let go over the open tower's empty item slot
+	if slot_cell != null:
+		_drop_carry(slot_cell)
+		return
+	if over_ui:
 		return
 	var p = _rig.mouse_ground_point()
 	if p == null:
@@ -858,7 +872,8 @@ func _start_carry(where: String, cell: Vector2i) -> void:
 		return
 	_set_mode("carry")
 	_carry = {"from": where, "cell": cell, "item": item}
-	_select(null)
+	if where != "inventory":
+		_select(null)  # from the inventory the open tower panel stays, so its slot can take it
 	_audio.play("click")
 
 
@@ -907,8 +922,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		var why := ""
 		if world.tier < 2:
 			why = "Belt bridges require Tier 2 – upgrade your Town Hall."
-		elif not (world.building_at(c) is SimBelt):
-			why = "Build the bridge on top of a belt."
+		elif not (world.building_at(c) is SimBelt or world.building_at(c) is SimPipe):
+			why = "Build the bridge on a belt or a pipe."
 		elif world.bridges.has(c):
 			why = "There is already a bridge here."
 		elif not world.can_afford(e.kind):
@@ -1094,8 +1109,10 @@ func _belt_into_input(c: Vector2i) -> int:
 ## A dragged belt line reaching a belt that runs across it goes over it on a bridge: an
 ## existing bridge turns to carry the line, or a new one is built. False if it can't cross.
 func _bridge_over(c: Vector2i, dir: int) -> bool:
-	var under := world.building_at(c) as SimBelt
-	if under == null or under.dir % 2 == dir % 2:
+	var under_b := world.building_at(c)
+	if under_b is SimPipe:
+		pass  # a pipe: the belt hops over it whichever way it runs
+	elif not (under_b is SimBelt) or (under_b as SimBelt).dir % 2 == dir % 2:
 		return false
 	var br: SimBelt = world.bridges.get(c)
 	if br != null:

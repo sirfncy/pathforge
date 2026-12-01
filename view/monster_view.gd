@@ -88,7 +88,7 @@ func _brighten(scene: PackedScene) -> void:
 			var mat := mesh.surface_get_material(i) as StandardMaterial3D
 			if mat != null and not mat.has_meta("brightened"):
 				mat.set_meta("brightened", true)
-				mat.albedo_color = Color(1.7, 1.7, 1.7)  # >1 brightens the dark atlas
+				mat.albedo_color = Color(1.3, 1.3, 1.3)  # >1 brightens the dark atlas (more washes them out)
 	inst.free()
 
 

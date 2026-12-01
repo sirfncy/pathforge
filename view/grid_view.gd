@@ -770,12 +770,13 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 	var empty: bool = c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]
 	# A splitter may also be placed onto a belt: show it there too, lifted above the belt.
 	var on_belt: bool = c != null and _build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.BRIDGE] \
-		and _world.grid.in_bounds(c) and _world.buildings.get(c) is SimBelt
+		and _world.grid.in_bounds(c) and (_world.buildings.get(c) is SimBelt \
+		or (_build_kind == SimGrid.Cell.BRIDGE and _world.buildings.get(c) is SimPipe))
 	empty = empty or on_belt
 	_ghost.visible = empty
 	if empty:
 		_ghost.position = cell_to_world(c) + (Vector3(0, 0.05, 0) if on_belt else Vector3.ZERO)
-		if _ghost.get_meta("bad", null) != (not ok):
+		if (not _ghost.has_meta("bad") or _ghost.get_meta("bad") != (not ok)):
 			_ghost.set_meta("bad", not ok)
 			Models.overlay(_ghost, null if ok else _ghost_bad_mat)
 
@@ -1704,10 +1705,12 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 							bar.mesh = bar_mesh
 							bar.position = Vector3((c - (cols - 1) / 2.0) * 0.15, 0.05 + lay * 0.1, -0.33 + r * 0.22)
 							pile.add_child(bar)
-	# Blue arrows in at the back and sides, an orange one out at the front (local +X).
-	_port_arrow(root, Vector2(1, 0), false)
-	for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		_port_arrow(root, side, true)
+	# Blue arrows in at the back and sides, an orange one out at the front (local +X) – on
+	# the map only, not on the icon or the ghost.
+	if sh != null:
+		_port_arrow(root, Vector2(1, 0), false)
+		for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			_port_arrow(root, side, true)
 	return root
 
 

@@ -28,6 +28,7 @@ signal tier_up_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
 signal item_take(where: String, cell: Vector2i)
+signal item_slot_clicked(cell: Vector2i)  ## the open tower's empty item slot was clicked
 signal inventory_grab(slot: int)
 signal inventory_release(over_ui: bool)
 
@@ -438,6 +439,18 @@ func _update_quest_panel() -> void:
 
 # ------------------------------------------------------------------ inventory
 
+var _tower_slot: Control  ## the open tower panel's empty item slot (a drop target)
+var _tower_slot_cell := Vector2i.ZERO
+
+
+## The tower whose empty item slot is under the mouse, or null.
+func tower_slot_under_mouse() -> Variant:
+	if _tower_slot != null and is_instance_valid(_tower_slot) and _tower_slot.is_visible_in_tree() \
+			and _tower_slot.get_global_rect().has_point(get_viewport().get_mouse_position()):
+		return _tower_slot_cell
+	return null
+
+
 ## The player's tower items, in a column of slots on the left edge (like a bench of items).
 ## Press a slot and drag onto a tower, or click it and then click the tower.
 var _inv_panel: PanelContainer
@@ -785,6 +798,18 @@ func _fill_info_building(cell: Vector2i) -> void:
 		lab.add_theme_color_override("font_color", Color.WHITE)
 		lab.add_theme_constant_override("outline_size", 4)
 		lab.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+		# A warm bronze fill with soft diagonal stripes gliding along it and a sheen sweeping over.
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.72, 0.46, 0.18)
+		fill.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("fill", fill)
+		var stripes := ColorRect.new()
+		stripes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sm := ShaderMaterial.new()
+		sm.shader = _stripe_shader()
+		stripes.material = sm
+		bar.add_child(stripes)
+		bar.move_child(stripes, 0)
 		bar.add_child(lab)
 		_info_box.add_child(bar)
 		_info_refresh = func(_h: String) -> void:
@@ -792,6 +817,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 			if bb == null:
 				return
 			bar.value = bb.construction_total - bb.construction
+			stripes.position = Vector2.ZERO
+			stripes.size = Vector2(bar.size.x * bar.value / bar.max_value, bar.size.y)
 			lab.text = "Under construction  ·  %d %%" % roundi(100.0 * bar.value / bar.max_value)
 		return
 	if b is SimWorkshop:
@@ -861,7 +888,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 				for which in toggles:
 					var open := not sp.is_closed(SimSplitter.side_of(sp.dir, which))
 					var tb: Button = toggles[which]
-					if tb.get_meta("open", null) == open:
+					if (tb.has_meta("open") and tb.get_meta("open") == open):
 						continue
 					tb.set_meta("open", open)
 					tb.text = glyph[which] if open else "✕"
@@ -916,6 +943,25 @@ func _fill_info_building(cell: Vector2i) -> void:
 
 
 ## A tower item's slot: its icon, name and effect, and a button to take it.
+var _stripes: Shader
+
+
+## Soft diagonal stripes that glide to the right, with a slow sheen: for building progress.
+func _stripe_shader() -> Shader:
+	if _stripes == null:
+		_stripes = Shader.new()
+		_stripes.code = """shader_type canvas_item;
+void fragment() {
+	float s = fract((FRAGCOORD.x + FRAGCOORD.y - TIME * 30.0) / 18.0);
+	float band = smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.5, 0.58, s));
+	float sheen = exp(-pow((fract(TIME * 0.35) * 1.6 - 0.3 - UV.x) * 6.0, 2.0));
+	float top = 1.0 - UV.y;
+	COLOR = vec4(1.0, 0.92, 0.75, band * 0.16 + sheen * 0.22 + top * 0.08);
+}
+"""
+	return _stripes
+
+
 func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -927,6 +973,13 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 		slot.add_theme_stylebox_override("panel", esb)
 		slot.custom_minimum_size = Vector2(52, 52)
 		slot.tooltip_text = "Item slot – drag an item here from your inventory"
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				item_slot_clicked.emit(cell))
+		if where == "tower":
+			_tower_slot = slot
+			_tower_slot_cell = cell
 		var plus := _small("+", Color(1, 1, 1, 0.25))
 		plus.add_theme_font_size_override("font_size", 22)
 		plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1007,6 +1060,12 @@ func _fill_item_factory(cell: Vector2i) -> void:
 			var n := _small("%d %s" % [rr.inputs[item], BuildCatalog.ITEM_NAMES[item]], UiTheme.TEXT)
 			c.add_child(n)
 			costs.add_child(c)
+		if rr.get("water", false):
+			var wc := HBoxContainer.new()
+			wc.add_theme_constant_override("separation", 4)
+			wc.add_child(_icon_rect("pump", 20))
+			wc.add_child(_small("Water", UiTheme.TEXT))
+			costs.add_child(wc)
 		var t := HBoxContainer.new()
 		t.add_theme_constant_override("separation", 4)
 		t.add_child(_small("Time", UiTheme.GOLD))
@@ -1047,6 +1106,11 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		card.root.custom_minimum_size.x = 96
 		in_cards[item] = card
 		in_col.add_child(card.root)
+	var water_card: Dictionary = {}
+	if r.get("water", false):  # the finest items are quenched: water is an input too
+		water_card = _info_card("pump", "Water", "✗", "from a pipe")
+		water_card.root.custom_minimum_size.x = 96
+		in_col.add_child(water_card.root)
 	flow.add_child(_framed(in_col, "INPUT"))
 	flow.add_child(_flow_arrow())
 	# The forge: a glowing box in the item's colour with a big percentage and a thick bar.
@@ -1108,6 +1172,10 @@ func _fill_item_factory(cell: Vector2i) -> void:
 			in_cards[item].big.text = str(have)
 			in_cards[item].big.add_theme_color_override("font_color", UiTheme.GOOD if have >= r.inputs[item] else UiTheme.TEXT)
 			missing = missing or have < r.inputs[item]
+		if not water_card.is_empty():
+			water_card.big.text = "✓" if fac.watered else "✗"
+			water_card.big.add_theme_color_override("font_color", UiTheme.GOOD if fac.watered else UiTheme.BAD)
+			missing = missing or not fac.watered
 		bar.value = fac.progress
 		pct.text = "%d %%" % int(100.0 * fac.progress / r.ticks)
 		var glow := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)
@@ -1362,7 +1430,7 @@ func _fill_aura(t: SimTower) -> void:
 			for k in btns:
 				var on: bool = k == at.aura_focus
 				var ab: Button = btns[k]
-				if ab.get_meta("on", null) != on:
+				if (not ab.has_meta("on") or ab.get_meta("on") != on):
 					ab.set_meta("on", on)
 					var sty: Dictionary = on_st if on else off_st
 					for st in sty:
@@ -1465,7 +1533,7 @@ func _fill_tower(t: SimTower) -> void:
 		for k in aim_btns:
 			var on: bool = k == tw.aim
 			var abtn: Button = aim_btns[k]
-			if abtn.get_meta("on", null) != on:
+			if (not abtn.has_meta("on") or abtn.get_meta("on") != on):
 				abtn.set_meta("on", on)
 				var sty: Dictionary = aim_on if on else aim_off
 				for st in sty:
@@ -2391,7 +2459,10 @@ func _build_card(e: Dictionary) -> Button:
 	b.custom_minimum_size = Vector2(118, 118)
 	tip(b, func(box: VBoxContainer):
 		_tip_head(box, e.id, e.name)
-		box.add_child(_small(e.desc, UiTheme.TEXT)))
+		var dl := _small(e.desc, UiTheme.TEXT)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a narrow tip: wraps to two lines
+		dl.custom_minimum_size.x = 220
+		box.add_child(dl))
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func():
 		open_build_menu(false)
@@ -2880,7 +2951,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	for cat in _cat_btns:
 		var cb: Button = _cat_btns[cat]
 		var active: bool = cat == _open_cat and _cat_panel.visible
-		if cb.get_meta("active", null) != active:
+		if not cb.has_meta("active") or cb.get_meta("active") != active:
 			cb.set_meta("active", active)
 			if active:
 				cb.add_theme_stylebox_override("normal", _selected_box())

@@ -1532,7 +1532,7 @@ func _test_slow_and_storm_towers() -> void:
 	var p0 := mine[0].progress
 	w.step()
 	_check(mine[0].progress - p0 == 50 * 55 / 100, "slowed monsters walk 45 % slower")
-	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "storm"})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "tempest"})
 	w.step()
 	w.step()
 	var hurt := 0
@@ -1540,6 +1540,26 @@ func _test_slow_and_storm_towers() -> void:
 		if m.hp < 5000:
 			hurt += 1
 	_check(hurt == 3, "chain lightning hits every monster nearby (%d)" % hurt)
+	# The Storm Tower's tornado runs in a line to its target and hits what is on the way.
+	var tw := _w()
+	var torn_ok := false
+	if true:
+		tw.tier = 5
+		tw.free_towers = true
+		tw.infinite_ammo = true
+		var mons: Array = []
+		for k in 3:
+			var tm := SimMonster.new(900 + k, Vector2i(5, 5), 50, 5000)
+			tm.id = 900 + k
+			tm.hp = 5000
+			tm.max_hp = 5000
+			tm.pos = Vector2i(5000 + k * 1000, 5500)  # in a row, east of the tower
+			mons.append(tm)
+			tw.monsters.append(tm)
+		tw._tornado(Vector2i(4500, 5500), mons[2], 5, 100, 1)
+		torn_ok = mons.all(func(m): return m.hp < 5000)
+		torn_ok = torn_ok and tw.events.any(func(ev): return ev.type == "tornado")
+	_check(torn_ok, "the tornado hits every monster along its track")
 
 
 ## Every third wave one monster carries an item and drops it when it dies.
