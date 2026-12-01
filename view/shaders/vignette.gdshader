@@ -2,7 +2,7 @@ shader_type canvas_item;
 // Heavy, slightly warm vignette over the 3D view (under the HUD), for a darker, Diablo-like
 // mood: the middle of the screen stays clear, the corners sink into near-black.
 
-uniform float strength = 0.62;
+uniform float strength = 0.3;
 uniform vec3 edge_color : source_color = vec3(0.03, 0.015, 0.01);
 
 void fragment() {

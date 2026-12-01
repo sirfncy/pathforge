@@ -474,6 +474,44 @@ func _add_scenery() -> void:
 				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
 	batch.build(self)
 	_add_edge_fade(g)
+	if _world.fog:
+		_add_fog(g)
+
+
+var _fog_img: Image
+var _fog_tex: ImageTexture
+var _fog_version := -1
+
+
+## Fog of war over the map: a plane above the treetops, see of fog_of_war.gdshader.
+func _add_fog(g: SimGrid) -> void:
+	_fog_img = Image.create(g.width, g.height, false, Image.FORMAT_L8)
+	_fog_tex = ImageTexture.create_from_image(_fog_img)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(g.width, g.height)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://view/shaders/fog_of_war.gdshader")
+	mat.set_shader_parameter("reveal", _fog_tex)
+	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
+	mat.render_priority = 1
+	plane.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = plane
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(g.width / 2.0, 2.9, g.height / 2.0)
+	add_child(mi)
+	_update_fog()
+
+
+func _update_fog() -> void:
+	if _fog_img == null or _fog_version == _world.reveal_version:
+		return
+	_fog_version = _world.reveal_version
+	var w := _world.grid.width
+	for y in _world.grid.height:
+		for x in w:
+			_fog_img.set_pixel(x, y, Color(1, 1, 1) if _world.revealed[y * w + x] == 1 else Color(0, 0, 0))
+	_fog_tex.update(_fog_img)
 
 
 ## Black fade over the forest outside the map, so the edge of the world melts into darkness.
@@ -1095,6 +1133,7 @@ func draw() -> void:
 		else:
 			_spinners[i].rotate_y(0.12)
 	_animate_parts()
+	_update_fog()
 	for c in _tower_tops.keys():
 		var t: SimTower = _world.buildings.get(c)
 		var weapon: Node3D = _tower_tops[c]

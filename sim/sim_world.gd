@@ -81,6 +81,12 @@ var _pending: Array[Dictionary] = []
 ## 0 = Normal, 1 = Hard, 2 = Brutal: every step gives the monsters 20 % more hit points.
 var difficulty := 0
 var map_seed := 0  ## the seed the map was made from (shown in the corner)
+## Fog of war (real games only): unseen tiles can't be built on. Building lights up the
+## tiles around it. revealed holds 1 per seen tile; reveal_version changes when it grows.
+var fog := false
+var revealed := PackedByteArray()
+var reveal_version := 0
+const REVEAL_RADIUS := 5
 const DIFFICULTY_NAMES: Array[String] = ["Normal", "Hard", "Brutal"]
 
 
@@ -596,6 +602,8 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
+	if not is_revealed(c):
+		return false  # still under the fog of war
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
@@ -872,6 +880,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		buildings[c] = b
 		for f in b.footprint():
 			grid.set_cell(f, kind)
+		if kind != SimGrid.Cell.BELT and kind != SimGrid.Cell.PIPE:
+			reveal_around(c, REVEAL_RADIUS)  # building lights up the land around it
 		_register_footprint(b)
 		_start_construction(b, kind)
 	_recompute_flow()
@@ -1122,6 +1132,49 @@ func _apply_auras() -> void:
 		if want != t.boost:
 			t.boost = want
 			t.recompute()
+
+
+## Turns the fog on: only the land along the monsters' path (and its ends) starts out seen.
+func enable_fog() -> void:
+	fog = true
+	revealed.resize(grid.width * grid.height)
+	revealed.fill(0)
+	for c in flow.path_from(spawn_cell):
+		reveal_around(c, 3)
+	reveal_around(spawn_cell, 5)
+	reveal_around(exit_cell, 5)
+	# The first quests need wood and stone: the nearest node of each starts out seen.
+	var path := flow.path_from(spawn_cell)
+	for ore in [SimGrid.Ore.WOOD, SimGrid.Ore.STONE]:
+		var best := Vector2i(-1, -1)
+		var best_d := 1 << 30
+		for y in grid.height:
+			for x in grid.width:
+				var c := Vector2i(x, y)
+				if grid.get_resource(c) != ore:
+					continue
+				for p in path:
+					var d := (p - c).length_squared()
+					if d < best_d:
+						best_d = d
+						best = c
+		if best.x >= 0:
+			reveal_around(best, 3)
+
+
+func reveal_around(c: Vector2i, r: int) -> void:
+	if not fog:
+		return
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var p := c + Vector2i(dx, dy)
+			if dx * dx + dy * dy <= r * r + 1 and grid.in_bounds(p):
+				revealed[p.y * grid.width + p.x] = 1
+	reveal_version += 1
+
+
+func is_revealed(c: Vector2i) -> bool:
+	return not fog or (grid.in_bounds(c) and revealed[c.y * grid.width + c.x] == 1)
 
 
 ## Monsters smash the belts they walk over (raised belts on a bridge are out of reach).

@@ -64,6 +64,7 @@ func _ready() -> void:
 		var map_seed := GameSession.map_seed if GameSession.map_seed != 0 else MAP_SEED
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), map_seed)
 		world.difficulty = GameSession.difficulty
+		world.enable_fog()
 		world.quests = true  # the quests lead the game
 		world.auto_waves = false  # the player starts each wave
 	_setup_environment()
@@ -476,13 +477,13 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.4, 0.45, 0.6)  # cool fill: shadows lean blue
-	env.ambient_light_energy = 0.3
+	env.ambient_light_color = Color(0.62, 0.62, 0.7)  # soft fill: bright, friendly shadows
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.98
+	env.tonemap_exposure = 1.0
 	env.ssao_enabled = true
 	env.ssao_radius = 0.7
-	env.ssao_intensity = 2.2
+	env.ssao_intensity = 1.4
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.03
@@ -492,14 +493,14 @@ func _setup_environment() -> void:
 	env.fog_density = 0.004
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.74
-	env.adjustment_contrast = 1.24
-	env.adjustment_brightness = 0.98
-	# Grade: cool, lifted blacks and warm, slightly golden highlights (a curve per channel).
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.08
+	env.adjustment_brightness = 1.0
+	# Grade: bright and warm, goblin-workshop cheerful (a curve per channel).
 	var grade := Gradient.new()
-	grade.set_color(0, Color(0.0, 0.012, 0.03))
-	grade.set_color(1, Color(1.0, 0.95, 0.84))
-	grade.add_point(0.5, Color(0.5, 0.47, 0.42))
+	grade.set_color(0, Color(0.02, 0.02, 0.03))
+	grade.set_color(1, Color(1.0, 0.97, 0.9))
+	grade.add_point(0.5, Color(0.53, 0.51, 0.46))
 	var lut := GradientTexture1D.new()
 	lut.gradient = grade
 	env.adjustment_color_correction = lut
@@ -510,11 +511,11 @@ func _setup_environment() -> void:
 
 	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-34, 30, 0)
-	sun.light_color = Color(1.0, 0.86, 0.68)  # low, warm sun against the cool fill
-	sun.light_energy = 1.55
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.light_color = Color(1.0, 0.93, 0.8)  # high, warm afternoon sun
+	sun.light_energy = 1.75
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.85
+	sun.shadow_opacity = 0.65
 	sun.shadow_blur = 0.6
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 0.6
@@ -876,6 +877,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.AETHER and world.tier < 4:
 		reason = "Mining aether requires Tier 4 – upgrade your Town Hall."
+	elif not world.is_revealed(c):
+		reason = "Too far out – build closer to light up the land."
 	elif world.ground_items.has(c):
 		reason = "An item lies here – pick it up first."
 	elif e.get("tier", 1) > world.tier:

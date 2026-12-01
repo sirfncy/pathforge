@@ -41,9 +41,9 @@ void fragment() {
 	float fine = fbm(p * 5.0 + 31.0);
 
 	// Grass: two green tones, dry patches and a fine "brush texture".
-	vec3 grass_dark = vec3(0.09, 0.11, 0.05);
-	vec3 grass_light = vec3(0.2, 0.22, 0.1);
-	vec3 grass_dry = vec3(0.27, 0.23, 0.13);
+	vec3 grass_dark = vec3(0.12, 0.23, 0.07);
+	vec3 grass_light = vec3(0.24, 0.39, 0.11);
+	vec3 grass_dry = vec3(0.37, 0.35, 0.16);
 	vec3 col = mix(grass_dark, grass_light, smoothstep(0.3, 0.7, big));
 	col = mix(col, grass_dry, smoothstep(0.5, 0.75, mid) * 0.75);
 	col *= 0.82 + 0.36 * fine;
@@ -54,8 +54,11 @@ void fragment() {
 	float ragged = (mid - 0.5) * 0.6 + (fine - 0.5) * 0.25;
 
 	// Dirt path with a frayed edge.
-	vec3 dirt = mix(vec3(0.26, 0.21, 0.16), vec3(0.4, 0.33, 0.25), fine);
-	col = mix(col, dirt, smoothstep(0.38, 0.6, m.r + ragged));
+	// A clear, light sandy road with a darker trodden rim, so the monsters' way stands out.
+	vec3 dirt = mix(vec3(0.5, 0.37, 0.24), vec3(0.62, 0.48, 0.32), fine);
+	float road = m.r + ragged * 0.6;
+	col = mix(col, col * 0.55, smoothstep(0.28, 0.38, road) * (1.0 - smoothstep(0.42, 0.5, road)));
+	col = mix(col, dirt, smoothstep(0.4, 0.5, road));
 
 	// Natural terrain from the mask alpha: 0.5 = rock (bare stony ground), 0 = lake bed.
 	vec4 tm = inside ? texture(terrain_mask, uv) : vec4(0.0);
