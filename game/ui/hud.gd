@@ -2586,10 +2586,6 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
 			else "The last of them lies still. The pass holds."
 		if _end_tiles.get_child_count() == 0:
-			var best: SimTower = null
-			for t in _world.towers:
-				if best == null or t.kills > best.kills:
-					best = t
 			var secs := _world.tick / SimWorld.TICK_RATE
 			for st in [["%d/%d" % [waves_done, _world.waves.size()], "WAVES"], [str(_world.killed), "SLAIN"],
 					[str(_world.lives), "LIVES LEFT"], ["%d:%02d" % [secs / 60, secs % 60], "TIME"], [str(_world.towers.size()), "TOWERS"]]:
@@ -2611,10 +2607,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 				col.add_child(cap)
 				tile.add_child(col)
 				_end_tiles.add_child(tile)
-			var foot := "%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed]
-			if best != null and best.kills > 0:
-				foot = "Best tower: %s (%d kills)   ·   %s" % [SimTowerTypes.TYPES[best.type].name, best.kills, foot]
-			_end_stats.text = foot
+			_end_stats.text = "%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed]
 		var esb := _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if esb != null:
 			esb.border_color = UiTheme.BAD if lost else UiTheme.GOOD

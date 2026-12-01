@@ -37,12 +37,21 @@ static func stack(parent: Node3D, name: String, y: float, scale: float = 1.0) ->
 
 
 ## Recolor a model (multiplies the texture) by swapping the material on all surfaces.
-static func tint(node: Node, color: Color, glow: float = 0.0) -> void:
+## leaves_only: recolour just the green (foliage) surfaces, so trunks stay brown.
+static func tint(node: Node, color: Color, glow: float = 0.0, leaves_only := false) -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for i in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(i)
 			if src is StandardMaterial3D:
+				var base := (src as StandardMaterial3D).albedo_color
+				var woody := base.r > base.g * 1.1 and base.g > base.b * 1.1 and base.g > base.r * 0.45
+				if leaves_only and not base.g > base.r * 1.15:
+					if woody:  # trunks and stems: bark brown
+						var bark := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+						bark.albedo_color = Color(0.36, 0.23, 0.13)
+						m.set_surface_override_material(i, bark)
+					continue
 				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 				mat.albedo_color = color
 				if glow > 0.0:

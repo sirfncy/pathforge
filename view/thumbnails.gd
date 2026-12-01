@@ -66,7 +66,10 @@ func generate(grid_view: GridView) -> void:
 
 	var jobs := []
 	for e in BuildCatalog.ENTRIES:
-		jobs.append([e.id, grid_view.make_preview(e.id, 1)])
+		var prev: Node3D = grid_view.make_preview(e.id, 1)
+		if e.id == "fence":  # the icon in a warmer, clearer brick brown than the muted wall
+			Models.naturalize(prev, Color(0.62, 0.45, 0.31), 0.15, 0.5)
+		jobs.append([e.id, prev])
 	jobs.append(["item_mineral", grid_view.mineral_preview()])
 	jobs.append(["item_wood", _item("nature/log_stack", Color(1, 1, 1))])
 	var stone := grid_view.stone_preview()
@@ -131,7 +134,7 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"fence": 1.9, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"fence": 1.25, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 

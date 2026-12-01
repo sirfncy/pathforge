@@ -54,17 +54,27 @@ func _ready() -> void:
 	add_child(col)
 	col.add_child(PathforgeLogo.new(0.9))
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 60
+	gap.custom_minimum_size.y = 36
 	col.add_child(gap)
 
+	# The menu sits on the game's dark, bronze-trimmed panel.
+	var menu_panel := PanelContainer.new()
+	var mbox := UiTheme.panel_box()
+	mbox.set_content_margin_all(18)
+	menu_panel.add_theme_stylebox_override("panel", mbox)
+	menu_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(menu_panel)
+	var menu := VBoxContainer.new()
+	menu.add_theme_constant_override("separation", 10)
+	menu_panel.add_child(menu)
 	# Continue only when there is a saved game, and then first.
 	if SimSave.has_save():
-		_continue_btn = _menu_button("CONTINUE", _on_continue)
-		col.add_child(_continue_btn)
-	var play := _menu_button("PLAY", _on_play)
-	col.add_child(play)
-	col.add_child(_menu_button("SETTINGS", _open_settings))
-	col.add_child(_menu_button("QUIT", func(): get_tree().quit()))
+		_continue_btn = _menu_button("CONTINUE", _on_continue, true)
+		menu.add_child(_continue_btn)
+	var play := _menu_button("PLAY", _on_play, not SimSave.has_save())
+	menu.add_child(play)
+	menu.add_child(_menu_button("SETTINGS", _open_settings))
+	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
 	var ver := Label.new()
 	ver.text = "Pathforge – early build"
@@ -82,25 +92,19 @@ func _ready() -> void:
 	_audio.play_music("build")
 
 
-func _menu_button(text: String, cb: Callable) -> Button:
+## The same bevelled, bronze-rimmed buttons as in the game; the main action (PLAY or
+## CONTINUE) in the game's red.
+func _menu_button(text: String, cb: Callable, primary := false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(320, 58)
+	b.custom_minimum_size = Vector2(320, 60)
 	b.add_theme_font_override("font", UiTheme.title_font())
-	b.add_theme_font_size_override("font_size", 34)
-	var normal := UiTheme.panel_box(Color(0, 0, 0, 0.0))
-	normal.content_margin_left = 22
-	var hover := UiTheme.panel_box(Color(UiTheme.GOLD, 0.22))
-	hover.content_margin_left = 30
-	hover.border_width_left = 4
-	hover.border_color = UiTheme.GOLD
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())  # highlight only on hover
+	b.add_theme_font_size_override("font_size", 32)
+	var styles := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1) if primary else Color(0.2, 0.16, 0.13))
+	for st in styles:
+		b.add_theme_stylebox_override(st, styles[st])
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_stylebox_override("disabled", normal)
 	b.pressed.connect(func():
 		_audio.play("click")
 		cb.call())

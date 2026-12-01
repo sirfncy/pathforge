@@ -61,8 +61,17 @@ static func _tinted(mesh: Mesh, tint: Color) -> Mesh:
 	for i in copy.get_surface_count():
 		var src := mesh.surface_get_material(i)
 		if src is StandardMaterial3D:
+			var base := (src as StandardMaterial3D).albedo_color
+			# A green (foliage) tint only recolours the leaves: trunks and stems keep their brown.
+			var green_tint := tint.g > tint.r * 1.2 and tint.g > tint.b * 1.2
+			var leafy := base.g > base.r * 1.15  # green or mint leaves; brown trunks have more red
+			var woody := base.r > base.g * 1.1 and base.g > base.b * 1.1 and base.g > base.r * 0.45
+			if green_tint and not leafy and not woody:
+				continue  # e.g. red mushrooms keep their colour
 			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 			mat.albedo_color = tint
+			if green_tint and woody:  # trunks: a bark brown, as dark as the leaves around it
+				mat.albedo_color = Color(0.36, 0.23, 0.13) * (tint.g / 0.6)
 			copy.surface_set_material(i, mat)
 	_tint_cache[key] = copy
 	return copy

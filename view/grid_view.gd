@@ -406,8 +406,8 @@ func _wood_node(h: int) -> Node3D:
 	for i in 2:
 		var k := hash(Vector2i(h, i + 3))
 		var t := Models.make(trees[k % trees.size()])
-		var shade := 0.5 + ((k >> 4) & 3) * 0.05
-		Models.tint(t, Color(0.48 * shade, 0.58 * shade, 0.42 * shade))
+		var shade := 0.75 + ((k >> 4) & 3) * 0.06
+		Models.tint(t, Color(0.24 * shade, 0.46 * shade, 0.2 * shade), 0.0, true)  # deep green pines
 		var ang := i * PI + (k & 63) / 40.0
 		t.position = Vector3(cos(ang) * 0.22, 0, sin(ang) * 0.22)
 		t.scale = Vector3.ONE * (0.75 + ((k >> 8) & 7) / 25.0)
@@ -463,7 +463,7 @@ func _add_scenery() -> void:
 				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
 					continue
 				var d := Models.make(small[(h >> 20) % small.size()])
-				Models.tint(d, Color(0.45, 0.48, 0.38))
+				Models.tint(d, Color(0.3, 0.5, 0.2), 0.0, true)  # fresh green plants, natural stems
 				d.position = cell_to_world(c) + jitter
 				d.rotation.y = (h >> 4 & 255) / 40.0
 				d.scale = Vector3.ONE * 1.2
@@ -492,8 +492,10 @@ func _add_scenery() -> void:
 				# Dark, grey, almost dead trees.
 				# Lively, saturated pines and oaks, a little varied per tree.
 				# Trees further out sink into the dark (their tops can rise above the edge fade).
-				var shade := (0.78 + ((h >> 28) & 3) * 0.07) * clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0)
-				tint = Color(0.42 * shade, 0.78 * shade, 0.3 * shade)
+				# Several greens (deep, yellowish, bluish), darker further out.
+				var greens := [Color(0.3, 0.6, 0.2), Color(0.42, 0.64, 0.2), Color(0.24, 0.5, 0.26), Color(0.36, 0.56, 0.16)]
+				var shade := clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0)
+				tint = (greens[(h >> 28) & 3] as Color) * shade
 			batch.add(list[(h >> 20) % list.size()], _xform(cell_to_world(c) + jitter, (h >> 4 & 255) / 40.0,
 				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
 	batch.build(self)
@@ -1436,12 +1438,17 @@ func _store_mask(sh: SimStorehouse) -> int:
 ## wood, stones, a crystal cluster for minerals, rusty ore, and stacks of bars and steel.
 func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 	var root := Node3D.new()
+	# An open, roofless timber bin, so what it holds is in plain view from above.
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
-	frame.scale = Vector3(0.95, 1.1, 0.95)
-	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
-	roof.scale = Vector3(0.95, 0.35, 0.95)
+	frame.scale = Vector3(0.98, 0.45, 0.98)
 	Models.naturalize(frame, Models.WOOD, 0.15)
-	Models.naturalize(roof, Models.SLATE)
+	var floor_box := MeshInstance3D.new()
+	var fbm := BoxMesh.new()
+	fbm.size = Vector3(0.9, 0.04, 0.9)
+	floor_box.mesh = fbm
+	floor_box.material_override = _mat(Color(0.4, 0.27, 0.15), 0.0)
+	floor_box.position.y = 0.02
+	root.add_child(floor_box)
 	var mask := _store_mask(sh) if sh != null else 0b11  # the icon shows wood and stone
 	# The floor is shared out in strips between the kinds of goods it holds; each strip is
 	# heaped full, so a storehouse with stone in it looks full of stone.
@@ -1460,20 +1467,20 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 		match kinds[k]:
 			I.WOOD:
 				for r in 3:
-					var lg := Models.stack(pile, "nature/log_stack", 0.0, 0.42)
+					var lg := Models.stack(pile, "nature/log_stack", 0.0, 0.58)
 					lg.position.z = -0.27 + r * 0.27
-					lg.scale.x = w / 0.42 * 0.9 * 0.42
+					lg.scale.x = minf(0.58, w * 0.9)
 			I.STONE, I.IRON:
 				for r in 4:
 					for c in cols:
-						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.3)
+						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.42)
 						st.position += Vector3((c - (cols - 1) / 2.0) * 0.18, 0, -0.3 + r * 0.2)
 						st.rotation.y = (r * 3 + c) * 1.1
 						Models.tint(st, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.66, 0.66, 0.63))
 			I.MINERAL:
 				for r in 3:
 					var cr := MeshInstance3D.new()
-					cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.22, 1.6)
+					cr.mesh = Models.crystal_cluster_mesh(Color(0.3, 0.85, 1.0), 0.32, 1.8)
 					cr.position = Vector3(0, 0, -0.26 + r * 0.26)
 					pile.add_child(cr)
 			I.IRON_BAR, I.STEEL:
@@ -1581,6 +1588,7 @@ func _make_miner() -> Node3D:
 	shaft.position.y = 0.6
 	drill.add_child(shaft)
 	_spin(drill, Vector3.UP, 7.0)
+	_spin(drill, Vector3(0, 0.22, 0), 0.45, false, "bob")  # it bores in, lifts, bores again
 	var wheel := MeshInstance3D.new()
 	wheel.mesh = _gear_mesh
 	wheel.position = Vector3(0, 1.22, 0)
@@ -1906,14 +1914,46 @@ func _make_harvester() -> Node3D:
 		post.material_override = dark
 		post.position = Vector3(x, 0.31, -0.36)
 		root.add_child(post)
-	var lean := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(0.84, 0.04, 0.38)
-	lean.mesh = lm
-	lean.material_override = _mat(Color(0.55, 0.36, 0.2), 0.0)
-	lean.position = Vector3(0, 0.58, -0.26)
-	lean.rotation.x = 0.35
-	root.add_child(lean)
+	# The roof: a slope of overlapping wooden shingles in a few shades, on a ridge beam,
+	# with moss on the old boards and a little lantern under the eave.
+	var roof := Node3D.new()
+	roof.position = Vector3(0, 0.6, -0.27)
+	roof.rotation.x = 0.38
+	root.add_child(roof)
+	var shingle_cols := [Color(0.55, 0.36, 0.2), Color(0.48, 0.3, 0.17), Color(0.6, 0.4, 0.22)]
+	for row in 4:
+		for col in 5:
+			var sh := MeshInstance3D.new()
+			var shm := BoxMesh.new()
+			shm.size = Vector3(0.18, 0.025, 0.13)
+			sh.mesh = shm
+			sh.material_override = _mat(shingle_cols[(row + col) % 3], 0.0)
+			sh.position = Vector3(-0.36 + col * 0.18 + (row % 2) * 0.05, 0.012 * row, -0.15 + row * 0.1)
+			sh.rotation.z = ((row * 5 + col) % 3 - 1) * 0.04
+			roof.add_child(sh)
+	var ridge := MeshInstance3D.new()
+	var rgm := BoxMesh.new()
+	rgm.size = Vector3(0.9, 0.05, 0.05)
+	ridge.mesh = rgm
+	ridge.material_override = dark
+	ridge.position = Vector3(0, 0.03, -0.18)
+	roof.add_child(ridge)
+	var moss := MeshInstance3D.new()
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.2, 0.03, 0.12)
+	moss.mesh = mm
+	moss.material_override = _mat(Color(0.3, 0.45, 0.16), 0.0)
+	moss.position = Vector3(0.22, 0.03, -0.05)
+	roof.add_child(moss)
+	var lamp := MeshInstance3D.new()
+	var lsm := SphereMesh.new()
+	lsm.radius = 0.035
+	lsm.height = 0.07
+	lamp.mesh = lsm
+	lamp.material_override = _mat(Color(1.0, 0.7, 0.3), 3.0)
+	lamp.position = Vector3(0.3, 0.5, -0.12)
+	root.add_child(lamp)
+	_spin(lamp, Vector3.ZERO, 0.0, true)
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.62)
 	logs.position += Vector3(0, 0, -0.3)
 	# The chopping stump with a log standing on it, ready to be split.
