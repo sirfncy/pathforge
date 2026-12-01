@@ -154,6 +154,16 @@ func setup(world: SimWorld) -> void:
 	rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
 		_belt_meshes[shape] = BeltShapes.build_mesh(shape, surface, base, rail)
+	# Tier-1 belts: all wood – planks on the belt, a dark timber bed and light wooden rails.
+	var wood_surface := surface.duplicate() as ShaderMaterial
+	wood_surface.set_shader_parameter("wood", true)
+	var wood_base := _mat(Color(0.25, 0.16, 0.09), 0.0)
+	wood_base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wood_rail := _mat(Color(0.55, 0.36, 0.2), 0.0)
+	wood_rail.roughness = 0.9
+	wood_rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
+		_wood_belt_meshes[shape] = BeltShapes.build_mesh(shape, wood_surface, wood_base, wood_rail)
 	# Belts the monsters' path runs over: dusty rails in the path's dirt colour, so the
 	# gravel strip on top does not show dark rail arcs through it (curves especially).
 	var dust_rail := _mat(Color(0.5, 0.43, 0.34), 0.0)
@@ -1280,7 +1290,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
 			var belt := Node3D.new()
 			var mi := MeshInstance3D.new()
-			mi.mesh = _belt_meshes[shape]
+			var wooden: bool = (b.tier == 1) if b is SimBelt else _preview_belt_tier == 1
+			mi.mesh = _wood_belt_meshes[shape] if wooden else _belt_meshes[shape]
 			belt.add_child(mi)
 			if b != null and not preview and _path_cells.has(c):
 				mi.mesh = _dusty_belt_meshes.get(shape, mi.mesh)
@@ -1299,7 +1310,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.FACTORY:
 			if b == null and not preview:
 				return Node3D.new()  # the other tiles: drawn by the first
-			return _as_big(_make_factory(b.recipe if b is SimFactory else ""), Vector3(1.75, 1.6, 1.75), Vector3(0.5, 0, 0.5))
+			return _make_ammo_factory(b.recipe if b is SimFactory else "")
 		SimGrid.Cell.SMELTER:
 			if b == null and not preview:
 				return Node3D.new()
@@ -1560,6 +1571,7 @@ func _make_town_hall(tier: int) -> Node3D:
 
 
 var _constructing := {}  # rising model -> SimBuilding
+var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.35, 0.6, 0.85)]  ## wood, stone, iron
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
@@ -2035,6 +2047,150 @@ func _as_big(model: Node3D, scale: Vector3, offset: Vector3, has_output := true)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
 	if has_output:
 		_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
+	return root
+
+
+## Ammo Factory (2×2): a goblin workshop. One line runs straight through it along its first
+## row: the belt disappears into a dark, timber-framed hole at the back and the ammo comes
+## out of another at the front. A forge glows in the recipe's colour, a chimney smokes, a
+## big gear turns on the side wall and a hammer pounds on the anvil on the roof deck.
+## Local frame: the cell is (0, 0); front is +X, the second column is +Z.
+func _make_ammo_factory(recipe: String) -> Node3D:
+	var root := Node3D.new()
+	_ensure_port_mats()
+	_port_arrow(root, Vector2(-1, 0), true)              # the single intake
+	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)    # the output
+	var mid := Vector3(0.5, 0, 0.5)
+	var timber := _mat(Color(0.42, 0.28, 0.16), 0.0)
+	var dark_timber := _mat(Color(0.3, 0.2, 0.12), 0.0)
+	var iron := _mat(Color(0.25, 0.24, 0.26), 0.0)
+	iron.metallic = 0.6
+	# The hall: a stone ground floor and a timber upper floor under a terracotta roof.
+	var hall := Models.stack(root, "castle/tower-square-base", 0.0)
+	hall.scale = Vector3(1.75, 0.62, 1.75)
+	hall.position = mid
+	Models.naturalize(hall, Color(0.72, 0.66, 0.56), 0.0, 0.7)
+	var upper := MeshInstance3D.new()
+	var um := BoxMesh.new()
+	um.size = Vector3(1.6, 0.42, 1.6)
+	upper.mesh = um
+	upper.material_override = _mat(Color(0.85, 0.78, 0.62), 0.0)  # plaster between the beams
+	upper.position = mid + Vector3(0, 0.83, 0)
+	root.add_child(upper)
+	for x in [-0.78, -0.26, 0.26, 0.78]:  # half-timbering on both long faces
+		for z in [-0.81, 0.81]:
+			var beam := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.07, 0.44, 0.03)
+			beam.mesh = bm
+			beam.material_override = timber
+			beam.position = mid + Vector3(x, 0.83, z)
+			root.add_child(beam)
+			var side_beam := MeshInstance3D.new()
+			side_beam.mesh = bm
+			side_beam.material_override = timber
+			side_beam.position = mid + Vector3(z, 0.83, x)
+			side_beam.rotation.y = PI / 2.0
+			root.add_child(side_beam)
+	var roof := Models.stack(root, "castle/tower-square-top-roof", 1.04)
+	roof.scale = Vector3(1.8, 0.5, 1.8)
+	roof.position = mid + Vector3(0, 1.04, 0)
+	Models.naturalize(roof, Color(0.52, 0.27, 0.18), 0.4, 0.5)
+	# The tunnels: dark holes framed in timber, low on the back and front of the first row.
+	for end in [-1.0, 1.0]:
+		var x: float = 0.5 + end * 0.86
+		var hole := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.06, 0.3, 0.5)
+		hole.mesh = hm
+		hole.material_override = _hole()
+		hole.position = Vector3(x, 0.17, 0)
+		root.add_child(hole)
+		for zz in [-0.29, 0.29]:  # door posts
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.1, 0.4, 0.08)
+			post.mesh = pm
+			post.material_override = dark_timber
+			post.position = Vector3(x + end * 0.02, 0.2, zz)
+			root.add_child(post)
+		var lintel := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.12, 0.08, 0.68)
+		lintel.mesh = lm
+		lintel.material_override = dark_timber
+		lintel.position = Vector3(x + end * 0.02, 0.42, 0)
+		root.add_child(lintel)
+		var stub := MeshInstance3D.new()  # a bit of belt running into the hole
+		stub.mesh = _railless_belt()
+		stub.transform = Transform3D(Basis.from_scale(Vector3(0.3, 1, 1)), Vector3(x + end * 0.12, 0, 0))
+		root.add_child(stub)
+	# The forge: glowing doors on the second row, in the recipe's colour.
+	for k in 2:
+		var glow := MeshInstance3D.new()
+		glow.mesh = _furnace_mesh
+		glow.material_override = _furnace_mats.get(recipe, _furnace_mats.arrows)
+		glow.position = Vector3(1.37, 0.24, 0.55 + k * 0.4)
+		glow.rotation.y = PI / 2.0
+		glow.scale = Vector3(0.7, 0.9, 1)
+		root.add_child(glow)
+		_spin(glow, Vector3.ZERO, 0.0, true)
+	# Chimney with smoke.
+	var chimney := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.24, 0.8, 0.24)
+	chimney.mesh = cm
+	chimney.material_override = _mat(Color(0.55, 0.4, 0.33), 0.0)
+	chimney.position = Vector3(0.0, 1.5, 0.95)
+	root.add_child(chimney)
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 12
+	smoke.lifetime = 2.4
+	smoke.draw_pass_1 = _smoke_mesh
+	smoke.process_material = _smoke_process
+	smoke.position = Vector3(0.0, 1.95, 0.95)
+	root.add_child(smoke)
+	# A big gear turning on the side wall.
+	var gear := MeshInstance3D.new()
+	gear.mesh = _gear_mesh
+	gear.position = Vector3(0.75, 0.45, 1.39)
+	gear.rotation.x = PI / 2.0
+	gear.scale = Vector3.ONE * 1.6
+	root.add_child(gear)
+	_spin(gear, Vector3.UP, 2.0)
+	# An anvil on a roof deck at the front, and a hammer pounding it.
+	var deck := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.5, 0.06, 0.5)
+	deck.mesh = dm
+	deck.material_override = timber
+	deck.position = Vector3(1.2, 1.08, 0.5)
+	root.add_child(deck)
+	var anvil := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.2, 0.12, 0.12)
+	anvil.mesh = am
+	anvil.material_override = iron
+	anvil.position = Vector3(1.2, 1.17, 0.5)
+	root.add_child(anvil)
+	var arm := Node3D.new()
+	arm.position = Vector3(1.0, 1.42, 0.5)
+	root.add_child(arm)
+	var handle := MeshInstance3D.new()
+	var hbm := BoxMesh.new()
+	hbm.size = Vector3(0.3, 0.04, 0.04)
+	handle.mesh = hbm
+	handle.material_override = timber
+	handle.position = Vector3(0.15, 0, 0)
+	arm.add_child(handle)
+	var head := MeshInstance3D.new()
+	var hhm := BoxMesh.new()
+	hhm.size = Vector3(0.1, 0.12, 0.16)
+	head.mesh = hhm
+	head.material_override = iron
+	head.position = Vector3(0.3, -0.04, 0)
+	arm.add_child(head)
+	_spin(arm, Vector3(0, 0, 0.45), 1.6, false, "swing")
 	return root
 
 

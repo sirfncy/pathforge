@@ -1370,6 +1370,25 @@ func _test_two_upgrades_each() -> void:
 		aw.step()
 	var boosted: SimTower = aw.buildings[Vector2i(10, 10)]
 	_check(boosted.range_units > SimTowerTypes.TYPES.arrow.range, "an Aura Tower set to range makes nearby towers reach further")
+	# A mine only feeds belts that start at it, never one that runs past.
+	var pw := _factory_world()
+	pw.grid.set_resource(Vector2i(5, 5), SimGrid.Ore.WOOD)
+	_build(pw, SimGrid.Cell.HARVESTER, Vector2i(5, 5), 0)
+	for x in range(3, 9):
+		_build(pw, SimGrid.Cell.BELT, Vector2i(x, 4), 0)  # runs past, north of the harvester
+	pw.step()
+	for i in 200:
+		pw.step()
+	var past_items := 0
+	for x in range(3, 9):
+		if (pw.buildings[Vector2i(x, 4)] as SimBelt).item != SimBuilding.Item.NONE:
+			past_items += 1
+	_check(past_items == 0, "a harvester puts nothing on a belt that only runs past it")
+	_build(pw, SimGrid.Cell.BELT, Vector2i(5, 6), 1)  # starts at it, heading south
+	_build(pw, SimGrid.Cell.BELT, Vector2i(5, 7), 1)
+	for i in 200:
+		pw.step()
+	_check((pw.buildings[Vector2i(5, 7)] as SimBelt).item == SimBuilding.Item.WOOD, "but it feeds a belt that starts at it")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

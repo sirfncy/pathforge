@@ -32,9 +32,10 @@ func front() -> Vector2i:
 	return cell + DIRS[dir] * 2
 
 
-## Tiles items may come in from: behind both back tiles.
+## Tiles items may come in from. The Ammo Factory has a single intake, straight behind its
+## output (one line runs through it); the two-input buildings override this.
 func input_cells() -> Array[Vector2i]:
-	return SimArmory.intakes_at(cell, dir)
+	return [cell - DIRS[dir]]
 
 
 func get_recipe() -> Dictionary:

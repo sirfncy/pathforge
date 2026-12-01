@@ -37,6 +37,8 @@ func tick(world: SimWorld) -> void:
 	for i in 4:
 		var side := (next_side + i) % 4
 		var target: SimBuilding = world.building_at(cell + DIRS[side])
+		if target is SimBelt and not world.belt_starts_at(target, cell):
+			continue  # a belt that only runs past
 		if target != null and not (target is SimTower) and target.accept(item, cell):
 			buffer -= 1
 			next_side = (side + 1) % 4

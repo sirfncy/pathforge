@@ -13,8 +13,27 @@ instance uniform vec3 tier_stripe : source_color = vec3(0.32, 0.3, 0.26);
 uniform float stripes = 3.0;        // chevrons per cell
 uniform vec3 rubber : source_color = vec3(0.07, 0.07, 0.075);
 uniform vec3 stripe : source_color = vec3(0.32, 0.3, 0.26);
+// Tier-1 belts are wooden: planks laid across the belt, with dark gaps and some grain.
+uniform bool wood = false;
+uniform vec3 plank : source_color = vec3(0.52, 0.34, 0.19);
+
+float h1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
 
 void fragment() {
+	if (wood) {
+		float v = UV.y * 5.0 - scroll * 5.0;        // five planks per cell
+		float id = floor(v);
+		float f = fract(v);
+		float gap = smoothstep(0.0, 0.07, f) * (1.0 - smoothstep(0.9, 0.97, f));
+		float shade = 0.82 + 0.3 * h1(id);           // every plank its own shade
+		float grain = 0.92 + 0.08 * sin(UV.x * 40.0 + h1(id + 3.0) * 20.0);
+		float edge = smoothstep(0.86, 0.97, abs(UV.x - 0.5) * 2.0);
+		vec3 col = plank * shade * grain;
+		col = mix(col * 0.35, col, gap);              // dark gaps between the planks
+		ALBEDO = mix(col, col * 0.6, edge);
+		ROUGHNESS = 0.9;
+		METALLIC = 0.0;
+	} else {
 	float across = abs(UV.x - 0.5) * 2.0;           // 0 in the middle, 1 at the edges
 	float v = UV.y * stripes - scroll * stripes;
 	float chev = fract(v + across * 0.35);           // chevron: middle leads, edges trail
@@ -24,4 +43,5 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	METALLIC = 0.0;
+	}
 }

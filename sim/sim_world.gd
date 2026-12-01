@@ -780,6 +780,28 @@ func _add_refund_belt(old_tier: int) -> void:
 	_deposit(cost_of(SimGrid.Cell.BELT, "t%d" % old_tier))
 
 
+## Does the belt start at src (a mine or a splitter, which hand items to any side)? Only
+## then may src put items on it: the belt runs away from src (src is behind it), or it is
+## the first piece of a line that curves away from src (nothing else feeds it). A belt that
+## only runs past src gets nothing.
+func belt_starts_at(belt: SimBelt, src: Vector2i) -> bool:
+	if belt.elevated or src == belt.front():
+		return false
+	if src == belt.back():
+		return true
+	var side := belt.cell + (belt.cell - src)  # the opposite side
+	return not _feeds_belt(belt.back(), belt.cell) and not _feeds_belt(side, belt.cell)
+
+
+func _feeds_belt(from: Vector2i, into: Vector2i) -> bool:
+	var b: SimBuilding = buildings.get(from)
+	if b == null or b is SimTower:
+		return false
+	if b is SimMiner or b is SimSplitter:
+		return true
+	return b.front() == into
+
+
 ## Would a belt at c pointing in dir face a belt that points straight back at c?
 func belt_faces_belt(c: Vector2i, dir: int) -> bool:
 	var other: SimBuilding = buildings.get(c + SimBuilding.DIRS[posmod(dir, 4)])

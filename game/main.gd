@@ -122,6 +122,15 @@ func _ready() -> void:
 				var p := xy.split(",")
 				world.queue_command({"type": "place_fence", "cell": Vector2i(int(p[0]), int(p[1]))})
 			world.step()
+	for arg in args:  # dev: --belts=x,y,dir,tier;... lays belts (to look at belt tiers)
+		if arg.begins_with("--belts="):
+			world.instant_build = true
+			world.free_towers = true
+			for xy in arg.trim_prefix("--belts=").split(";"):
+				var p := xy.split(",")
+				world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(int(p[0]), int(p[1])),
+					"dir": int(p[2]), "tower": "t%s" % p[3]})
+			world.step()
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
@@ -170,6 +179,11 @@ func _ready() -> void:
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
 	_hud.camera = _rig.camera
+	for arg in args:  # dev: --look=x,y[,zoom] centres the camera on a tile, zoomed in
+		if arg.begins_with("--look="):
+			var lp := arg.trim_prefix("--look=").split(",")
+			_rig.position = Vector3(float(lp[0]) + 0.5, 0, float(lp[1]) + 0.5)
+			_rig.camera.size = float(lp[2]) if lp.size() > 2 else 7.0
 	if _overview:
 		_rig.camera.size = 36.0
 	# A new game starts paused behind the intro (dev scenes skip it).

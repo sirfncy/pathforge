@@ -44,7 +44,7 @@ func linked(world: SimWorld, side: int) -> bool:
 	if target == null:
 		return false
 	if target is SimBelt:
-		return target.back() == cell
+		return world.belt_starts_at(target, cell)
 	return target is SimTower or target.front() != cell
 
 

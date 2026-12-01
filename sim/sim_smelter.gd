@@ -10,3 +10,7 @@ func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
 
 func recipe_ids() -> Array[String]:
 	return SimRecipes.SMELTER_ORDER
+
+
+func input_cells() -> Array[Vector2i]:
+	return SimArmory.intakes_at(cell, dir)

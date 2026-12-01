@@ -26,3 +26,7 @@ static func intakes_at(c: Vector2i, d: int) -> Array[Vector2i]:
 
 func recipe_ids() -> Array[String]:
 	return SimRecipes.ARMORY_ORDER
+
+
+func input_cells() -> Array[Vector2i]:
+	return intakes_at(cell, dir)
