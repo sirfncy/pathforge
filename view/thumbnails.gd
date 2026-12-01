@@ -89,15 +89,21 @@ func generate(grid_view: GridView) -> void:
 	var iron_ore := grid_view.stone_preview()
 	Models.tint(iron_ore, ItemView.IRON_ORE)
 	jobs.append(["item_iron", iron_ore])
-	for pair in [["item_iron_bar", ItemView.IRON_BAR], ["item_steel", ItemView.STEEL]]:
-		var bars := Node3D.new()
-		for k in 3:  # a little stack of ingots
-			var bar := MeshInstance3D.new()
-			bar.mesh = ItemView.ingot_mesh(pair[1])
-			bar.position = Vector3((k - 1) * 0.08 if k < 2 else 0.0, 0.1 * (k / 2), 0)
-			bar.position.x = [-0.08, 0.08, 0.0][k]
-			bars.add_child(bar)
-		jobs.append([pair[0], bars])
+	var ingots := Node3D.new()  # iron bars: a little pyramid of stubby ingots
+	for k in 3:
+		var bar := MeshInstance3D.new()
+		bar.mesh = ItemView.ingot_mesh(ItemView.IRON_BAR)
+		bar.position = Vector3([-0.08, 0.08, 0.0][k], 0.1 * (k / 2), 0)
+		ingots.add_child(bar)
+	jobs.append(["item_iron_bar", ingots])
+	var beams := Node3D.new()  # steel: long blue-black bars stacked crosswise
+	for k in 4:
+		var bar := MeshInstance3D.new()
+		bar.mesh = ItemView.steel_mesh()
+		bar.position = Vector3(0, 0.06 * (k / 2), [-0.06, 0.06][k % 2]) if k < 2 else Vector3([-0.06, 0.06][k % 2], 0.06, 0)
+		bar.rotation.y = 0.0 if k < 2 else PI / 2.0
+		beams.add_child(bar)
+	jobs.append(["item_steel", beams])
 	jobs.append(["wave", (load("res://assets/monsters/Orc.gltf") as PackedScene).instantiate()])  # a wave to beat
 	for it in SimItems.ORDER:  # tower items
 		jobs.append(["titem_" + it, TowerItemView.make_charm(it)])
@@ -132,7 +138,7 @@ func _item(model: String, tint: Color) -> Node3D:
 
 ## Place the camera at an angle from above so the model fills the image.
 ## Icons that read too small (or off centre) get zoomed in a little.
-const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9}
+const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9, "splitter": 0.72, "storehouse": 0.78, "miner": 0.78}
 ## Dark icons get more light so they read on the dark UI.
 const ICON_LIGHT := {"fence": 1.25, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D

@@ -16,6 +16,7 @@ uniform vec3 stripe : source_color = vec3(0.32, 0.3, 0.26);
 // Tier-1 belts are wooden: planks laid across the belt, with dark gaps and some grain.
 uniform bool wood = false;
 uniform vec3 plank : source_color = vec3(0.52, 0.34, 0.19);
+uniform vec3 alt_plank : source_color = vec3(0.52, 0.34, 0.19);  // every other plank (Mk2: stone slabs and wood)
 
 float h1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
 
@@ -28,7 +29,8 @@ void fragment() {
 		float shade = 0.82 + 0.3 * h1(id);           // every plank its own shade
 		float grain = 0.92 + 0.08 * sin(UV.x * 40.0 + h1(id + 3.0) * 20.0);
 		float edge = smoothstep(0.86, 0.97, abs(UV.x - 0.5) * 2.0);
-		vec3 col = plank * shade * grain;
+		vec3 base = mod(id, 2.0) < 1.0 ? plank : alt_plank;
+		vec3 col = base * shade * grain;
 		col = mix(col * 0.35, col, gap);              // dark gaps between the planks
 		ALBEDO = mix(col, col * 0.6, edge);
 		ROUGHNESS = 0.9;

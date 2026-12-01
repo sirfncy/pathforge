@@ -164,6 +164,14 @@ func setup(world: SimWorld) -> void:
 	wood_rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
 		_wood_belt_meshes[shape] = BeltShapes.build_mesh(shape, wood_surface, wood_base, wood_rail)
+	# Mk2: grey stone slabs between wooden planks, on a stone-grey bed with wooden rails.
+	var stone_surface := wood_surface.duplicate() as ShaderMaterial
+	stone_surface.set_shader_parameter("plank", Color(0.6, 0.58, 0.55))
+	stone_surface.set_shader_parameter("alt_plank", Color(0.52, 0.34, 0.19))
+	var stone_base := _mat(Color(0.3, 0.29, 0.28), 0.0)
+	stone_base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
+		_stone_belt_meshes[shape] = BeltShapes.build_mesh(shape, stone_surface, stone_base, wood_rail)
 	# Belts the monsters' path runs over: dusty rails in the path's dirt colour, so the
 	# gravel strip on top does not show dark rail arcs through it (curves especially).
 	var dust_rail := _mat(Color(0.5, 0.43, 0.34), 0.0)
@@ -1133,7 +1141,7 @@ func _make_bridge(br: SimBelt) -> Node3D:
 	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
 	var tier_n: int = br.tier if br != null else 1  # a bridge looks like the line it carries
-	mi.mesh = _wood_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 1 else _belt_meshes[BeltShapes.STRAIGHT]
+	mi.mesh = _wood_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 1 else (_stone_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 2 else _belt_meshes[BeltShapes.STRAIGHT])
 	mi.set_instance_shader_parameter("tier_stripe", BELT_TIER_STRIPES[tier_n - 1])
 	mi.position.y = BeltShapes.BRIDGE_Y
 	root.add_child(mi)
@@ -1338,8 +1346,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			var shape := BeltShapes.shape_of(_world, b) if b is SimBelt and not preview else BeltShapes.STRAIGHT
 			var belt := Node3D.new()
 			var mi := MeshInstance3D.new()
-			var wooden: bool = (b.tier == 1) if b is SimBelt else _preview_belt_tier == 1
-			mi.mesh = _wood_belt_meshes[shape] if wooden else _belt_meshes[shape]
+			var btier: int = b.tier if b is SimBelt else _preview_belt_tier
+			mi.mesh = _wood_belt_meshes[shape] if btier == 1 else (_stone_belt_meshes[shape] if btier == 2 else _belt_meshes[shape])
 			belt.add_child(mi)
 			if b != null and not preview and _path_cells.has(c):
 				mi.mesh = _dusty_belt_meshes.get(shape, mi.mesh)
@@ -1539,8 +1547,7 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 					cr.position = Vector3(0, 0, -0.3 + r * 0.3)
 					pile.add_child(cr)
 			I.IRON_BAR, I.STEEL:
-				var col := ItemView.IRON_BAR if kinds[k] == I.IRON_BAR else ItemView.STEEL
-				var bar_mesh := ItemView.ingot_mesh(col)
+				var bar_mesh: Mesh = ItemView.ingot_mesh(ItemView.IRON_BAR) if kinds[k] == I.IRON_BAR else ItemView.steel_mesh()
 				for r in 4:
 					for lay in 3:
 						for c in cols:
@@ -1718,11 +1725,150 @@ func _make_town_hall(tier: int) -> Node3D:
 		tile.position = Vector3(t.x, 0, t.y)
 		root.add_child(tile)
 		_add_intake_holes(tile, [0 if t.x == 1 else 2, 1 if t.y == 1 else 3], 0.48)
+	# Life around the keep: torches on the corner towers, gold-and-red shields on the walls,
+	# smoke from a chimney, steps up to the gate, flower beds, barrels and crates.
+	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		_lantern(c, Vector3(corner.x * 0.72, 1.25, corner.y * 0.72) + Vector3(corner.x, 0, corner.y) * 0.13)
+	var shield_red := _mat(Color(0.75, 0.14, 0.1), 0.0)
+	var shield_gold := _mat(Color(0.92, 0.72, 0.3), 0.0)
+	for side in [-1.0, 1.0]:
+		var sh := MeshInstance3D.new()
+		var shm := CylinderMesh.new()
+		shm.top_radius = 0.12
+		shm.bottom_radius = 0.12
+		shm.height = 0.02
+		shm.radial_segments = 6
+		sh.mesh = shm
+		sh.material_override = shield_red
+		sh.position = Vector3(side * 0.26, 1.0 + 0.3 * tier, 0.49)
+		sh.rotation.x = PI / 2.0
+		c.add_child(sh)
+		var boss := MeshInstance3D.new()
+		var bsm := SphereMesh.new()
+		bsm.radius = 0.035
+		bsm.height = 0.05
+		boss.mesh = bsm
+		boss.material_override = shield_gold
+		boss.position = sh.position + Vector3(0, 0, 0.015)
+		c.add_child(boss)
+	var chim := MeshInstance3D.new()
+	var chm := BoxMesh.new()
+	chm.size = Vector3(0.14, 0.4, 0.14)
+	chim.mesh = chm
+	chim.material_override = _mat(Color(0.55, 0.4, 0.33), 0.0)
+	chim.position = Vector3(0.25, 0.3 + y * 0.95 + 0.4, -0.25)
+	c.add_child(chim)
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 10
+	smoke.lifetime = 2.4
+	smoke.draw_pass_1 = _smoke_mesh
+	smoke.process_material = _smoke_process
+	smoke.position = chim.position + Vector3(0, 0.3, 0)
+	c.add_child(smoke)
+	for k in 3:  # steps up to the gate
+		var step := MeshInstance3D.new()
+		var stm := BoxMesh.new()
+		stm.size = Vector3(0.4 - k * 0.06, 0.05, 0.12)
+		step.mesh = stm
+		step.material_override = _mat(Color(0.7, 0.67, 0.62), 0.0)
+		step.position = Vector3(0, 0.33 + k * 0.05, 0.98 - k * 0.07)
+		c.add_child(step)
+	for fb in [Vector3(-0.55, 0.32, 0.9), Vector3(0.55, 0.32, 0.9)]:
+		_flowers(c, fb)
+	_barrel(c, Vector3(0.9, 0.3, 0.35))
+	_barrel(c, Vector3(0.88, 0.3, 0.12))
+	_crate(c, Vector3(-0.9, 0.3, 0.3))
+	_crate(c, Vector3(-0.88, 0.42, 0.3), 0.1, 0.5)
 	return root
+
+
+## Small props for buildings: a banded barrel, a crate, a hanging lantern and a flower bed.
+func _barrel(parent: Node3D, pos: Vector3, scale := 1.0) -> void:
+	var b := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.07 * scale
+	bm.bottom_radius = 0.07 * scale
+	bm.height = 0.18 * scale
+	bm.radial_segments = 10
+	b.mesh = bm
+	b.material_override = _mat(Color(0.5, 0.32, 0.17), 0.0)
+	b.position = pos + Vector3(0, 0.09 * scale, 0)
+	parent.add_child(b)
+	for y in [-0.05, 0.05]:
+		var band := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.068 * scale
+		tm.outer_radius = 0.078 * scale
+		tm.rings = 4
+		tm.ring_segments = 14
+		band.mesh = tm
+		band.material_override = _mat(Color(0.25, 0.24, 0.26), 0.0)
+		band.position = b.position + Vector3(0, y * scale, 0)
+		parent.add_child(band)
+
+
+func _crate(parent: Node3D, pos: Vector3, size := 0.12, yaw := 0.0) -> void:
+	var cr := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3.ONE * size
+	cr.mesh = cm
+	cr.material_override = _mat(Color(0.62, 0.45, 0.26), 0.0)
+	cr.position = pos + Vector3(0, size / 2.0, 0)
+	cr.rotation.y = yaw
+	parent.add_child(cr)
+	for k in 2:  # dark planks crossing its faces
+		var slat := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(size * 1.02, size * 0.18, size * 1.02) if k == 0 else Vector3(size * 0.18, size * 1.02, size * 1.02)
+		slat.mesh = sm
+		slat.material_override = _mat(Color(0.38, 0.25, 0.13), 0.0)
+		slat.position = cr.position
+		slat.rotation.y = yaw
+		parent.add_child(slat)
+
+
+func _lantern(parent: Node3D, pos: Vector3) -> void:
+	var cage := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.07, 0.1, 0.07)
+	cage.mesh = cm
+	cage.material_override = _mat(Color(0.2, 0.18, 0.17), 0.0)
+	cage.position = pos
+	parent.add_child(cage)
+	var flame := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.035
+	fm.height = 0.07
+	flame.mesh = fm
+	flame.material_override = _mat(Color(1.0, 0.7, 0.3), 3.0)
+	flame.position = pos
+	parent.add_child(flame)
+	_spin(flame, Vector3.ZERO, 0.0, true)
+
+
+func _flowers(parent: Node3D, pos: Vector3) -> void:
+	var bed := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.26, 0.06, 0.12)
+	bed.mesh = bm
+	bed.material_override = _mat(Color(0.3, 0.2, 0.12), 0.0)
+	bed.position = pos + Vector3(0, 0.03, 0)
+	parent.add_child(bed)
+	var cols := [Color(0.95, 0.35, 0.3), Color(1.0, 0.85, 0.3), Color(0.85, 0.5, 0.95)]
+	for k in 5:
+		var fl := MeshInstance3D.new()
+		var flm := SphereMesh.new()
+		flm.radius = 0.025
+		flm.height = 0.05
+		fl.mesh = flm
+		fl.material_override = _mat(cols[k % 3], 0.2)
+		fl.position = pos + Vector3(-0.1 + k * 0.05, 0.08, (k % 2) * 0.04 - 0.02)
+		parent.add_child(fl)
 
 
 var _constructing := {}  # rising model -> SimBuilding
 var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
+var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
 const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.35, 0.6, 0.85)]  ## wood, stone, iron
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
@@ -2502,6 +2648,10 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 	gear.scale = Vector3.ONE * 1.6
 	root.add_child(gear)
 	_spin(gear, Vector3.UP, 2.0)
+	_barrel(root, Vector3(1.25, 0, 1.25))
+	_barrel(root, Vector3(1.05, 0, 1.32), 0.85)
+	_crate(root, Vector3(-0.32, 0, 1.25), 0.14, 0.3)
+	_lantern(root, Vector3(1.4, 0.55, 0.42))
 	# An anvil on a roof deck at the front, and a hammer pounding it.
 	var deck := MeshInstance3D.new()
 	var dm := BoxMesh.new()
@@ -2682,6 +2832,8 @@ func _make_smelter() -> Node3D:
 	rack.material_override = frame_mat
 	rack.position = Vector3(1.05, 0.15, 1.0)
 	root.add_child(rack)
+	_crate(root, Vector3(-0.35, 0.12, 0.5), 0.13, 0.4)
+	_barrel(root, Vector3(1.3, 0.12, 1.4), 0.9)
 	var ingot := ItemView.ingot_mesh(ItemView.IRON_BAR)
 	for k in 6:
 		var bar := MeshInstance3D.new()
@@ -2778,6 +2930,9 @@ func _make_item_works() -> Node3D:
 		root.add_child(halo)
 		_spin(halo, Vector3(0, 1, 0), 0.8 + k * 0.5)
 	_spin(crystal, Vector3.UP, 1.2)
+	_crate(root, Vector3(1.35, 0, -0.35), 0.13, 0.5)
+	_crate(root, Vector3(1.38, 0.13, -0.33), 0.1, 0.9)
+	_barrel(root, Vector3(-0.38, 0, 1.38))
 	# Lava pours from the spire's top down its six faces into a molten ring on the dais.
 	var lava := _lava_mat()
 	for i in 6:
@@ -3030,7 +3185,45 @@ func _make_academy() -> Node3D:
 	Models.stack(bell, "castle/tower-square-top-roof-high", 3.0)
 	Models.stack(bell, "castle/flag-banner-long", 4.4, 1.3)
 	Models.naturalize(hall, Models.STONE)
-	Models.naturalize(roof, Models.SLATE)
+	Models.naturalize(roof, Color(0.62, 0.16, 0.12), 0.6, 0.35)  # a war-red roof
+	Models.naturalize(bell, Models.STONE)
+	for r in bell.find_children("*", "Node3D", true, false):
+		var f: String = r.scene_file_path
+		if f.contains("roof"):
+			Models.naturalize(r, Color(0.62, 0.16, 0.12), 0.6, 0.35)
+		elif f.contains("flag"):
+			Models.tint(r, Color(0.8, 0.12, 0.1))
+	# Long red war banners down the front, crossed spears, and training dummies.
+	var red := _mat(Color(0.72, 0.12, 0.1), 0.0)
+	var gold := _mat(Color(0.9, 0.7, 0.3), 0.0)
+	for z in [-0.18, 0.18]:
+		var banner := MeshInstance3D.new()
+		var bnm := BoxMesh.new()
+		bnm.size = Vector3(0.02, 0.5, 0.16)
+		banner.mesh = bnm
+		banner.material_override = red
+		banner.position = Vector3(0.37, 0.5, z)
+		hall.add_child(banner)
+		var crest := MeshInstance3D.new()
+		var crm := BoxMesh.new()
+		crm.size = Vector3(0.025, 0.08, 0.08)
+		crest.mesh = crm
+		crest.material_override = gold
+		crest.position = Vector3(0.38, 0.6, z)
+		crest.rotation.x = PI / 4.0
+		hall.add_child(crest)
+	for k in [-1.0, 1.0]:
+		var spear := MeshInstance3D.new()
+		var spm := BoxMesh.new()
+		spm.size = Vector3(0.02, 0.6, 0.02)
+		spear.mesh = spm
+		spear.material_override = _mat(Color(0.45, 0.3, 0.17), 0.0)
+		spear.position = Vector3(0.46, 0.4, 1.15)
+		spear.rotation.x = k * 0.5
+		root.add_child(spear)
+	_barrel(root, Vector3(0.45, 0, -0.38), 0.9)
+	_crate(root, Vector3(0.45, 0, 1.4), 0.12, 0.3)
+	_lantern(root, Vector3(0.42, 0.62, 0.5))
 	var target_mat := _mat(Color(0.85, 0.25, 0.2), 0.3)
 	for z in [-0.3, 1.3]:
 		var t := MeshInstance3D.new()

@@ -395,3 +395,13 @@ Mac first. Single player now, multiplayer later.
   Monsters smash ground belts they walk over (bridges are safe). Resource nodes move with the seed.
 - Victory screen with statistics; seed shown in the top-left corner; New Game card with a map
   preview, seed dice and a ‹ difficulty › selector.
+
+## Endless, priorities, water (2026-12-01)
+
+- **Endless:** real games never run out of waves. Past wave 30 the 30-wave cycle repeats with
+  ×2.5 health per round (and two more monsters per wave); the game ends only in defeat.
+- **Priority:** each tower can aim at the monster furthest along the road (default), the one
+  with most health, or the one nearest to it – three icon buttons in the tower panel.
+- **Water:** besides +50 % speed, the finest items (Assassin's Mark, Storm Shiv) can only be
+  forged by an Item Forger next to a pipe with water.
+- Cheats in the chat box (Enter): givemeeverything, greedisgood, killall, unlocktier2–5.

@@ -8,7 +8,7 @@ var _mm := {}  # SimBuilding.Item -> MultiMesh
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.13, 1.6)  # a small crystal cluster
+	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.19, 1.6)  # a small crystal cluster
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
 	var wood := log_bundle_mesh(_glow(Color(0.5, 0.33, 0.18), 0.0), _glow(Color(0.82, 0.66, 0.42), 0.0))
 	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
@@ -41,18 +41,30 @@ func setup(world: SimWorld) -> void:
 	ore.material = _glow(IRON_ORE, 0.0)
 	_add(SimBuilding.Item.IRON, ore)
 	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
-	_add(SimBuilding.Item.STEEL, ingot_mesh(STEEL))
+	_add(SimBuilding.Item.STEEL, steel_mesh())
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
 const MAGIC_SHAFT := Color(0.55, 0.4, 1.0)   ## the magic arrow's violet shaft
 const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
 const IRON_ORE := Color(0.55, 0.32, 0.22)     ## rusty iron ore
-const IRON_BAR := Color(0.62, 0.6, 0.58)      ## bright iron ingots
-const STEEL := Color(0.4, 0.5, 0.62)          ## blue-grey steel ingots
+const IRON_BAR := Color(0.7, 0.62, 0.54)      ## warm grey iron ingots
+const STEEL := Color(0.28, 0.36, 0.5)         ## blue-black steel bars
 
 
 ## An ingot: a bar, wider at the bottom, lying flat.
+## Steel: a long, flat, blue-black bar with a bright polished top – unlike the stubby iron ingot.
+static func steel_mesh() -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = Vector3(0.36, 0.05, 0.08)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = STEEL
+	mat.metallic = 0.95
+	mat.roughness = 0.18
+	m.material = mat
+	return m
+
+
 static func ingot_mesh(color: Color) -> PrismMesh:
 	var m := PrismMesh.new()
 	m.size = Vector3(0.3, 0.1, 0.14)

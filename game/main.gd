@@ -149,6 +149,17 @@ func _ready() -> void:
 							only = fa
 					for item in SimStorehouse.ACCEPTS:
 						b.stored[item] = 20 if only == "" or BuildCatalog.ITEM_NAMES[item].to_lower() == only.trim_prefix("--fill=") else 0
+	if "--probe-2x2" in args:  # dev: print where a 2×2 building fits
+		var ok := []
+		for y in world.grid.height:
+			for x in world.grid.width:
+				if world.can_build(Vector2i(x, y), SimGrid.Cell.SMELTER, 0):
+					ok.append(Vector2i(x, y))
+		print("2x2 mid: ", ok.filter(func(v): return v.x > 18 and v.x < 30 and v.y > 6 and v.y < 14).slice(0, 12))
+		print("2x2 fits: ", ok.size(), " at 33,12: ", world.can_build(Vector2i(33, 12), SimGrid.Cell.SMELTER, 0), " afford ", world.can_afford(SimGrid.Cell.SMELTER), " tier ", world.tier)
+		for b in world.buildings.values():
+			if b is SimSmelter or b is SimWorkshop:
+				print("big building at ", b.cell, " ", b)
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
@@ -341,6 +352,8 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
 	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(25, 16), "recipe": "power"})
+	world.queue_command({"type": "build", "kind": C.SMELTER, "cell": Vector2i(27, 7), "dir": 0})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(27, 7), "recipe": "iron_bars"})
 	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
 		world.grid.set_cell(wc, C.WATER)
 	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4)})
