@@ -32,6 +32,7 @@ var _last_countdown_sec := 0
 var _key_art := false
 var _key_art_frames := 0
 var _world_env: WorldEnvironment
+var _sun: DirectionalLight3D
 
 # Player mode: "none", "build" or "demolish".
 var _mode := "none"
@@ -213,6 +214,10 @@ func _ready() -> void:
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
 	_hud.camera = _rig.camera
+	if not _key_art and not "--shot" in str(args):  # dynamic weather: a short night now and then, some rain
+		var weather := Weather.new()
+		add_child(weather)
+		weather.setup(_world_env.environment, _sun, _rig)
 	for arg in args:  # dev: --look=x,y[,zoom] centres the camera on a tile, zoomed in
 		if arg.begins_with("--look="):
 			var lp := arg.trim_prefix("--look=").split(",")
@@ -576,10 +581,11 @@ func _setup_environment() -> void:
 	# Two cascades are plenty for a top-down camera and cost half the shadow passes of four.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = false
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 45.0  # covers the view; shorter = cheaper, sharper shadows
 	sun.directional_shadow_split_1 = 0.5
 	sun.light_angular_distance = 0.5
 	add_child(sun)
+	_sun = sun
 	var vig_layer := CanvasLayer.new()  # under the HUD, over the 3D view
 	vig_layer.layer = -1
 	var vig := ColorRect.new()

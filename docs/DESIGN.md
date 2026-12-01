@@ -405,3 +405,18 @@ Mac first. Single player now, multiplayer later.
 - **Water:** besides +50 % speed, the finest items (Assassin's Mark, Storm Shiv) can only be
   forged by an Item Forger next to a pipe with water.
 - Cheats in the chat box (Enter): givemeeverything, greedisgood, killall, unlocktier2–5.
+
+## Ammo rates, aether bolts, Splitshot, weather (2026-12-01)
+
+- Towers' ammo use per minute: Volley/Ranger 45 arrows, Cannon/Trebuchet 30 boulders, Sniper
+  45 and Deadeye/Splitshot 60 magic arrows, Frost/Tremor 30 minerals, Tempest/Thunder 40
+  aether bolts. Magic ammo does 3× damage.
+- Ammo Factory Plus: magic arrows, magic boulders, and (tier 4) aether bolts – the only ammo of
+  the Storm family. Storm upgrades cost aether.
+- Smelter (3×2): iron bars (15 iron), steel (15 iron + 10 stone), aether glass (10 aether).
+  Items made with them are extra strong (Eagle Eye, Ricochet Stone, Storm Shiv).
+- Splitshot (was Bombard): three arrows at three monsters. Water pump: house on the shore, wheel
+  in the water, one pipe outlet. One War Academy only. Miners make 120 a minute; belts carry
+  60 / 90 / 120.
+- Look: idle buildings stand still; grass tufts round buildings; short nights and rain now and
+  then (view only).

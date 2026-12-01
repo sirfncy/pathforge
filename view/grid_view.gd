@@ -1261,7 +1261,7 @@ func _add_tufts(node: Node3D, b: SimBuilding) -> void:
 	var half := Vector2(1.5, 1.0) if n == 6 else (Vector2(1.0, 1.0) if n >= 4 else Vector2(0.5, 0.5))
 	if b is SimTownHall:
 		centre = Vector3(0.5, 0, 0.5)
-	for k in 7:
+	for k in 4:
 		var h := hash(Vector3i(b.id, k, 17))
 		var side := h % 4
 		var along := ((h >> 4) & 255) / 255.0 * 2.0 - 1.0
