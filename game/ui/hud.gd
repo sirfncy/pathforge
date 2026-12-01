@@ -602,7 +602,7 @@ func _build_info_panel() -> void:
 	_info_panel.offset_top = -118
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_info_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_info_panel.custom_minimum_size = Vector2(560, 210)
+	_info_panel.custom_minimum_size = BUILDING_PANEL_SIZE
 	_info_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var ipb := UiTheme.panel_box()
 	ipb.set_content_margin_all(18)
@@ -615,6 +615,7 @@ func _build_info_panel() -> void:
 
 func _clear_info() -> void:
 	for c in _info_box.get_children():
+		_info_box.remove_child(c)  # gone at once, so the new rows start at index 0
 		c.queue_free()
 	_info_refresh = Callable()
 
@@ -645,6 +646,10 @@ func _small(text: String, color := UiTheme.TEXT_DIM) -> Label:
 	return l
 
 
+## Every building's panel has this size (the largest one's), so small ones feel roomy.
+const BUILDING_PANEL_SIZE := Vector2(720, 450)
+
+
 ## Rebuilds the info panel for the selection (or whatever is hovered).
 func _update_info(selected: Variant, hover_text: String) -> void:
 	var key := "none"
@@ -665,7 +670,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		_info_key = key
 		_info_panel.visible = true  # the overview hides it when there is nothing to show
 		_clear_info()
-		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else Vector2(560, 210)
+		_info_panel.custom_minimum_size = Vector2(0, 54) if key == "none" else BUILDING_PANEL_SIZE
 		_info_box.alignment = BoxContainer.ALIGNMENT_CENTER if key == "none" else BoxContainer.ALIGNMENT_BEGIN
 		# Shrink or grow from the bottom-left corner, keeping the same 10 px margin.
 		_info_panel.offset_top = _info_panel.offset_bottom
@@ -674,6 +679,14 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 			_fill_info_overview()
 		else:
 			_fill_info_building(selected)
+			# Same size for every building: the content sits in the middle, under the header.
+			for k in 2:
+				var pad := Control.new()
+				pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_info_box.add_child(pad)
+				if k == 0:
+					_info_box.move_child(pad, 1)
 	if _info_refresh.is_valid():
 		_info_refresh.call(hover_text)
 
@@ -1197,27 +1210,38 @@ func _fill_item_factory(cell: Vector2i) -> void:
 
 ## Factory like in Satisfactory: recipe choice on top, inputs on the left, product on the right.
 func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
-	var recipes := HFlowContainer.new()  # wraps instead of reaching under the hotbar
-	recipes.add_theme_constant_override("h_separation", 6)
-	recipes.add_theme_constant_override("v_separation", 6)
-	recipes.add_child(_small("Recipe:"))
+	# What to make: a card per recipe with its item's icon and name under it, like the Aura
+	# Tower's choices. The chosen one is red.
+	var recipes := HBoxContainer.new()
+	recipes.add_theme_constant_override("separation", 10)
+	recipes.alignment = BoxContainer.ALIGNMENT_CENTER
+	var on_st := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
+	var off_st := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
 	for rid in f.recipe_ids():
 		var r: Dictionary = SimRecipes.RECIPES[rid]
 		if r.get("tier", 1) > _world.tier:
 			continue  # e.g. aether ammo before aether can be harvested
 		var btn := Button.new()
-		btn.text = r.name
-		btn.icon = _thumbs.get_icon(BuildCatalog.ITEM_ICON[r.out])
-		btn.add_theme_constant_override("icon_max_width", 24)
-		btn.add_theme_constant_override("h_separation", 6)
-		btn.custom_minimum_size = Vector2(0, 34)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var font := btn.get_theme_font("font")
-		var text_w := font.get_string_size(r.name, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x
-		btn.custom_minimum_size.x = text_w + 24 + 6 + 40  # icon, gap, margins and room after the name
-		btn.toggle_mode = true
-		btn.button_pressed = rid == f.recipe
 		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(112, 88)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 4)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := _icon_rect(BuildCatalog.ITEM_ICON[r.out], 40)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
+		var nl := _small(r.name, UiTheme.TEXT)
+		nl.add_theme_font_size_override("font_size", 13)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(nl)
+		btn.add_child(v)
+		var sty: Dictionary = on_st if rid == f.recipe else off_st
+		for st in sty:
+			btn.add_theme_stylebox_override(st, sty[st])
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		recipes.add_child(btn)
 	_info_box.add_child(recipes)
