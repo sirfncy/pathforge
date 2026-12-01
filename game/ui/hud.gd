@@ -137,6 +137,33 @@ func _draw_edge_marks() -> void:
 		_edge_marks.draw_colored_polygon(PackedVector2Array([edge + dir * 14.0, edge - dir * 8.0 + side * 11.0, edge - dir * 8.0 - side * 11.0]), col)
 
 
+var _chat: LineEdit
+const CHEATS := ["greedisgood", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
+
+
+func open_chat() -> void:
+	_chat.text = ""
+	_chat.visible = true
+	_chat.grab_focus()
+
+
+func chat_open() -> bool:
+	return _chat.visible
+
+
+func _on_chat(text: String) -> void:
+	_chat.visible = false
+	_chat.release_focus()
+	var t := text.strip_edges()
+	if t == "":
+		return
+	if t.to_lower() in CHEATS:
+		_world.queue_command({"type": "cheat", "code": t.to_lower()})
+		show_toast("Cheat enabled: %s" % t.to_lower(), false)
+	else:
+		show_toast(t, false)
+
+
 func show_toast(text: String, bad := true) -> void:
 	_toast.text = text
 	_toast.add_theme_color_override("font_color", UiTheme.BAD if bad else UiTheme.GOOD)
@@ -424,15 +451,15 @@ func _update_inventory(state: Dictionary) -> void:
 ## FPS counter in the top-left corner.
 func _build_time_control() -> void:
 	_fps_label = Label.new()
-	_fps_label.position = Vector2(10, 8)
+	_fps_label.position = Vector2(10, 28)
 	_fps_label.add_theme_font_size_override("font_size", 12)
 	_fps_label.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
 	_fps_label.add_theme_constant_override("outline_size", 4)
 	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
-	_time_label = Label.new()  # game time, under the FPS
-	_time_label.position = Vector2(10, 24)
+	_time_label = Label.new()  # game time, above the FPS
+	_time_label.position = Vector2(10, 8)
 	_time_label.add_theme_font_size_override("font_size", 14)
 	_time_label.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.85))
 	_time_label.add_theme_constant_override("outline_size", 4)
@@ -441,7 +468,7 @@ func _build_time_control() -> void:
 	_time_label.tooltip_text = "Game time"
 	add_child(_time_label)
 	var seed_l := Label.new()
-	seed_l.position = Vector2(10, 42)
+	seed_l.position = Vector2(10, 44)
 	seed_l.add_theme_font_size_override("font_size", 12)
 	seed_l.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
 	seed_l.add_theme_constant_override("outline_size", 4)
@@ -2153,6 +2180,25 @@ func _build_overlays() -> void:
 	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast)
+
+	# Chat: Enter opens a line at the bottom; Enter sends it. Cheat codes go to the world.
+	_chat = LineEdit.new()
+	_chat.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_chat.custom_minimum_size = Vector2(420, 40)
+	_chat.offset_left = -210
+	_chat.offset_right = 210
+	_chat.offset_top = -170
+	_chat.offset_bottom = -130
+	_chat.placeholder_text = "Say something…"
+	_chat.add_theme_font_size_override("font_size", 17)
+	_chat.visible = false
+	_chat.text_submitted.connect(_on_chat)
+	_chat.gui_input.connect(func(e: InputEvent):
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			_chat.visible = false
+			_chat.release_focus()
+			_chat.accept_event())
+	add_child(_chat)
 
 	_wave_banner = Label.new()
 	_wave_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)

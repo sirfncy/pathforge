@@ -1389,6 +1389,13 @@ func _test_two_upgrades_each() -> void:
 	for i in 200:
 		pw.step()
 	_check((pw.buildings[Vector2i(5, 7)] as SimBelt).item == SimBuilding.Item.WOOD, "but it feeds a belt that starts at it")
+	# Cheat codes from the chat box.
+	var cw := _factory_world()
+	cw.tier = 1
+	cw.queue_command({"type": "cheat", "code": "greedisgood"})
+	cw.queue_command({"type": "cheat", "code": "unlocktier3"})
+	cw.step()
+	_check(cw.stock(SimBuilding.Item.STONE) >= 1000000 and cw.tier == 3, "greedisgood gives resources, unlocktier3 unlocks tier 3")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

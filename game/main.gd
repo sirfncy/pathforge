@@ -988,7 +988,7 @@ func _drag_to(c: Vector2i) -> void:
 		if _drag_cells.has(nxt):
 			break  # never go back over our own line
 		var dir := SimBuilding.DIRS.find(step)
-		if _build_id == "belt" and _drag_reverse >= 0:
+		if _build_id.begins_with("belt") and _drag_reverse >= 0:
 			# Dragged out from a building's input: the line flows back towards it.
 			var back := (dir + 2) % 4
 			if _bridge_over(nxt, back):
@@ -1000,7 +1000,7 @@ func _drag_to(c: Vector2i) -> void:
 			_drag_cells[nxt] = true
 			head = nxt
 			continue
-		if _build_id == "belt":
+		if _build_id.begins_with("belt"):
 			# Turn the head belt (placed by this drag) so it feeds the new one.
 			if not _drag_cells.get(head) is String:  # a bridge of this drag already points on
 				world.queue_command({"type": "rotate", "cell": head, "dir": dir})
@@ -1015,7 +1015,7 @@ func _drag_to(c: Vector2i) -> void:
 			if across != null and across.dir % 2 != dir % 2 and world.tier < 2:
 				_hud.show_toast("Crossing a belt needs a Belt Bridge – Tier 2.")
 		var place_dir := dir
-		if _build_id == "belt":
+		if _build_id.begins_with("belt"):
 			var into := _auto_belt_dir(nxt, head, false)  # end next to a tower/factory: point into it
 			if into >= 0 and not world.belt_faces_belt(nxt, into):
 				place_dir = into
@@ -1335,7 +1335,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_on_left_click()
 			else:
-				if _dragging and _build_id == "belt":
+				if _dragging and _build_id.begins_with("belt"):
 					_reverse_line_into_splitter()
 					_join_drag_ends()
 				_dragging = false
@@ -1363,7 +1363,7 @@ func _on_left_click() -> void:
 			_drag_last = c
 			_drag_cells = {}
 			_drag_head = null
-			_drag_reverse = _belt_into_input(c) if _build_id == "belt" else -1
+			_drag_reverse = _belt_into_input(c) if _build_id.begins_with("belt") else -1
 			if _try_build(c, _drag_reverse if _drag_reverse >= 0 else _place_dir(c)):
 				_drag_cells[c] = true
 				_drag_head = c
@@ -1385,6 +1385,9 @@ func _on_left_click() -> void:
 
 
 func _handle_key(event: InputEventKey) -> void:
+	if event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not _hud.chat_open():
+		_hud.open_chat()
+		return
 	if world.result != SimWorld.Result.PLAYING and event.keycode == KEY_R:
 		get_tree().reload_current_scene()
 		return

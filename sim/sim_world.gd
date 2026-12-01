@@ -739,6 +739,21 @@ func _apply(cmd: Dictionary) -> void:
 			var at: SimBuilding = buildings.get(cmd.cell)
 			if at is SimTower and at.is_aura() and cmd.get("focus", "") in SimTower.AURA_PCT:
 				at.aura_focus = cmd.focus
+		"cheat":  # typed in the chat box
+			match String(cmd.get("code", "")):
+				"greedisgood":
+					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
+							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
+						reserve[item] = 1000000
+				var code:
+					if code.begins_with("unlocktier") and code.trim_prefix("unlocktier").is_valid_int():
+						var to := clampi(int(code.trim_prefix("unlocktier")), 1, SimTownHall.MAX_TIER)
+						if to > tier:
+							tier = to
+							var th := town_hall()
+							if th != null:
+								th.wants = next_tier_cost()
+							events.append({"type": "tier_up", "tier": tier, "pos": cell_center(th.cell if th != null else exit_cell)})
 		"splitter_toggle":  # open or shut one of a splitter's outputs ("front", "left", "right")
 			var sp: SimBuilding = buildings.get(cmd.cell)
 			if sp is SimSplitter:
