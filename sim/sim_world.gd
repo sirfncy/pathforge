@@ -766,10 +766,15 @@ func _apply(cmd: Dictionary) -> void:
 						wave_starts[i] = tick - w.interval * w.count - 1
 					for m in monsters:
 						m.hp = 0
-				"givemeeverything":  # top tier, every resource, and the first 15 waves beaten
+				"givemeeverything":  # top tier, every resource, every item, no ammo needed, the first 15 waves beaten
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
-							SimBuilding.Item.AETHER]:
+							SimBuilding.Item.AETHER, SimBuilding.Item.AETHER_GLASS]:
 						reserve[item] = 1000000
+					inventory.clear()
+					for it in SimItems.ORDER:
+						if inventory.size() < INVENTORY_SIZE:
+							inventory.append(it)
+					infinite_ammo = true
 					if tier < SimTownHall.MAX_TIER:
 						tier = SimTownHall.MAX_TIER
 						var gh := town_hall()
@@ -796,7 +801,7 @@ func _apply(cmd: Dictionary) -> void:
 					infinite_ammo = true
 				"greedisgood":
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
-							SimBuilding.Item.AETHER]:
+							SimBuilding.Item.AETHER, SimBuilding.Item.AETHER_GLASS]:
 						reserve[item] = 1000000
 				var code:
 					if code.begins_with("unlocktier") and code.trim_prefix("unlocktier").is_valid_int():
