@@ -399,8 +399,8 @@ func _flash(at: Vector3, col: Color, energy: float, life: float) -> void:
 
 # --- Thunder Spire: forked lightning that bounces from monster to monster -------------------
 
-const THUNDER_CORE := Color(0.6, 0.85, 1.0)
-const THUNDER_GLOW := Color(0.15, 0.35, 0.95)
+const THUNDER_CORE := Color(1.0, 0.97, 1.0)   ## a white-hot core ...
+const THUNDER_GLOW := Color(0.62, 0.42, 0.95)  ## ... in a soft violet glow
 
 
 ## A jagged path from a to b by midpoint displacement: big kinks first, finer ones after.
@@ -446,12 +446,12 @@ func _fill_bolt(im: ImmediateMesh, a: Vector3, b: Vector3) -> void:
 		var to := from + dir * randf_range(0.35, 0.9) + Vector3(0, randf_range(-0.4, 0.05), 0)
 		forks.append(_bolt_path(from, to, jag * 0.5))
 	# A deep blue glow, alpha blended so it reads on bright ground, and a pale blue core.
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_GLOW, 0.6), false))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_GLOW, 0.4), false))
 	_ribbon(im, main, 0.2)
 	for fk in forks:
 		_ribbon(im, fk, 0.1, true)
 	im.surface_end()
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_CORE * 1.4, 1.0)))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fx_mat(Color(THUNDER_CORE * 1.2, 1.0), false))
 	_ribbon(im, main, 0.045)
 	for fk in forks:
 		_ribbon(im, fk, 0.022, true)

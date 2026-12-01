@@ -5,7 +5,7 @@ extends RefCounted
 ## needs (default 1). Item Forger recipes make a tower item (item) instead of out.
 
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
-const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_bolts"]  ## advanced ammo factory
+const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders"]  ## advanced ammo factory (aether bolts are gone: the Storm Towers burn aether powder)
 const SMELTER_ORDER: Array[String] = ["iron_bars", "steel", "aether_glass"]  ## smelter
 const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm"]  ## item factory
 
@@ -67,7 +67,7 @@ const RECIPES := {
 		"inputs": {_A: 30},
 		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 40, "ticks": 42 * 30,
 	},
-	# Ammo Factory Plus (tier 4): aether bolts, the only ammo of the Storm Tower and its upgrades.
+	# Old aether bolts: no longer made (kept so old saves load); the Storm Towers use aether powder.
 	"aether_bolts": {
 		"name": "Aether Bolts", "tier": 4,
 		"inputs": {_A: 1},

@@ -50,7 +50,7 @@ const TYPES := {
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
 		"desc": "Chain lightning through five monsters at once.",
 		"cost": {},
-		"ammo_item": SimBuilding.Item.AETHER_BOLT,
+		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 6, "chain": 5,
 	},
@@ -137,8 +137,8 @@ const TYPES := {
 	"tempest": {
 		"name": "Laser", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "A pink beam that burns one monster at a time.",
-		"cost": {SimBuilding.Item.AETHER_GLASS: 50},  # aether powder from the Smelter
-		"ammo_item": SimBuilding.Item.AETHER_BOLT,
+		"cost": {SimBuilding.Item.AETHER: 50},
+		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		# One target only, but about as strong as the Thunder Spire striking three.
 		"range": 5500, "damage": 1500, "cooldown": 38, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 10, "chain": 1,
@@ -146,8 +146,8 @@ const TYPES := {
 	"thunder": {
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "Huge bolts that strike the toughest monster first and jump to only two more, but each one hits like a hammer.",
-		"cost": {SimBuilding.Item.AETHER_GLASS: 50},  # aether powder from the Smelter
-		"ammo_item": SimBuilding.Item.AETHER_BOLT,
+		"cost": {SimBuilding.Item.AETHER: 50},
+		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		"range": 6500, "damage": 800, "cooldown": 60, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 16, "chain": 3,
 		"aim": "strongest",

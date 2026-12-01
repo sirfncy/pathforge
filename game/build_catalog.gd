@@ -23,7 +23,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Wood → arrows, stone → boulders."},
 	{"id": "armory", "name": "Ammo Factory Plus", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
-		"desc": "Makes magic and aether ammo."},
+		"desc": "Makes magic ammo."},
 	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Forges tower items."},
 	{"id": "smelter", "name": "Smelter", "kind": SimGrid.Cell.SMELTER, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,

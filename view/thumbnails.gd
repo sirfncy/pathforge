@@ -66,7 +66,7 @@ func generate(grid_view: GridView) -> void:
 
 	var jobs := []
 	for e in BuildCatalog.ENTRIES:
-		var prev: Node3D = grid_view.make_preview(e.id, 1)
+		var prev: Node3D = grid_view.make_preview(e.id, 1, true)
 		if e.id == "fence":  # the icon in a warmer, clearer brick brown than the muted wall
 			Models.naturalize(prev, Color(0.62, 0.45, 0.31), 0.15, 0.5)
 		jobs.append([e.id, prev])

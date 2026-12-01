@@ -880,8 +880,16 @@ func _start_carry(where: String, cell: Vector2i) -> void:
 func _drop_carry(c: Vector2i) -> void:
 	var t := world.building_at(c) as SimTower
 	if t != null:
-		if t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
+		if t.construction <= 0 and t.ammo_item == SimBuilding.Item.NONE:
+			_hud.show_toast("The %s takes no items." % SimTowerTypes.TYPES[t.type].name)
+			_audio.play("error")
+			return
+		if t.construction > 0:
 			_hud.show_toast("That tower isn't ready for an item yet.")
+			_audio.play("error")
+			return
+		if not SimItems.works_on(_carry.item, t.type):
+			_hud.show_toast("%s does nothing on the %s." % [SimItems.item_name(_carry.item), SimTowerTypes.TYPES[t.type].name])
 			_audio.play("error")
 			return
 		world.queue_command({"type": "move_item", "from": _carry.from, "from_cell": _carry.cell, "to": "tower", "to_cell": t.cell})
@@ -1130,6 +1138,9 @@ func _bridge_over(c: Vector2i, dir: int) -> bool:
 ## 2. Next to something that takes items from c (tower, factory input): point into it.
 ## `came_from` is excluded (the previous belt of a drag). Returns -1 when nothing applies.
 func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> int:
+	var here := world.building_at(c) as SimBelt
+	if came_from == null and here != null and not here.elevated:
+		return here.dir  # a belt laid over a belt (an upgrade) keeps that belt's direction
 	if came_from == null:
 		# Next to a bridge: carry on from its exit, or run up into it (a ramp joins them).
 		for d in 4:

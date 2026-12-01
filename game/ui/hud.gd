@@ -1314,7 +1314,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	var in_cards := {}
 	var in_col := HBoxContainer.new()
 	for item in r.inputs:
-		var card := _rate_card(item, per_min * r.inputs[item], SimFactory.INPUT_MAX)
+		var card := _rate_card(item, per_min * r.inputs[item], f.input_max())
 		in_cards[item] = card
 		in_col.add_child(card.root)
 	flow.add_child(_framed(in_col, "INPUT"))
@@ -1529,8 +1529,6 @@ func _fill_tower(t: SimTower) -> void:
 		tags += "\n%d shots" % t.volley
 	if t.hits > 1:
 		tags += "\n%d targets" % t.hits
-	if t.aim == "strongest":
-		tags += "\naims at the toughest"
 	if t.min_range > 0:
 		tags += "\nblind under %.1f tiles" % (t.min_range / 1000.0)
 	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE), tags], t.cooldown_ticks)

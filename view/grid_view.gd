@@ -170,8 +170,11 @@ func setup(world: SimWorld) -> void:
 	var stone_rail := _mat(Color(0.62, 0.6, 0.57), 0.0)
 	stone_rail.roughness = 0.95
 	stone_rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var dark_wood := wood_surface.duplicate() as ShaderMaterial  # Mk2: darker, oiled planks
+	dark_wood.set_shader_parameter("plank", Color(0.36, 0.22, 0.12))
+	dark_wood.set_shader_parameter("alt_plank", Color(0.36, 0.22, 0.12))
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
-		_stone_belt_meshes[shape] = BeltShapes.build_mesh(shape, wood_surface, stone_base, stone_rail)
+		_stone_belt_meshes[shape] = BeltShapes.build_mesh(shape, dark_wood, stone_base, stone_rail)
 	# Belts the monsters' path runs over: dusty rails in the path's dirt colour, so the
 	# gravel strip on top does not show dark rail arcs through it (curves especially).
 	var dust_rail := _mat(Color(0.5, 0.43, 0.34), 0.0)
@@ -1455,10 +1458,11 @@ func _fence_mask(c: Vector2i) -> int:
 
 
 ## Standalone model of a catalog entry (for icons and the ghost model while building).
-func make_preview(id: String, dir: int = 0) -> Node3D:
+func make_preview(id: String, dir: int = 0, for_icon := false) -> Node3D:
 	var e := BuildCatalog.by_id(id)
 	if e.is_empty():
 		return Node3D.new()
+	_preview_for_icon = for_icon
 	var fake: SimBuilding = null
 	_preview_belt_tier = int(e.tower.substr(1)) if e.kind == SimGrid.Cell.BELT and e.tower.begins_with("t") else 1
 	match e.kind:
@@ -1467,6 +1471,7 @@ func make_preview(id: String, dir: int = 0) -> Node3D:
 		SimGrid.Cell.FACTORY:
 			fake = SimFactory.new(0, Vector2i.ZERO, dir)
 	var n := _make_building(e.kind, Vector2i(-1000, -1000), fake, true)
+	_preview_for_icon = false
 	if e.kind != SimGrid.Cell.TOWER and e.kind != SimGrid.Cell.TOWN_HALL:  # the hall never turns
 		n.rotation.y = dir_yaw(dir)
 	return n
@@ -1521,7 +1526,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				return Node3D.new()
 			return _make_smelter()
 		SimGrid.Cell.STOREHOUSE:
-			return _make_storehouse(b as SimStorehouse)
+			return _make_storehouse(b as SimStorehouse, not _preview_for_icon)
 		SimGrid.Cell.SPLITTER:
 			return _make_splitter(b as SimSplitter)
 		SimGrid.Cell.ARMORY:
@@ -1645,7 +1650,10 @@ func _store_mask(sh: SimStorehouse) -> int:
 
 ## Storehouse: an open timber shed. It shows what it holds: a pile of logs once there is
 ## wood, stones, a crystal cluster for minerals, rusty ore, and stacks of bars and steel.
-func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
+var _preview_for_icon := false  ## make_preview is drawing an icon: no input/output arrows
+
+
+func _make_storehouse(sh: SimStorehouse = null, arrows := true) -> Node3D:
 	var root := Node3D.new()
 	# A timber shed under a slate roof, so full that its goods spill out on every side.
 	var frame := Models.stack(root, "td/wood-structure", 0.0)
@@ -1711,7 +1719,7 @@ func _make_storehouse(sh: SimStorehouse = null) -> Node3D:
 							pile.add_child(bar)
 	# Blue arrows in at the back and sides, an orange one out at the front (local +X) – on
 	# the map only, not on the icon or the ghost.
-	if sh != null:
+	if arrows:  # on the map and on the ghost, so it is clear which way round it goes
 		_port_arrow(root, Vector2(1, 0), false)
 		for side in [Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			_port_arrow(root, side, true)

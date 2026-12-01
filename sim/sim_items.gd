@@ -41,3 +41,20 @@ static func item_name(id: String) -> String:
 ## The item a wave's carrier drops: a fixed sequence, so every game is the same.
 static func drop_for_wave(wave: int) -> String:
 	return ORDER[(wave * 5 + 2) % ORDER.size()]
+
+
+## Whether an item does anything on a kind of tower. Items that change the shots (more
+## targets, crits, bounces, crackling shots) need a tower that fires shots – not one that
+## pulses, chains lightning, sends a tornado or only boosts others. Damage and levels need
+## a tower that deals damage.
+static func works_on(item: String, tower_type: String) -> bool:
+	var t: Dictionary = SimTowerTypes.TYPES.get(tower_type, {})
+	var aura: bool = t.get("base", "") == "aura"
+	var shoots: bool = not aura and not t.get("pulse", false) and t.get("chain", 0) == 0
+	var hurts: bool = not aura and t.get("damage", 0) > 0
+	match item:
+		"wisdom", "power": return hurts
+		"haste": return not aura
+		"range": return true
+		"multishot", "crit", "bounce", "storm": return shoots
+	return true
