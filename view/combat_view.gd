@@ -166,8 +166,21 @@ func play_events(events: Array[Dictionary]) -> void:
 				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 50, 3.0)
 				_float_text(at + Vector3(0, 1.9, 0), "%s %d" % [SimAcademy.STATS[e.stat].name, e.level], Color(1.0, 0.82, 0.35))
 			"level_up":
-				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 40, 2.5)
-				_float_text(at + Vector3(0, 1.8, 0), "LEVEL %d" % e.level, Color(1.0, 0.82, 0.35))
+				# Gold sparks spiral up the tower, a ring flashes out and the new level rises.
+				_shockwave(at, Color(1.0, 0.8, 0.3), 1.6, 0.6)
+				_pillar(at, Color(1.0, 0.82, 0.35), 2.6, 0.18, 0.8)
+				_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.8, 0.3) * 5.0, 60, 3.0)
+				_burst(at + Vector3(0, 2.2, 0), Color(1.0, 0.95, 0.6) * 6.0, 30, 1.5)
+				_float_text(at + Vector3(0, 2.2, 0), "LEVEL %d" % e.level, Color(1.0, 0.82, 0.35))
+			"upgraded":
+				# A column of light slams down, a shockwave runs over the ground and the
+				# tower's new name rises out of it.
+				_pillar(at, Color(0.55, 0.85, 1.0), 6.0, 0.55, 1.1)
+				_shockwave(at, Color(0.55, 0.85, 1.0), 3.2, 0.8)
+				_shockwave(at, Color(1.0, 0.85, 0.45), 2.0, 0.55)
+				_burst(at + Vector3(0, 0.8, 0), Color(0.6, 0.9, 1.0) * 6.0, 90, 4.5)
+				_burst(at + Vector3(0, 2.5, 0), Color(1.0, 0.9, 0.5) * 6.0, 50, 2.5)
+				_float_text(at + Vector3(0, 2.8, 0), SimTowerTypes.TYPES[e.to].name.to_upper(), Color(0.7, 0.92, 1.0))
 
 
 var _bolt_mat: StandardMaterial3D
@@ -252,6 +265,57 @@ func _splat(at: Vector3, seed_id: int) -> void:
 	tw.tween_interval(SPLAT_SECONDS * 0.6)
 	tw.tween_property(mi, "transparency", 1.0, SPLAT_SECONDS * 0.4)
 	tw.tween_callback(mi.queue_free)
+
+
+## A glowing column of light that shoots up from the ground and fades.
+func _pillar(at: Vector3, color: Color, height: float, radius: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius * 0.6
+	cm.bottom_radius = radius
+	cm.height = height
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(color * 2.5, 0.9)
+	mat.disable_fog = true
+	cm.material = mat
+	mi.mesh = cm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(at.x, height / 2.0, at.z)
+	mi.scale = Vector3(1.6, 0.05, 1.6)
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_property(mi, "scale", Vector3(1.0, 1.0, 1.0), life * 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3(0.05, 1.15, 0.05), life * 0.75).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)
+
+
+## A bright ring that runs out over the ground and fades.
+func _shockwave(at: Vector3, color: Color, radius: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 6
+	tm.ring_segments = 40
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(color * 3.0, 1.0)
+	mat.disable_fog = true
+	tm.material = mat
+	mi.mesh = tm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(at.x, 0.12, at.z)
+	mi.scale = Vector3(0.1, 0.1, 0.1)
+	add_child(mi)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(mi, "scale", Vector3(radius, 0.4, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 func _burst(at: Vector3, color: Color, amount: int, speed: float) -> void:

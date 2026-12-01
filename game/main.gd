@@ -374,6 +374,9 @@ func _build_key_art(for_key_art := true) -> void:
 	world.infinite_ammo = true
 	world.free_towers = true
 	world.tier = 5  # every tower look may be shown
+	if world.fog:  # the whole battlefield in view: no fog of war
+		world.revealed.fill(1)
+		world.reveal_version += 1
 	world.wave_gap_ticks = 200
 	var tough: Array[Dictionary] = []
 	for wv in world.waves:  # tougher monsters, so the path is still crowded when the picture is taken

@@ -683,6 +683,7 @@ func _apply(cmd: Dictionary) -> void:
 				if can_pay(cost):
 					_pay(cost)
 					ut.set_type(cmd.to)
+					events.append({"type": "upgraded", "pos": cell_center(ut.cell), "to": cmd.to})
 		"research":
 			var stat: String = cmd.get("stat", "")
 			var lvl: int = research.get(stat, -1)

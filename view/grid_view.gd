@@ -18,6 +18,7 @@ var _post_mesh: CylinderMesh
 var _tower_base_mesh: CylinderMesh
 var _tower_top_mesh: CylinderMesh
 var _range_ring: MeshInstance3D
+var _min_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
 var _build_tower: String = "arrow"
 var _gun_range: float
@@ -277,6 +278,15 @@ func setup(world: SimWorld) -> void:
 	_range_ring.mesh = ring
 	_range_ring.visible = false
 	add_child(_range_ring)
+	# The blind spot of siege towers (Trebuchet, Bombard): a red inner ring.
+	_min_ring = MeshInstance3D.new()
+	var mring := ring.duplicate() as TorusMesh
+	var mmat := rmat.duplicate() as StandardMaterial3D
+	mmat.albedo_color = Color(1.0, 0.2, 0.15) * 1.6
+	mring.material = mmat
+	_min_ring.mesh = mring
+	_min_ring.visible = false
+	add_child(_min_ring)
 
 	_hover = MeshInstance3D.new()
 	var quad := PlaneMesh.new()
@@ -747,6 +757,7 @@ func set_hover(c: Variant) -> void:
 		if sel is SimTower:
 			_range_ring.scale = Vector3.ONE * (sel.range_units / float(SimWorld.UNIT)) / _gun_range
 			_range_ring.position = cell_to_world(_selected) + Vector3(0, 0.03, 0)
+		_show_min_ring(cell_to_world(_selected) if sel is SimTower else Vector3.ZERO, sel.min_range if sel is SimTower else 0)
 		return
 	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
 	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
@@ -781,6 +792,12 @@ func set_hover(c: Variant) -> void:
 	if range_u > 0:
 		_range_ring.scale = Vector3.ONE * (range_u / float(SimWorld.UNIT)) / _gun_range
 	_range_ring.position = cell_to_world(rc) + Vector3(0, 0.03, 0)
+	var min_u := 0
+	if existing is SimTower:
+		min_u = existing.min_range
+	elif _build_kind == SimGrid.Cell.TOWER and range_u > 0:
+		min_u = SimTowerTypes.TYPES[_build_tower].get("min_range", 0)
+	_show_min_ring(cell_to_world(rc), min_u)
 	var empty: bool = _world.grid.get_cell(c) == SimGrid.Cell.EMPTY
 	_ghost_arrow.visible = false  # the buildings show their own input and output markers
 	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
@@ -1089,6 +1106,13 @@ var _bridge_wood: StandardMaterial3D
 
 
 var _anim: Array = []  ## [node, axis, speed, mode, phase, base]: moving parts of buildings
+
+
+func _show_min_ring(at: Vector3, min_u: int) -> void:
+	_min_ring.visible = min_u > 0
+	if min_u > 0:
+		_min_ring.scale = Vector3.ONE * (min_u / float(SimWorld.UNIT)) / _gun_range
+		_min_ring.position = at + Vector3(0, 0.035, 0)
 
 
 ## Registers a moving part. mode "spin": turns around axis; "flicker": a glow that pulses;

@@ -121,6 +121,29 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	bar.position.y = top
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(bar)
+	# Tough monsters (few but heavy waves) wear a steel shield badge over their health bar;
+	# bosses a gold crown, so the player sees at a glance which ones need a lot of damage.
+	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
+	if boss or wd.get("count", 99) <= 10:
+		var badge := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.16 if boss else 0.12
+		bm.bottom_radius = 0.09 if boss else 0.12
+		bm.height = 0.05
+		bm.radial_segments = 8 if boss else 6
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.8, 0.25) if boss else Color(0.6, 0.7, 0.85)
+		mat.metallic = 0.8
+		mat.roughness = 0.3
+		mat.emission_enabled = true
+		mat.emission = mat.albedo_color
+		mat.emission_energy_multiplier = 0.8
+		bm.material = mat
+		badge.mesh = bm
+		badge.position = Vector3(0, top + 0.3, 0)
+		badge.rotation.x = PI / 2.0 - 0.5  # tilted toward the camera
+		badge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(badge)
 	var ap := _anim_player(model)
 	if ap != null and ap.has_animation(look.walk):
 		ap.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
