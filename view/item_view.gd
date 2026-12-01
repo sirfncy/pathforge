@@ -39,11 +39,34 @@ func setup(world: SimWorld) -> void:
 	var aeb := boulder.duplicate() as SphereMesh
 	aeb.material = _glow(AETHER, 5.0)
 	_add(SimBuilding.Item.AETHER_BOULDER, aeb)
+	var ore := boulder.duplicate() as SphereMesh  # iron ore: a rusty lump
+	ore.radial_segments = 5
+	ore.rings = 3
+	ore.material = _glow(IRON_ORE, 0.0)
+	_add(SimBuilding.Item.IRON, ore)
+	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
+	_add(SimBuilding.Item.STEEL, ingot_mesh(STEEL))
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
 const MAGIC_SHAFT := Color(0.55, 0.4, 1.0)   ## the magic arrow's violet shaft
 const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
+const IRON_ORE := Color(0.55, 0.32, 0.22)     ## rusty iron ore
+const IRON_BAR := Color(0.62, 0.6, 0.58)      ## bright iron ingots
+const STEEL := Color(0.4, 0.5, 0.62)          ## blue-grey steel ingots
+
+
+## An ingot: a bar, wider at the bottom, lying flat.
+static func ingot_mesh(color: Color) -> PrismMesh:
+	var m := PrismMesh.new()
+	m.size = Vector3(0.3, 0.1, 0.14)
+	m.left_to_right = 0.5
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = 0.85
+	mat.roughness = 0.35
+	m.material = mat
+	return m
 
 
 ## Aether: a pink-violet crystal, a stretched four-sided spike standing up.
@@ -157,7 +180,7 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			var flat: bool = b.item in [SimBuilding.Item.STONE, SimBuilding.Item.AETHER, SimBuilding.Item.MINERAL]
+			var flat: bool = b.item in [SimBuilding.Item.STONE, SimBuilding.Item.AETHER, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL]
 			var sb := Basis(Vector3.UP, heading) if flat \
 				else Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
 			per_item[b.item].append(Transform3D(sb,
@@ -165,7 +188,7 @@ func draw(alpha: float) -> void:
 			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# Follow the belt's visual path (straight or curved), rotated into world space.
-			var prog := minf(b.progress + alpha * SimBelt.SPEED, SimWorld.UNIT) / SimWorld.UNIT
+			var prog := minf(b.progress + alpha * b.speed(), SimWorld.UNIT) / SimWorld.UNIT
 			var shape := BeltShapes.shape_of(_world, b)
 			var yaw := GridView.dir_yaw(b.dir)
 			var local := BeltShapes.point(shape, prog)

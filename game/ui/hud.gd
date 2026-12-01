@@ -189,7 +189,7 @@ func _build_top_bar() -> void:
 	bar.add_child(row)
 
 	# Resources in store (Town Hall and storehouses), then lives and kills.
-	for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.AETHER]:
+	for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
 		var chip := HBoxContainer.new()
 		chip.add_theme_constant_override("separation", 4)
 		chip.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
@@ -2419,6 +2419,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 			match item:  # resources show once they can be mined
 				SimBuilding.Item.MINERAL: _top_res[item][0].visible = _world.tier >= 2
 				SimBuilding.Item.AETHER: _top_res[item][0].visible = _world.tier >= 4 or amount > 0
+				SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL: _top_res[item][0].visible = _world.tier >= 3
 				_: _top_res[item][0].visible = true
 
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()

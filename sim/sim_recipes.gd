@@ -6,12 +6,16 @@ extends RefCounted
 
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
 const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_arrows", "aether_boulders"]  ## advanced ammo factory
+const SMELTER_ORDER: Array[String] = ["iron_bars", "steel"]  ## smelter
 const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm"]  ## item factory
 
 const _W := SimBuilding.Item.WOOD
 const _S := SimBuilding.Item.STONE
 const _M := SimBuilding.Item.MINERAL
 const _A := SimBuilding.Item.AETHER
+const _I := SimBuilding.Item.IRON
+const _B := SimBuilding.Item.IRON_BAR
+const _ST := SimBuilding.Item.STEEL
 
 const RECIPES := {
 	"arrows": {
@@ -45,13 +49,24 @@ const RECIPES := {
 		"inputs": {_A: 1, _S: 2},
 		"out": SimBuilding.Item.AETHER_BOULDER, "out_count": 1, "ticks": 120,
 	},
+	# Smelter (tier 3): slow on purpose – bars and steel are precious.
+	"iron_bars": {
+		"name": "Iron Bars",
+		"inputs": {_I: 2, _W: 1},
+		"out": SimBuilding.Item.IRON_BAR, "out_count": 1, "ticks": 10 * 30,
+	},
+	"steel": {
+		"name": "Steel",
+		"inputs": {_I: 3, _S: 2},
+		"out": SimBuilding.Item.STEEL, "out_count": 1, "ticks": 16 * 30,
+	},
 	# Item Forger (tier 2): tower items. Slow and costly – a strong item is a big project.
 	"wisdom": {"name": "Stone of Wisdom", "item": "wisdom", "inputs": {_M: 80, _W: 80}, "ticks": 120 * 30},
 	"haste": {"name": "Windrunner Charm", "item": "haste", "inputs": {_W: 120, _M: 50}, "ticks": 120 * 30},
 	"power": {"name": "Titan's Heart", "item": "power", "inputs": {_S: 120, _M: 60}, "ticks": 120 * 30},
-	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_S: 100, _M: 50}, "ticks": 120 * 30},
+	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_B: 20, _M: 50}, "ticks": 120 * 30},
 	"multishot": {"name": "Hydra Fang", "item": "multishot", "tier": 3, "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
-	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_S: 100, _M: 100}, "ticks": 150 * 30},
+	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 20, _M: 100}, "ticks": 150 * 30},
 	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
 	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "inputs": {_A: 60, _M: 100}, "ticks": 180 * 30},
 }

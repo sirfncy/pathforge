@@ -336,6 +336,9 @@ func _add_ore_crystals() -> void:
 				SimGrid.Ore.WOOD: n = _wood_node(h)
 				SimGrid.Ore.STONE: n = _stone_node(h)
 				SimGrid.Ore.AETHER: n = _mineral_node(h, AETHER_SHARD)
+				SimGrid.Ore.IRON:
+					n = _stone_node(h)
+					Models.tint(n, ItemView.IRON_ORE)  # rusty boulders
 				_: n = _mineral_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
@@ -715,8 +718,8 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY: cells = SimArmory.footprint_at(c, _build_dir)
-			SimGrid.Cell.WORKSHOP: cells = SimWorkshop.footprint_at(c, _build_dir)
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.FACTORY, SimGrid.Cell.SMELTER:
+				cells = SimArmory.footprint_at(c, _build_dir)
 		if cells.size() > 1:
 			var lo: Vector2i = cells[0]
 			var hi: Vector2i = cells[0]
@@ -779,7 +782,7 @@ func sync() -> void:
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
-				key += ":%d:%d:%d" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1)]
+				key += ":%d:%d:%d:%d" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1), b.tier]
 			if _decor.has(c):
 				_decor[c].visible = cell == SimGrid.Cell.EMPTY
 			if _ore_nodes.has(c):
@@ -1047,6 +1050,33 @@ func _make_bridge(br: SimBelt) -> Node3D:
 var _bridge_wood: StandardMaterial3D
 
 
+var _anim: Array = []  ## [node, axis, speed, mode, phase, base]: moving parts of buildings
+
+
+## Registers a moving part. mode "spin": turns around axis; "flicker": a glow that pulses;
+## "bob": moves up and down along axis (speed = cycles per second, axis length = height);
+## "swing": rocks back and forth around axis.
+func _spin(node: Node3D, axis: Vector3, speed: float, flicker := false, mode := "") -> void:
+	var m := mode if mode != "" else ("flicker" if flicker else "spin")
+	_anim.append([node, axis, speed, m, randf() * TAU, node.position if m == "bob" else node.rotation])
+
+
+func _animate_parts() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var dt := get_process_delta_time()
+	for i in range(_anim.size() - 1, -1, -1):
+		var a: Array = _anim[i]
+		if not is_instance_valid(a[0]):
+			_anim.remove_at(i)
+			continue
+		var n: Node3D = a[0]
+		match a[3]:
+			"spin": n.rotate_object_local(a[1].normalized(), a[2] * dt)
+			"flicker": n.scale = Vector3.ONE * (0.92 + 0.1 * sin(t * 9.0 + a[4]) + 0.05 * sin(t * 23.0 + a[4]))
+			"bob": n.position = a[5] + a[1] * (0.5 + 0.5 * sin(t * TAU * a[2] + a[4]))
+			"swing": n.rotation = a[5] + a[1] * sin(t * TAU * a[2] + a[4])
+
+
 ## Updated every frame: things that change without the building being replaced.
 func draw() -> void:
 	_update_selection()
@@ -1064,6 +1094,7 @@ func draw() -> void:
 			_spinners.remove_at(i)
 		else:
 			_spinners[i].rotate_y(0.12)
+	_animate_parts()
 	for c in _tower_tops.keys():
 		var t: SimTower = _world.buildings.get(c)
 		var weapon: Node3D = _tower_tops[c]
@@ -1155,6 +1186,7 @@ func make_preview(id: String, dir: int = 0) -> Node3D:
 	if e.is_empty():
 		return Node3D.new()
 	var fake: SimBuilding = null
+	_preview_belt_tier = int(e.tower.substr(1)) if e.kind == SimGrid.Cell.BELT and e.tower.begins_with("t") else 1
 	match e.kind:
 		SimGrid.Cell.TOWER:
 			fake = SimTower.new(0, Vector2i.ZERO, 0, e.tower)
@@ -1192,6 +1224,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				belt.add_child(_path_gravel(c, _path_cells[c], b.dir))  # the monsters' path runs over it
 			if b != null and not preview:
 				_moving_belts[mi] = b
+			var tier_n: int = b.tier if b is SimBelt else (3 if preview and _preview_belt_tier == 3 else (2 if preview and _preview_belt_tier == 2 else 1))
+			mi.set_instance_shader_parameter("tier_stripe", BELT_TIER_STRIPES[tier_n - 1])
 			return belt
 		SimGrid.Cell.BRIDGE:
 			return _make_bridge(null)
@@ -1200,7 +1234,13 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.HARVESTER:
 			return _make_harvester()
 		SimGrid.Cell.FACTORY:
-			return _make_factory(b.recipe if b is SimFactory else "")
+			if b == null and not preview:
+				return Node3D.new()  # the other tiles: drawn by the first
+			return _as_big(_make_factory(b.recipe if b is SimFactory else ""), Vector3(1.75, 1.6, 1.75), Vector3(0.5, 0, 0.5))
+		SimGrid.Cell.SMELTER:
+			if b == null and not preview:
+				return Node3D.new()
+			return _make_smelter()
 		SimGrid.Cell.STOREHOUSE:
 			return _make_storehouse()
 		SimGrid.Cell.SPLITTER:
@@ -1208,7 +1248,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ARMORY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _make_armory(b.recipe if b is SimFactory else "fire_arrows")
+			return _as_big(_make_armory(b.recipe if b is SimFactory else "fire_arrows"), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0))
 		SimGrid.Cell.WORKSHOP:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
@@ -1220,7 +1260,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ACADEMY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _make_academy()
+			return _as_big(_make_academy(), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0))
 		SimGrid.Cell.TOWN_HALL:
 			if b == null and not preview:
 				return Node3D.new()  # the other tiles of the hall: drawn by its top-left tile
@@ -1417,6 +1457,8 @@ func _make_town_hall(tier: int) -> Node3D:
 
 
 var _constructing := {}  # rising model -> SimBuilding
+const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.35, 0.6, 0.85)]  ## wood, stone, iron
+var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
 var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
 var _last_tick := -1
@@ -1441,8 +1483,10 @@ func _scroll_belts() -> void:
 		var b = _moving_belts[mi]
 		var stuck: bool = b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT
 		if not stuck:
-			# All moving belts share one scroll, so the stripes line up across pieces.
-			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _global_scroll)
+			# All belts of a tier share one scroll, so the stripes line up across pieces;
+			# faster tiers scroll faster.
+			var f: float = b.speed() / float(SimBelt.SPEED) if b is SimBelt else 1.0
+			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _global_scroll * f)
 
 
 ## A building under construction: dark scaffolding with the building rising inside it.
@@ -1727,7 +1771,7 @@ func _update_warnings() -> void:
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER, SimGrid.Cell.PUMP]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER, SimGrid.Cell.PUMP]
 var _foundation_mat: StandardMaterial3D
 
 
@@ -1812,6 +1856,85 @@ func _make_armory(recipe: String) -> Node3D:
 		root.add_child(f)
 	Models.naturalize(hall, Models.STONE)
 	Models.naturalize(roof, Models.WOOD if works else Models.SLATE)
+	return root
+
+
+## A 2×2 building made from an older, smaller model: the model is scaled up and moved to
+## the middle of the four tiles, its own port arrows are dropped, and new ones mark the two
+## intakes behind the back row and the output in front of the front row (local +X).
+func _as_big(model: Node3D, scale: Vector3, offset: Vector3, has_output := true) -> Node3D:
+	var root := Node3D.new()
+	for ch in model.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh == _arrow_mesh:
+			ch.free()
+	model.scale = scale
+	model.position = offset
+	root.add_child(model)
+	_port_arrow(root, Vector2(-1, 0), true)
+	_port_arrow(root, Vector2(-1, 0), true, 1.0)
+	if has_output:
+		_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
+	return root
+
+
+## Smelter: a squat 2×2 stone furnace with two chimneys, a glowing mouth and molten iron
+## running down a channel into a casting trough at the front.
+func _make_smelter() -> Node3D:
+	var root := Node3D.new()
+	_ensure_port_mats()
+	_port_arrow(root, Vector2(-1, 0), true)
+	_port_arrow(root, Vector2(-1, 0), true, 1.0)
+	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
+	var mid := Vector3(0.5, 0, 0.5)
+	var body := Models.stack(root, "castle/tower-square-base", 0.0)
+	body.scale = Vector3(1.6, 0.9, 1.6)
+	body.position = mid
+	Models.naturalize(body, Color(0.42, 0.38, 0.35), 0.0, 0.6)
+	var cap := Models.stack(root, "castle/tower-square-top", 0.9)
+	cap.scale = Vector3(1.65, 0.6, 1.65)
+	cap.position = mid + Vector3(0, 0.9, 0)
+	Models.naturalize(cap, Color(0.32, 0.29, 0.27), 0.0, 0.5)
+	var molten := _mat(Color(1.0, 0.45, 0.1), 3.5)
+	var iron := _mat(Color(0.2, 0.19, 0.2), 0.0)
+	for z in [0.15, 0.85]:
+		var ch := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.12
+		cm.bottom_radius = 0.16
+		cm.height = 0.9
+		ch.mesh = cm
+		ch.material_override = iron
+		ch.position = Vector3(0.1, 1.5, z)
+		root.add_child(ch)
+		var smoke := GPUParticles3D.new()
+		smoke.amount = 10
+		smoke.lifetime = 2.4
+		smoke.draw_pass_1 = _smoke_mesh
+		smoke.process_material = _smoke_process
+		smoke.position = Vector3(0.1, 2.0, z)
+		root.add_child(smoke)
+	var mouth := MeshInstance3D.new()  # the glowing furnace mouth on the front
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.05, 0.36, 0.6)
+	mouth.mesh = mm
+	mouth.material_override = molten
+	mouth.position = Vector3(1.31, 0.35, 0.5)
+	root.add_child(mouth)
+	var channel := MeshInstance3D.new()  # molten iron running out to the trough
+	var chm := BoxMesh.new()
+	chm.size = Vector3(0.3, 0.04, 0.12)
+	channel.mesh = chm
+	channel.material_override = molten
+	channel.position = Vector3(1.42, 0.16, 0.5)
+	root.add_child(channel)
+	var trough := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.22, 0.1, 0.7)
+	trough.mesh = tm
+	trough.material_override = iron
+	trough.position = Vector3(1.4, 0.06, 0.5)
+	root.add_child(trough)
+	_spin(mouth, Vector3.ZERO, 0.0, true)  # flickers
 	return root
 
 

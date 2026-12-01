@@ -7,7 +7,7 @@ extends RefCounted
 ## to the cell in front of it, and the receiver answers whether it takes it.
 
 ## ARROW is ammo for arrow towers, BOULDER for splash towers. (3 was metal, now removed.)
-enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6, FIRE_ARROW = 7, HEAVY_BOULDER = 8, AETHER = 10, AETHER_ARROW = 11, AETHER_BOULDER = 12 }
+enum Item { NONE = 0, MINERAL = 1, ARROW = 2, BOULDER = 4, WOOD = 5, STONE = 6, FIRE_ARROW = 7, HEAVY_BOULDER = 8, AETHER = 10, AETHER_ARROW = 11, AETHER_BOULDER = 12, IRON = 13, IRON_BAR = 14, STEEL = 15 }
 
 ## How much work a watered building does this tick: 1, or 2 on every other tick (×1.5).
 func work(world: SimWorld) -> int:

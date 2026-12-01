@@ -19,7 +19,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
 				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks})
 		elif b is SimBelt:
-			e.merge({"kind": "belt", "item": b.item, "progress": b.progress})
+			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier})
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
@@ -33,7 +33,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimFactory:
 			if b is SimWorkshop:
 				e["held"] = b.held
-			e.merge({"kind": "workshop" if b is SimWorkshop else "armory" if b is SimArmory else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
+			e.merge({"kind": "workshop" if b is SimWorkshop else "armory" if b is SimArmory else "smelter" if b is SimSmelter else "factory", "recipe": b.recipe, "inputs": b.inputs.duplicate(),
 				"output": b.output, "progress": b.progress})
 		elif b is SimPump or b is SimPipe:
 			e["kind"] = "pump" if b is SimPump else "pipe"
@@ -137,6 +137,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				var belt := SimBelt.new(e.id, e.cell, e.dir)
 				belt.item = e.item
 				belt.progress = e.progress
+				belt.tier = e.get("tier", 1)
 				b = belt
 			"miner", "harvester":
 				var m: SimMiner = SimHarvester.new(e.id, e.cell, e.dir) if e.kind == "harvester" else SimMiner.new(e.id, e.cell, e.dir)
@@ -171,9 +172,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				ac.target = e.get("target", "")
 				ac.target_cost = e.get("target_cost", {}).duplicate()
 				b = ac
-			"factory", "armory", "workshop":
+			"factory", "armory", "workshop", "smelter":
 				var f: SimFactory = SimWorkshop.new(e.id, e.cell, e.dir) if e.kind == "workshop" \
-					else SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" else SimFactory.new(e.id, e.cell, e.dir)
+					else SimArmory.new(e.id, e.cell, e.dir) if e.kind == "armory" \
+					else SimSmelter.new(e.id, e.cell, e.dir) if e.kind == "smelter" else SimFactory.new(e.id, e.cell, e.dir)
 				f.recipe = e.recipe
 				f.inputs = e.inputs.duplicate()
 				f.output = e.output

@@ -13,17 +13,14 @@ var target := ""            ## stat being researched ("" = none chosen)
 var target_cost := {}       ## what the target costs, {item: count}
 
 
-## Two tiles side by side, like the Armory.
+## 2×2 tiles, like the factories.
 func footprint() -> Array[Vector2i]:
 	return SimArmory.footprint_at(cell, dir)
 
 
-## The two intakes: the tile behind each of the academy's tiles.
+## The two intakes behind the back row.
 func input_cells() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for f in footprint():
-		out.append(f - DIRS[dir])
-	return out
+	return SimArmory.intakes_at(cell, dir)
 
 
 func stock(item: int) -> int:

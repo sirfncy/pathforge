@@ -8,6 +8,7 @@ const SPEED := 33  ## units per tick, about 1 cell/s
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 var passed: int = 0    ## items handed on so far (for throughput stats; not part of the game state)
+var tier := 1  ## 1 wood, 2 stone and wood, 3 iron: each tier runs faster
 var elevated := false  ## a raised belt (bridge) standing over a ground belt; see SimWorld.bridges
 
 
@@ -21,11 +22,16 @@ func accept(p_item: int, from_cell: Vector2i) -> bool:
 	return true
 
 
+## Units per tick for this belt's tier.
+func speed() -> int:
+	return SPEED * [2, 2, 3, 4][tier] / 2
+
+
 func tick(world: SimWorld) -> void:
 	if item == Item.NONE:
 		return
 	if progress < SimWorld.UNIT:
-		progress = mini(progress + SPEED, SimWorld.UNIT)
+		progress = mini(progress + speed(), SimWorld.UNIT)
 	if progress >= SimWorld.UNIT and push_front(world, item):
 		item = Item.NONE
 		progress = 0

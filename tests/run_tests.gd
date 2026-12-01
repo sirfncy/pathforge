@@ -462,28 +462,29 @@ func _make_chain(w: SimWorld) -> void:
 	_build(w, SimGrid.Cell.HARVESTER, Vector2i(2, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(3, 2), E)
 	_build(w, SimGrid.Cell.BELT, Vector2i(4, 2), E)
-	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 2), E)
-	_build(w, SimGrid.Cell.BELT, Vector2i(6, 2), E)
-	_build(w, SimGrid.Cell.BELT, Vector2i(7, 2), S)
-	_build(w, SimGrid.Cell.TOWER, Vector2i(7, 3))
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(5, 2), E)  # 2×2: (5..6, 2..3), output at (7, 2)
+	_build(w, SimGrid.Cell.BELT, Vector2i(7, 2), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(8, 2), S)
+	_build(w, SimGrid.Cell.BELT, Vector2i(8, 3), S)
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
 	w.step()
 
 
 func _test_full_chain_feeds_tower() -> void:
 	var w := _factory_world()
 	_make_chain(w)
-	_check(w.buildings.size() == 7, "all 7 buildings should exist, found %d" % w.buildings.size())
+	_check(w.buildings.size() == 8, "all 8 buildings should exist, found %d" % w.buildings.size())
 	for i in 30 * 20:  # 20 seconds
 		w.step()
 	var miner: SimMiner = w.buildings[Vector2i(2, 2)]
 	var factory: SimFactory = w.buildings[Vector2i(5, 2)]
-	var tower: SimTower = w.buildings[Vector2i(7, 3)]
+	var tower: SimTower = w.buildings[Vector2i(8, 4)]
 	_check(tower.ammo > 0, "the tower should have received ammo, had %d" % tower.ammo)
 	# 20 s / 1.5 s per mineral ≈ 13 minerals ≈ 52 ammo, but the tower's magazine only holds 10.
 	_check(tower.ammo == SimTower.AMMO_MAX, "the tower should be full after 20 s, had %d" % tower.ammo)
 	# The rest queues on the belt in front of the tower.
-	var last_belt: SimBelt = w.buildings[Vector2i(7, 2)]
-	var prev_belt: SimBelt = w.buildings[Vector2i(6, 2)]
+	var last_belt: SimBelt = w.buildings[Vector2i(8, 3)]
+	var prev_belt: SimBelt = w.buildings[Vector2i(8, 2)]
 	_check(last_belt.item == SimBuilding.Item.ARROW and last_belt.progress >= SimWorld.UNIT, "ammo should wait at the very front of the belt")
 	_check(prev_belt.item == SimBuilding.Item.ARROW, "the queue should continue back along the belt")
 	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "the surplus should remain in the factory")
@@ -1031,12 +1032,12 @@ func _test_factory_outputs_to_side_belt() -> void:
 	var C := SimGrid.Cell
 	_build(w, C.FACTORY, Vector2i(5, 5), 0)          # output east
 	_build(w, C.BELT, Vector2i(5, 4), 3)             # north side, leading away
-	_build(w, C.BELT, Vector2i(6, 5), 0)             # the output belt
+	_build(w, C.BELT, Vector2i(7, 5), 0)             # the output belt (the factory is 2×2)
 	w.step()
 	var f: SimFactory = w.buildings[Vector2i(5, 5)]
 	f.output = 3
 	w.step()
-	_check((w.buildings[Vector2i(6, 5)] as SimBelt).item == SimBuilding.Item.ARROW, "products leave through the output port")
+	_check((w.buildings[Vector2i(7, 5)] as SimBelt).item == SimBuilding.Item.ARROW, "products leave through the output port")
 	_check((w.buildings[Vector2i(5, 4)] as SimBelt).item == SimBuilding.Item.NONE, "never out of a side")
 
 
@@ -1336,6 +1337,28 @@ func _test_two_upgrades_each() -> void:
 		if tw.buildings.get(Vector2i(x, 5)) is SimBelt:
 			left += 1
 	_check(left < 16, "monsters break the belts they walk over (%d of 16 left)" % left)
+	# Smelter: iron and wood become an iron bar, slowly; it needs Town Hall tier 3.
+	var sw := _factory_world()
+	sw.tier = 2
+	_check(not sw.can_build(Vector2i(5, 3), SimGrid.Cell.SMELTER), "the Smelter needs Town Hall tier 3")
+	sw.tier = 3
+	_build(sw, SimGrid.Cell.SMELTER, Vector2i(5, 3), 0)
+	sw.step()
+	var sm: SimSmelter = sw.buildings[Vector2i(5, 3)]
+	sm.set_recipe("iron_bars")
+	sm.inputs = {SimBuilding.Item.IRON: 2, SimBuilding.Item.WOOD: 1}
+	for i in 10 * 30 + 2:
+		sm.tick(sw)
+	_check(sm.output == 1 or sw.buildings.get(sm.front()) != null, "the Smelter makes an iron bar in about 10 s")
+	# Belt tiers: a stone belt laid over a wooden one upgrades it in place and runs faster.
+	var bw := _factory_world()
+	bw.free_towers = true
+	_build(bw, SimGrid.Cell.BELT, Vector2i(3, 3), 0)
+	bw.step()
+	bw.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(3, 3), "dir": 0, "tower": "t2"})
+	bw.step()
+	var ub: SimBelt = bw.buildings[Vector2i(3, 3)]
+	_check(ub.tier == 2 and ub.speed() > SimBelt.SPEED, "a stone belt replaces a wooden one and is faster")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

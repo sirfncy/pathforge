@@ -648,6 +648,8 @@ func _hover_info() -> String:
 		SimGrid.Ore.AETHER:
 			return "Aether – mining it requires Town Hall Tier 4." if world.tier < 4 \
 				else "Aether – mine it for aether ammo, aether items and Tier 5."
+		SimGrid.Ore.IRON:
+			return "Iron – mining it requires Town Hall Tier 3." if world.tier < 3 else "Iron – smelt it into bars and steel."
 		SimGrid.Ore.MINERAL:
 			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
 				else "Minerals – mining them requires Town Hall Tier 2."
@@ -845,6 +847,17 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
 		return true
+	# A faster belt laid over a slower one upgrades it.
+	var under: SimBuilding = world.buildings.get(c)
+	if e.kind == SimGrid.Cell.BELT and under is SimBelt and e.tower.begins_with("t") and int(e.tower.substr(1)) > under.tier:
+		if e.get("tier", 1) > world.tier or not world.can_afford(e.kind, e.tower):
+			if not quiet:
+				_hud.show_toast("Not enough resources in your storehouses." if e.get("tier", 1) <= world.tier else "%s requires Tier %d." % [e.name, e.tier])
+				_audio.play("error")
+			return false
+		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
+		_audio.play("build")
+		return true
 	if world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		return false
 	var reason := ""
@@ -871,6 +884,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "A Water Pump must stand next to water."
 	elif e.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP] and world.tier < 2:
 		reason = "%s requires Tier 2 – upgrade your Town Hall." % e.name
+	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.IRON and world.tier < 3:
+		reason = "Mining iron requires Tier 3 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(e.tower, {}).get("tier", 1) > world.tier:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, SimTowerTypes.TYPES[e.tower].tier]
 	elif e.kind == SimGrid.Cell.TOWN_HALL and not world.town_hall_unlocked():

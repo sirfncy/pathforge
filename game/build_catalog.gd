@@ -8,6 +8,10 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "The heart of your settlement – you can only have one. Upgrade its tier to unlock new buildings, mineral mines and tower upgrades."},
 	{"id": "belt", "name": "Belt", "kind": SimGrid.Cell.BELT, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Moves resources and ammo. Drag to build. Monsters smash belts they walk over: cross their path with a Belt Bridge."},
+	{"id": "belt2", "name": "Stone Belt", "kind": SimGrid.Cell.BELT, "tower": "t2", "key": KEY_NONE, "category": "Logistics", "tier": 2,
+		"desc": "1.5× faster. Drag over old belts to upgrade them."},
+	{"id": "belt3", "name": "Iron Belt", "kind": SimGrid.Cell.BELT, "tower": "t3", "key": KEY_NONE, "category": "Logistics", "tier": 3,
+		"desc": "2× faster. Drag over old belts to upgrade them."},
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways: items from behind go out front, left and right in turn. Build it on a belt or where a belt ends."},
 	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 2,
@@ -15,13 +19,15 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Built on a wood node. Cuts wood and feeds belts and buildings on every side."},
 	{"id": "miner", "name": "Miner", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",
-		"desc": "Built on a stone or mineral node. Extracts it and feeds belts and buildings on every side."},
+		"desc": "Built on a stone, mineral or iron node. Extracts it and feeds belts and buildings on every side."},
 	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders. Choose a recipe before it starts working."},
 	{"id": "armory", "name": "Ammo Factory Plus", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders (2.5× damage). From Tier 4, aether makes aether ammo (4.5× damage)."},
 	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back. Slowly forges a powerful tower item from two resources. The finished item goes to your inventory; drag it onto a tower."},
+	{"id": "smelter", "name": "Smelter", "kind": SimGrid.Cell.SMELTER, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,
+		"desc": "Slowly smelts iron into iron bars, or iron and stone into steel."},
 	{"id": "pump", "name": "Water Pump", "kind": SimGrid.Cell.PUMP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 4,
 		"desc": "Built next to water. Fills the pipes joined to it: every building next to a pipe with water works 50 % faster."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 2,
@@ -64,6 +70,7 @@ const ITEM_NAMES := {
 	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",
 	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
 	SimBuilding.Item.AETHER: "Aether", SimBuilding.Item.AETHER_ARROW: "Aether Arrows", SimBuilding.Item.AETHER_BOULDER: "Aether Boulders",
+	SimBuilding.Item.IRON: "Iron", SimBuilding.Item.IRON_BAR: "Iron Bars", SimBuilding.Item.STEEL: "Steel",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
@@ -71,6 +78,7 @@ const ITEM_ICON := {
 	SimBuilding.Item.ARROW: "item_arrow", SimBuilding.Item.BOULDER: "item_boulder",
 	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
 	SimBuilding.Item.AETHER: "item_aether", SimBuilding.Item.AETHER_ARROW: "item_aether_arrow", SimBuilding.Item.AETHER_BOULDER: "item_aether_boulder",
+	SimBuilding.Item.IRON: "item_iron", SimBuilding.Item.IRON_BAR: "item_iron_bar", SimBuilding.Item.STEEL: "item_steel",
 }
 
 
@@ -111,11 +119,12 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.TOWN_HALL: return "town_hall"
 		SimGrid.Cell.ARMORY: return "armory"
 		SimGrid.Cell.WORKSHOP: return "workshop"
+		SimGrid.Cell.SMELTER: return "smelter"
 		SimGrid.Cell.PUMP: return "pump"
 		SimGrid.Cell.PIPE: return "pipe"
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
-		SimGrid.Cell.BELT: return "belt"
+		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"
 		SimGrid.Cell.MINER: return "miner"
 		SimGrid.Cell.HARVESTER: return "harvester"
 		SimGrid.Cell.FACTORY: return "factory"

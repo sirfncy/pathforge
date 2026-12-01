@@ -83,6 +83,18 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_aether", crystal_root])
 	jobs.append(["item_aether_arrow", _item("td/weapon-ammo-arrow", ItemView.AETHER)])
 	jobs.append(["item_aether_boulder", _item("td/weapon-ammo-boulder", ItemView.AETHER)])
+	var iron_ore := grid_view.stone_preview()
+	Models.tint(iron_ore, ItemView.IRON_ORE)
+	jobs.append(["item_iron", iron_ore])
+	for pair in [["item_iron_bar", ItemView.IRON_BAR], ["item_steel", ItemView.STEEL]]:
+		var bars := Node3D.new()
+		for k in 3:  # a little stack of ingots
+			var bar := MeshInstance3D.new()
+			bar.mesh = ItemView.ingot_mesh(pair[1])
+			bar.position = Vector3((k - 1) * 0.08 if k < 2 else 0.0, 0.1 * (k / 2), 0)
+			bar.position.x = [-0.08, 0.08, 0.0][k]
+			bars.add_child(bar)
+		jobs.append([pair[0], bars])
 	jobs.append(["wave", (load("res://assets/monsters/Orc.gltf") as PackedScene).instantiate()])  # a wave to beat
 	for it in SimItems.ORDER:  # tower items
 		jobs.append(["titem_" + it, TowerItemView.make_charm(it)])

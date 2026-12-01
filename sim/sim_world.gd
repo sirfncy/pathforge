@@ -90,8 +90,8 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	grid = SimGrid.new(grid_width, grid_height)
 	spawn_cell = Vector2i(0, grid_height / 2)
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
-	_place_default_nodes()
 	map_seed = terrain_seed
+	_place_default_nodes()
 	if terrain_seed != 0:
 		SimTerrain.generate(self, terrain_seed)
 	_recompute_flow()
@@ -99,16 +99,27 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 
 ## Nodes: 2x2 patches spread over the map – wood and stone for ammo, and a single mineral
 ## node at the edge of the map (minerals pay for tower upgrades).
+## With a map seed every node is nudged to a new spot, so each map lays out differently.
 func _place_default_nodes() -> void:
+	_node_rng = RandomNumberGenerator.new()
+	_node_rng.seed = map_seed * 17 + 3
 	for frac in [Vector2(0.15, 0.2), Vector2(0.3, 0.6), Vector2(0.45, 0.85), Vector2(0.75, 0.25), Vector2(0.9, 0.8)]:
 		_place_node(frac, SimGrid.Ore.WOOD)
 	for frac in [Vector2(0.15, 0.75), Vector2(0.45, 0.1), Vector2(0.6, 0.4), Vector2(0.75, 0.7)]:
 		_place_node(frac, SimGrid.Ore.STONE)
 	_place_node(Vector2(0.55, 0.1), SimGrid.Ore.MINERAL)
+	_place_node(Vector2(0.3, 0.92), SimGrid.Ore.IRON)  # mined from Town Hall tier 3
+	_place_node(Vector2(0.62, 0.65), SimGrid.Ore.IRON)
 	_place_node(Vector2(0.85, 0.12), SimGrid.Ore.AETHER)  # mined from Town Hall tier 4
 
 
+var _node_rng: RandomNumberGenerator
+
+
 func _place_node(frac: Vector2, ore: int) -> void:
+	if map_seed != 0:
+		frac += Vector2(_node_rng.randf_range(-0.09, 0.09), _node_rng.randf_range(-0.07, 0.07))
+		frac = frac.clamp(Vector2(0.08, 0.04), Vector2(0.92, 0.94))
 	var o := Vector2i(int(frac.x * grid.width), int(frac.y * grid.height))
 	for dy in 2:
 		for dx in 2:
@@ -123,6 +134,7 @@ static func ore_item(ore: int) -> int:
 		SimGrid.Ore.WOOD: return SimBuilding.Item.WOOD
 		SimGrid.Ore.STONE: return SimBuilding.Item.STONE
 		SimGrid.Ore.AETHER: return SimBuilding.Item.AETHER
+		SimGrid.Ore.IRON: return SimBuilding.Item.IRON
 	return SimBuilding.Item.MINERAL
 
 
@@ -148,6 +160,11 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 2}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
+		SimGrid.Cell.SMELTER: return {SimBuilding.Item.STONE: 30, SimBuilding.Item.WOOD: 10}
+		SimGrid.Cell.BELT:
+			match tower_type:  # the belt tier: "t2" stone and wood, "t3" iron
+				"t2": return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
+				"t3": return {SimBuilding.Item.IRON_BAR: 1}
 		SimGrid.Cell.WORKSHOP: return {SimBuilding.Item.WOOD: 10, SimBuilding.Item.STONE: 10}
 		SimGrid.Cell.MINER, SimGrid.Cell.HARVESTER: return {SimBuilding.Item.MINERAL: 1}
 		SimGrid.Cell.BRIDGE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
@@ -292,7 +309,11 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
 	elif b is SimWorkshop:
 		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
-	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse):
+	elif b is SimSmelter:
+		_add_cost(refund, cost_of(SimGrid.Cell.SMELTER))
+	elif b is SimBelt:
+		_add_cost(refund, cost_of(SimGrid.Cell.BELT, "t%d" % b.tier))
+	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse) and not (b is SimSmelter):
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
@@ -582,6 +603,10 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 2, 2×2 tiles
 		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
+	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
+		return _can_build_area(SimArmory.footprint_at(c, dir))
+	if kind == SimGrid.Cell.SMELTER:  # Town Hall tier 3, 2×2 tiles
+		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
 	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 2
@@ -597,6 +622,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false
 	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.MINERAL and tier < 2:
 		return false  # mining minerals needs Town Hall tier 2
+	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.IRON and tier < 3:
+		return false  # mining iron needs Town Hall tier 3
 	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.AETHER and tier < 4:
 		return false  # mining aether needs Town Hall tier 4
 	if (kind == SimGrid.Cell.PUMP or kind == SimGrid.Cell.PIPE) and tier < 4:
@@ -733,6 +760,11 @@ func _apply(cmd: Dictionary) -> void:
 			push_warning("Unknown command: %s" % cmd)
 
 
+## The slower belt that a faster one replaces is paid back.
+func _add_refund_belt(old_tier: int) -> void:
+	_deposit(cost_of(SimGrid.Cell.BELT, "t%d" % old_tier))
+
+
 ## Would a belt at c pointing in dir face a belt that points straight back at c?
 func belt_faces_belt(c: Vector2i, dir: int) -> bool:
 	var other: SimBuilding = buildings.get(c + SimBuilding.DIRS[posmod(dir, 4)])
@@ -764,6 +796,19 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
 		return
+	var belt_tier := clampi(int(tower_type.substr(1)), 1, 3) if kind == SimGrid.Cell.BELT and tower_type.begins_with("t") else 1
+	if belt_tier > tier:
+		return  # tier-2 belts need Town Hall tier 2, tier-3 belts tier 3
+	# A faster belt can be laid over a slower one: it takes its place and keeps its item.
+	var old_belt: SimBuilding = buildings.get(c)
+	if kind == SimGrid.Cell.BELT and old_belt is SimBelt and old_belt.tier < belt_tier:
+		if not can_afford(kind, tower_type):
+			return
+		_pay(cost_of(kind, tower_type))
+		_add_refund_belt(old_belt.tier)
+		old_belt.tier = belt_tier
+		old_belt.dir = posmod(dir, 4)
+		return
 	if not can_build(c, kind, dir) or not can_afford(kind, tower_type):
 		return
 	if kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(tower_type, {}).get("tier", 1) > tier:
@@ -785,7 +830,9 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			towers.append(t)
 			b = t
 		SimGrid.Cell.BELT:
-			b = SimBelt.new(_new_id(), c, dir)
+			var bl := SimBelt.new(_new_id(), c, dir)
+			bl.tier = clampi(int(tower_type.substr(1)), 1, 3) if tower_type.begins_with("t") else 1
+			b = bl
 		SimGrid.Cell.HARVESTER:
 			var hv := SimHarvester.new(_new_id(), c, dir)
 			hv.item = ore_item(grid.get_resource(c))
@@ -807,6 +854,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimArmory.new(_new_id(), c, dir)
 		SimGrid.Cell.WORKSHOP:
 			b = SimWorkshop.new(_new_id(), c, dir)
+		SimGrid.Cell.SMELTER:
+			b = SimSmelter.new(_new_id(), c, dir)
 		SimGrid.Cell.ACADEMY:
 			b = SimAcademy.new(_new_id(), c, dir)
 		SimGrid.Cell.PUMP:

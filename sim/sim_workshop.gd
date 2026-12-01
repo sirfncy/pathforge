@@ -16,21 +16,7 @@ func _init(p_id: int, p_cell: Vector2i, p_dir: int = 0) -> void:
 
 
 static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
-	var f: Vector2i = DIRS[d]
-	var r: Vector2i = DIRS[(d + 1) % 4]
-	return [c, c + r, c + f, c + f + r]
-
-
-func footprint() -> Array[Vector2i]:
-	return footprint_at(cell, dir)
-
-
-## The two tiles behind the back row (the base footprint's back).
-func input_cells() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for f in SimArmory.footprint_at(cell, dir):
-		out.append(f - DIRS[dir])
-	return out
+	return SimArmory.footprint_at(c, d)
 
 
 func recipe_ids() -> Array[String]:

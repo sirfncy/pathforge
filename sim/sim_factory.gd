@@ -22,9 +22,19 @@ func recipe_ids() -> Array[String]:
 	return SimRecipes.ORDER
 
 
-## Tiles items may come in from.
+## Factories cover 2×2 tiles (see SimArmory.footprint_at).
+func footprint() -> Array[Vector2i]:
+	return SimArmory.footprint_at(cell, dir)
+
+
+## The output port: in front of the front row.
+func front() -> Vector2i:
+	return cell + DIRS[dir] * 2
+
+
+## Tiles items may come in from: behind both back tiles.
 func input_cells() -> Array[Vector2i]:
-	return [back()]
+	return SimArmory.intakes_at(cell, dir)
 
 
 func get_recipe() -> Dictionary:
