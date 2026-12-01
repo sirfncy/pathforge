@@ -37,6 +37,9 @@ func _draw() -> void:
 			"production": _production(o, s, c, w_add)
 			"defense": _defense(o, s, c, w_add)
 			"special": _special(o, s, c, w_add)
+			"aim_strongest": _heart(o, s, c, w_add)
+			"aim_nearest": _crosshair(o, s, c, w_add)
+			"aim_first": _chevrons(o, s, c, w_add)
 
 
 func _p(o: Vector2, s: float, x: float, y: float) -> Vector2:
@@ -152,6 +155,33 @@ func _help(o: Vector2, s: float, c: Color, w: float) -> void:
 func _back(o: Vector2, s: float, c: Color, w: float) -> void:
 	draw_line(_p(o, s, 0.25, 0.5), _p(o, s, 0.8, 0.5), c, s * 0.1 + w, true)
 	draw_polyline(PackedVector2Array([_p(o, s, 0.5, 0.22), _p(o, s, 0.22, 0.5), _p(o, s, 0.5, 0.78)]), c, s * 0.1 + w, true)
+
+
+## Most hit points: a heart.
+func _heart(o: Vector2, s: float, c: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 33:
+		var t := TAU * i / 32.0
+		var x := 16.0 * pow(sin(t), 3)
+		var y := -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))
+		pts.append(_p(o, s, 0.5 + x / 40.0, 0.48 + y / 40.0))
+	if w > 0.0:
+		draw_polyline(pts, c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
+
+
+## Nearest: a crosshair.
+func _crosshair(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_arc(_p(o, s, 0.5, 0.5), s * 0.28, 0.0, TAU, 28, c, s * 0.08 + w, true)
+	for d in [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]:
+		draw_line(_p(o, s, 0.5 + d.x * 0.12, 0.5 + d.y * 0.12), _p(o, s, 0.5 + d.x * 0.42, 0.5 + d.y * 0.42), c, s * 0.08 + w, true)
+	draw_circle(_p(o, s, 0.5, 0.5), s * 0.05 + w / 2.0, c)
+
+
+## Furthest along the road: two chevrons pointing ahead.
+func _chevrons(o: Vector2, s: float, c: Color, w: float) -> void:
+	for x0 in [0.22, 0.48]:
+		draw_polyline(PackedVector2Array([_p(o, s, x0, 0.22), _p(o, s, x0 + 0.26, 0.5), _p(o, s, x0, 0.78)]), c, s * 0.1 + w, true)
 
 
 func _pause(o: Vector2, s: float, c: Color, w: float) -> void:

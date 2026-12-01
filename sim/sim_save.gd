@@ -17,7 +17,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier})
 		elif b is SimMiner:
@@ -58,7 +58,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"cells": w.grid._cells, "resources": w.grid._resources,
 		"spawn": w.spawn_cell, "exit": w.exit_cell,
 		"tick": w.tick, "next_id": w._next_id,
-		"waves": w.waves, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
+		"waves": w.waves, "endless": w.endless, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
 		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
@@ -84,6 +84,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.wave_starts.assign(d.wave_starts)
 	w.auto_waves = d.auto_waves
 	w.waves_cleared = d.waves_cleared
+	w.endless = d.get("endless", false)
 	w.ground_items = d.ground_items.duplicate()
 	w.inventory.assign(d.inventory)
 	w.waves_begin_tick = d.waves_begin_tick
@@ -134,6 +135,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.item = e.item
 				t.attacks = e.attacks
 				t.aura_focus = e.get("aura_focus", "damage")
+				t.aim_choice = e.get("aim_choice", "")
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)

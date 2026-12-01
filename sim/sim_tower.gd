@@ -37,7 +37,8 @@ var slow_pct: int = 0
 var slow_ticks: int = 0
 var chain: int = 0           ## Storm Tower: lightning through this many monsters
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
-var aim := "first"           ## "first": closest to the exit; "strongest": most hit points
+var aim := "first"           ## "first": furthest along the road; "strongest": most hit points; "nearest": closest to the tower
+var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
 var min_range: int = 0       ## dead zone: monsters closer than this cannot be hit (siege towers)
 var aura_focus := "damage"   ## Aura Tower: the stat it boosts ("damage", "speed" or "range")
 var boost := {}              ## boosts from Aura Towers in range: stat -> percent (set by the world)
@@ -74,7 +75,7 @@ func recompute() -> void:
 	slow_ticks = t.get("slow_ticks", 0)
 	chain = t.get("chain", 0)
 	hits = t.get("hits", 1)
-	aim = t.get("aim", "first")
+	aim = aim_choice if aim_choice != "" else t.get("aim", "first")
 	min_range = t.get("min_range", 0)
 	damage = damage * (100 + boost.get("damage", 0)) / 100
 	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + boost.get("speed", 0)))

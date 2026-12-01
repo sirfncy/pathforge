@@ -16,6 +16,19 @@ const BELTS_TO_START := 20
 const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s)
 
 
+## Endless games: wave i past the written ones repeats the 30-wave cycle, each round of it
+## far tougher (×2.5 health) and a little bigger, so the monsters grow until they win.
+static func endless_wave(i: int) -> Dictionary:
+	var base: Array[Dictionary] = default_waves()
+	var w: Dictionary = base[i % base.size()].duplicate()
+	var round_n := i / base.size()
+	w.hp = int(w.hp * pow(2.5, round_n))
+	if not w.get("boss", false):
+		w.count = w.count + 2 * round_n
+	w.name = "%s %s" % [w.name, ["", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][mini(round_n, 9)]] if round_n > 0 else w.name
+	return w
+
+
 static func default_waves() -> Array[Dictionary]:
 	# 30 waves. Every 10th is a boss: one huge monster; letting it through costs 5 lives.
 	return [

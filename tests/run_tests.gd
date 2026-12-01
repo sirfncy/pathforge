@@ -1403,6 +1403,18 @@ func _test_two_upgrades_each() -> void:
 	gw.step()
 	_check(gw.tier == SimTownHall.MAX_TIER and gw.waves_cleared == 15 and gw.stock(SimBuilding.Item.STEEL) >= 1000000,
 		"givemeeverything: top tier, all resources, 15 waves beaten (cleared %d)" % gw.waves_cleared)
+	var ew := SimWorld.new(38, 56, SimWaves.default_waves(), 7)
+	ew.endless = true
+	for i in 32:
+		ew.wave_starts.append(0)
+	ew.step()
+	_check(ew.waves.size() >= 34 and ew.waves[30].hp > ew.waves[0].hp * 2, "endless: new, tougher waves are made as needed")
+	var pw2 := _w()
+	pw2.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 10), "tower": "arrow"})
+	pw2.step()
+	pw2.queue_command({"type": "set_aim", "cell": Vector2i(10, 10), "aim": "nearest"})
+	pw2.step()
+	_check((pw2.buildings[Vector2i(10, 10)] as SimTower).aim == "nearest", "a tower's priority can be set")
 	var kw := _w()
 	for i in 100:
 		kw.step()

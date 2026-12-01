@@ -1335,6 +1335,30 @@ func _fill_tower(t: SimTower) -> void:
 	slot_row.add_theme_constant_override("separation", 10)
 	slot_row.add_child(_item_slot("tower", cell, t.item, ""))
 	_info_box.add_child(slot_row)
+	# Priority: which monster the tower shoots – three small icons with tooltips.
+	var aim_row := HBoxContainer.new()
+	aim_row.add_theme_constant_override("separation", 6)
+	var aim_l := _small("Priority", UiTheme.TEXT_DIM)
+	aim_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	aim_row.add_child(aim_l)
+	var aim_btns := {}
+	for opt in [["first", "Furthest along the road"], ["strongest", "Most health"], ["nearest", "Nearest to the tower"]]:
+		var ab := Button.new()
+		ab.custom_minimum_size = Vector2(38, 34)
+		ab.focus_mode = Control.FOCUS_NONE
+		var gi := GlyphIcon.new("aim_" + opt[0], 22)
+		gi.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		gi.position -= Vector2(11, 11)
+		ab.add_child(gi)
+		var aim_id: String = opt[0]
+		var aim_name: String = opt[1]
+		tip(ab, func(box: VBoxContainer): box.add_child(_small(aim_name, UiTheme.TEXT)))
+		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": aim_id}))
+		aim_row.add_child(ab)
+		aim_btns[aim_id] = ab
+	_info_box.add_child(aim_row)
+	var aim_on := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
+	var aim_off := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
 	var up_btns := {}
 	if _world.tier >= 2:  # tower upgrades appear with Town Hall tier 2
@@ -1353,6 +1377,14 @@ func _fill_tower(t: SimTower) -> void:
 		var tw := _world.buildings.get(cell) as SimTower
 		if tw == null:
 			return
+		for k in aim_btns:
+			var on: bool = k == tw.aim
+			var abtn: Button = aim_btns[k]
+			if abtn.get_meta("on", null) != on:
+				abtn.set_meta("on", on)
+				var sty: Dictionary = aim_on if on else aim_off
+				for st in sty:
+					abtn.add_theme_stylebox_override(st, sty[st])
 		ammo_card.fill.call(tw.ammo)
 		var empty: bool = not tw.has_ammo() and not _world.infinite_ammo
 		var firing: bool = tw.cooldown > 0
@@ -2642,7 +2674,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var wv0: Dictionary = _world.waves[shown]
 		var who0: String = wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"
 		var boss := " (Boss)" if wv0.get("boss", false) else ""
-		_next_label.text = "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
+		_next_label.text = ("Wave %d: %s%s" % [shown + 1, who0, boss]) if _world.endless \
+			else "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
 		if running:
 			var alive := 0
 			for m in _world.monsters:
@@ -2759,7 +2792,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 			else "The last of them lies still. The pass holds."
 		if _end_tiles.get_child_count() == 0:
 			var secs := _world.tick / SimWorld.TICK_RATE
-			for st in [["%d/%d" % [waves_done, _world.waves.size()], "WAVES"], [str(_world.killed), "SLAIN"],
+			for st in [[str(waves_done) if _world.endless else "%d/%d" % [waves_done, _world.waves.size()], "WAVES"], [str(_world.killed), "SLAIN"],
 					[str(_world.lives), "LIVES LEFT"] if _world.result != SimWorld.Result.LOST else [], ["%d:%02d" % [secs / 60, secs % 60], "TIME"], [str(_world.towers.size()), "TOWERS"]]:
 				if st.is_empty():
 					continue  # no "lives left" on a defeat

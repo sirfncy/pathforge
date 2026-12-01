@@ -81,6 +81,9 @@ var _pending: Array[Dictionary] = []
 ## 0 = Normal, 1 = Hard, 2 = Brutal: every step gives the monsters 20 % more hit points.
 var difficulty := 0
 var map_seed := 0  ## the seed the map was made from (shown in the corner)
+## Endless (real games): waves never run out – new, ever tougher ones are made as needed –
+## and the game only ends when the monsters win.
+var endless := false
 ## Fog of war (real games only): unseen tiles can't be built on. Building lights up the
 ## tiles around it. revealed holds 1 per seen tile; reveal_version changes when it grows.
 var fog := false
@@ -364,6 +367,9 @@ func step() -> void:
 	_pending = []
 	for cmd in cmds:
 		_apply(cmd)
+	if endless:
+		while waves.size() <= wave_starts.size() + 1:  # the running wave and the next one exist
+			waves.append(SimWaves.endless_wave(waves.size()))
 	if result == Result.PLAYING:
 		_update_quests()
 		_check_start()
@@ -735,6 +741,11 @@ func _apply(cmd: Dictionary) -> void:
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
 				f.set_recipe(cmd.recipe)
+		"set_aim":  # the tower's target priority
+			var tt: SimBuilding = buildings.get(cmd.cell)
+			if tt is SimTower and cmd.get("aim", "") in ["first", "strongest", "nearest"]:
+				tt.aim_choice = cmd.aim
+				tt.recompute()
 		"aura_focus":  # an Aura Tower's boosted stat
 			var at: SimBuilding = buildings.get(cmd.cell)
 			if at is SimTower and at.is_aura() and cmd.get("focus", "") in SimTower.AURA_PCT:
@@ -1153,7 +1164,7 @@ func _spawn_waves() -> void:
 func _check_result() -> void:
 	if lives <= 0:
 		result = Result.LOST
-	elif not waves.is_empty() and spawned == total_monsters() and monsters.is_empty():
+	elif not endless and not waves.is_empty() and spawned == total_monsters() and monsters.is_empty():
 		result = Result.WON
 
 
@@ -1391,7 +1402,7 @@ func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first
 		var dd := d.x * d.x + d.y * d.y
 		if dd > r2 or dd < min2:
 			continue
-		var rem := -m.hp if aim == "strongest" else remaining_distance(m)
+		var rem := -m.hp if aim == "strongest" else (dd if aim == "nearest" else remaining_distance(m))
 		var at := found.size()
 		while at > 0 and rems[at - 1] > rem:
 			at -= 1

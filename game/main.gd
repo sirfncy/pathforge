@@ -64,6 +64,7 @@ func _ready() -> void:
 		var map_seed := GameSession.map_seed if GameSession.map_seed != 0 else MAP_SEED
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), map_seed)
 		world.difficulty = GameSession.difficulty
+		world.endless = true  # keep going until the monsters win
 		world.enable_fog()
 		world.quests = true  # the quests lead the game
 		world.auto_waves = false  # the player starts each wave
@@ -133,7 +134,7 @@ func _ready() -> void:
 			world.step()
 	for arg in args:  # dev: --place=KIND,x,y,dir;... builds anything (KIND = a SimGrid.Cell name); storehouses come full
 		if arg.begins_with("--place="):
-			world.instant_build = true
+			world.instant_build = not "--slow-build" in args  # --slow-build: watch them go up
 			world.free_towers = true
 			for spec in arg.trim_prefix("--place=").split(";"):
 				var p := spec.split(",")
@@ -183,7 +184,11 @@ func _ready() -> void:
 	for arg in args:  # dev: --shot=<file.png> saves a screenshot after 4 s and quits
 		if arg.begins_with("--shot="):
 			var path: String = arg.trim_prefix("--shot=")
-			get_tree().create_timer(4.0).timeout.connect(func():
+			var delay := 4.0
+			for da in args:
+				if da.begins_with("--shot-delay="):
+					delay = float(da.trim_prefix("--shot-delay="))
+			get_tree().create_timer(delay).timeout.connect(func():
 				get_viewport().get_texture().get_image().save_png(path)
 				get_tree().quit())
 	for arg in args:

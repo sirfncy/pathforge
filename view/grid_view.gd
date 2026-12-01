@@ -1370,7 +1370,12 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ARMORY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _as_big(_make_armory(b.recipe if b is SimFactory else "fire_arrows"), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0))
+			var plus := _as_big(_make_armory(b.recipe if b is SimFactory else "fire_arrows"), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0))
+			var pf := _mat(Color(0.3, 0.2, 0.12), 0.0)
+			_tunnel(plus, -0.36, 0.0, -1.0, pf)  # the two intakes at the back
+			_tunnel(plus, -0.36, 1.0, -1.0, pf)
+			_tunnel(plus, 1.36, 0.0, 1.0, pf)    # the output at the front
+			return plus
 		SimGrid.Cell.WORKSHOP:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
@@ -1763,6 +1768,9 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	if b is SimTownHall:
 		scaffold.scale = Vector3(2.0, 1.8, 2.0)
 		scaffold.position = Vector3(0.5, 0, 0.5)
+	elif b.footprint().size() == 4:  # 2×2 buildings: the scaffolding covers all four tiles
+		scaffold.scale = Vector3(2.0, 1.5, 2.0)
+		scaffold.position = Vector3(0.5, 0, 0.5)  # the middle of the footprint, in the building's frame
 	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
 	# The scaffolding stands in world space, so undo the building's own rotation for it.
 	if not (b is SimTower):
@@ -2344,6 +2352,48 @@ func _as_big(model: Node3D, scale: Vector3, offset: Vector3, has_output := true)
 	return root
 
 
+var _lava: ShaderMaterial
+
+
+## Flowing lava (view/shaders/lava.gdshader), shared by every stream and pool.
+func _lava_mat() -> ShaderMaterial:
+	if _lava == null:
+		_lava = ShaderMaterial.new()
+		_lava.shader = load("res://view/shaders/lava.gdshader")
+	return _lava
+
+
+## A dark, framed hole low in a wall where a belt runs in (end -1, the back) or out (+1, the
+## front), at local x (the wall) and z (the row), with a stub of belt running into it.
+func _tunnel(root: Node3D, x: float, z: float, end: float, frame_mat: Material) -> void:
+	var hole := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.06, 0.3, 0.5)
+	hole.mesh = hm
+	hole.material_override = _hole()
+	hole.position = Vector3(x, 0.17, z)
+	root.add_child(hole)
+	for zz in [-0.29, 0.29]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.1, 0.4, 0.08)
+		post.mesh = pm
+		post.material_override = frame_mat
+		post.position = Vector3(x + end * 0.02, 0.2, z + zz)
+		root.add_child(post)
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.12, 0.08, 0.68)
+	lintel.mesh = lm
+	lintel.material_override = frame_mat
+	lintel.position = Vector3(x + end * 0.02, 0.42, z)
+	root.add_child(lintel)
+	var stub := MeshInstance3D.new()
+	stub.mesh = _railless_belt(true)
+	stub.transform = Transform3D(Basis.from_scale(Vector3(0.3, 1, 1)), Vector3(x + end * 0.12, 0, z))
+	root.add_child(stub)
+
+
 ## Ammo Factory (2×2): a goblin workshop. One line runs straight through it along its first
 ## row: the belt disappears into a dark, timber-framed hole at the back and the ammo comes
 ## out of another at the front. A forge glows in the recipe's colour, a chimney smokes, a
@@ -2488,64 +2538,156 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 	return root
 
 
-## Smelter: a squat 2×2 stone furnace with two chimneys, a glowing mouth and molten iron
-## running down a channel into a casting trough at the front.
+## Smelter (2×2): two squat dark-stone furnaces at the back, one per row, each with a glowing
+## crucible on top. Ore goes in through framed holes at the back; molten iron pours from the
+## crucibles down into a lava channel that runs to a casting trough at the front and out
+## through the output hole. Fresh ingots cool on a rack beside it; chimneys smoke.
+## Local frame: the cell is (0, 0); front is +X, the second row is +Z.
 func _make_smelter() -> Node3D:
 	var root := Node3D.new()
 	_ensure_port_mats()
 	_port_arrow(root, Vector2(-1, 0), true)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
 	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
-	var mid := Vector3(0.5, 0, 0.5)
-	var body := Models.stack(root, "castle/tower-square-base", 0.0)
-	body.scale = Vector3(1.6, 0.9, 1.6)
-	body.position = mid
-	Models.naturalize(body, Color(0.42, 0.38, 0.35), 0.0, 0.6)
-	var cap := Models.stack(root, "castle/tower-square-top", 0.9)
-	cap.scale = Vector3(1.65, 0.6, 1.65)
-	cap.position = mid + Vector3(0, 0.9, 0)
-	Models.naturalize(cap, Color(0.32, 0.29, 0.27), 0.0, 0.5)
-	var molten := _mat(Color(1.0, 0.45, 0.1), 3.5)
-	var iron := _mat(Color(0.2, 0.19, 0.2), 0.0)
-	for z in [0.15, 0.85]:
-		var ch := MeshInstance3D.new()
+	var stone := _mat(Color(0.36, 0.33, 0.36), 0.0)
+	var dark := _mat(Color(0.22, 0.2, 0.22), 0.0)
+	var iron := _mat(Color(0.3, 0.3, 0.33), 0.0)
+	iron.metallic = 0.7
+	iron.roughness = 0.4
+	var lava := _lava_mat()
+	var frame_mat := _mat(Color(0.25, 0.23, 0.25), 0.0)
+	var floor_m := MeshInstance3D.new()
+	var flm := BoxMesh.new()
+	flm.size = Vector3(1.86, 0.12, 1.86)
+	floor_m.mesh = flm
+	floor_m.material_override = stone
+	floor_m.position = Vector3(0.5, 0.06, 0.5)
+	root.add_child(floor_m)
+	for z in [0.0, 1.0]:
+		var body := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.3
+		bm.bottom_radius = 0.38
+		bm.height = 0.7
+		bm.radial_segments = 10
+		body.mesh = bm
+		body.material_override = dark
+		body.position = Vector3(0.05, 0.47, z)
+		root.add_child(body)
+		for y in [0.3, 0.62]:
+			var band := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.32 + (0.62 - y) * 0.1
+			tm.outer_radius = tm.inner_radius + 0.05
+			tm.rings = 6
+			tm.ring_segments = 20
+			band.mesh = tm
+			band.material_override = iron
+			band.scale = Vector3(1, 0.5, 1)
+			band.position = Vector3(0.05, y, z)
+			root.add_child(band)
+		var crucible := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.12
-		cm.bottom_radius = 0.16
-		cm.height = 0.9
-		ch.mesh = cm
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.2
+		cm.height = 0.18
+		cm.radial_segments = 12
+		crucible.mesh = cm
+		crucible.material_override = iron
+		crucible.position = Vector3(0.05, 0.9, z)
+		root.add_child(crucible)
+		var melt := MeshInstance3D.new()
+		var mm := CylinderMesh.new()
+		mm.top_radius = 0.24
+		mm.bottom_radius = 0.24
+		mm.height = 0.02
+		melt.mesh = mm
+		melt.material_override = lava
+		melt.position = Vector3(0.05, 0.98, z)
+		root.add_child(melt)
+		var mouth := MeshInstance3D.new()
+		var mom := BoxMesh.new()
+		mom.size = Vector3(0.04, 0.18, 0.22)
+		mouth.mesh = mom
+		mouth.material_override = lava
+		mouth.position = Vector3(0.36, 0.32, z)
+		root.add_child(mouth)
+		var spout := MeshInstance3D.new()
+		var spm := BoxMesh.new()
+		spm.size = Vector3(0.22, 0.05, 0.08)
+		spout.mesh = spm
+		spout.material_override = iron
+		spout.position = Vector3(0.38, 0.93, z)
+		spout.rotation.z = -0.35
+		root.add_child(spout)
+		var pour := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.05, 0.72, 0.05)
+		pour.mesh = pm
+		pour.material_override = lava
+		pour.position = Vector3(0.5, 0.52, z)
+		root.add_child(pour)
+		var ch := MeshInstance3D.new()
+		var chm := CylinderMesh.new()
+		chm.top_radius = 0.07
+		chm.bottom_radius = 0.09
+		chm.height = 0.7
+		ch.mesh = chm
 		ch.material_override = iron
-		ch.position = Vector3(0.1, 1.5, z)
+		ch.position = Vector3(-0.22, 1.05, z + 0.18)
 		root.add_child(ch)
 		var smoke := GPUParticles3D.new()
-		smoke.amount = 10
-		smoke.lifetime = 2.4
+		smoke.amount = 8
+		smoke.lifetime = 2.2
 		smoke.draw_pass_1 = _smoke_mesh
 		smoke.process_material = _smoke_process
-		smoke.position = Vector3(0.1, 2.0, z)
+		smoke.position = Vector3(-0.22, 1.45, z + 0.18)
 		root.add_child(smoke)
-	var mouth := MeshInstance3D.new()  # the glowing furnace mouth on the front
-	var mm := BoxMesh.new()
-	mm.size = Vector3(0.05, 0.36, 0.6)
-	mouth.mesh = mm
-	mouth.material_override = molten
-	mouth.position = Vector3(1.31, 0.35, 0.5)
-	root.add_child(mouth)
-	var channel := MeshInstance3D.new()  # molten iron running out to the trough
-	var chm := BoxMesh.new()
-	chm.size = Vector3(0.3, 0.04, 0.12)
-	channel.mesh = chm
-	channel.material_override = molten
-	channel.position = Vector3(1.42, 0.16, 0.5)
-	root.add_child(channel)
+		_tunnel(root, -0.42, z, -1.0, frame_mat)
+	var cross := MeshInstance3D.new()
+	var crm := BoxMesh.new()
+	crm.size = Vector3(0.14, 0.04, 1.14)
+	cross.mesh = crm
+	cross.material_override = lava
+	cross.position = Vector3(0.5, 0.135, 0.5)
+	root.add_child(cross)
+	var run := MeshInstance3D.new()
+	var rnm := BoxMesh.new()
+	rnm.size = Vector3(0.7, 0.04, 0.14)
+	run.mesh = rnm
+	run.material_override = lava
+	run.position = Vector3(0.9, 0.135, 0.0)
+	run.rotation.y = PI / 2.0  # the flow (UV.y) runs toward the front
+	root.add_child(run)
+	for side in [-1.0, 1.0]:
+		var kerb := MeshInstance3D.new()
+		var km := BoxMesh.new()
+		km.size = Vector3(0.72, 0.07, 0.05)
+		kerb.mesh = km
+		kerb.material_override = dark
+		kerb.position = Vector3(0.9, 0.15, side * 0.1)
+		root.add_child(kerb)
 	var trough := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.22, 0.1, 0.7)
-	trough.mesh = tm
+	var trm := BoxMesh.new()
+	trm.size = Vector3(0.3, 0.12, 0.44)
+	trough.mesh = trm
 	trough.material_override = iron
-	trough.position = Vector3(1.4, 0.06, 0.5)
+	trough.position = Vector3(1.2, 0.12, 0.0)
 	root.add_child(trough)
-	_spin(mouth, Vector3.ZERO, 0.0, true)  # flickers
+	_tunnel(root, 1.42, 0.0, 1.0, frame_mat)
+	var rack := MeshInstance3D.new()
+	var rkm := BoxMesh.new()
+	rkm.size = Vector3(0.5, 0.06, 0.4)
+	rack.mesh = rkm
+	rack.material_override = frame_mat
+	rack.position = Vector3(1.05, 0.15, 1.0)
+	root.add_child(rack)
+	var ingot := ItemView.ingot_mesh(ItemView.IRON_BAR)
+	for k in 6:
+		var bar := MeshInstance3D.new()
+		bar.mesh = ingot
+		bar.position = Vector3(0.92 + (k % 2) * 0.26, 0.21 + (k / 4) * 0.08, 0.86 + ((k / 2) % 2) * 0.28)
+		root.add_child(bar)
 	return root
 
 
@@ -2637,7 +2779,7 @@ func _make_item_works() -> Node3D:
 		_spin(halo, Vector3(0, 1, 0), 0.8 + k * 0.5)
 	_spin(crystal, Vector3.UP, 1.2)
 	# Lava pours from the spire's top down its six faces into a molten ring on the dais.
-	var lava := _mat(Color(1.0, 0.42, 0.08), 3.2)
+	var lava := _lava_mat()
 	for i in 6:
 		var a := TAU * i / 6.0 + TAU / 12.0
 		var stream := MeshInstance3D.new()
@@ -2680,66 +2822,188 @@ var _water_mat: StandardMaterial3D
 ## A pipe: a joint in the middle and an arm to every connected side. A pipe with water
 ## shows a blue band at the joint.
 func _make_pipe(mask: int, wet: bool) -> Node3D:
+	# Copper pipes on little timber trestles: a compact joint with a sight glass that shows
+	# blue when water runs through, arms to each joined side, flanges at the tile edges.
 	if _pipe_mat == null:
-		_pipe_mat = _mat(Color(0.5, 0.55, 0.6), 0.0)
-		_pipe_mat.metallic = 0.7
-		_pipe_mat.roughness = 0.4
-		_water_mat = _mat(Color(0.3, 0.65, 1.0), 1.6)
+		_pipe_mat = _mat(Color(0.72, 0.45, 0.25), 0.0)
+		_pipe_mat.metallic = 0.75
+		_pipe_mat.roughness = 0.35
+		_water_mat = _mat(Color(0.35, 0.7, 1.0), 1.4)
+	var flange_mat := _mat(Color(0.5, 0.3, 0.17), 0.0)
+	flange_mat.metallic = 0.6
 	var root := Node3D.new()
 	var joint := MeshInstance3D.new()
 	var jm := CylinderMesh.new()
-	jm.top_radius = 0.13
-	jm.bottom_radius = 0.13
-	jm.height = 0.2
+	jm.top_radius = 0.1
+	jm.bottom_radius = 0.1
+	jm.height = 0.18
 	joint.mesh = jm
-	joint.material_override = _water_mat if wet else _pipe_mat
-	joint.position.y = 0.16
+	joint.material_override = _pipe_mat
+	joint.position.y = 0.2
 	root.add_child(joint)
+	var glass := MeshInstance3D.new()
+	var gm := CylinderMesh.new()
+	gm.top_radius = 0.104
+	gm.bottom_radius = 0.104
+	gm.height = 0.05
+	glass.mesh = gm
+	glass.material_override = _water_mat if wet else _mat(Color(0.2, 0.22, 0.25), 0.0)
+	glass.position.y = 0.2
+	root.add_child(glass)
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.06, 0.12, 0.06)
+	post.mesh = pm
+	post.material_override = _mat(Color(0.42, 0.28, 0.16), 0.0)
+	post.position.y = 0.06
+	root.add_child(post)
 	if mask == 0:
 		mask = 0b0101  # a lone pipe lies east–west
 	for d in 4:
 		if mask & (1 << d) == 0:
 			continue
+		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+		var rot := Vector3(PI / 2.0, 0, 0) if d % 2 == 1 else Vector3(0, 0, PI / 2.0)
 		var arm := MeshInstance3D.new()
 		var am := CylinderMesh.new()
-		am.top_radius = 0.08
-		am.bottom_radius = 0.08
+		am.top_radius = 0.065
+		am.bottom_radius = 0.065
 		am.height = 0.5
 		arm.mesh = am
 		arm.material_override = _pipe_mat
-		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
-		arm.position = dv * 0.25 + Vector3(0, 0.16, 0)
-		arm.rotation = Vector3(PI / 2.0, 0, 0) if d % 2 == 1 else Vector3(0, 0, PI / 2.0)
+		arm.position = dv * 0.25 + Vector3(0, 0.2, 0)
+		arm.rotation = rot
 		root.add_child(arm)
+		var flange := MeshInstance3D.new()
+		var flm := CylinderMesh.new()
+		flm.top_radius = 0.09
+		flm.bottom_radius = 0.09
+		flm.height = 0.04
+		flange.mesh = flm
+		flange.material_override = flange_mat
+		flange.position = dv * 0.46 + Vector3(0, 0.2, 0)
+		flange.rotation = rot
+		root.add_child(flange)
 	return root
 
 
-## Water pump: a stone well house with a big tank and a blue glow of water at the top.
+## Water pump: a timber mill race. A big wooden water wheel turns beside a stone pump
+## house; water pours from a flume over the wheel and splashes into a trough below.
 func _make_pump() -> Node3D:
 	var root := Node3D.new()
+	var wood := _mat(Color(0.5, 0.33, 0.18), 0.0)
+	var dark := _mat(Color(0.32, 0.21, 0.12), 0.0)
+	var water := _mat(Color(0.35, 0.7, 1.0), 1.2)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.albedo_color = Color(0.4, 0.75, 1.0, 0.8)
+	# The pump house: stone below, a timber gable roof.
 	var house := Models.stack(root, "castle/tower-square-base", 0.0)
-	house.scale = Vector3(0.7, 0.45, 0.7)
-	Models.naturalize(house, Models.STONE)
-	var tank := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.26
-	tm.bottom_radius = 0.28
-	tm.height = 0.5
-	tank.mesh = tm
-	tank.material_override = _mat(Color(0.42, 0.47, 0.52), 0.0)
-	tank.position.y = 0.7
-	root.add_child(tank)
-	var top := MeshInstance3D.new()
-	var wm := CylinderMesh.new()
-	wm.top_radius = 0.22
-	wm.bottom_radius = 0.22
-	wm.height = 0.04
-	top.mesh = wm
-	top.material_override = _mat(Color(0.3, 0.65, 1.0), 2.0)
-	top.position.y = 0.96
-	root.add_child(top)
+	house.scale = Vector3(0.5, 0.55, 0.5)
+	house.position = Vector3(-0.18, 0, -0.15)
+	Models.naturalize(house, Color(0.68, 0.64, 0.58), 0.0, 0.6)
+	var roof := Models.stack(root, "castle/tower-square-top-roof", 0.55)
+	roof.scale = Vector3(0.55, 0.4, 0.55)
+	roof.position = Vector3(-0.18, 0.55, -0.15)
+	Models.naturalize(roof, Color(0.55, 0.3, 0.2), 0.4, 0.4)
+	# The flume: a wooden channel from the house out over the wheel, full of water.
+	var flume := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.12, 0.06, 0.5)
+	flume.mesh = fm
+	flume.material_override = wood
+	flume.position = Vector3(0.22, 0.78, -0.05)
+	root.add_child(flume)
+	var flume_water := MeshInstance3D.new()
+	var fwm := BoxMesh.new()
+	fwm.size = Vector3(0.08, 0.02, 0.48)
+	flume_water.mesh = fwm
+	flume_water.material_override = water
+	flume_water.position = Vector3(0.22, 0.82, -0.05)
+	root.add_child(flume_water)
+	# The water wheel: a rim, spokes and paddles, turning around the X axis.
+	var wheel := Node3D.new()
+	wheel.position = Vector3(0.22, 0.42, 0.22)
+	root.add_child(wheel)
+	for side in [-0.07, 0.07]:
+		var rim := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 0.3
+		rm.outer_radius = 0.35
+		rm.rings = 16
+		rm.ring_segments = 6
+		rim.mesh = rm
+		rim.material_override = dark
+		rim.position.x = side
+		rim.rotation.z = PI / 2.0
+		wheel.add_child(rim)
+	for k in 8:
+		var a := TAU * k / 8.0
+		var spoke := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.04, 0.62, 0.04)
+		spoke.mesh = sm
+		spoke.material_override = wood
+		spoke.rotation.x = a
+		wheel.add_child(spoke)
+		var paddle := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.2, 0.03, 0.12)
+		paddle.mesh = pm
+		paddle.material_override = wood
+		paddle.position = Vector3(0, cos(a) * 0.36, sin(a) * 0.36)
+		paddle.rotation.x = a
+		wheel.add_child(paddle)
+	var axle := MeshInstance3D.new()
+	var axm := CylinderMesh.new()
+	axm.top_radius = 0.04
+	axm.bottom_radius = 0.04
+	axm.height = 0.36
+	axle.mesh = axm
+	axle.material_override = dark
+	axle.rotation.z = PI / 2.0
+	wheel.add_child(axle)
+	_spin(wheel, Vector3(1, 0, 0), -2.2)
+	# Water pouring off the flume onto the wheel, and the trough it splashes into.
+	var fall := MeshInstance3D.new()
+	var fam := BoxMesh.new()
+	fam.size = Vector3(0.09, 0.42, 0.05)
+	fall.mesh = fam
+	fall.material_override = water
+	fall.position = Vector3(0.22, 0.6, 0.2)
+	root.add_child(fall)
+	_spin(fall, Vector3.ZERO, 0.0, true)
+	var trough := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.3, 0.1, 0.5)
+	trough.mesh = tm
+	trough.material_override = _mat(Color(0.55, 0.53, 0.5), 0.0)
+	trough.position = Vector3(0.22, 0.05, 0.25)
+	root.add_child(trough)
+	var pool := MeshInstance3D.new()
+	var plm := BoxMesh.new()
+	plm.size = Vector3(0.24, 0.02, 0.44)
+	pool.mesh = plm
+	pool.material_override = water
+	pool.position = Vector3(0.22, 0.1, 0.25)
+	root.add_child(pool)
+	var splash := GPUParticles3D.new()
+	splash.amount = 10
+	splash.lifetime = 0.6
+	var spm := ParticleProcessMaterial.new()
+	spm.direction = Vector3(0, 1, 0)
+	spm.spread = 60.0
+	spm.initial_velocity_min = 0.4
+	spm.initial_velocity_max = 0.8
+	spm.gravity = Vector3(0, -3, 0)
+	splash.process_material = spm
+	var drop := SphereMesh.new()
+	drop.radius = 0.02
+	drop.height = 0.04
+	drop.material = water
+	splash.draw_pass_1 = drop
+	splash.position = Vector3(0.22, 0.12, 0.2)
+	root.add_child(splash)
 	return root
-
 
 ## War Academy: a war school over two tiles – a long lecture hall with windows and a door,
 ## a bell tower with a banner at one end, and a small training yard with archery targets.
