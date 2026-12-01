@@ -1396,6 +1396,13 @@ func _test_two_upgrades_each() -> void:
 	cw.queue_command({"type": "cheat", "code": "unlocktier3"})
 	cw.step()
 	_check(cw.stock(SimBuilding.Item.STONE) >= 1000000 and cw.tier == 3, "greedisgood gives resources, unlocktier3 unlocks tier 3")
+	var kw := _w()
+	for i in 100:
+		kw.step()
+	kw.queue_command({"type": "cheat", "code": "killall"})
+	for i in 200:
+		kw.step()
+	_check(kw.monsters.is_empty() and kw.result == SimWorld.Result.WON, "killall kills the wave and no more of it come")
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 

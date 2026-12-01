@@ -138,7 +138,7 @@ func _draw_edge_marks() -> void:
 
 
 var _chat: LineEdit
-const CHEATS := ["greedisgood", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
+const CHEATS := ["greedisgood", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
 
 
 func open_chat() -> void:

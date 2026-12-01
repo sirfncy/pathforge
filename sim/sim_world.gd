@@ -602,8 +602,8 @@ func total_monsters() -> int:
 ## neither from the entrance nor for any monster already on the map.
 ## Miners must stand on a mineral node; nothing else may be built on nodes.
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
-	if not is_revealed(c):
-		return false  # still under the fog of war
+	if not near_revealed(c):
+		return false  # deep in the fog of war: only near the lit land can you build
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
@@ -741,6 +741,15 @@ func _apply(cmd: Dictionary) -> void:
 				at.aura_focus = cmd.focus
 		"cheat":  # typed in the chat box
 			match String(cmd.get("code", "")):
+				"killall":  # every monster of the running waves dies, and the rest never come
+					for i in wave_starts.size():
+						var w: Dictionary = waves[i]
+						var t := tick - wave_starts[i]
+						var out := mini(w.count, maxi(t, -1) / w.interval + 1) if t >= 0 else 0
+						spawned += w.count - out
+						wave_starts[i] = tick - w.interval * w.count - 1
+					for m in monsters:
+						m.hp = 0
 				"greedisgood":
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
 							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
@@ -871,6 +880,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		fences_built += 1
 	elif kind == SimGrid.Cell.BELT:
 		belts_built += 1
+	# Building lights up the land around it: buildings a lot, belts, pipes and walls a little.
+	reveal_around(c, 4 if kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.FENCE] else REVEAL_RADIUS)
 	_pay(cost_of(kind, tower_type))
 	grid.set_cell(c, kind)
 	var b: SimBuilding = null
@@ -918,8 +929,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		buildings[c] = b
 		for f in b.footprint():
 			grid.set_cell(f, kind)
-		if kind != SimGrid.Cell.BELT and kind != SimGrid.Cell.PIPE:
-			reveal_around(c, REVEAL_RADIUS)  # building lights up the land around it
+
 		_register_footprint(b)
 		_start_construction(b, kind)
 	_recompute_flow()
@@ -1209,6 +1219,20 @@ func reveal_around(c: Vector2i, r: int) -> void:
 			if dx * dx + dy * dy <= r * r + 1 and grid.in_bounds(p):
 				revealed[p.y * grid.width + p.x] = 1
 	reveal_version += 1
+
+
+## Within FOG_REACH tiles of land that has been seen: you may build there, into the fog.
+const FOG_REACH := 2
+
+
+func near_revealed(c: Vector2i) -> bool:
+	if not fog:
+		return true
+	for dy in range(-FOG_REACH, FOG_REACH + 1):
+		for dx in range(-FOG_REACH, FOG_REACH + 1):
+			if is_revealed(c + Vector2i(dx, dy)):
+				return true
+	return false
 
 
 func is_revealed(c: Vector2i) -> bool:

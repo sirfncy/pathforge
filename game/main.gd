@@ -142,8 +142,12 @@ func _ready() -> void:
 			world.step()
 			for b in world.buildings.values():
 				if b is SimStorehouse:
+					var only := ""  # dev: --fill=wood fills it with one kind only
+					for fa in args:
+						if fa.begins_with("--fill="):
+							only = fa
 					for item in SimStorehouse.ACCEPTS:
-						b.stored[item] = 20
+						b.stored[item] = 20 if only == "" or BuildCatalog.ITEM_NAMES[item].to_lower() == only.trim_prefix("--fill=") else 0
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
@@ -907,7 +911,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Mining minerals requires Tier 2 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.MINER and world.grid.get_resource(c) == SimGrid.Ore.AETHER and world.tier < 4:
 		reason = "Mining aether requires Tier 4 – upgrade your Town Hall."
-	elif not world.is_revealed(c):
+	elif not world.near_revealed(c):
 		reason = "Too far out – build closer to light up the land."
 	elif world.ground_items.has(c):
 		reason = "An item lies here – pick it up first."
