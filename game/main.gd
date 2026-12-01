@@ -249,6 +249,7 @@ func _connect_hud() -> void:
 	_hud.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
 		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
 		_audio.play("click"))
+	_hud.close_selected.connect(func(): _select(null))
 	_hud.demolish_selected.connect(func():
 		if _selected != null:
 			_demolish(_selected)

@@ -16,6 +16,7 @@ signal speed_selected(speed: int)
 signal mute_toggled
 signal recipe_chosen(cell: Vector2i, recipe: String)
 signal demolish_selected
+signal close_selected
 signal restart_pressed
 signal quit_pressed
 signal next_wave_pressed
@@ -408,7 +409,7 @@ func _update_quest_panel() -> void:
 		"mineral_miner": steps.append(["Build a Miner on the mineral node", false])
 		"slow_tower": steps.append(["Build a Slow Tower and feed it minerals", false])
 		"item_factory": steps.append(["Build an Item Forger", false])
-		"equip_item": steps.append(["Put an item on a tower (forge one, or take one a monster dropped)", false])
+		"equip_item": steps.append(["Put an item on a tower", false])
 		"sniper": steps.append(["Build a Sniper Tower", false])
 		"aether_miner": steps.append(["Build a Miner on the aether node", false])
 		"pump": steps.append(["Build a Water Pump next to water", false])
@@ -428,7 +429,10 @@ func _update_quest_panel() -> void:
 		var mark := _small("✓" if st[1] else "○", UiTheme.GOOD if st[1] else UiTheme.TEXT_DIM)
 		mark.custom_minimum_size.x = 14
 		row.add_child(mark)
-		row.add_child(_small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT))
+		var ql := _small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT)
+		ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a narrow box: long steps wrap
+		ql.custom_minimum_size.x = 200
+		row.add_child(ql)
 		_quest_box.add_child(row)
 
 
@@ -447,11 +451,14 @@ func _build_inventory() -> void:
 	var sb := UiTheme.panel_box()
 	sb.set_content_margin_all(6)
 	_inv_panel.add_theme_stylebox_override("panel", sb)
+	_inv_panel.anchor_top = 1.0  # bottom-left corner
+	_inv_panel.anchor_bottom = 1.0
 	_inv_panel.offset_left = 8
-	_inv_panel.offset_top = 64  # under the clock, clear of the info panel at the bottom
+	_inv_panel.offset_bottom = -8
+	_inv_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 5)
-	var head := _small("ITEMS", UiTheme.GOLD)
+	var head := _small("ITEMS", Color.WHITE)
 	head.add_theme_font_size_override("font_size", 11)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(head)
@@ -570,13 +577,18 @@ func _small_button(text: String, tip: String, cb: Callable) -> Button:
 # ------------------------------------------------------------ info panel
 
 func _build_info_panel() -> void:
+	# The selected building's panel: centred at the bottom, just above the hotbar.
 	_info_panel = PanelContainer.new()
 	_info_panel.anchor_top = 1.0
 	_info_panel.anchor_bottom = 1.0
-	_info_panel.offset_left = 10
-	_info_panel.offset_bottom = -10
-	_info_panel.offset_top = -10
+	_info_panel.anchor_left = 0.5
+	_info_panel.anchor_right = 0.5
+	_info_panel.offset_left = 0
+	_info_panel.offset_right = 0
+	_info_panel.offset_bottom = -118
+	_info_panel.offset_top = -118
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_info_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_info_panel.custom_minimum_size = Vector2(470, 180)
 	_info_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_info_panel)
@@ -705,7 +717,15 @@ func _fill_info_building(cell: Vector2i) -> void:
 	names.alignment = BoxContainer.ALIGNMENT_CENTER  # title and tag level with the icon's middle
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 10)
-	title_row.add_child(_title(entry.get("name", "?")))
+	var title_l := _title(entry.get("name", "?"))
+	title_l.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tip_name: String = entry.get("name", "?")
+	var tip_desc: String = entry.get("desc", "")
+	if tip_desc != "":
+		tip(title_l, func(box: VBoxContainer):
+			_tip_head(box, id, tip_name)
+			box.add_child(_small(tip_desc, UiTheme.TEXT)))
+	title_row.add_child(title_l)
 	var badge := ""
 	if b is SimTower and b.ammo_item != SimBuilding.Item.NONE:
 		badge = "LEVEL %d" % b.level()
@@ -738,6 +758,14 @@ func _fill_info_building(cell: Vector2i) -> void:
 	_style_game_button(demolish, Color(0.3, 0.07, 0.06))
 	demolish.pressed.connect(func(): demolish_selected.emit())
 	header.add_child(demolish)
+	var close := Button.new()  # close the panel
+	close.text = "✕"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(42, 42)
+	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close.add_theme_font_size_override("font_size", 20)
+	close.pressed.connect(func(): close_selected.emit())
+	header.add_child(close)
 	_info_box.add_child(header)
 
 	if b != null and b.construction > 0:
@@ -840,17 +868,35 @@ func _fill_info_building(cell: Vector2i) -> void:
 					for st in styles:
 						tb.add_theme_stylebox_override(st, styles[st])
 	elif b is SimBelt:
-		# Throughput and how often the belt stands still (smoothed over the last ~10 s).
-		var l := _small("", UiTheme.TEXT)
-		var flow_l := _small("")
-		_info_box.add_child(l)
-		_info_box.add_child(flow_l)
-		var st := {"passed": -1, "t": 0.0, "rate": 0.0, "stall": 0.0}
+		# How much of the belt's capacity is in use: a gauge, "used / max" items per minute.
+		var bl := b as SimBelt
+		var cap := bl.speed() * SimWorld.TICK_RATE * 60.0 / SimWorld.UNIT  # items per minute at full speed
+		var gauge := ProgressBar.new()
+		gauge.show_percentage = false
+		gauge.custom_minimum_size = Vector2(300, 26)
+		gauge.max_value = cap
+		var gl := _small("", UiTheme.TEXT)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		gl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		gl.add_theme_constant_override("outline_size", 4)
+		gl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		gauge.add_child(gl)
+		var grow := HBoxContainer.new()
+		grow.add_theme_constant_override("separation", 10)
+		var tier_l := _badge("MK%d" % bl.tier)
+		tier_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		grow.add_child(tier_l)
+		grow.add_child(gauge)
+		_info_box.add_child(grow)
+		var fill_sb := StyleBoxFlat.new()
+		fill_sb.set_corner_radius_all(3)
+		gauge.add_theme_stylebox_override("fill", fill_sb)
+		var st := {"passed": -1, "t": 0.0, "rate": 0.0}
 		_info_refresh = func(_h: String) -> void:
 			var belt := _world.buildings.get(cell) as SimBelt
 			if belt == null:
 				return
-			l.text = "Carrying: %s" % (BuildCatalog.ITEM_NAMES.get(belt.item, "nothing") if belt.item != SimBuilding.Item.NONE else "nothing")
 			var dt := get_process_delta_time()
 			if st.passed < 0:
 				st.passed = belt.passed
@@ -860,10 +906,10 @@ func _fill_info_building(cell: Vector2i) -> void:
 				st.rate = lerpf(st.rate, per_min, 0.3)
 				st.passed = belt.passed
 				st.t = 0.0
-			var stuck: bool = belt.item != SimBuilding.Item.NONE and belt.progress >= SimWorld.UNIT
-			st.stall = lerpf(st.stall, 1.0 if stuck else 0.0, clampf(dt / 10.0, 0.0, 1.0))
-			flow_l.text = "Flow %.0f items / min  ·  standing still %d %% of the time" % [st.rate, roundi(st.stall * 100.0)]
-			flow_l.add_theme_color_override("font_color", UiTheme.BAD if st.stall > 0.5 else UiTheme.TEXT_DIM)
+			var share: float = st.rate / maxf(cap, 1.0)
+			gauge.value = st.rate
+			gl.text = "%.0f / %.0f per min" % [st.rate, cap]
+			fill_sb.bg_color = UiTheme.GOOD.lerp(UiTheme.BAD, clampf((share - 0.6) / 0.4, 0.0, 1.0))  # green, red when full
 
 
 ## A tower item's slot: its icon, name and effect, and a button to take it.
@@ -977,9 +1023,7 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		tip(btn, func(box: VBoxContainer): _recipe_tip(box, tip_rid))
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		grid.add_child(btn)
-	_info_box.add_child(grid)
-	_info_box.add_child(detail)
-	show_detail.call(f.recipe)
+	_info_box.add_child(grid)  # what each item does and costs: in its tooltip; the cost also under INPUT
 	if f.recipe == "":
 		return
 	var r: Dictionary = f.get_recipe()
@@ -1336,18 +1380,18 @@ func _fill_tower(t: SimTower) -> void:
 	_info_box.add_child(slot_row)
 	# Priority: which monster the tower shoots – three small icons with tooltips.
 	var aim_row := HBoxContainer.new()
-	aim_row.add_theme_constant_override("separation", 6)
+	aim_row.add_theme_constant_override("separation", 4)
 	var aim_l := _small("Priority", UiTheme.TEXT_DIM)
 	aim_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	aim_row.add_child(aim_l)
 	var aim_btns := {}
 	for opt in [["first", "Furthest along the road"], ["strongest", "Most health"], ["nearest", "Nearest to the tower"]]:
 		var ab := Button.new()
-		ab.custom_minimum_size = Vector2(38, 34)
+		ab.custom_minimum_size = Vector2(28, 24)
 		ab.focus_mode = Control.FOCUS_NONE
-		var gi := GlyphIcon.new("aim_" + opt[0], 22)
+		var gi := GlyphIcon.new("aim_" + opt[0], 15)
 		gi.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		gi.position -= Vector2(11, 11)
+		gi.position -= Vector2(7.5, 7.5)
 		ab.add_child(gi)
 		var aim_id: String = opt[0]
 		var aim_name: String = opt[1]
@@ -1355,8 +1399,7 @@ func _fill_tower(t: SimTower) -> void:
 		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": aim_id}))
 		aim_row.add_child(ab)
 		aim_btns[aim_id] = ab
-	_info_box.add_child(aim_row)
-	_info_box.move_child(aim_row, 0)  # right under the tower's name
+	_title_row.get_parent().add_child(aim_row)  # right under the tower's name, above the production
 	var aim_on := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
 	var aim_off := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
@@ -1444,8 +1487,10 @@ func _recipe_tip(box: VBoxContainer, rid: String) -> void:
 	if rr.get("water", false):  # water, shown like the other inputs
 		var wc := HBoxContainer.new()
 		wc.add_theme_constant_override("separation", 4)
-		wc.add_child(_icon_rect("pipe", 20))
-		wc.add_child(_small("Water", Color(0.55, 0.82, 1.0)))
+		wc.add_child(GlyphIcon.new("drop", 20))
+		var inf := _small("∞", Color(0.55, 0.82, 1.0))
+		inf.add_theme_font_size_override("font_size", 18)
+		wc.add_child(inf)
 		costs.add_child(wc)
 	box.add_child(costs)
 
@@ -2033,21 +2078,21 @@ func _build_hotbar() -> void:
 	for i in BuildCatalog.CATEGORIES.size():
 		var cat: String = BuildCatalog.CATEGORIES[i]
 		var b := _slot_button("", str(i + 1), cat, cat.to_lower())
-		b.custom_minimum_size = Vector2(76, 60 + NAME_H)
+		b.custom_minimum_size = Vector2(76, 66 + NAME_H)
 		b.pressed.connect(func(): open_category(cat))
 		b.mouse_entered.connect(func():
 			_cat_seen[cat] = true
 			_update_new_badges())
 		_cat_btns[cat] = b
 		row.add_child(b)
-	_cat_panel = _bottom_panel(-84 - NAME_H)
+	_cat_panel = _bottom_panel(-90 - NAME_H)
 	_cat_panel.visible = false
 	_cat_row = HBoxContainer.new()
 	_cat_row.add_theme_constant_override("separation", 4)
 	_cat_panel.add_child(_cat_row)
 
 
-const NAME_H := 13  ## height of the small name line at the bottom of each hotbar slot
+const NAME_H := 15  ## height of the small name line at the bottom of each hotbar slot
 
 
 func _bottom_panel(bottom: float) -> PanelContainer:
@@ -2071,7 +2116,7 @@ func _bottom_panel(bottom: float) -> PanelContainer:
 ## name in small text along the bottom.
 func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(84, 60 + NAME_H)
+	b.custom_minimum_size = Vector2(84, 66 + NAME_H)  # a little taller than wide: room for the name
 	b.focus_mode = Control.FOCUS_NONE
 	if glyph != "":
 		var center := CenterContainer.new()
@@ -2108,8 +2153,8 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 	nl.anchor_bottom = 1.0
 	nl.offset_left = 2
 	nl.offset_right = -2
-	nl.offset_top = -NAME_H * 2 - 1
-	nl.offset_bottom = -1
+	nl.offset_top = -NAME_H * 2 - 5
+	nl.offset_bottom = -5  # breathing room under the word
 	b.add_child(nl)
 	return b
 
@@ -2153,7 +2198,21 @@ func open_category(cat: String) -> void:
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		var b := _slot_button(e.id, "", e.name)
-		_add_slot_price(b, _world.cost_of(e.kind, e.tower))
+		var tip_e: Dictionary = e
+		tip(b, func(box: VBoxContainer):  # name, what it does and its price
+			_tip_head(box, tip_e.id, tip_e.name)
+			box.add_child(_small(tip_e.desc, UiTheme.TEXT))
+			var cost := _world.cost_of(tip_e.kind, tip_e.tower)
+			if not cost.is_empty():
+				var pr := HBoxContainer.new()
+				pr.add_theme_constant_override("separation", 12)
+				for item in cost:
+					var pc := HBoxContainer.new()
+					pc.add_theme_constant_override("separation", 4)
+					pc.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+					pc.add_child(_small(str(cost[item]), UiTheme.TEXT))
+					pr.add_child(pc)
+				box.add_child(pr))
 		_set_new_badge(b, _new_ids.has(e.id))
 		var seen_id: String = e.id
 		b.mouse_entered.connect(func():  # seen once hovered
@@ -2248,7 +2307,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 func _command_button(icon: String, text: String, key: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.tooltip_text = "%s  [%s]\n%s" % [text, key, tip]
-	b.custom_minimum_size = Vector2(72, 60)
+	b.custom_minimum_size = Vector2(58, 48)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	var v := VBoxContainer.new()
@@ -2256,12 +2315,12 @@ func _command_button(icon: String, text: String, key: String, tip: String, cb: C
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var glyph := GlyphIcon.new(icon, 24)
+	var glyph := GlyphIcon.new(icon, 19)
 	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(glyph)
 	var name_l := Label.new()
 	name_l.text = text
-	name_l.add_theme_font_size_override("font_size", 13)
+	name_l.add_theme_font_size_override("font_size", 11)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(name_l)
@@ -2305,6 +2364,8 @@ func _build_card(e: Dictionary) -> Button:
 	title.text = e.name
 	title.add_theme_font_size_override("font_size", 14)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long names take two lines
+	title.custom_minimum_size.x = 104
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(title)
 	var price := HBoxContainer.new()
@@ -2368,10 +2429,8 @@ func _build_overlays() -> void:
 	_cheat_box.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.75))
 	_cheat_box.add_theme_constant_override("outline_size", 3)
 	_cheat_box.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_cheat_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_cheat_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)  # for now, mid-left
 	_cheat_box.offset_left = 10
-	_cheat_box.offset_top = -84
-	_cheat_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_cheat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cheat_box)
 
@@ -2670,7 +2729,6 @@ func _update_new_badges() -> void:
 
 
 func refresh(state: Dictionary, delta: float) -> void:
-	_cheat_box.visible = not _info_panel.visible  # out of the way of the building panel
 	if _tip.visible:
 		if not is_instance_valid(_tip_owner) or not _tip_owner.is_visible_in_tree():
 			_hide_tip()
@@ -2759,6 +2817,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		var be := BuildCatalog.by_id(id)
 		var can: bool = _world.can_afford(be.kind, be.tower) \
 			and not (be.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
+			and not (be.kind == SimGrid.Cell.ACADEMY and _world.academy() != null) \
 			and be.get("tier", 1) <= _world.tier
 		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
 		if state.mode == "build" and state.build_id == id:
@@ -2768,6 +2827,18 @@ func refresh(state: Dictionary, delta: float) -> void:
 		else:
 			hb.remove_theme_stylebox_override("normal")
 
+	# The open category stands out (active), the others not.
+	for cat in _cat_btns:
+		var cb: Button = _cat_btns[cat]
+		var active: bool = cat == _open_cat and _cat_panel.visible
+		if cb.get_meta("active", null) != active:
+			cb.set_meta("active", active)
+			if active:
+				cb.add_theme_stylebox_override("normal", _selected_box())
+				cb.add_theme_stylebox_override("hover", _selected_box())
+			else:
+				cb.remove_theme_stylebox_override("normal")
+				cb.remove_theme_stylebox_override("hover")
 	_update_info(state.selected, state.hover_text)
 
 	# Toast and wave banner fade out.

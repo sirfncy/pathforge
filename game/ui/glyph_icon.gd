@@ -38,6 +38,7 @@ func _draw() -> void:
 			"defense": _defense(o, s, c, w_add)
 			"special": _special(o, s, c, w_add)
 			"aim_strongest": _heart(o, s, c, w_add)
+			"drop": _drop(o, s, Color(0.45, 0.78, 1.0) if pass_i == 1 else c, w_add)
 			"aim_nearest": _crosshair(o, s, c, w_add)
 			"aim_first": _chevrons(o, s, c, w_add)
 
@@ -155,6 +156,17 @@ func _help(o: Vector2, s: float, c: Color, w: float) -> void:
 func _back(o: Vector2, s: float, c: Color, w: float) -> void:
 	draw_line(_p(o, s, 0.25, 0.5), _p(o, s, 0.8, 0.5), c, s * 0.1 + w, true)
 	draw_polyline(PackedVector2Array([_p(o, s, 0.5, 0.22), _p(o, s, 0.22, 0.5), _p(o, s, 0.5, 0.78)]), c, s * 0.1 + w, true)
+
+
+## Water: a drop.
+func _drop(o: Vector2, s: float, c: Color, w: float) -> void:
+	var pts := PackedVector2Array([_p(o, s, 0.5, 0.1)])
+	for i in 13:
+		var a := PI * i / 12.0
+		pts.append(_p(o, s, 0.5 + cos(a) * 0.26, 0.62 + sin(a) * 0.26))
+	if w > 0.0:
+		draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+	draw_colored_polygon(pts, c)
 
 
 ## Most hit points: a heart.

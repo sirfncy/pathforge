@@ -77,6 +77,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			position.z = clampf(position.z + d.z, bounds_min.y, bounds_max.y)
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var over := get_viewport().gui_get_hovered_control()
+			if over != null and over.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+				return  # scrolling a menu (e.g. the build menu): don't zoom the map
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			camera.size = clampf(camera.size / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

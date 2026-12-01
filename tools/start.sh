@@ -1,29 +1,29 @@
 #!/bin/zsh
-# Starts PathForge from a local PathForge.app (a renamed copy of Godot, so the dock and the
-# menu bar say "PathForge" with the game's icon). Builds that app first if it is missing.
+# Starts Pathforge from a local Pathforge.app (a renamed copy of Godot, so the dock and the
+# menu bar say "Pathforge" with the game's icon). Builds that app first if it is missing.
 # Usage: tools/start.sh [extra Godot args]
 set -e
 cd "$(dirname "$0")/.."
 GODOT_APP="${GODOT_APP:-$HOME/Downloads/Godot.app}"
-APP=.launcher/PathForge.app
-if [ ! -x "$APP/Contents/MacOS/PathForge" ]; then
+APP=.launcher/Pathforge.app
+if [ ! -x "$APP/Contents/MacOS/Pathforge" ]; then
 	mkdir -p .launcher
 	rm -rf "$APP"
 	cp -R "$GODOT_APP" "$APP"
-	mv "$APP/Contents/MacOS/Godot" "$APP/Contents/MacOS/PathForge"
+	mv "$APP/Contents/MacOS/Godot" "$APP/Contents/MacOS/Pathforge"
 	P="$APP/Contents/Info.plist"
-	/usr/libexec/PlistBuddy -c "Set :CFBundleName PathForge" -c "Set :CFBundleExecutable PathForge" \
-		-c "Set :CFBundleIdentifier se.pathforge.dev" -c "Set :CFBundleIconFile PathForge.icns" "$P"
-	/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName PathForge" "$P" 2>/dev/null \
-		|| /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string PathForge" "$P"
-	ICONSET=$(mktemp -d)/PathForge.iconset
+	/usr/libexec/PlistBuddy -c "Set :CFBundleName Pathforge" -c "Set :CFBundleExecutable Pathforge" \
+		-c "Set :CFBundleIdentifier se.pathforge.dev" -c "Set :CFBundleIconFile Pathforge.icns" "$P"
+	/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Pathforge" "$P" 2>/dev/null \
+		|| /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Pathforge" "$P"
+	ICONSET=$(mktemp -d)/Pathforge.iconset
 	mkdir -p "$ICONSET"
 	for s in 16 32 64 128 256 512; do
 		sips -z $s $s icon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
 		sips -z $((s * 2)) $((s * 2)) icon.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 	done
-	iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/PathForge.icns"
+	iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Pathforge.icns"
 	codesign --force --deep -s - "$APP"
 fi
-pkill -f "MacOS/(Godot|PathForge) --path \.$" || true
-("$APP/Contents/MacOS/PathForge" --path . "$@" > /dev/null 2>&1 &)
+pkill -f "MacOS/(Godot|Pathforge) --path \.$" || true
+("$APP/Contents/MacOS/Pathforge" --path . "$@" > /dev/null 2>&1 &)
