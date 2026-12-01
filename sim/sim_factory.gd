@@ -96,7 +96,7 @@ func tick(world: SimWorld) -> void:
 ## Products leave through the output port: the front. Inputs come in on the other sides.
 func _push_out(world: SimWorld, item: int) -> bool:
 	var target: SimBuilding = world.building_at(front())
-	return target != null and target.accept(item, cell)
+	return target != null and leads_away(target) and target.accept(item, cell)
 
 
 func state() -> Array:

@@ -1528,10 +1528,10 @@ func _test_slow_and_storm_towers() -> void:
 		w.monsters.append(m)
 		mine.append(m)
 	w.step()
-	_check(mine[0].slow_ticks > 0 and mine[0].slow_pct == 45, "the pulse slows the monsters")
+	_check(mine[0].slow_ticks > 0 and mine[0].slow_pct == 30, "the pulse slows the monsters")
 	var p0 := mine[0].progress
 	w.step()
-	_check(mine[0].progress - p0 == 50 * 55 / 100, "slowed monsters walk 45 % slower")
+	_check(mine[0].progress - p0 == 50 * 70 / 100, "slowed monsters walk 30 % slower")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(4, 13), "tower": "thunder"})
 	w.step()
 	w.step()

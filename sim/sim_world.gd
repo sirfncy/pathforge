@@ -1216,6 +1216,10 @@ func _move_monsters() -> void:
 	var survivors: Array[SimMonster] = []
 	for m in monsters:
 		m.prev_pos = m.pos
+		if m.stun_ticks > 0:  # stunned: stands still for now
+			m.stun_ticks -= 1
+			survivors.append(m)
+			continue
 		if m.slow_ticks > 0:
 			m.slow_ticks -= 1
 			m.progress += m.speed * (100 - m.slow_pct) / 100
@@ -1360,6 +1364,10 @@ func _move_projectiles() -> void:
 			else:
 				_damage(target, p.damage, p.source_id)
 				events.append({"type": "hit", "pos": target.pos, "crit": p.crit, "electric": p.electric})
+				# Stun Hammer: a chance to stun a monster that is walking (never one already stunned).
+				if p.stun and target.hp > 0 and target.stun_ticks <= 0 and _roll(p.source_id, p.id) < SimItems.STUN_CHANCE:
+					target.stun_ticks = SimItems.STUN_TICKS
+					events.append({"type": "stun", "pos": target.pos, "id": target.id})
 			if p.bounces > 0:  # Ricochet Stone: on to the nearest other monster
 				var nxt := _nearest_monster(p.pos, SimItems.BOUNCE_RANGE, {target.id: true})
 				if nxt != null:
@@ -1434,6 +1442,7 @@ func _fire_towers() -> void:
 				shot.magic = kind
 				shot.crit = crit
 				shot.electric = t.item == "storm"
+				shot.stun = t.item == "stun"
 				shot.bounces = SimItems.BOUNCES if t.item == "bounce" else 0
 				shot.spread = v  # the boulders of a volley land a little apart
 				projectiles.append(shot)

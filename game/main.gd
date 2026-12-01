@@ -286,6 +286,7 @@ func _connect_hud() -> void:
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
 	_hud.item_take.connect(_take_item)
+	_hud.item_drag_start.connect(func(where: String, cell: Vector2i): _start_carry(where, cell))
 	_hud.item_slot_clicked.connect(func(cell: Vector2i):
 		if _mode == "carry":
 			_drop_carry(cell))
@@ -867,6 +868,10 @@ func _grab_from_inventory(slot: int) -> void:
 func _release_inventory_drag(over_ui: bool) -> void:
 	if _mode != "carry":
 		return
+	if _carry.from != "inventory" and _hud.is_mouse_over_inventory():
+		_take_item(_carry.from, _carry.cell)  # dragged out of its slot into the inventory
+		_set_mode("none")
+		return
 	var slot_cell = _hud.tower_slot_under_mouse()  # let go over the open tower's empty item slot
 	if slot_cell != null:
 		_drop_carry(slot_cell)
@@ -887,8 +892,8 @@ func _start_carry(where: String, cell: Vector2i) -> void:
 		return
 	_set_mode("carry")
 	_carry = {"from": where, "cell": cell, "item": item}
-	if where != "inventory":
-		_select(null)  # from the inventory the open tower panel stays, so its slot can take it
+	if where == "ground":
+		_select(null)  # from the inventory or a panel's slot, the open panel stays
 	_audio.play("click")
 
 

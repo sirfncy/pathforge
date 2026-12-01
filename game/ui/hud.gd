@@ -28,7 +28,8 @@ signal tier_up_pressed
 signal research_chosen(stat: String)
 signal miner_upgrade(cell: Vector2i)
 signal item_take(where: String, cell: Vector2i)
-signal item_slot_clicked(cell: Vector2i)  ## the open tower's empty item slot was clicked
+signal item_slot_clicked(cell: Vector2i)
+signal item_drag_start(where: String, cell: Vector2i)  ## an item pressed in its slot: carry it  ## the open tower's empty item slot was clicked
 signal inventory_grab(slot: int)
 signal inventory_release(over_ui: bool)
 
@@ -145,8 +146,9 @@ func _place_tip() -> void:
 	var p := get_viewport().get_mouse_position() + Vector2(18, 18)
 	_tip.size = _tip.get_combined_minimum_size()
 	p.x = minf(p.x, vs.x - _tip.size.x - 8)
-	if p.y + _tip.size.y > vs.y - 8:
-		p.y = get_viewport().get_mouse_position().y - _tip.size.y - 12
+	# In the lower half (the hotbar, the panels) always above the mouse, never flipping.
+	if get_viewport().get_mouse_position().y > vs.y * 0.5 or p.y + _tip.size.y > vs.y - 8:
+		p.y = maxf(get_viewport().get_mouse_position().y - _tip.size.y - 12, 8.0)
 	_tip.position = p
 
 
@@ -440,8 +442,13 @@ func _update_quest_panel() -> void:
 
 # ------------------------------------------------------------------ inventory
 
+const ITEM_SLOT_SIZE := Vector2(190, 56)
 var _tower_slot: Control  ## the open tower panel's empty item slot (a drop target)
 var _tower_slot_cell := Vector2i.ZERO
+
+
+func is_mouse_over_inventory() -> bool:
+	return _inv_panel.visible and _inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())
 
 
 ## The tower whose empty item slot is under the mouse, or null.
@@ -1021,15 +1028,15 @@ void fragment() {
 	} else {
 		float x = FRAGCOORD.x;
 		float flow = x * 0.045 - TIME * 2.4;
-		float waves = sin(flow + sin(x * 0.013 + TIME) * 1.5) * 0.5 + 0.5;
+		float waves = sin(flow + sin(x * 0.013 - TIME) * 1.5) * 0.5 + 0.5;
 		float fine = sin(x * 0.12 - TIME * 5.0 + y * 4.0) * 0.5 + 0.5;
 		vec3 deep = vec3(0.05, 0.28, 0.62);
 		vec3 bright = vec3(0.3, 0.72, 1.0);
 		vec3 col = mix(deep, bright, waves * 0.55 + fine * 0.15) * round_shade;
 		// Little bubbles drifting along with the stream.
-		vec2 cell = vec2(floor((x + TIME * 70.0) / 22.0), floor(y * 3.0));
+		vec2 cell = vec2(floor((x - TIME * 70.0) / 22.0), floor(y * 3.0));
 		float rnd = hash(cell);
-		vec2 local = vec2(fract((x + TIME * 70.0) / 22.0), fract(y * 3.0));
+		vec2 local = vec2(fract((x - TIME * 70.0) / 22.0), fract(y * 3.0));
 		float bubble = rnd > 0.72 ? smoothstep(0.22, 0.12, distance(local, vec2(0.5, 0.5 + (rnd - 0.86) * 2.0))) : 0.0;
 		col += bubble * 0.35 + sheen * 0.35;
 		COLOR = vec4(col, 1.0);
@@ -1062,9 +1069,9 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 		# An empty socket: a dashed-looking dark slot that invites dropping an item in.
 		var slot := PanelContainer.new()
 		var esb := UiTheme.panel_box(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.22), 1)
-		esb.set_corner_radius_all(6)
+		esb.set_corner_radius_all(0)  # square, like the other cards
 		slot.add_theme_stylebox_override("panel", esb)
-		slot.custom_minimum_size = Vector2(52, 52)
+		slot.custom_minimum_size = ITEM_SLOT_SIZE  # the same size empty or full: the panel never jumps
 		slot.tooltip_text = "Item slot – drag an item here from your inventory"
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.gui_input.connect(func(ev: InputEvent):
@@ -1083,8 +1090,18 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 			row.add_child(_small(empty_text))
 		return row
 	var box := PanelContainer.new()
+	box.custom_minimum_size = ITEM_SLOT_SIZE
 	tip(box, func(tb: VBoxContainer): _item_tip(tb, item, ""))
+	# Press and drag it away: to the inventory, onto another tower or down on the ground.
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				item_drag_start.emit(where, cell)
+			else:
+				inventory_release.emit(_inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())))
 	var sb := UiTheme.panel_box(Color(TowerItemView.color_of(item), 0.18), TowerItemView.color_of(item), 1)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(6)
 	box.add_theme_stylebox_override("panel", sb)
 	var inner := HBoxContainer.new()
@@ -1120,12 +1137,55 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 ## under the mouse, then the forge itself: inputs -> anvil with progress -> the item.
 func _fill_item_factory(cell: Vector2i) -> void:
 	var f := _world.building_at(cell) as SimWorkshop
-	# What to forge: a card per item, its icon with the name under it (like the Ammo Factory).
+	# What to forge: a dropdown. The button shows the chosen item; the list opens over the
+	# panel, one row per item, and hovering a row shows what the item does and costs.
 	var grid := HBoxContainer.new()
-	grid.add_theme_constant_override("separation", 6)
 	grid.alignment = BoxContainer.ALIGNMENT_CENTER
-	var on_st := UiTheme.game_button_styles(Color(0.55, 0.14, 0.1))
-	var off_st := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
+	var pick := Button.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	pick.custom_minimum_size = Vector2(300, 54)
+	var pick_styles := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
+	for st in pick_styles:
+		pick.add_theme_stylebox_override(st, pick_styles[st])
+	var ph := HBoxContainer.new()
+	ph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	ph.add_theme_constant_override("separation", 10)
+	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if f.recipe != "":
+		var pic := _icon_rect("titem_" + SimRecipes.RECIPES[f.recipe].item, 38)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ph.add_child(pic)
+	var pn := _small(SimRecipes.RECIPES[f.recipe].name if f.recipe != "" else "Choose an item", UiTheme.TEXT)
+	pn.add_theme_font_size_override("font_size", 16)
+	pn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ph.add_child(pn)
+	var arrow := _small("▾", UiTheme.TEXT)
+	arrow.add_theme_font_size_override("font_size", 20)
+	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ph.add_child(arrow)
+	pick.add_child(ph)
+	grid.add_child(pick)
+	var drop := PanelContainer.new()
+	var dsb := UiTheme.panel_box()
+	dsb.set_content_margin_all(6)
+	drop.add_theme_stylebox_override("panel", dsb)
+	drop.top_level = true
+	drop.z_index = 60
+	drop.visible = false
+	grid.add_child(drop)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 2)
+	drop.add_child(rows)
+	pick.pressed.connect(func():
+		drop.visible = not drop.visible
+		if drop.visible:
+			drop.reset_size()
+			# Open upwards: the panel sits at the bottom of the screen.
+			drop.global_position = pick.global_position + Vector2(0, -drop.size.y - 4)
+			drop.size.x = maxf(drop.size.x, pick.size.x))
 	var detail := VBoxContainer.new()  # what the recipe under the mouse (or the chosen one) does
 	detail.add_theme_constant_override("separation", 4)
 	var show_detail := func(rid: String) -> void:
@@ -1173,35 +1233,31 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		if r.get("tier", 1) > _world.tier:
 			continue  # only items that can be forged now
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(78, 84)
+		btn.custom_minimum_size = Vector2(290, 40)
 		btn.focus_mode = Control.FOCUS_NONE
+		btn.flat = rid != f.recipe
 		btn.disabled = f.forging() and rid != f.recipe
 		if btn.disabled:
 			btn.modulate = Color(1, 1, 1, 0.45)
-		var v := VBoxContainer.new()
-		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 2)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := _icon_rect("titem_" + r.item, 36)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var rh := HBoxContainer.new()
+		rh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+		rh.add_theme_constant_override("separation", 10)
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := _icon_rect("titem_" + r.item, 32)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(ic)
+		rh.add_child(ic)
 		var nl := _small(r.name, UiTheme.TEXT)
-		nl.add_theme_font_size_override("font_size", 11)
-		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nl.custom_minimum_size.x = 72
+		nl.add_theme_font_size_override("font_size", 15)
+		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(nl)
-		btn.add_child(v)
-		var sty: Dictionary = on_st if rid == f.recipe else off_st
-		for st in sty:
-			btn.add_theme_stylebox_override(st, sty[st])
+		rh.add_child(nl)
+		btn.add_child(rh)
 		var tip_rid: String = rid
 		tip(btn, func(box: VBoxContainer): _recipe_tip(box, tip_rid))
-		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
-		grid.add_child(btn)
+		btn.pressed.connect(func():
+			drop.visible = false
+			recipe_chosen.emit(cell, rid))
+		rows.add_child(btn)
 	_info_box.add_child(grid)  # what each item does and costs: in its tooltip; the cost also under INPUT
 	if f.recipe == "":
 		return
@@ -2106,11 +2162,12 @@ func _badge(text: String) -> Control:
 func _fill_storehouse(sh: SimStorehouse) -> void:
 	var cell := sh.cell
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 20)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var labels := {}
 	for item in SimStorehouse.ACCEPTS:
 		var need := 3 if item in [SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL] \
-			else (2 if item == SimBuilding.Item.MINERAL else 1)
+			else (2 if item == SimBuilding.Item.MINERAL else (4 if item == SimBuilding.Item.AETHER_GLASS else 1))
 		if _world.tier < need:
 			continue  # only goods the player can get yet
 		var chip := HBoxContainer.new()
@@ -2121,11 +2178,25 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 		labels[item] = l
 		row.add_child(chip)
 	_info_box.add_child(row)
+	# How full it is: the same bar as building progress – half the panel, centred, bronze
+	# with gliding stripes.
 	var fill_bar := ProgressBar.new()
 	fill_bar.show_percentage = false
-	fill_bar.custom_minimum_size = Vector2(260, 22)
-	fill_bar.max_value = SimStorehouse.CAPACITY
-	var fill := _small("", UiTheme.TEXT)
+	fill_bar.custom_minimum_size = Vector2(340, 30)
+	fill_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fill_bar.max_value = SimStorehouse.CAPACITY * maxi(labels.size(), 1)
+	var bronze := StyleBoxFlat.new()
+	bronze.bg_color = Color(0.72, 0.46, 0.18)
+	bronze.set_corner_radius_all(4)
+	fill_bar.add_theme_stylebox_override("fill", bronze)
+	var stripes := ColorRect.new()
+	stripes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var smat := ShaderMaterial.new()
+	smat.shader = _stripe_shader()
+	stripes.material = smat
+	fill_bar.add_child(stripes)
+	var fill := _small("", Color.WHITE)
+	fill.add_theme_font_size_override("font_size", 14)
 	fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2143,7 +2214,8 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 			total += n
 			(labels[item] as Label).text = str(n)
 		fill_bar.value = total
-		fill.text = "%d / %d" % [total, SimStorehouse.CAPACITY]
+		stripes.size = Vector2(fill_bar.size.x * total / fill_bar.max_value, fill_bar.size.y)
+		fill.text = "%d / %d" % [total, int(fill_bar.max_value)]
 
 
 func _fill_miner(m: SimMiner) -> void:

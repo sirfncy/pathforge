@@ -1211,7 +1211,11 @@ func muzzle_point(cell: Vector2i) -> Variant:
 		return null
 	var t: SimTower = _world.buildings.get(cell)
 	if t != null and t.type == "trebuchet":
-		return w.global_position + Vector3(0, 1.0, 0)  # the sling, high over the frame
+		var arm := w.find_child("arm", true, false) as Node3D
+		var sling := arm.get_node_or_null("catapult") as Node3D if arm != null else null
+		if sling != null:
+			return sling.global_position  # the stone leaves from the sling
+		return w.global_position + Vector3(0, 1.0, 0)
 	var bolt := w.find_child("arrow", true, false) as Node3D  # a ballista's bolt, a cannon's barrel
 	if bolt == null:
 		bolt = w.find_child("barrel", true, false) as Node3D
@@ -1382,15 +1386,17 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 	if load == null:
 		if t.type == "rockfall":
 			return  # the cannon loads inside its barrel: nothing shows
-		if t.type == "trebuchet":  # a big boulder in the sling, high over the frame (the muzzle)
-			if not weapon.is_inside_tree():
+		if t.type == "trebuchet":  # a boulder in the sling hanging from the end of the arm
+			var arm := weapon.find_child("arm", true, false) as Node3D
+			var sling := arm.get_node_or_null("catapult") as Node3D if arm != null else null
+			if sling == null or not sling.is_inside_tree():
 				return
 			load = Models.make("td/weapon-ammo-boulder")
 			Models.naturalize(load, Models.STONE)
-			var ws := maxf(weapon.global_basis.get_scale().y, 0.01)
-			load.scale = Vector3.ONE * 2.6 / ws
-			load.position = Vector3(0, 1.0 / ws, 0)
-			weapon.add_child(load)
+			var ss := maxf(sling.global_basis.get_scale().y, 0.01)
+			load.scale = Vector3.ONE * 1.5 / ss
+			load.position = Vector3(0, -0.38, 0)  # down in the sling's pouch
+			sling.add_child(load)
 			weapon.set_meta("load_pos", load.position)
 			weapon.set_meta("load_scale", load.scale.x)
 		elif base == "splash":  # a boulder in the bucket at the end of the catapult arm
@@ -2139,6 +2145,8 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	elif b.footprint().size() == 6:  # the 3×2 Smelter
 		scaffold.scale = Vector3(3.0, 1.6, 2.0)
 		scaffold.position = Vector3(1.0, 0, 0.5)
+	elif b is SimPipe:  # a pipe is low: a small, low trestle of scaffolding
+		scaffold.scale = Vector3(0.7, 0.35, 0.7)
 	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
 	# The scaffolding stands in world space, so undo the building's own rotation for it.
 	if not (b is SimTower):
@@ -3492,33 +3500,33 @@ func _make_item_works() -> Node3D:
 	copper.roughness = 0.35
 	var inlet := MeshInstance3D.new()
 	var ilm := CylinderMesh.new()
-	ilm.top_radius = 0.07
-	ilm.bottom_radius = 0.07
+	ilm.top_radius = 0.095
+	ilm.bottom_radius = 0.095
 	ilm.height = 0.3
 	inlet.mesh = ilm
 	inlet.material_override = copper
-	inlet.position = Vector3(0.0, 0.2, -0.36)
+	inlet.position = Vector3(0.0, 0.24, -0.36)
 	inlet.rotation.x = PI / 2.0
 	root.add_child(inlet)
 	for zz in [-0.48, -0.26]:
 		var fl := MeshInstance3D.new()
 		var flm := CylinderMesh.new()
-		flm.top_radius = 0.1
-		flm.bottom_radius = 0.1
-		flm.height = 0.04
+		flm.top_radius = 0.125
+		flm.bottom_radius = 0.125
+		flm.height = 0.05
 		fl.mesh = flm
 		fl.material_override = copper
-		fl.position = Vector3(0.0, 0.2, zz)
+		fl.position = Vector3(0.0, 0.24, zz)
 		fl.rotation.x = PI / 2.0
 		root.add_child(fl)
 	var sight := MeshInstance3D.new()
 	var sgm := CylinderMesh.new()
-	sgm.top_radius = 0.075
-	sgm.bottom_radius = 0.075
-	sgm.height = 0.06
+	sgm.top_radius = 0.1
+	sgm.bottom_radius = 0.1
+	sgm.height = 0.07
 	sight.mesh = sgm
 	sight.material_override = _mat(Color(0.35, 0.7, 1.0), 1.4)
-	sight.position = Vector3(0.0, 0.2, -0.37)
+	sight.position = Vector3(0.0, 0.24, -0.37)
 	sight.rotation.x = PI / 2.0
 	root.add_child(sight)
 	return root
@@ -3555,25 +3563,25 @@ func _make_pipe(mask: int, wet: bool) -> Node3D:
 	var root := Node3D.new()
 	var joint := MeshInstance3D.new()
 	var jm := CylinderMesh.new()
-	jm.top_radius = 0.1
-	jm.bottom_radius = 0.1
-	jm.height = 0.18
+	jm.top_radius = 0.14
+	jm.bottom_radius = 0.14
+	jm.height = 0.24
 	joint.mesh = jm
 	joint.material_override = _pipe_mat
-	joint.position.y = 0.2
+	joint.position.y = 0.24
 	root.add_child(joint)
 	var glass := MeshInstance3D.new()
 	var gm := CylinderMesh.new()
-	gm.top_radius = 0.104
-	gm.bottom_radius = 0.104
-	gm.height = 0.05
+	gm.top_radius = 0.145
+	gm.bottom_radius = 0.145
+	gm.height = 0.07
 	glass.mesh = gm
 	glass.material_override = _water_mat if wet else _mat(Color(0.2, 0.22, 0.25), 0.0)
-	glass.position.y = 0.2
+	glass.position.y = 0.24
 	root.add_child(glass)
 	var post := MeshInstance3D.new()
 	var pm := BoxMesh.new()
-	pm.size = Vector3(0.06, 0.12, 0.06)
+	pm.size = Vector3(0.08, 0.12, 0.08)
 	post.mesh = pm
 	post.material_override = _mat(Color(0.42, 0.28, 0.16), 0.0)
 	post.position.y = 0.06
@@ -3587,22 +3595,22 @@ func _make_pipe(mask: int, wet: bool) -> Node3D:
 		var rot := Vector3(PI / 2.0, 0, 0) if d % 2 == 1 else Vector3(0, 0, PI / 2.0)
 		var arm := MeshInstance3D.new()
 		var am := CylinderMesh.new()
-		am.top_radius = 0.065
-		am.bottom_radius = 0.065
+		am.top_radius = 0.095
+		am.bottom_radius = 0.095
 		am.height = 0.5
 		arm.mesh = am
 		arm.material_override = _pipe_mat
-		arm.position = dv * 0.25 + Vector3(0, 0.2, 0)
+		arm.position = dv * 0.25 + Vector3(0, 0.24, 0)
 		arm.rotation = rot
 		root.add_child(arm)
 		var flange := MeshInstance3D.new()
 		var flm := CylinderMesh.new()
-		flm.top_radius = 0.09
-		flm.bottom_radius = 0.09
-		flm.height = 0.04
+		flm.top_radius = 0.125
+		flm.bottom_radius = 0.125
+		flm.height = 0.05
 		flange.mesh = flm
 		flange.material_override = flange_mat
-		flange.position = dv * 0.46 + Vector3(0, 0.2, 0)
+		flange.position = dv * 0.46 + Vector3(0, 0.24, 0)
 		flange.rotation = rot
 		root.add_child(flange)
 	return root
@@ -3735,12 +3743,12 @@ func _make_pump() -> Node3D:
 	oc.metallic = 0.75
 	var spout := MeshInstance3D.new()
 	var spo := CylinderMesh.new()
-	spo.top_radius = 0.07
-	spo.bottom_radius = 0.07
+	spo.top_radius = 0.095
+	spo.bottom_radius = 0.095
 	spo.height = 0.24
 	spout.mesh = spo
 	spout.material_override = oc
-	spout.position = Vector3(0, 0.2, -0.36)
+	spout.position = Vector3(0, 0.24, -0.36)
 	spout.rotation.x = PI / 2.0
 	outer.add_child(spout)
 	return outer

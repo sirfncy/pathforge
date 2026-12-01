@@ -43,7 +43,7 @@ const TYPES := {
 		"ammo_item": SimBuilding.Item.MINERAL,
 		"range": 3000, "damage": 0, "cooldown": 40, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 4,  # 3 pulses per mineral
-		"pulse": true, "slow_pct": 45, "slow_ticks": 60,
+		"pulse": true, "slow_pct": 30, "slow_ticks": 60,
 	},
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {

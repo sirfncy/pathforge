@@ -17,6 +17,8 @@ const BOUNCE_RANGE := 3000    ## ... to a monster this close (units)
 const STORM_EVERY := 3        ## Storm Shiv: every 3rd attack ...
 const STORM_TARGETS := 9      ## ... chain lightning through this many monsters (aether powder)
 const CHAIN_RANGE := 2500     ## how far lightning jumps from one monster to the next
+const STUN_CHANCE := 10       ## Stun Hammer: % of hits that stun ...
+const STUN_TICKS := 30        ## ... for this long (1 s); a stunned monster can't be stunned again
 
 const ITEMS := {
 	"wisdom": {"name": "Stone of Wisdom", "effect": "+%d tower levels while equipped" % WISDOM_LEVELS},
@@ -27,8 +29,9 @@ const ITEMS := {
 	"crit": {"name": "Assassin's Mark", "effect": "%d %% of shots deal %d× damage" % [CRIT_CHANCE, CRIT_MULT]},
 	"bounce": {"name": "Ricochet Stone", "effect": "Shots bounce on to %d more monsters" % BOUNCES},
 	"storm": {"name": "Storm Shiv", "effect": "Shots crackle; every %drd attack sends lightning through %d monsters" % [STORM_EVERY, STORM_TARGETS]},
+	"stun": {"name": "Stun Hammer", "effect": "%d %% of hits stun the monster for 1 s" % STUN_CHANCE},
 }
-const ORDER: Array[String] = ["wisdom", "haste", "multishot", "power", "range", "crit", "bounce", "storm"]
+const ORDER: Array[String] = ["wisdom", "haste", "multishot", "power", "range", "crit", "bounce", "storm", "stun"]
 
 ## Every DROP_EVERY-th wave, one monster carries an item and drops it when it dies.
 const DROP_EVERY := 3
@@ -56,5 +59,5 @@ static func works_on(item: String, tower_type: String) -> bool:
 		"wisdom", "power": return hurts
 		"haste": return not aura
 		"range": return true
-		"multishot", "crit", "bounce", "storm": return shoots
+		"multishot", "crit", "bounce", "storm", "stun": return shoots
 	return true

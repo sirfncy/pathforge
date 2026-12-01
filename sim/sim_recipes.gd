@@ -7,7 +7,7 @@ extends RefCounted
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
 const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders"]  ## advanced ammo factory (aether bolts are gone: the Storm Towers burn aether powder)
 const SMELTER_ORDER: Array[String] = ["iron_bars", "steel", "aether_glass"]  ## smelter
-const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm"]  ## item factory
+const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm", "stun"]  ## item factory
 
 const _W := SimBuilding.Item.WOOD
 const _S := SimBuilding.Item.STONE
@@ -50,8 +50,8 @@ const RECIPES := {
 		"inputs": {_A: 1, _S: 2},
 		"out": SimBuilding.Item.AETHER_BOULDER, "out_count": 1, "ticks": 120,
 	},
-	# Smelter (tier 3): big batches. 90 iron -> 45 bars; 45 iron + 45 stone -> 45 steel;
-	# 30 aether -> 40 aether powder (the id stays "aether_glass" so old saves load).
+	# Smelter (tier 3): big batches. 90 iron -> 45 bars; 40 iron + 40 stone -> 60 steel;
+	# 40 aether -> 60 aether powder (the id stays "aether_glass" so old saves load).
 	"iron_bars": {
 		"name": "Iron Bars",
 		"inputs": {_I: 90},
@@ -59,13 +59,13 @@ const RECIPES := {
 	},
 	"steel": {
 		"name": "Steel",
-		"inputs": {_I: 45, _S: 45},
-		"out": SimBuilding.Item.STEEL, "out_count": 45, "ticks": 48 * 30,
+		"inputs": {_I: 40, _S: 40},
+		"out": SimBuilding.Item.STEEL, "out_count": 60, "ticks": 48 * 30,
 	},
 	"aether_glass": {
 		"name": "Aether Powder", "tier": 4,
-		"inputs": {_A: 30},
-		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 40, "ticks": 42 * 30,
+		"inputs": {_A: 40},
+		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 60, "ticks": 48 * 30,
 	},
 	# Old aether bolts: no longer made (kept so old saves load); the Storm Towers use aether powder.
 	"aether_bolts": {
@@ -82,6 +82,8 @@ const RECIPES := {
 	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 4, _M: 100}, "ticks": 150 * 30},
 	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "water": true, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
 	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_G: 4, _M: 100}, "ticks": 180 * 30},
+	# One of the best items in the game, and priced like it: steel, aether powder and water.
+	"stun": {"name": "Stun Hammer", "item": "stun", "tier": 5, "water": true, "inputs": {_ST: 8, _G: 8, _M: 150}, "ticks": 240 * 30},
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.

@@ -7,7 +7,7 @@ extends Node3D
 const COLORS := {
 	"wisdom": Color(0.6, 0.45, 1.0), "haste": Color(0.35, 1.0, 0.55), "multishot": Color(1.0, 0.55, 0.25),
 	"power": Color(1.0, 0.22, 0.2), "range": Color(1.0, 0.85, 0.3), "crit": Color(0.85, 0.1, 0.35),
-	"bounce": Color(1.0, 0.65, 0.15), "storm": Color(0.45, 0.85, 1.0),
+	"bounce": Color(1.0, 0.65, 0.15), "storm": Color(0.45, 0.85, 1.0), "stun": Color(0.25, 0.95, 0.8),
 }
 ## How high a charm floats over each kind of tower (above its weapon).
 const TOP := {"arrow": 2.55, "volley": 2.55, "sniper": 3.25, "splash": 2.15, "trebuchet": 2.3,
@@ -182,6 +182,32 @@ static func make_charm(item: String) -> Node3D:
 				var spark := _mesh(_gem(0.025, 0.09), mat)
 				spark.position = Vector3(cos(i * TAU / 3.0), 0.0, sin(i * TAU / 3.0)) * 0.24
 				root.add_child(spark)
+		"stun":  # a war hammer: a glowing jewel head bound in gold on a gold haft, stars round it
+			var head := BoxMesh.new()
+			head.size = Vector3(0.34, 0.17, 0.17)
+			var hd := _mesh(head, mat)
+			hd.position.y = 0.16
+			root.add_child(hd)
+			for bx in [-0.11, 0.11]:
+				var bandm := BoxMesh.new()
+				bandm.size = Vector3(0.03, 0.19, 0.19)
+				var bd := _mesh(bandm, gold)
+				bd.position = Vector3(bx, 0.16, 0)
+				root.add_child(bd)
+			var haft := CylinderMesh.new()
+			haft.top_radius = 0.025
+			haft.bottom_radius = 0.03
+			haft.height = 0.42
+			var hf := _mesh(haft, gold)
+			hf.position.y = -0.11
+			root.add_child(hf)
+			var knob := _mesh(_sphere(0.04, 8), gold)
+			knob.position.y = -0.33
+			root.add_child(knob)
+			for i in 3:  # little dazed stars circling the head
+				var star := _mesh(_gem(0.035, 0.07), white)
+				star.position = Vector3(cos(i * TAU / 3.0) * 0.26, 0.34, sin(i * TAU / 3.0) * 0.26)
+				root.add_child(star)
 		_:
 			root.add_child(_mesh(_gem(0.15, 0.4), mat))
 	return root

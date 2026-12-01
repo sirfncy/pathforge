@@ -62,3 +62,12 @@ func push_front(world: SimWorld, item: int) -> bool:
 ## State for the checksum.
 func state() -> Array:
 	return [id, cell, dir]
+
+
+## Whether something at this building's output is joined to it: any building, but a belt
+## only when it leads straight away from the output – one merely running past the output
+## gets nothing.
+func leads_away(target: SimBuilding) -> bool:
+	if target is SimBelt and not (target as SimBelt).elevated:
+		return (target as SimBelt).dir == dir
+	return true

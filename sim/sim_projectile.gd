@@ -8,6 +8,7 @@ var damage: int
 var speed: int          ## units per tick
 var splash: int = 0     ## radius of area damage on impact
 var magic: int = 0  ## ammo kind it was fired with: 0 normal, 1 magic, 2 aether (display only)
+var stun := false   ## a Stun Hammer shot: may stun what it hits
 var crit := false   ## an Assassin's Mark critical hit (display only)
 var electric := false  ## fired by a tower with a Storm Shiv (display only)
 var bounces: int = 0   ## Ricochet Stone: hops left after it hits

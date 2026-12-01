@@ -51,7 +51,7 @@ func draw(alpha: float) -> void:
 			elif base == "splash":
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
-				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 1.7)
+				node.scale = Vector3.ONE * (2.0 if tt == "trebuchet" else 1.7)
 			elif tt in MINERAL_ARROWS:  # big arrows that glow like minerals
 				node = Models.make("td/weapon-ammo-arrow")
 				node.scale = Vector3.ONE * (1.35 if tt == "deadeye" else 1.1)
@@ -252,6 +252,8 @@ func play_events(events: Array[Dictionary]) -> void:
 						_tremor(at, pr)
 					_:
 						_pulse(at, pr, Color(0.45, 0.9, 1.0))
+			"stun":  # dazed: a ring of little stars spins over the monster for a second
+				_stun_stars(e.id, at)
 			"drop":
 				var col := TowerItemView.color_of(e.item)
 				_burst(at + Vector3(0, 0.5, 0), col * 4.0, 60, 3.0)
@@ -351,6 +353,30 @@ func _tremor(at: Vector3, radius: float) -> void:
 		st.tween_property(stone, "position:y", 0.08, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		st.tween_property(stone, "scale", Vector3.ZERO, 0.4).set_delay(0.3)
 		st.tween_callback(stone.queue_free)
+
+
+## Stars circling over a stunned monster's head while it stands still (one second).
+func _stun_stars(_monster_id: int, at: Vector3) -> void:
+	var ring := Node3D.new()
+	ring.position = at + Vector3(0, 0.55, 0)
+	add_child(ring)
+	for i in 4:
+		var star := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.05
+		sm.height = 0.1
+		sm.radial_segments = 4
+		sm.rings = 2
+		star.mesh = sm
+		star.material_override = _fx_mat(Color(1.0, 0.95, 0.4) * 2.0)
+		star.position = Vector3(cos(i * TAU / 4.0), 0, sin(i * TAU / 4.0)) * 0.22
+		ring.add_child(star)
+	_burst(at + Vector3(0, 0.4, 0), Color(0.3, 1.0, 0.85) * 4.0, 12, 1.5)
+	_float_text(at + Vector3(0, 0.9, 0), "STUN!", Color(0.4, 1.0, 0.85))
+	var tw := create_tween().set_parallel()
+	tw.tween_property(ring, "rotation:y", TAU * 2.0, 1.0)
+	tw.tween_property(ring, "scale", Vector3.ZERO, 0.2).set_delay(0.85)
+	tw.chain().tween_callback(ring.queue_free)
 
 
 ## The chain's points in the world: from the weapon on top of the tower, then each monster.
