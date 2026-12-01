@@ -10,11 +10,7 @@ func setup(world: SimWorld) -> void:
 	_world = world
 	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.13, 1.6)  # a small crystal cluster
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
-	var wood := CylinderMesh.new()
-	wood.top_radius = 0.08
-	wood.bottom_radius = 0.08
-	wood.height = 0.32
-	wood.material = _glow(Color(0.5, 0.33, 0.18), 0.0)
+	var wood := log_bundle_mesh(_glow(Color(0.5, 0.33, 0.18), 0.0), _glow(Color(0.82, 0.66, 0.42), 0.0))
 	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
 	var boulder := SphereMesh.new()
 	boulder.radius = 0.15
@@ -83,6 +79,40 @@ static func aether_mesh() -> SphereMesh:
 	mat.emission_energy_multiplier = 2.5
 	m.material = mat
 	return m
+
+
+## Harvested wood: a bundle of three logs (two below, one on top) lying along Y, with pale
+## cut ends. On a belt the item is turned so that local -X points up.
+static func log_bundle_mesh(bark: Material, cut: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	var ends := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	ends.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for spot in [Vector3(0.0, 0, -0.065), Vector3(0.0, 0, 0.065), Vector3(-0.1, 0.02, 0.0)]:
+		var log := CylinderMesh.new()
+		log.top_radius = 0.06
+		log.bottom_radius = 0.065
+		log.height = 0.34
+		log.radial_segments = 8
+		log.rings = 1
+		log.cap_top = false
+		log.cap_bottom = false
+		st.append_from(log, 0, Transform3D(Basis(), spot))
+		for y in [-0.17, 0.17]:  # the sawn ends
+			var cap := CylinderMesh.new()
+			cap.top_radius = 0.058
+			cap.bottom_radius = 0.058
+			cap.height = 0.01
+			cap.radial_segments = 8
+			cap.rings = 1
+			ends.append_from(cap, 0, Transform3D(Basis(), spot + Vector3(0, y, 0)))
+	st.generate_normals()
+	st.set_material(bark)
+	st.commit(mesh)
+	ends.set_material(cut)
+	ends.commit(mesh)
+	return mesh
 
 
 ## An arrow lying along Y: wooden shaft, metal head (tip_mat) and feathers.

@@ -1299,7 +1299,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ACADEMY:
 			if b == null and not preview:
 				return Node3D.new()  # second tile: drawn by the first
-			return _as_big(_make_academy(), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0))
+			return _as_big(_make_academy(), Vector3(1.8, 1.4, 1.0), Vector3(0.5, 0, 0), false)
 		SimGrid.Cell.TOWN_HALL:
 			if b == null and not preview:
 				return Node3D.new()  # the other tiles of the hall: drawn by its top-left tile
@@ -1419,17 +1419,57 @@ func _make_miner() -> Node3D:
 	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
 	var frame := Models.stack(root, "td/wood-structure-high", 0.0)
 	Models.naturalize(frame, Models.WOOD, 0.15)
-	frame.scale = Vector3(0.85, 0.6, 0.85)
-	var drill := MeshInstance3D.new()
-	drill.mesh = _drill_mesh
-	drill.position.y = 0.3
+	frame.scale = Vector3(1.0, 1.05, 1.0)
+	# A big drill bit boring down into the node, on a shaft from a geared head up top.
+	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
+	steel.metallic = 0.75
+	steel.roughness = 0.35
+	var drill := Node3D.new()
+	drill.position.y = 0.2
 	root.add_child(drill)
+	var bit := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.26
+	bm.bottom_radius = 0.02
+	bm.height = 0.62
+	bm.radial_segments = 6
+	bit.mesh = bm
+	bit.material_override = steel
+	bit.position.y = -0.12  # half sunk into the ground
+	drill.add_child(bit)
+	for k in 3:  # the spiral flutes
+		var fl := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.5 - k * 0.13, 0.03, 0.06)
+		fl.mesh = fm
+		fl.material_override = _mat(Color(0.4, 0.42, 0.45), 0.0)
+		fl.position.y = 0.1 - k * 0.12
+		fl.rotation.y = k * 1.05
+		drill.add_child(fl)
+	var shaft := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.05
+	sm.bottom_radius = 0.05
+	sm.height = 0.9
+	shaft.mesh = sm
+	shaft.material_override = steel
+	shaft.position.y = 0.6
+	drill.add_child(shaft)
+	_spin(drill, Vector3.UP, 7.0)
 	var wheel := MeshInstance3D.new()
 	wheel.mesh = _gear_mesh
-	wheel.position = Vector3(0, 0.66, 0)
+	wheel.position = Vector3(0, 1.12, 0)
+	wheel.scale = Vector3.ONE * 1.5
 	root.add_child(wheel)
-	_spinners.append(drill)
 	_spinners.append(wheel)
+	var dust := GPUParticles3D.new()  # rock dust where the bit bites
+	dust.amount = 10
+	dust.lifetime = 1.0
+	dust.draw_pass_1 = _smoke_mesh
+	dust.process_material = _smoke_process
+	dust.position.y = 0.05
+	dust.scale = Vector3.ONE * 0.5
+	root.add_child(dust)
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.7)
 	logs.position += Vector3(-0.3, 0, 0.32)
 	return root
@@ -1557,13 +1597,24 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	root.add_child(inner)
 	if _splitter_box == null:
 		_splitter_box = BoxMesh.new()
-		_splitter_box.size = Vector3(0.64, 0.24, 0.64)
+		_splitter_box.size = Vector3(0.9, 0.34, 0.9)
 		_splitter_box.material = _mat(Color(0.36, 0.25, 0.16), 0.0)
 	# Preview: input at the back (local -X), outputs front, left and right.
 	var mask := splitter_mask(sp) if sp != null else (1 | (1 << 2) | (2 << 4) | (1 << 6))
 	for d in 4:
-		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input
-		if kind == 0:
+		var kind := (mask >> (d * 2)) & 3  # 1 = output, 2 = input, 3 = output the player shut
+		if kind == 3:  # a shut output: a red cross on that side
+			var red := _mat(Color(0.95, 0.2, 0.15), 1.5)
+			for k in [-1.0, 1.0]:
+				var bar := MeshInstance3D.new()
+				var xm := BoxMesh.new()
+				xm.size = Vector3(0.05, 0.04, 0.3)
+				bar.mesh = xm
+				bar.material_override = red
+				var xv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+				bar.transform = Transform3D(Basis(Vector3.UP, k * PI / 4.0), xv * 0.5 + Vector3(0, 0.12, 0))
+				inner.add_child(bar)
+		if kind == 0 or kind == 3:
 			# Closed side: a rail along the edge, like the sides of a belt.
 			var rail := MeshInstance3D.new()
 			var rm := BoxMesh.new()
@@ -1609,20 +1660,20 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 	inner.add_child(tunnel)
 	var box := MeshInstance3D.new()
 	box.mesh = _splitter_box
-	box.position.y = 0.42  # raised: items run in underneath and come out the other side
+	box.position.y = 0.48  # raised: items run in underneath and come out the other side
 	inner.add_child(box)
 	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 		var post := MeshInstance3D.new()  # corner posts carry the housing over the belt
 		var pm := BoxMesh.new()
-		pm.size = Vector3(0.08, 0.3, 0.08)
+		pm.size = Vector3(0.12, 0.36, 0.12)
 		post.mesh = pm
 		post.material_override = _splitter_box.material
-		post.position = Vector3(corner.x * 0.26, 0.15, corner.y * 0.26)
+		post.position = Vector3(corner.x * 0.39, 0.18, corner.y * 0.39)
 		inner.add_child(post)
 	var cog := MeshInstance3D.new()
 	cog.mesh = _gear_mesh
-	cog.position.y = 0.5
-	cog.scale = Vector3.ONE * 1.1
+	cog.position.y = 0.68
+	cog.scale = Vector3.ONE * 1.6
 	inner.add_child(cog)
 	_spinners.append(cog)
 	return root
@@ -1639,8 +1690,8 @@ func splitter_mask(sp: SimSplitter) -> int:
 		var kind := 0
 		if n is SimMiner or (not (n is SimTower) and n.front() == sp.cell):
 			kind = 2
-		elif n is SimBelt or n is SimTower or n is SimFactory or n is SimSplitter or n is SimStorehouse:
-			kind = 1
+		elif sp.linked(_world, d):
+			kind = 3 if sp.is_closed(d) else 1
 		mask |= kind << (d * 2)
 	return mask
 
@@ -1689,6 +1740,38 @@ func _make_harvester() -> Node3D:
 	head.material_override = _mat(Color(0.62, 0.63, 0.66), 0.0)
 	head.position = Vector3(0.07, 0.03, 0)
 	axe.add_child(head)
+	axe.position = Vector3(0.05, 0.3, 0)
+	_spin(axe, Vector3(0, 0, 0.75), 1.1, false, "swing")  # the axe keeps chopping
+	var block_log := MeshInstance3D.new()  # the log being split on the stump
+	var blm := CylinderMesh.new()
+	blm.top_radius = 0.07
+	blm.bottom_radius = 0.07
+	blm.height = 0.3
+	block_log.mesh = blm
+	block_log.material_override = _mat(Color(0.5, 0.33, 0.18), 0.0)
+	block_log.position = Vector3(-0.05, 0.3, 0)
+	block_log.rotation.x = PI / 2.0
+	root.add_child(block_log)
+	var chips := GPUParticles3D.new()  # wood chips fly off with every blow
+	chips.amount = 8
+	chips.lifetime = 0.8
+	var cpm := ParticleProcessMaterial.new()
+	cpm.direction = Vector3(0, 1, 0)
+	cpm.spread = 60.0
+	cpm.initial_velocity_min = 0.6
+	cpm.initial_velocity_max = 1.2
+	cpm.gravity = Vector3(0, -3, 0)
+	cpm.scale_min = 0.5
+	cpm.color = Color(0.85, 0.68, 0.42)
+	chips.process_material = cpm
+	var chip_mesh := BoxMesh.new()
+	chip_mesh.size = Vector3(0.04, 0.015, 0.03)
+	var chip_mat := StandardMaterial3D.new()
+	chip_mat.albedo_color = Color(0.85, 0.68, 0.42)
+	chip_mesh.material = chip_mat
+	chips.draw_pass_1 = chip_mesh
+	chips.position = Vector3(0, 0.36, 0)
+	root.add_child(chips)
 	var logs := Models.stack(root, "nature/log_stack", 0.0, 0.8)
 	logs.position += Vector3(0.28, 0, -0.3)
 	var logs2 := Models.stack(root, "nature/log_stack", 0.0, 0.6)
@@ -1722,6 +1805,21 @@ func _make_factory(recipe: String) -> Node3D:
 	smoke.process_material = _smoke_process
 	smoke.position = Vector3(-0.25, 1.35, -0.25)
 	root.add_child(smoke)
+	# Moving parts: a big gear turning on the wall and a hammer pounding on the roof.
+	var gear := MeshInstance3D.new()
+	gear.mesh = _gear_mesh
+	gear.position = Vector3(-0.1, 0.45, 0.46)
+	gear.rotation.x = PI / 2.0
+	root.add_child(gear)
+	_spin(gear, Vector3.UP, 2.5)
+	var hammer := MeshInstance3D.new()
+	var hbm := BoxMesh.new()
+	hbm.size = Vector3(0.14, 0.12, 0.2)
+	hammer.mesh = hbm
+	hammer.material_override = _mat(Color(0.3, 0.3, 0.33), 0.0)
+	hammer.position = Vector3(0.2, 0.95, 0.15)
+	root.add_child(hammer)
+	_spin(hammer, Vector3(0, 0.16, 0), 1.4, false, "bob")
 	# Lit factory windows on both long sides and a skylight strip: it should read as a works.
 	var win_mat := _mat(Color(1.0, 0.78, 0.4), 1.8)
 	var wm := BoxMesh.new()
@@ -2062,6 +2160,32 @@ func _make_item_works() -> Node3D:
 		halo.position = crystal.position
 		halo.rotation = Vector3(0.4 - k * 0.8, k * 0.9, 0)
 		root.add_child(halo)
+		_spin(halo, Vector3(0, 1, 0), 0.8 + k * 0.5)
+	_spin(crystal, Vector3.UP, 1.2)
+	# Lava pours from the spire's top down its six faces into a molten ring on the dais.
+	var lava := _mat(Color(1.0, 0.42, 0.08), 3.2)
+	for i in 6:
+		var a := TAU * i / 6.0 + TAU / 12.0
+		var stream := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.07, 1.6, 0.03)
+		stream.mesh = lm
+		stream.material_override = lava
+		stream.position = mid_pt + Vector3(cos(a) * 0.62, 0.95, sin(a) * 0.62)
+		stream.rotation = Vector3(0, -a + PI / 2.0, 0.12)
+		root.add_child(stream)
+		_spin(stream, Vector3.ZERO, 0.0, true)
+	var pool := MeshInstance3D.new()
+	var pm := TorusMesh.new()
+	pm.inner_radius = 0.6
+	pm.outer_radius = 0.72
+	pm.rings = 6
+	pm.ring_segments = 24
+	pool.mesh = pm
+	pool.material_override = lava
+	pool.scale = Vector3(1, 0.15, 1)
+	pool.position = mid_pt + Vector3(0, 0.17, 0)
+	root.add_child(pool)
 	return root
 
 
