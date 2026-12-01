@@ -354,8 +354,8 @@ func _build_demo() -> void:
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
 	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(25, 16), "recipe": "power"})
-	world.queue_command({"type": "build", "kind": C.SMELTER, "cell": Vector2i(27, 7), "dir": 0})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(27, 7), "recipe": "iron_bars"})
+	world.queue_command({"type": "build", "kind": C.SMELTER, "cell": Vector2i(26, 7), "dir": 0})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(26, 7), "recipe": "iron_bars"})
 	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
 		world.grid.set_cell(wc, C.WATER)
 	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4), "dir": 3})  # its wheel in the pond

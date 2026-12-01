@@ -29,7 +29,7 @@ func setup(world: SimWorld) -> void:
 	var heavy := boulder.duplicate() as SphereMesh
 	heavy.material = _glow(MAGIC, 4.5)
 	_add(SimBuilding.Item.HEAVY_BOULDER, heavy)
-	_add(SimBuilding.Item.AETHER, aether_mesh())
+	_add(SimBuilding.Item.AETHER, Models.crystal_cluster_mesh(AETHER, 0.17, 2.4))  # raw aether: a small pink crystal cluster
 	# Aether ammo: a pink-violet light, even brighter than magic.
 	_add(SimBuilding.Item.AETHER_ARROW, _arrow_mesh(_glow(AETHER, 2.5), _glow(AETHER, 8.0)))
 	var aeb := boulder.duplicate() as SphereMesh
@@ -249,10 +249,13 @@ func draw(alpha: float) -> void:
 			var y := 0.17 + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
 			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
 			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
-			if b.item == SimBuilding.Item.STONE:  # a rock lies flat, each one turned its own way
-				basis = Basis(Vector3.UP, heading + (b.id % 7) * 0.9)
+			# Rocks, ore, crystals and bars lie flat along the belt. (No per-belt twist: a rock
+			# would jump round each time it moved on to the next belt.)
+			if b.item in [SimBuilding.Item.STONE, SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL,
+					SimBuilding.Item.AETHER_BOLT, SimBuilding.Item.AETHER_GLASS]:
+				basis = Basis(Vector3.UP, heading)
 			elif b.item == SimBuilding.Item.MINERAL:  # the crystal cluster stands upright
-				basis = Basis(Vector3.UP, heading + (b.id % 5) * 1.3)
+				basis = Basis(Vector3.UP, heading)
 				p.y -= 0.1
 			elif b.item == SimBuilding.Item.AETHER:  # the crystal stands upright
 				basis = Basis(Vector3.UP, heading)

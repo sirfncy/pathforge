@@ -624,8 +624,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
 		return _can_build_area(SimArmory.footprint_at(c, dir))
-	if kind == SimGrid.Cell.SMELTER:  # Town Hall tier 3, 2×2 tiles
-		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))
+	if kind == SimGrid.Cell.SMELTER:  # Town Hall tier 3, 3×2 tiles
+		return tier >= 3 and _can_build_area(SimSmelter.footprint_at(c, dir))
 	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
 	if kind == SimGrid.Cell.ACADEMY and academy() != null:

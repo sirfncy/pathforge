@@ -470,7 +470,7 @@ func _iron_node(h: int) -> Node3D:
 func _stone_node(h: int) -> Node3D:
 	var root := Node3D.new()
 	var rock := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
-	Models.tint(rock, Color(0.62, 0.62, 0.6))
+	Models.tint(rock, Color(0.76, 0.75, 0.72))  # light, like the stone it gives
 	rock.scale = Vector3.ONE * (0.8 if h & 1 else 1.05)
 	root.add_child(rock)
 	var chunk := Models.make("nature/stone_largeA")
@@ -832,8 +832,9 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.FACTORY, SimGrid.Cell.SMELTER:
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.FACTORY:
 				cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.SMELTER: cells = SimSmelter.footprint_at(c, _build_dir)
 			SimGrid.Cell.PUMP: cells = SimPump.footprint_at(c, _build_dir)
 		if cells.size() > 1:
 			var lo: Vector2i = cells[0]
@@ -922,7 +923,18 @@ func sync() -> void:
 				_tower_tops.erase(c)
 				node = null
 			if node == null and cell != SimGrid.Cell.EMPTY:
+				var anim_from := _anim.size()
+				var spin_from := _spinners.size()
 				node = _make_building(cell, c, b)
+				if b != null and cell in FOUNDATION_KINDS + [SimGrid.Cell.STOREHOUSE, SimGrid.Cell.TOWN_HALL, SimGrid.Cell.ACADEMY]:
+					_add_tufts(node, b)  # grass tufts round its foot: it sits in the meadow
+				if b != null and not (b is SimTower):  # its moving parts rest while it is idle
+					for ai in range(anim_from, _anim.size()):
+						_anim[ai].append(b)
+					for si in range(spin_from, _spinners.size()):
+						_spinner_owner[_spinners[si]] = b
+					for pt in node.find_children("*", "GPUParticles3D", true, false):
+						_particle_owner[pt] = b
 				if b != null and cell in FOUNDATION_KINDS:
 					node.add_child(_foundation(b.footprint().size()))
 				if b != null and b.construction > 0:
@@ -1242,7 +1254,56 @@ func _spin(node: Node3D, axis: Vector3, speed: float, flicker := false, mode := 
 	_anim.append([node, axis, speed, m, randf() * TAU, node.position if m == "bob" else node.rotation])
 
 
+## A few grass tufts and pebbles round a building's footprint, so it grows out of the ground.
+func _add_tufts(node: Node3D, b: SimBuilding) -> void:
+	var n := b.footprint().size()
+	var centre := Vector3(1.0, 0, 0.5) if n == 6 else (Vector3(0.5, 0, 0.5) if n >= 4 else Vector3.ZERO)
+	var half := Vector2(1.5, 1.0) if n == 6 else (Vector2(1.0, 1.0) if n >= 4 else Vector2(0.5, 0.5))
+	if b is SimTownHall:
+		centre = Vector3(0.5, 0, 0.5)
+	for k in 7:
+		var h := hash(Vector3i(b.id, k, 17))
+		var side := h % 4
+		var along := ((h >> 4) & 255) / 255.0 * 2.0 - 1.0
+		var p := centre + Vector3(half.x * (1 if side == 0 else -1) if side < 2 else half.x * along, 0,
+			half.y * (1 if side == 2 else -1) if side >= 2 else half.y * along)
+		var tuft := Models.make("nature/grass_large" if k % 3 != 2 else "nature/plant_bushSmall")
+		Models.tint(tuft, Color(0.3, 0.5, 0.18), 0.0, true)
+		tuft.position = p * 0.98
+		tuft.scale = Vector3.ONE * (0.8 + ((h >> 12) & 7) / 14.0)
+		tuft.rotation.y = (h >> 16 & 255) / 40.0
+		node.add_child(tuft)
+
+
+var _spinner_owner := {}   ## spinning part -> the building it belongs to
+var _particle_owner := {}  ## smoke, chips, dust -> the building they belong to
+
+
+## Is a building doing its job right now? Idle ones (full output, no inputs, no recipe)
+## keep their axes, drills, wheels and smoke still.
+func _working(b: SimBuilding) -> bool:
+	if b == null:
+		return true
+	if b.construction > 0:
+		return false
+	if b is SimMiner:
+		return (b as SimMiner).buffer < SimMiner.BUFFER_MAX
+	if b is SimWorkshop:
+		return (b as SimWorkshop).progress > 0
+	if b is SimFactory:
+		return (b as SimFactory).recipe != "" and (b as SimFactory).progress > 0
+	if b is SimAcademy:
+		return (b as SimAcademy).target != ""
+	return true
+
+
 func _animate_parts() -> void:
+	if Engine.get_process_frames() % 15 == 0:  # smoke and chips follow the work, a few times a second
+		for pt in _particle_owner.keys():
+			if not is_instance_valid(pt):
+				_particle_owner.erase(pt)
+			else:
+				(pt as GPUParticles3D).emitting = _working(_particle_owner[pt])
 	var t := Time.get_ticks_msec() / 1000.0
 	var dt := get_process_delta_time()
 	for i in range(_anim.size() - 1, -1, -1):
@@ -1250,6 +1311,8 @@ func _animate_parts() -> void:
 		if not is_instance_valid(a[0]):
 			_anim.remove_at(i)
 			continue
+		if a.size() > 6 and not _working(a[6]):
+			continue  # an idle building stands still
 		var n: Node3D = a[0]
 		match a[3]:
 			"spin": n.rotate_object_local(a[1].normalized(), a[2] * dt)
@@ -1273,7 +1336,7 @@ func draw() -> void:
 	for i in range(_spinners.size() - 1, -1, -1):
 		if not is_instance_valid(_spinners[i]):
 			_spinners.remove_at(i)
-		else:
+		elif _working(_spinner_owner.get(_spinners[i])):
 			_spinners[i].rotate_y(0.12)
 	_animate_parts()
 	_update_fog()
@@ -1532,7 +1595,7 @@ func _batch_rock(batch: StaticBatch, c: Vector2i) -> void:
 	var h := hash(Vector3i(c.x, c.y, 91))
 	var shade := 0.42 + ((h >> 8) & 7) * 0.025
 	batch.add(models[h % models.size()], _xform(cell_to_world(c), ((h >> 16) & 255) / 40.0,
-		1.05 + ((h >> 12) & 7) / 14.0), Color(shade, shade * 0.98, shade * 0.95))
+		1.4 + ((h >> 12) & 7) / 12.0), Color(shade, shade * 0.98, shade * 0.95))  # big crags: clearly not a node
 
 
 ## Storehouse: a timber shed with stacked logs and stone.
@@ -1745,8 +1808,63 @@ func _make_town_hall(tier: int) -> Node3D:
 	var y := 0.0
 	Models.stack(keep, "castle/tower-square-base", y)
 	y += 1.0
+	# Each storey is its own: plain windows, then flower boxes, a timber balcony, hanging
+	# banners and at last a gilded cornice.
+	var flower_cols := [Color(0.95, 0.4, 0.35), Color(1.0, 0.85, 0.3), Color(0.8, 0.5, 0.95), Color(1.0, 1.0, 1.0)]
 	for i in tier:
-		Models.stack(keep, "castle/tower-square-mid-windows", y)
+		Models.stack(keep, "castle/tower-square-mid-windows" if i != 1 else "castle/tower-square-mid", y)
+		match i:
+			1:  # flower boxes under the windows
+				for side in [-0.25, 0.25]:
+					var fbox := MeshInstance3D.new()
+					var fbm := BoxMesh.new()
+					fbm.size = Vector3(0.26, 0.08, 0.1)
+					fbox.mesh = fbm
+					fbox.material_override = _mat(Color(0.45, 0.28, 0.15), 0.0)
+					fbox.position = Vector3(side, y + 0.42, 0.53)
+					keep.add_child(fbox)
+					for k in 4:
+						var fl := MeshInstance3D.new()
+						var flm := SphereMesh.new()
+						flm.radius = 0.035
+						flm.height = 0.06
+						fl.mesh = flm
+						fl.material_override = _mat(flower_cols[(k + int(side > 0)) % 4], 0.2)
+						fl.position = Vector3(side - 0.09 + k * 0.06, y + 0.49, 0.54)
+						keep.add_child(fl)
+			2:  # a timber balcony round the storey
+				var bal := MeshInstance3D.new()
+				var bam := BoxMesh.new()
+				bam.size = Vector3(1.12, 0.06, 1.12)
+				bal.mesh = bam
+				bal.material_override = _mat(Color(0.48, 0.3, 0.17), 0.0)
+				bal.position = Vector3(0, y + 0.08, 0)
+				keep.add_child(bal)
+				for k in 4:
+					var rail := MeshInstance3D.new()
+					var rlm := BoxMesh.new()
+					rlm.size = Vector3(1.12, 0.12, 0.03) if k % 2 == 0 else Vector3(0.03, 0.12, 1.12)
+					rail.mesh = rlm
+					rail.material_override = _mat(Color(0.4, 0.25, 0.14), 0.0)
+					rail.position = Vector3(0, y + 0.17, 0) + Vector3([0, 0.55, 0, -0.55][k], 0, [0.55, 0, -0.55, 0][k])
+					keep.add_child(rail)
+			3:  # long banners down the front
+				for side in [-0.3, 0.3]:
+					var bn := MeshInstance3D.new()
+					var bnm := BoxMesh.new()
+					bnm.size = Vector3(0.16, 0.7, 0.02)
+					bn.mesh = bnm
+					bn.material_override = _mat(Color(0.6, 0.2, 0.17), 0.0)
+					bn.position = Vector3(side, y + 0.5, 0.52)
+					keep.add_child(bn)
+			4:  # a gilded cornice
+				var cor := MeshInstance3D.new()
+				var com := BoxMesh.new()
+				com.size = Vector3(1.08, 0.07, 1.08)
+				cor.mesh = com
+				cor.material_override = _mat(Color(0.9, 0.7, 0.3), 0.3)
+				cor.position = Vector3(0, y + 0.95, 0)
+				keep.add_child(cor)
 		y += 1.0
 	Models.stack(keep, "castle/tower-square-top-roof-high", y)
 	var gate := Models.stack(keep, "castle/gate", 0.0)
@@ -1769,9 +1887,9 @@ func _make_town_hall(tier: int) -> Node3D:
 	for r in c.find_children("*", "Node3D", true, false):
 		var f: String = r.scene_file_path
 		if f.contains("roof"):
-			Models.naturalize(r, Color(0.66, 0.3, 0.22), 0.55, 0.35)
+			Models.naturalize(r, Color(0.56, 0.32, 0.26), 0.3, 0.35)  # weathered terracotta
 		elif f.contains("flag"):
-			Models.tint(r, Color(0.86, 0.2, 0.16))
+			Models.tint(r, Color(0.66, 0.24, 0.2))
 	Models.naturalize(gate, Models.WOOD, 0.35, 0.3)
 	# Every edge tile is an intake: a dark opening in the plinth and a blue arrow pointing in,
 	# so belts visibly run into the hall from all sides.
@@ -1976,6 +2094,9 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	elif b.footprint().size() == 4:  # 2×2 buildings: the scaffolding covers all four tiles
 		scaffold.scale = Vector3(2.0, 1.5, 2.0)
 		scaffold.position = Vector3(0.5, 0, 0.5)  # the middle of the footprint, in the building's frame
+	elif b.footprint().size() == 6:  # the 3×2 Smelter
+		scaffold.scale = Vector3(3.0, 1.6, 2.0)
+		scaffold.position = Vector3(1.0, 0, 0.5)
 	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
 	# The scaffolding stands in world space, so undo the building's own rotation for it.
 	if not (b is SimTower):
@@ -2465,6 +2586,9 @@ func _foundation(tiles: int) -> MeshInstance3D:
 	if tiles == 4:  # 2×2 (the Item Forger): its cell, local +Z and the two tiles in front (+X)
 		m.size = Vector3(1.98, 0.07, 1.98)
 		mi.position = Vector3(0.5, 0.035, 0.5)
+	elif tiles == 6:  # 3×2 (the Smelter): three deep along +X, two wide along +Z
+		m.size = Vector3(2.98, 0.07, 1.98)
+		mi.position = Vector3(1.0, 0.035, 0.5)
 	else:
 		m.size = Vector3(0.98, 0.07, 0.98 + (tiles - 1))
 		mi.position = Vector3(0, 0.035, (tiles - 1) * 0.5)
@@ -2767,166 +2891,223 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 const PLUS_RED := Color(0.52, 0.22, 0.18)  ## Ammo Factory Plus roofs: a matte brick red
 
 
-## Smelter (2×2): one big stone foundry. A long hall with a buttressed stone front and a
-## slate roof; up on the roof a great iron crucible glows, and molten iron pours from its lip
-## down the front wall into a channel that runs to a casting trough and out through the
-## output hole. Ore goes in through framed holes at the back; chimneys smoke; fresh ingots
-## cool on a rack.
-## Local frame: the cell is (0, 0); front is +X, the second row is +Z.
+## Smelter (3×2): a round, iron-banded stone furnace under a dome, with a tall smoking
+## chimney. Ore arrives at the back through two covered intakes – timber hoods over the belts,
+## like little sheds. A crane beside the furnace lifts a ladle of molten iron and tips it,
+## and the lava pours into a glowing casting pit at the front, next to the output hole.
+## Fresh ingots cool on a rack. Local frame: the cell is (0, 0); front is +X (three tiles
+## deep), the second row is +Z.
 func _make_smelter() -> Node3D:
 	var root := Node3D.new()
 	_ensure_port_mats()
 	_port_arrow(root, Vector2(-1, 0), true)
 	_port_arrow(root, Vector2(-1, 0), true, 1.0)
-	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
-	var stone := _mat(Color(0.44, 0.41, 0.44), 0.0)
-	var dark := _mat(Color(0.25, 0.23, 0.26), 0.0)
+	_port_arrow(root, Vector2(1, 0), false, 0.0, 2.0)
+	var stone := _mat(Color(0.46, 0.43, 0.46), 0.0)
+	var dark := _mat(Color(0.26, 0.24, 0.27), 0.0)
 	var iron := _mat(Color(0.3, 0.3, 0.33), 0.0)
 	iron.metallic = 0.7
 	iron.roughness = 0.4
+	var timber := _mat(Color(0.5, 0.3, 0.16), 0.0)
+	var roof_wood := _mat(Color(0.72, 0.42, 0.2), 0.0)
 	var lava := _lava_mat()
-	var frame_mat := _mat(Color(0.28, 0.25, 0.27), 0.0)
-	var glow_win := _mat(Color(1.0, 0.55, 0.2), 2.6)
-	# The hall: over both rows, set back from the front so the channel runs before it.
-	var hall := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(1.15, 0.85, 1.8)
-	hall.mesh = hm
-	hall.material_override = stone
-	hall.position = Vector3(0.1, 0.43, 0.5)
-	root.add_child(hall)
-	for z in [-0.3, 0.5, 1.3]:  # buttresses on the front wall
-		var bt := MeshInstance3D.new()
-		var btm := BoxMesh.new()
-		btm.size = Vector3(0.14, 0.85, 0.14)
-		bt.mesh = btm
-		bt.material_override = dark
-		bt.position = Vector3(0.7, 0.43, z)
-		root.add_child(bt)
-	for z in [0.1, 0.9]:  # glowing furnace windows in the front wall
-		var w := MeshInstance3D.new()
-		var wm := BoxMesh.new()
-		wm.size = Vector3(0.03, 0.22, 0.24)
-		w.mesh = wm
-		w.material_override = glow_win
-		w.position = Vector3(0.69, 0.42, z)
-		root.add_child(w)
-		_spin(w, Vector3.ZERO, 0.0, true)
-	# Slate roof: two slopes meeting in a ridge along the hall.
-	for side in [-1.0, 1.0]:
-		var slope := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.72, 0.06, 1.92)
-		slope.mesh = sm
-		slope.material_override = _mat(Color(0.3, 0.28, 0.34), 0.0)
-		slope.position = Vector3(0.1 + side * 0.28, 1.0, 0.5)
-		slope.rotation.z = -side * 0.45
-		root.add_child(slope)
-	# The crucible on a stone platform on the front of the roof, glowing, tipped to pour.
-	var plat := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.5, 0.14, 0.6)
-	plat.mesh = pm
-	plat.material_override = dark
-	plat.position = Vector3(0.52, 0.92, 0.5)
-	root.add_child(plat)
-	var cruc := Node3D.new()
-	cruc.position = Vector3(0.55, 1.18, 0.5)
-	cruc.rotation.z = -0.3  # tipped toward the front
-	root.add_child(cruc)
-	var bowl := MeshInstance3D.new()
+	# A low stone yard under it all, with rounded corners of kerb stones.
+	var yard := MeshInstance3D.new()
+	var ym := BoxMesh.new()
+	ym.size = Vector3(2.9, 0.08, 1.9)
+	yard.mesh = ym
+	yard.material_override = stone
+	yard.position = Vector3(1.0, 0.04, 0.5)
+	root.add_child(yard)
+	# The furnace: a fat round tower with iron bands, a dome and a glowing mouth.
+	var body := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.3
-	bm.bottom_radius = 0.2
-	bm.height = 0.34
-	bm.radial_segments = 14
-	bowl.mesh = bm
-	bowl.material_override = iron
-	cruc.add_child(bowl)
-	var melt := MeshInstance3D.new()
+	bm.top_radius = 0.58
+	bm.bottom_radius = 0.7
+	bm.height = 1.0
+	bm.radial_segments = 20
+	body.mesh = bm
+	body.material_override = dark
+	body.position = Vector3(0.85, 0.58, 0.5)
+	root.add_child(body)
+	for y in [0.3, 0.62, 0.95]:
+		var band := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.6 + (0.95 - y) * 0.12
+		tm.outer_radius = tm.inner_radius + 0.06
+		tm.rings = 8
+		tm.ring_segments = 28
+		band.mesh = tm
+		band.material_override = iron
+		band.scale = Vector3(1, 0.5, 1)
+		band.position = Vector3(0.85, y, 0.5)
+		root.add_child(band)
+	var dome := MeshInstance3D.new()
+	var dmm := SphereMesh.new()
+	dmm.radius = 0.6
+	dmm.height = 0.7
+	dmm.radial_segments = 20
+	dmm.rings = 8
+	dome.mesh = dmm
+	dome.material_override = stone
+	dome.position = Vector3(0.85, 1.08, 0.5)
+	root.add_child(dome)
+	var mouth := MeshInstance3D.new()
 	var mm := CylinderMesh.new()
-	mm.top_radius = 0.27
-	mm.bottom_radius = 0.27
-	mm.height = 0.02
-	melt.mesh = mm
-	melt.material_override = lava
-	melt.position.y = 0.16
-	cruc.add_child(melt)
-	for k in [-1.0, 1.0]:  # the trunnions it hangs on
-		var tr := MeshInstance3D.new()
-		var trm := BoxMesh.new()
-		trm.size = Vector3(0.08, 0.3, 0.06)
-		tr.mesh = trm
-		tr.material_override = iron
-		tr.position = Vector3(0.55, 1.12, 0.5 + k * 0.34)
-		root.add_child(tr)
-	# Molten iron pours from the lip down the front wall, top to bottom.
-	var pour := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.16, 1.05)
-	pour.mesh = qm
-	pour.material_override = _lava_stream_mat()
-	pour.position = Vector3(0.82, 0.62, 0.5)
-	pour.rotation.y = PI / 2.0  # facing the front
-	root.add_child(pour)
-	# The channel along the front of the hall to the casting trough, then out.
-	var cross := MeshInstance3D.new()
-	var crm := BoxMesh.new()
-	crm.size = Vector3(0.14, 0.04, 0.66)
-	cross.mesh = crm
-	cross.material_override = lava
-	cross.position = Vector3(0.9, 0.06, 0.25)
-	root.add_child(cross)
-	var run := MeshInstance3D.new()
-	var rnm := BoxMesh.new()
-	rnm.size = Vector3(0.5, 0.04, 0.14)
-	run.mesh = rnm
-	run.material_override = lava
-	run.position = Vector3(1.05, 0.06, 0.0)
-	run.rotation.y = PI / 2.0
-	root.add_child(run)
-	var trough := MeshInstance3D.new()
-	var tgm := BoxMesh.new()
-	tgm.size = Vector3(0.24, 0.12, 0.42)
-	trough.mesh = tgm
-	trough.material_override = iron
-	trough.position = Vector3(1.22, 0.06, 0.0)
-	root.add_child(trough)
-	_tunnel(root, 1.42, 0.0, 1.0, frame_mat)
-	_tunnel(root, -0.42, 0.0, -1.0, frame_mat)
-	_tunnel(root, -0.42, 1.0, -1.0, frame_mat)
-	# Chimneys at the back of the roof, smoking.
+	mm.top_radius = 0.2
+	mm.bottom_radius = 0.2
+	mm.height = 0.04
+	mouth.mesh = mm
+	mouth.material_override = lava
+	mouth.position = Vector3(1.53, 0.42, 0.5)
+	mouth.rotation.z = PI / 2.0
+	root.add_child(mouth)
+	_spin(mouth, Vector3.ZERO, 0.0, true)
+	# The chimney: tall and round, at the back of the dome, smoking.
+	var ch := MeshInstance3D.new()
+	var chm := CylinderMesh.new()
+	chm.top_radius = 0.13
+	chm.bottom_radius = 0.18
+	chm.height = 1.5
+	ch.mesh = chm
+	ch.material_override = dark
+	ch.position = Vector3(0.45, 1.55, 0.85)
+	root.add_child(ch)
+	var cap := MeshInstance3D.new()
+	var cpm := CylinderMesh.new()
+	cpm.top_radius = 0.17
+	cpm.bottom_radius = 0.17
+	cpm.height = 0.08
+	cap.mesh = cpm
+	cap.material_override = iron
+	cap.position = Vector3(0.45, 2.32, 0.85)
+	root.add_child(cap)
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 14
+	smoke.lifetime = 2.6
+	smoke.draw_pass_1 = _smoke_mesh
+	smoke.process_material = _smoke_process
+	smoke.position = Vector3(0.45, 2.4, 0.85)
+	root.add_child(smoke)
+	# Covered intakes at the back: a timber hood like a little shed over each belt.
 	for z in [0.0, 1.0]:
-		var ch := MeshInstance3D.new()
-		var chm := BoxMesh.new()
-		chm.size = Vector3(0.16, 0.6, 0.16)
-		ch.mesh = chm
-		ch.material_override = dark
-		ch.position = Vector3(-0.22, 1.25, z)
-		root.add_child(ch)
-		var smoke := GPUParticles3D.new()
-		smoke.amount = 8
-		smoke.lifetime = 2.2
-		smoke.draw_pass_1 = _smoke_mesh
-		smoke.process_material = _smoke_process
-		smoke.position = Vector3(-0.22, 1.6, z)
-		root.add_child(smoke)
-	# Fresh ingots on a rack in front of the second row.
+		_tunnel(root, -0.42, z, -1.0, timber)
+		for side in [-1.0, 1.0]:
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.06, 0.5, 0.06)
+			post.mesh = pm
+			post.material_override = timber
+			post.position = Vector3(-0.3, 0.25, z + side * 0.3)
+			root.add_child(post)
+		var hood := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.5, 0.05, 0.74)
+		hood.mesh = hm
+		hood.material_override = roof_wood
+		hood.position = Vector3(-0.2, 0.55, z)
+		hood.rotation.z = 0.3
+		root.add_child(hood)
+		var ridge := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.06, 0.06, 0.78)
+		ridge.mesh = rm
+		ridge.material_override = timber
+		ridge.position = Vector3(0.02, 0.62, z)
+		root.add_child(ridge)
+	# The casting pit at the front of the first row: a stone ring around glowing iron.
+	var pit := MeshInstance3D.new()
+	var ptm := TorusMesh.new()
+	ptm.inner_radius = 0.2
+	ptm.outer_radius = 0.32
+	ptm.rings = 8
+	ptm.ring_segments = 20
+	pit.mesh = ptm
+	pit.material_override = dark
+	pit.scale = Vector3(1, 0.5, 1)
+	pit.position = Vector3(2.0, 0.1, 0.0)
+	root.add_child(pit)
+	var pool := MeshInstance3D.new()
+	var plm := CylinderMesh.new()
+	plm.top_radius = 0.22
+	plm.bottom_radius = 0.22
+	plm.height = 0.02
+	pool.mesh = plm
+	pool.material_override = lava
+	pool.position = Vector3(2.0, 0.1, 0.0)
+	root.add_child(pool)
+	_tunnel(root, 2.42, 0.0, 1.0, timber)
+	# The crane: a post with a boom; the ladle swings up and tips, pouring into the pit.
+	var mast := MeshInstance3D.new()
+	var mstm := BoxMesh.new()
+	mstm.size = Vector3(0.1, 1.3, 0.1)
+	mast.mesh = mstm
+	mast.material_override = timber
+	mast.position = Vector3(2.3, 0.65, 0.55)
+	root.add_child(mast)
+	var boom := Node3D.new()
+	boom.position = Vector3(2.3, 1.25, 0.55)
+	root.add_child(boom)
+	var beam := MeshInstance3D.new()
+	var bbm := BoxMesh.new()
+	bbm.size = Vector3(0.07, 0.07, 0.7)
+	beam.mesh = bbm
+	beam.material_override = timber
+	beam.position = Vector3(0, 0, -0.3)
+	boom.add_child(beam)
+	var chain := MeshInstance3D.new()
+	var chnm := BoxMesh.new()
+	chnm.size = Vector3(0.02, 0.4, 0.02)
+	chain.mesh = chnm
+	chain.material_override = iron
+	chain.position = Vector3(-0.3, -0.2, -0.55)
+	boom.add_child(chain)
+	var ladle := Node3D.new()
+	ladle.position = Vector3(-0.3, -0.45, -0.55)
+	boom.add_child(ladle)
+	var bowl := MeshInstance3D.new()
+	var blm := CylinderMesh.new()
+	blm.top_radius = 0.16
+	blm.bottom_radius = 0.1
+	blm.height = 0.16
+	bowl.mesh = blm
+	bowl.material_override = iron
+	ladle.add_child(bowl)
+	var melt := MeshInstance3D.new()
+	var mlm := CylinderMesh.new()
+	mlm.top_radius = 0.14
+	mlm.bottom_radius = 0.14
+	mlm.height = 0.02
+	melt.mesh = mlm
+	melt.material_override = lava
+	melt.position.y = 0.07
+	ladle.add_child(melt)
+	ladle.rotation.x = 0.5  # tipped toward the pit
+	var pour := MeshInstance3D.new()
+	var pq := QuadMesh.new()
+	pq.size = Vector2(0.08, 0.62)
+	pour.mesh = pq
+	pour.material_override = _lava_stream_mat()
+	pour.position = Vector3(2.0, 0.42, 0.06)
+	pour.rotation.y = PI / 2.0
+	root.add_child(pour)
+	_spin(boom, Vector3(0, 0.25, 0), 0.25, false, "swing")  # the crane works slowly to and fro
+	# Fresh ingots on a rack in the front of the second row, a barrel and a crate.
 	var rack := MeshInstance3D.new()
 	var rkm := BoxMesh.new()
-	rkm.size = Vector3(0.44, 0.06, 0.4)
+	rkm.size = Vector3(0.5, 0.06, 0.4)
 	rack.mesh = rkm
-	rack.material_override = frame_mat
-	rack.position = Vector3(1.12, 0.06, 1.05)
+	rack.material_override = timber
+	rack.position = Vector3(1.95, 0.1, 1.15)
 	root.add_child(rack)
 	var ingot := ItemView.ingot_mesh(ItemView.IRON_BAR)
 	for k in 6:
 		var bar := MeshInstance3D.new()
 		bar.mesh = ingot
-		bar.position = Vector3(1.0 + (k % 2) * 0.24, 0.12 + (k / 4) * 0.08, 0.92 + ((k / 2) % 2) * 0.26)
+		bar.position = Vector3(1.83 + (k % 2) * 0.24, 0.16 + (k / 4) * 0.08, 1.02 + ((k / 2) % 2) * 0.26)
 		root.add_child(bar)
-	_barrel(root, Vector3(1.35, 0, 1.4), 0.9)
-	_crate(root, Vector3(-0.38, 0, 0.5), 0.13, 0.4)
+	_barrel(root, Vector3(2.35, 0.08, 1.35), 0.9)
+	_crate(root, Vector3(0.0, 0.08, 1.35), 0.14, 0.4)
 	return root
 
 
@@ -3052,17 +3233,82 @@ func _make_item_works() -> Node3D:
 		lip.position = mid_pt + out * 0.42 + Vector3(0, 1.74, 0)
 		lip.rotation.y = atan2(out.x, out.z)
 		root.add_child(lip)
-	var pool := MeshInstance3D.new()
-	var pm := TorusMesh.new()
-	pm.inner_radius = 0.5
-	pm.outer_radius = 0.66
-	pm.rings = 6
-	pm.ring_segments = 32
-	pool.mesh = pm
-	pool.material_override = lava
-	pool.scale = Vector3(1, 0.12, 1)
-	pool.position = mid_pt + Vector3(0, 0.17, 0)
-	root.add_child(pool)
+	# The lava moat round the spire: a channel of molten rock between an inner and an outer
+	# kerb of cut stones, with a few cooling lumps of crust drifting in it.
+	var moat := MeshInstance3D.new()
+	var mtm := TorusMesh.new()
+	mtm.inner_radius = 0.52
+	mtm.outer_radius = 0.66
+	mtm.rings = 8
+	mtm.ring_segments = 36
+	moat.mesh = mtm
+	moat.material_override = lava
+	moat.scale = Vector3(1, 0.08, 1)
+	moat.position = mid_pt + Vector3(0, 0.17, 0)
+	root.add_child(moat)
+	var kerb := _mat(Color(0.3, 0.27, 0.3), 0.0)
+	for ring_r in [0.5, 0.69]:
+		var n := 14 if ring_r < 0.6 else 20
+		for k in n:
+			var a := TAU * k / n
+			var block := MeshInstance3D.new()
+			var kbm := BoxMesh.new()
+			kbm.size = Vector3(0.12, 0.07, 0.07)
+			block.mesh = kbm
+			block.material_override = kerb
+			block.position = mid_pt + Vector3(cos(a) * ring_r, 0.2, sin(a) * ring_r)
+			block.rotation.y = -a + PI / 2.0
+			root.add_child(block)
+	var crust := _mat(Color(0.18, 0.1, 0.08), 0.0)
+	for k in 6:
+		var a := TAU * k / 6.0 + 0.4
+		var lump := MeshInstance3D.new()
+		var lmm := SphereMesh.new()
+		lmm.radius = 0.04
+		lmm.height = 0.04
+		lump.mesh = lmm
+		lump.material_override = crust
+		lump.position = mid_pt + Vector3(cos(a) * 0.59, 0.19, sin(a) * 0.59)
+		root.add_child(lump)
+	# Two framed holes at the back where the belts deliver, and a copper water inlet on the
+	# side (local -Z) with a blue sight glass: pipes join here.
+	var frame_mat := _mat(Color(0.28, 0.25, 0.3), 0.0)
+	_tunnel(root, -0.42, 0.0, -1.0, frame_mat)
+	_tunnel(root, -0.42, 1.0, -1.0, frame_mat)
+	var copper := _mat(Color(0.72, 0.45, 0.25), 0.0)
+	copper.metallic = 0.75
+	copper.roughness = 0.35
+	var inlet := MeshInstance3D.new()
+	var ilm := CylinderMesh.new()
+	ilm.top_radius = 0.07
+	ilm.bottom_radius = 0.07
+	ilm.height = 0.3
+	inlet.mesh = ilm
+	inlet.material_override = copper
+	inlet.position = Vector3(0.5, 0.22, -0.36)
+	inlet.rotation.x = PI / 2.0
+	root.add_child(inlet)
+	for zz in [-0.48, -0.26]:
+		var fl := MeshInstance3D.new()
+		var flm := CylinderMesh.new()
+		flm.top_radius = 0.1
+		flm.bottom_radius = 0.1
+		flm.height = 0.04
+		fl.mesh = flm
+		fl.material_override = copper
+		fl.position = Vector3(0.5, 0.22, zz)
+		fl.rotation.x = PI / 2.0
+		root.add_child(fl)
+	var sight := MeshInstance3D.new()
+	var sgm := CylinderMesh.new()
+	sgm.top_radius = 0.075
+	sgm.bottom_radius = 0.075
+	sgm.height = 0.06
+	sight.mesh = sgm
+	sight.material_override = _mat(Color(0.35, 0.7, 1.0), 1.4)
+	sight.position = Vector3(0.5, 0.22, -0.37)
+	sight.rotation.x = PI / 2.0
+	root.add_child(sight)
 	return root
 
 
@@ -3268,6 +3514,21 @@ func _make_pump() -> Node3D:
 	splash.draw_pass_1 = drop
 	splash.position = Vector3(0.22, 0.12, 0.2)
 	root.add_child(splash)
+	# The one outlet: on the land side of the pump house, where the pipes join.
+	_ensure_port_mats()
+	_port_arrow(outer, Vector2(0, -1), false)
+	var oc := _mat(Color(0.72, 0.45, 0.25), 0.0)
+	oc.metallic = 0.75
+	var spout := MeshInstance3D.new()
+	var spo := CylinderMesh.new()
+	spo.top_radius = 0.07
+	spo.bottom_radius = 0.07
+	spo.height = 0.24
+	spout.mesh = spo
+	spout.material_override = oc
+	spout.position = Vector3(0, 0.2, -0.36)
+	spout.rotation.x = PI / 2.0
+	outer.add_child(spout)
 	return outer
 
 ## War Academy: a war school over two tiles – a long lecture hall with windows and a door,
@@ -3295,16 +3556,16 @@ func _make_academy() -> Node3D:
 	Models.stack(bell, "castle/tower-square-top-roof-high", 3.0)
 	Models.stack(bell, "castle/flag-banner-long", 4.4, 1.3)
 	Models.naturalize(hall, Models.STONE)
-	Models.naturalize(roof, Color(0.62, 0.16, 0.12), 0.6, 0.35)  # a war-red roof
+	Models.naturalize(roof, Color(0.5, 0.22, 0.19), 0.3, 0.35)  # a muted war-red roof
 	Models.naturalize(bell, Models.STONE)
 	for r in bell.find_children("*", "Node3D", true, false):
 		var f: String = r.scene_file_path
 		if f.contains("roof"):
-			Models.naturalize(r, Color(0.62, 0.16, 0.12), 0.6, 0.35)
+			Models.naturalize(r, Color(0.5, 0.22, 0.19), 0.3, 0.35)
 		elif f.contains("flag"):
-			Models.tint(r, Color(0.8, 0.12, 0.1))
+			Models.tint(r, Color(0.6, 0.2, 0.17))
 	# Long red war banners down the front, crossed spears, and training dummies.
-	var red := _mat(Color(0.72, 0.12, 0.1), 0.0)
+	var red := _mat(Color(0.56, 0.18, 0.15), 0.0)
 	var gold := _mat(Color(0.9, 0.7, 0.3), 0.0)
 	for z in [-0.18, 0.18]:
 		var banner := MeshInstance3D.new()

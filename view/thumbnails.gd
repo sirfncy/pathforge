@@ -80,7 +80,7 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_fire_arrow", _item("td/weapon-ammo-arrow", ItemView.MAGIC)])
 	jobs.append(["item_heavy_boulder", _item("td/weapon-ammo-boulder", ItemView.MAGIC)])
 	var crystal := MeshInstance3D.new()
-	crystal.mesh = ItemView.aether_mesh()
+	crystal.mesh = Models.crystal_cluster_mesh(ItemView.AETHER, 0.3, 2.4)
 	var crystal_root := Node3D.new()
 	crystal_root.add_child(crystal)
 	jobs.append(["item_aether", crystal_root])
@@ -148,7 +148,7 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"item_stone": 0.72, "item_mineral": 0.72, "item_iron": 0.72, "wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9, "splitter": 0.72, "storehouse": 0.78, "miner": 0.78}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"item_iron": 1.6, "fence": 1.0, "pipe": 2.0, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"item_iron": 1.6, "item_iron_bar": 1.9, "item_steel": 2.2, "fence": 1.0, "pipe": 2.0, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 

@@ -14,3 +14,21 @@ func recipe_ids() -> Array[String]:
 
 func input_cells() -> Array[Vector2i]:
 	return SimArmory.intakes_at(cell, dir)
+
+
+## 3×2 tiles: three deep (along dir) and two wide.
+static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i in 3:
+		for j in 2:
+			out.append(c + DIRS[d] * i + DIRS[(d + 1) % 4] * j)
+	return out
+
+
+func footprint() -> Array[Vector2i]:
+	return footprint_at(cell, dir)
+
+
+## The output: in front of the front row.
+func front() -> Vector2i:
+	return cell + DIRS[dir] * 3
