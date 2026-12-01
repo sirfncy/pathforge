@@ -439,6 +439,15 @@ func _build_time_control() -> void:
 	_time_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_label.tooltip_text = "Game time"
 	add_child(_time_label)
+	var seed_l := Label.new()
+	seed_l.position = Vector2(10, 42)
+	seed_l.add_theme_font_size_override("font_size", 12)
+	seed_l.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
+	seed_l.add_theme_constant_override("outline_size", 4)
+	seed_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	seed_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seed_l.text = "Seed %d" % _world.map_seed if _world.map_seed != 0 else ""
+	add_child(seed_l)
 
 
 func _small_button(text: String, tip: String, cb: Callable) -> Button:
@@ -646,7 +655,7 @@ func _fill_info_building(cell: Vector2i) -> void:
 			if bb == null:
 				return
 			bar.value = bb.construction_total - bb.construction
-			lab.text = "Under construction  ·  %d %%  ·  %.1f s left" % [roundi(100.0 * bar.value / bar.max_value), bb.construction / float(SimWorld.TICK_RATE)]
+			lab.text = "Under construction  ·  %d %%" % roundi(100.0 * bar.value / bar.max_value)
 		return
 	if b is SimWorkshop:
 		_fill_item_factory(cell)
@@ -2501,7 +2510,22 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_end_title.add_theme_color_override("font_color", UiTheme.BAD if lost else UiTheme.GOOD)
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
 			else "The last of them lies still. The pass holds."
-		_end_stats.text = "Waves reached %d / %d   ·   Monsters slain %d" % [waves_done, _world.waves.size(), _world.killed]
+		var best: SimTower = null
+		for t in _world.towers:
+			if best == null or t.kills > best.kills:
+				best = t
+		var secs := _world.tick / SimWorld.TICK_RATE
+		var lines := PackedStringArray([
+			"Waves   %d / %d" % [waves_done, _world.waves.size()],
+			"Monsters slain   %d" % _world.killed,
+			"Lives left   %d" % _world.lives,
+			"Time   %d:%02d" % [secs / 60, secs % 60],
+			"Towers   %d" % _world.towers.size(),
+			"%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed],
+		])
+		if best != null and best.kills > 0:
+			lines.insert(5, "Best tower   %s  (%d kills)" % [SimTowerTypes.TYPES[best.type].name, best.kills])
+		_end_stats.text = "\n".join(lines)
 		var esb := _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if esb != null:
 			esb.border_color = UiTheme.BAD if lost else UiTheme.GOOD

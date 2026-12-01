@@ -32,9 +32,20 @@ func accept(p_item: int, from_cell: Vector2i) -> bool:
 func predicted_out(world: SimWorld) -> int:
 	for i in 4:
 		var side := (next_out + i) % 4
-		if side != from_side and not is_closed(side) and world.building_at(cell + DIRS[side]) != null:
+		if side != from_side and not is_closed(side) and linked(world, side):
 			return side
 	return (from_side + 2) % 4
+
+
+## Is there something on that side to hand items to? A belt only counts when it starts at
+## the splitter (its back faces it); a belt running past or feeding in does not.
+func linked(world: SimWorld, side: int) -> bool:
+	var target: SimBuilding = world.building_at(cell + DIRS[side])
+	if target == null:
+		return false
+	if target is SimBelt:
+		return target.back() == cell
+	return target is SimTower or target.front() != cell
 
 
 func is_closed(side: int) -> bool:
@@ -71,9 +82,9 @@ func tick(world: SimWorld) -> void:
 		var side := (start + i) % 4
 		if side == from_side or is_closed(side):
 			continue
+		if not linked(world, side):
+			continue  # nothing there, a belt only running past, or something feeding in
 		var target: SimBuilding = world.building_at(cell + DIRS[side])
-		if target == null or (not (target is SimTower) and target.front() == cell):
-			continue  # nothing there, or something feeding into the splitter
 		if target.accept(item, cell):
 			item = Item.NONE
 			next_out = (side + 1) % 4

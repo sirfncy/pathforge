@@ -5,7 +5,7 @@ extends SimBuilding
 ## Without ammo it does not fire. It can be upgraded (keeping its ammo and kills) and it
 ## levels up from kills: every level adds LEVEL_DAMAGE_PCT % damage.
 
-const AMMO_MAX := 5  ## the tower's own magazine; the rest queues on the belt
+const AMMO_MAX := 1  ## towers store no ammo: one round in the breech, the rest waits on the belt
 ## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
 ## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
 const CHARGE := 12

@@ -1000,7 +1000,8 @@ func _test_construction_takes_time() -> void:
 
 ## A splitter dropped onto the corner of a belt line keeps items moving.
 func _test_splitter_on_curve_keeps_flowing() -> void:
-	var w := _w(20, 11)
+	var no_waves: Array[Dictionary] = []
+	var w := _w(20, 11, no_waves)  # no monsters: they would smash the belts
 	var C := SimGrid.Cell
 	# East along y=5 to (6,5), then the corner (6,5) turns south: (6,5) dir 1, (6,6), (6,7).
 	for x in range(3, 6):
@@ -1324,6 +1325,17 @@ func _test_two_upgrades_each() -> void:
 	var a_map := SimWorld.new(38, 56, SimWaves.default_waves(), 4711)
 	var b_map := SimWorld.new(38, 56, SimWaves.default_waves(), 90210)
 	_check(a_map.grid._cells != b_map.grid._cells, "different seeds make different maps")
+	# Monsters smash ground belts they walk over.
+	var tw := _w(20, 11)
+	for x in range(2, 18):
+		tw.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(x, 5), "dir": 0})
+	for i in 600:
+		tw.step()
+	var left := 0
+	for x in range(2, 18):
+		if tw.buildings.get(Vector2i(x, 5)) is SimBelt:
+			left += 1
+	_check(left < 16, "monsters break the belts they walk over (%d of 16 left)" % left)
 	var forge := SimWorkshop.footprint_at(Vector2i(5, 5), 0)
 	_check(forge.size() == 4 and Vector2i(6, 6) in forge, "the Item Forger covers 2×2 tiles")
 
@@ -1483,4 +1495,4 @@ func _test_sniper_takes_magic_arrows() -> void:
 		"the Sniper Tower takes magic and aether arrows")
 	for i in 10:
 		t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1))
-	_check(t.ammo == SimTower.AMMO_MAX and SimTower.AMMO_MAX == 5, "towers hold five ammo")
+	_check(t.ammo == 1 and SimTower.AMMO_MAX == 1, "towers store no ammo (one round at a time)")

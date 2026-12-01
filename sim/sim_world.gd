@@ -80,6 +80,7 @@ var _next_id: int = 1
 var _pending: Array[Dictionary] = []
 ## 0 = Normal, 1 = Hard, 2 = Brutal: every step gives the monsters 20 % more hit points.
 var difficulty := 0
+var map_seed := 0  ## the seed the map was made from (shown in the corner)
 const DIFFICULTY_NAMES: Array[String] = ["Normal", "Hard", "Brutal"]
 
 
@@ -90,6 +91,7 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	spawn_cell = Vector2i(0, grid_height / 2)
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
 	_place_default_nodes()
+	map_seed = terrain_seed
 	if terrain_seed != 0:
 		SimTerrain.generate(self, terrain_seed)
 	_recompute_flow()
@@ -1026,6 +1028,7 @@ func _move_monsters() -> void:
 		while m.progress >= m.segment_length():
 			m.progress -= m.segment_length()
 			m.from_cell = m.target
+			_trample(m.target)
 			if m.target == exit_cell:
 				done = true
 				break
@@ -1042,6 +1045,15 @@ func _move_monsters() -> void:
 		else:
 			survivors.append(m)
 	monsters = survivors
+
+
+## Monsters smash the belts they walk over (raised belts on a bridge are out of reach).
+func _trample(c: Vector2i) -> void:
+	var b: SimBuilding = buildings.get(c)
+	if b is SimBelt and not (b as SimBelt).elevated:
+		buildings.erase(c)
+		grid.set_cell(c, SimGrid.Cell.EMPTY)
+		events.append({"type": "belt_broken", "pos": cell_center(c)})
 
 
 ## How far the monster has left to the exit, in units. Used for targeting.

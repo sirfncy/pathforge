@@ -135,6 +135,8 @@ func _ready() -> void:
 			GameSettings.quality = arg.trim_prefix("--quality=")
 	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
 		world.lives = 0
+	if "--force-victory" in args:  # dev: win at once, to look at the victory screen
+		world.result = SimWorld.Result.WON
 	if "--veteran" in args:  # dev: every tower starts with 35 kills (level 3), to look at levels
 		world.step()
 		for t in world.towers:
