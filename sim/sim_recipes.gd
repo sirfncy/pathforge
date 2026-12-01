@@ -67,8 +67,8 @@ const RECIPES := {
 	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_B: 20, _M: 50}, "ticks": 120 * 30},
 	"multishot": {"name": "Hydra Fang", "item": "multishot", "tier": 3, "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
 	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 20, _M: 100}, "ticks": 150 * 30},
-	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
-	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "inputs": {_A: 60, _M: 100}, "ticks": 180 * 30},
+	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "water": true, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
+	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_A: 60, _M: 100}, "ticks": 180 * 30},
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.

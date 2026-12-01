@@ -82,8 +82,8 @@ const TYPES := {
 		"min_range": 2500,
 	},
 	"rockfall": {
-		"name": "Rockfall Tower", "base": "splash", "upgrades": [],
-		"desc": "Short range, but rapid boulders that shatter over a wide area.",
+		"name": "Cannon Tower", "base": "splash", "upgrades": [],
+		"desc": "A squat cannon: short range, but rapid cannonballs that burst over a wide area.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
 		"ammo_item": SimBuilding.Item.BOULDER,
 		"range": 3000, "damage": 55, "cooldown": 36, "projectile_speed": 220, "splash": 2600,

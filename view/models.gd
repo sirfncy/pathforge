@@ -119,24 +119,41 @@ static func tower(type: String) -> Node3D:
 			naturalize(weapon, WOOD, 0.45, 0.4)
 			var banner := stack(body, "castle/flag-banner-short", 0.85, 0.7)
 			banner.position += Vector3(0.36, 0, 0.36)
-		"rockfall":  # a craggy rock outcrop with a siege catapult on top and boulders piled at its foot
-			var crag := Node3D.new()
-			body.add_child(crag)
-			for r in [["nature/rock_largeA", Vector3(-0.12, 0, 0.08), 0.0, 0.95], ["nature/rock_largeC", Vector3(0.15, 0, -0.1), 2.1, 0.9],
-					["nature/rock_tallA", Vector3(-0.22, 0, -0.2), 4.0, 0.75], ["nature/rock_largeE", Vector3(0.2, 0, 0.22), 1.0, 0.7]]:
-				var rock := stack(crag, r[0], 0.0, r[3])
-				rock.position += r[1]
-				rock.rotation.y = r[2]
-			naturalize(crag, Color(0.42, 0.4, 0.38), 0.0, 0.6)
-			var ledge := stack(body, "castle/tower-square-mid", 0.55)  # a flat stone ledge on the rocks
-			ledge.scale = Vector3(0.7, 0.18, 0.7)
-			naturalize(ledge, STONE, 0.0, 0.5)
-			weapon = stack(body, "castle/siege-catapult", 0.75, 0.6)
-			naturalize(weapon, Color(0.32, 0.24, 0.18), 0.2, 0.3)
-			for bp in [Vector3(0.38, 0.05, 0.3), Vector3(0.3, 0.05, 0.42), Vector3(0.36, 0.17, 0.36)]:
-				var bould := stack(body, "td/weapon-ammo-boulder", 0.0, 0.9)
-				bould.position += bp
-				naturalize(bould, STONE, 0.0, 0.4)  # grey stone, not the kit's orange
+		"rockfall":  # Cannon Tower: a squat round stone fort with a big black cannon on a turntable
+			var fort := stack(body, "td/tower-round-base", 0.0, 1.15)
+			naturalize(fort, Color(0.5, 0.46, 0.52), 0.0, 0.5)  # cool grey-violet stone
+			var ring := stack(body, "td/tower-round-bottom-b", 0.22, 1.05)
+			naturalize(ring, Color(0.44, 0.4, 0.46), 0.0, 0.5)
+			var iron := _flat_mat(Color(0.16, 0.16, 0.18))
+			iron.metallic = 0.6
+			iron.roughness = 0.4
+			var brass := _flat_mat(Color(0.85, 0.6, 0.28))
+			brass.metallic = 0.8
+			brass.roughness = 0.3
+			weapon = Node3D.new()  # turns toward the monsters; the barrel points along +Z
+			weapon.position.y = 0.88
+			body.add_child(weapon)
+			_part(weapon, _box(Vector3(0.5, 0.12, 0.42)), _flat_mat(Color(0.42, 0.28, 0.17)), Vector3(0, 0.0, 0))  # carriage
+			var barrel := CylinderMesh.new()
+			barrel.top_radius = 0.13
+			barrel.bottom_radius = 0.17
+			barrel.height = 0.62
+			barrel.radial_segments = 14
+			_part(weapon, barrel, iron, Vector3(0, 0.17, 0.12)).rotation.x = PI / 2.0 - 0.25
+			var muzzle := TorusMesh.new()
+			muzzle.inner_radius = 0.1
+			muzzle.outer_radius = 0.16
+			_part(weapon, muzzle, iron, Vector3(0, 0.25, 0.42)).rotation.x = PI / 2.0 - 0.25
+			var glow := _flat_mat(Color(1.0, 0.45, 0.15))
+			glow.emission_enabled = true
+			glow.emission = Color(1.0, 0.4, 0.1)
+			glow.emission_energy_multiplier = 2.2
+			_part(weapon, _sphere_mesh(0.08), glow, Vector3(0, 0.25, 0.43))  # a glowing charge in the mouth
+			for k in [-1.0, 1.0]:
+				_part(weapon, _box(Vector3(0.05, 0.05, 0.5)), brass, Vector3(k * 0.15, 0.17, 0.1)).rotation.x = -0.25  # brass bands
+			for bp in [Vector3(0.38, 0.0, 0.3), Vector3(0.3, 0.0, 0.42), Vector3(0.36, 0.1, 0.38)]:
+				var shot := stack(body, "td/weapon-ammo-cannonball", 0.0, 1.4)
+				shot.position += bp
 		"trebuchet":
 			var base := stack(body, "castle/tower-square-base", 0.0)
 			base.scale = Vector3(1.0, 0.55, 1.0)
@@ -464,9 +481,8 @@ static func _dress(type: String, body: Node3D) -> void:
 				_part(body, _box(Vector3(0.1, 0.7, 0.1)), oak, corner + Vector3(0, 0.35, 0))  # timber posts
 				_torch(body, corner + Vector3(0, 0.62, 0))
 		"rockfall":
-			_torch(body, Vector3(-0.38, 0.6, 0.38))
-			var moss := _flat_mat(Color(0.3, 0.42, 0.22))
-			_part(body, _box(Vector3(0.3, 0.05, 0.22)), moss, Vector3(-0.1, 0.52, 0.2))
+			_torch(body, Vector3(-0.42, 0.55, 0.42))
+			_torch(body, Vector3(0.42, 0.55, -0.42))
 		"sniper":
 			var rb := stack(body, "castle/flag-banner-long", 1.6, 0.6)
 			rb.position += Vector3(-0.38, 0, -0.38)

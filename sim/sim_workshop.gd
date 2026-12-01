@@ -54,6 +54,8 @@ func tick(world: SimWorld) -> void:
 	var r := get_recipe()
 	if not _has_inputs(r):
 		return
+	if r.get("water", false) and not watered:
+		return  # the finest items are quenched: the forger must stand next to water
 	progress += work(world)
 	if progress >= r.ticks:
 		progress = 0

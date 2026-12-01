@@ -629,7 +629,7 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
-	if _build_id in ["belt", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
+	if _build_id in ["belt", "belt2", "belt3", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	_grid_view.demolish_mode = _mode == "demolish"
 	GameSettings.set_demolish_cursor(_mode == "demolish")
@@ -1306,7 +1306,7 @@ func _auto_splitter_dir(c: Vector2i) -> int:
 func _place_dir(c: Vector2i) -> int:
 	var auto := -1
 	match _build_id:
-		"belt": auto = _auto_belt_dir(c)
+		"belt", "belt2", "belt3": auto = _auto_belt_dir(c)
 		"factory":
 			auto = _auto_intake_dir(c)  # a belt ending here feeds the factory's input at the back
 			if auto < 0:
@@ -1348,7 +1348,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_cancel()
 	elif event is InputEventMouseMotion and _dragging and _hover_cell != null:
-		if _mode == "demolish" or _build_id in ["belt", "fence", "pipe"]:
+		if _mode == "demolish" or _build_id in ["belt", "belt2", "belt3", "fence", "pipe"]:
 			_drag_to(_hover_cell)
 
 

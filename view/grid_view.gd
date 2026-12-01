@@ -1107,7 +1107,7 @@ func _sync_bridges() -> void:
 	for c in _bridge_nodes.keys():
 		var br: SimBelt = _world.bridges.get(c)
 		var node: Node3D = _bridge_nodes[c]
-		if br == null or node.get_meta("key") != "%d:%d" % [br.id, 1 if br.construction > 0 else 0]:
+		if br == null or node.get_meta("key") != "%d:%d:%d" % [br.id, 1 if br.construction > 0 else 0, br.tier]:
 			if br == null:
 				_collapse(node)
 			else:
@@ -1118,7 +1118,7 @@ func _sync_bridges() -> void:
 			continue
 		var br: SimBelt = _world.bridges[c]
 		var node := _make_bridge(br)
-		node.set_meta("key", "%d:%d" % [br.id, 1 if br.construction > 0 else 0])
+		node.set_meta("key", "%d:%d:%d" % [br.id, 1 if br.construction > 0 else 0, br.tier])
 		node.position = cell_to_world(c)
 		node.rotation.y = dir_yaw(br.dir)
 		if br.construction > 0:
@@ -1132,7 +1132,9 @@ func _sync_bridges() -> void:
 func _make_bridge(br: SimBelt) -> Node3D:
 	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
-	mi.mesh = _belt_meshes[BeltShapes.STRAIGHT]
+	var tier_n: int = br.tier if br != null else 1  # a bridge looks like the line it carries
+	mi.mesh = _wood_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 1 else _belt_meshes[BeltShapes.STRAIGHT]
+	mi.set_instance_shader_parameter("tier_stripe", BELT_TIER_STRIPES[tier_n - 1])
 	mi.position.y = BeltShapes.BRIDGE_Y
 	root.add_child(mi)
 	if br != null:

@@ -89,6 +89,78 @@ var _intro_panel: PanelContainer
 var _load_btn: Button
 
 
+## Hover tooltips: one floating, bronze-framed card that follows the mouse. tip() attaches
+## it to a control; the builder fills the card each time the mouse enters.
+var _tip: PanelContainer
+var _tip_box: VBoxContainer
+var _tip_owner: Control
+
+
+func tip(ctrl: Control, build: Callable) -> void:
+	ctrl.tooltip_text = ""
+	ctrl.mouse_entered.connect(func(): _show_tip(ctrl, build))
+	ctrl.mouse_exited.connect(func():
+		if _tip_owner == ctrl:
+			_hide_tip())
+
+
+func _build_tip() -> void:
+	_tip = PanelContainer.new()
+	var sb := UiTheme.panel_box()
+	sb.set_content_margin_all(12)
+	_tip.add_theme_stylebox_override("panel", sb)
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.top_level = true
+	_tip.z_index = 100
+	_tip.visible = false
+	_tip_box = VBoxContainer.new()
+	_tip_box.add_theme_constant_override("separation", 6)
+	_tip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_box.custom_minimum_size.x = 260
+	_tip.add_child(_tip_box)
+	add_child(_tip)
+
+
+func _show_tip(ctrl: Control, build: Callable) -> void:
+	for ch in _tip_box.get_children():
+		ch.free()
+	build.call(_tip_box)
+	for ch in _tip_box.find_children("*", "Control", true, false):
+		(ch as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_owner = ctrl
+	_tip.visible = true
+	_tip.reset_size()
+	_place_tip()
+
+
+func _hide_tip() -> void:
+	_tip.visible = false
+	_tip_owner = null
+
+
+func _place_tip() -> void:
+	var vs := get_viewport_rect().size
+	var p := get_viewport().get_mouse_position() + Vector2(18, 18)
+	_tip.size = _tip.get_combined_minimum_size()
+	p.x = minf(p.x, vs.x - _tip.size.x - 8)
+	if p.y + _tip.size.y > vs.y - 8:
+		p.y = get_viewport().get_mouse_position().y - _tip.size.y - 12
+	_tip.position = p
+
+
+## A tooltip heading: icon and name.
+func _tip_head(box: VBoxContainer, icon: String, text: String, col: Color = UiTheme.TEXT) -> void:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(_icon_rect(icon, 32))
+	var nm := _title(text)
+	nm.add_theme_font_size_override("font_size", 20)
+	nm.add_theme_color_override("font_color", col)
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(nm)
+	box.add_child(head)
+
+
 func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_world = world
 	_thumbs = thumbs
@@ -102,6 +174,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_command_card()
 	_build_hotbar()
 	_build_window_panel()
+	_build_tip()
 	_build_overlays()
 	_build_inventory()
 	_edge_marks = Control.new()
@@ -411,6 +484,12 @@ func _build_inventory() -> void:
 					inventory_release.emit(_inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())))
 		slots.add_child(b)
 		_inv_slots.append(b)
+		var inv_i: int = _inv_slots.size() - 1
+		tip(b, func(box: VBoxContainer):
+			if inv_i < _world.inventory.size():
+				_item_tip(box, _world.inventory[inv_i], "Drag it onto a tower.")
+			else:
+				box.add_child(_small("Empty slot", UiTheme.TEXT_DIM)))
 	_inv_panel.add_child(col)
 	add_child(_inv_panel)
 	_drag_icon = TextureRect.new()
@@ -437,7 +516,6 @@ func _update_inventory(state: Dictionary) -> void:
 			var it: String = _world.inventory[i] if i < _world.inventory.size() else ""
 			ic.texture = _thumbs.get_icon("titem_" + it) if it != "" else null
 			ic.modulate = Color(1, 1, 1, 0.3) if i == carry_slot else Color.WHITE
-			b.tooltip_text = "%s – %s\nDrag it onto a tower." % [SimItems.item_name(it), SimItems.ITEMS[it].effect] if it != "" else ""
 			var col: Color = TowerItemView.color_of(it) if it != "" else Color(1, 1, 1)
 			var bsb := UiTheme.panel_box(Color(col, 0.16 if it != "" else 0.04), Color(col, 0.6 if it != "" else 0.12), 1)
 			for st in ["normal", "hover", "pressed"]:
@@ -810,6 +888,7 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 			row.add_child(_small(empty_text))
 		return row
 	var box := PanelContainer.new()
+	tip(box, func(tb: VBoxContainer): _item_tip(tb, item, ""))
 	var sb := UiTheme.panel_box(Color(TowerItemView.color_of(item), 0.18), TowerItemView.color_of(item), 1)
 	sb.set_content_margin_all(6)
 	box.add_theme_stylebox_override("panel", sb)
@@ -894,15 +973,14 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		btn.button_pressed = rid == f.recipe
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.disabled = f.forging() and rid != f.recipe
-		btn.mouse_entered.connect(func(): show_detail.call(rid))
-		btn.mouse_exited.connect(func(): show_detail.call(f.recipe))
+		var tip_rid: String = rid
+		tip(btn, func(box: VBoxContainer): _recipe_tip(box, tip_rid))
 		btn.pressed.connect(func(): recipe_chosen.emit(cell, rid))
 		grid.add_child(btn)
 	_info_box.add_child(grid)
 	_info_box.add_child(detail)
 	show_detail.call(f.recipe)
 	if f.recipe == "":
-		_info_box.add_child(_small("Choose an item to forge – until then the forger takes nothing.", Color(1.0, 0.75, 0.3)))
 		return
 	var r: Dictionary = f.get_recipe()
 	var col: Color = TowerItemView.color_of(r.item)
@@ -985,6 +1063,9 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		if fac.held != "":
 			status.text = "Done – inventory full"
 			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
+		elif r.get("water", false) and not fac.watered:
+			status.text = "Needs water"
+			status.add_theme_color_override("font_color", Color(0.5, 0.8, 1.0))
 		elif missing:
 			status.text = "Waiting for resources"
 			status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
@@ -1247,27 +1328,24 @@ func _fill_tower(t: SimTower) -> void:
 	_title_row.add_child(lvl_row)  # to the right of the tower's name and level
 	var warn := _small("", UiTheme.BAD)
 	_info_box.add_child(warn)
-	_info_box.add_child(_item_slot("tower", cell, t.item, ""))
-
-	# Upgrade paths, paid with minerals from the storehouses.
+	# The item slot, with the upgrade paths to its right (paid with minerals). Upgrades the
+	# Town Hall has not unlocked yet are not shown; hovering one shows what it changes.
+	var slot_row := HBoxContainer.new()
+	slot_row.add_theme_constant_override("separation", 10)
+	slot_row.add_child(_item_slot("tower", cell, t.item, ""))
+	_info_box.add_child(slot_row)
 	var upgrades: Array = SimTowerTypes.TYPES[t.type].get("upgrades", [])
 	var up_btns := {}
-	if not upgrades.is_empty() and _world.tier >= 2:  # tower upgrades appear with Town Hall tier 2
-		var up_row := HBoxContainer.new()
-		up_row.add_theme_constant_override("separation", 6)
-		var compare := VBoxContainer.new()  # what the upgrade under the mouse changes
-		compare.add_theme_constant_override("separation", 2)
+	if _world.tier >= 2:  # tower upgrades appear with Town Hall tier 2
 		for to in upgrades:
+			if SimTowerTypes.TYPES[to].get("tier", 2) > _world.tier:
+				continue
 			var btn := _upgrade_button(cell, to)
-			btn.tooltip_text = ""  # the comparison below says it more clearly
-			btn.mouse_entered.connect(func(): _fill_upgrade_compare(compare, t.type, to))
-			btn.mouse_exited.connect(func():
-				for ch in compare.get_children():
-					ch.queue_free())
+			var from_type: String = t.type
+			var to_type: String = to
+			tip(btn, func(box: VBoxContainer): _fill_upgrade_compare(box, from_type, to_type))
 			up_btns[to] = btn
-			up_row.add_child(btn)
-		_info_box.add_child(up_row)
-		_info_box.add_child(compare)
+			slot_row.add_child(btn)
 
 	var tst := {"prod": 0.0}
 	_info_refresh = func(_h: String) -> void:
@@ -1307,6 +1385,35 @@ func _fill_tower(t: SimTower) -> void:
 
 ## Upgrade preview: "Arrow Tower -> Volley Tower", what it does, then every stat that changes
 ## as old -> new, green when it gets better and red when worse.
+## Tooltip for a tower item: its picture, name and effect.
+func _item_tip(box: VBoxContainer, it: String, hint: String) -> void:
+	if it == "":
+		return
+	_tip_head(box, "titem_" + it, SimItems.item_name(it), TowerItemView.color_of(it).lightened(0.35))
+	box.add_child(_small(SimItems.ITEMS[it].effect, UiTheme.TEXT))
+	if hint != "":
+		box.add_child(_small(hint, UiTheme.TEXT_DIM))
+
+
+## Tooltip for an Item Forger recipe: the item, what it does, what it costs, how long.
+func _recipe_tip(box: VBoxContainer, rid: String) -> void:
+	var rr: Dictionary = SimRecipes.RECIPES[rid]
+	_tip_head(box, "titem_" + rr.item, rr.name, TowerItemView.color_of(rr.item).lightened(0.35))
+	box.add_child(_small(SimItems.ITEMS[rr.item].effect, UiTheme.TEXT))
+	var costs := HBoxContainer.new()
+	costs.add_theme_constant_override("separation", 12)
+	for item in rr.inputs:
+		var c := HBoxContainer.new()
+		c.add_theme_constant_override("separation", 4)
+		c.add_child(_icon_rect(BuildCatalog.ITEM_ICON[item], 20))
+		c.add_child(_small("%d" % rr.inputs[item], UiTheme.TEXT))
+		costs.add_child(c)
+	costs.add_child(_small("%d s" % (rr.ticks / SimWorld.TICK_RATE), UiTheme.TEXT_DIM))
+	box.add_child(costs)
+	if rr.get("water", false):
+		box.add_child(_small("Needs water: the forger must stand next to a pipe with water.", Color(0.5, 0.8, 1.0)))
+
+
 func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void:
 	for ch in box.get_children():
 		ch.queue_free()
@@ -1378,10 +1485,7 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	v.add_child(name_l)
 	var price := HBoxContainer.new()
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _world.tier < need_tier:
-		price.add_child(_small("Locked – requires Tier %d" % need_tier, UiTheme.TEXT_DIM))
-		cost = {}
-	elif cost.is_empty():
+	if cost.is_empty():
 		pass  # nothing shown: free
 	for item in cost:
 		var pic := _icon_rect(BuildCatalog.ITEM_ICON[item], 18)
@@ -2127,7 +2231,9 @@ func _hotkey_label(key: String) -> Label:
 func _build_card(e: Dictionary) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(118, 118)
-	b.tooltip_text = "%s\n%s" % [e.name, e.desc]
+	tip(b, func(box: VBoxContainer):
+		_tip_head(box, e.id, e.name)
+		box.add_child(_small(e.desc, UiTheme.TEXT)))
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func():
 		open_build_menu(false)
@@ -2495,6 +2601,11 @@ func _update_new_badges() -> void:
 
 
 func refresh(state: Dictionary, delta: float) -> void:
+	if _tip.visible:
+		if not is_instance_valid(_tip_owner) or not _tip_owner.is_visible_in_tree():
+			_hide_tip()
+		else:
+			_place_tip()
 	if _world.tier != _shown_tier:
 		_on_tier_changed()
 	if state.get("mode", "") == "build" and _new_ids.has(state.get("build_id", "")):

@@ -42,7 +42,10 @@ func draw(alpha: float) -> void:
 			# Arrows for the arrow family (cannonballs for the sniper), stone boulders for the splash family (huge for the trebuchet).
 			var tt := _tower_type(p.source_id)
 			var base: String = SimTowerTypes.TYPES.get(tt, {}).get("base", "arrow")
-			if base == "splash":
+			if tt == "rockfall":  # the Cannon Tower fires iron cannonballs
+				node = Models.make("td/weapon-ammo-cannonball")
+				node.scale = Vector3.ONE * 2.0
+			elif base == "splash":
 				node = Models.make("td/weapon-ammo-boulder")
 				Models.naturalize(node, Models.STONE)  # plain grey stone
 				node.scale = Vector3.ONE * (2.6 if tt == "trebuchet" else 2.2)
@@ -61,6 +64,7 @@ func draw(alpha: float) -> void:
 				_make_magic(node, ItemView.AETHER, 6.0)
 			elif p.magic == 1:
 				_make_magic(node, ItemView.MAGIC, 5.0)
+			_add_speed_lines(node, 0.09 if base == "splash" or tt in ["bombard"] else 0.04)
 			add_child(node)
 			_nodes[p.id] = node
 			# It leaves from the weapon on top of the tower and flies in an arc to the target.
@@ -89,6 +93,41 @@ func draw(alpha: float) -> void:
 		if not alive.has(id):
 			_nodes[id].queue_free()
 			_nodes.erase(id)
+
+
+var _trail_mat: StandardMaterial3D
+var _trail_mesh: CylinderMesh
+
+
+## Speed lines: faint white streaks trailing behind a shot as it cuts through the air. The
+## shot's model faces +Z, so the streaks run back along -Z (undoing the model's scale).
+func _add_speed_lines(node: Node3D, width: float) -> void:
+	if _trail_mat == null:
+		_trail_mat = StandardMaterial3D.new()
+		_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_trail_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_trail_mat.albedo_color = Color(1, 1, 1, 0.32)
+		_trail_mat.disable_fog = true
+		_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_trail_mesh = CylinderMesh.new()
+		_trail_mesh.top_radius = 0.0     # the far end, behind the shot (rotated to -Z)
+		_trail_mesh.bottom_radius = 1.0  # full width at the shot
+		_trail_mesh.height = 1.0
+		_trail_mesh.radial_segments = 6
+		_trail_mesh.rings = 1
+		_trail_mesh.material = _trail_mat
+	var inv := 1.0 / maxf(node.scale.x, 0.01)
+	for off in [Vector2(0, 0), Vector2(1.6, 0.6), Vector2(-1.6, -0.5)]:
+		var length := 0.9 if off == Vector2.ZERO else 0.55
+		var streak := MeshInstance3D.new()
+		streak.mesh = _trail_mesh
+		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var w := width * (1.0 if off == Vector2.ZERO else 0.45)
+		# Cylinder axis (Y) along -Z: rotate it back, scale it to a thin, long streak.
+		streak.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE) * Basis.from_scale(Vector3(w, length, w)) * inv,
+			Vector3(off.x * width, off.y * width, -length * 0.5 - 0.05) * inv)
+		node.add_child(streak)
 
 
 var _glow_mats := {}  # colour -> material

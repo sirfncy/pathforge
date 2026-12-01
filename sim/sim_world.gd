@@ -949,6 +949,14 @@ func _tick_buildings() -> void:
 		if br.construction > 0:
 			br.construction -= 1
 			continue
+		# A bridge runs at the speed of the line it carries: the belt feeding it, or else the
+		# belt it leads onto.
+		var feeder: SimBuilding = buildings.get(br.back())
+		var onto: SimBuilding = buildings.get(br.front())
+		if feeder is SimBelt and feeder.front() == br.cell:
+			br.tier = feeder.tier
+		elif onto is SimBelt:
+			br.tier = onto.tier
 		br.tick(self)
 	_finish_research()
 
