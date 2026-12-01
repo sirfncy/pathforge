@@ -28,11 +28,11 @@ const TYPES := {
 	# Built directly at Town Hall tier 3: arrow ammo, very long range, slow and heavy.
 	"sniper": {
 		"name": "Sniper Tower", "base": "arrow", "upgrades": ["deadeye", "bombard"], "tier": 3,
-		"desc": "Shoots very far and always aims at the toughest monster in range. Slow, heavy shots. Ammo: arrows.",
+		"desc": "Shoots very far at the toughest monster in range. Ammo: magic arrows.",
 		"cost": {},
-		"ammo_item": SimBuilding.Item.ARROW,
+		"ammo_item": SimBuilding.Item.FIRE_ARROW,
 		"range": 7500, "damage": 190, "cooldown": 80, "projectile_speed": 520, "splash": 0,
-		"shot_cost": 12,  # 24 shots a minute from 24 arrows
+		"shot_cost": 24,  # 24 shots a minute from 24 arrows
 		"aim": "strongest",
 	},
 	# Built directly at tier 2: no damage, its pulse slows every monster around it. Ammo: minerals.
@@ -48,9 +48,9 @@ const TYPES := {
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
-		"desc": "Chain lightning through five monsters at once. Ammo: aether.",
+		"desc": "Chain lightning through five monsters at once. Ammo: aether bolts.",
 		"cost": {},
-		"ammo_item": SimBuilding.Item.AETHER,
+		"ammo_item": SimBuilding.Item.AETHER_BOLT,
 		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 6, "chain": 5,
 	},
@@ -69,8 +69,8 @@ const TYPES := {
 		"desc": "Quick bursts of two arrows, each hitting two monsters. Short range.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 3200, "damage": 18, "cooldown": 27, "projectile_speed": 360, "splash": 0,
-		"shot_cost": 4, "hits": 2, "burst": 2, "burst_gap": 5,  # ~67 dps in all, like the Ranger
+		"range": 3200, "damage": 24, "cooldown": 27, "projectile_speed": 360, "splash": 0,
+		"shot_cost": 5, "hits": 2, "burst": 2, "burst_gap": 5,  # ~67 dps in all, like the Ranger
 	},
 	# Upgrades of the splash tower.
 	"trebuchet": {
@@ -80,6 +80,7 @@ const TYPES := {
 		"ammo_item": SimBuilding.Item.BOULDER,
 		"range": 8000, "damage": 260, "cooldown": 150, "projectile_speed": 150, "splash": 2300,
 		"min_range": 2500,
+		"shot_cost": 30,
 	},
 	"rockfall": {
 		"name": "Cannon Tower", "base": "splash", "upgrades": [],
@@ -87,6 +88,7 @@ const TYPES := {
 		"cost": {SimBuilding.Item.MINERAL: 20},
 		"ammo_item": SimBuilding.Item.BOULDER,
 		"range": 3000, "damage": 55, "cooldown": 36, "projectile_speed": 220, "splash": 2600,
+		"shot_cost": 7,
 	},
 	# Second upgrades: every tower has two paths.
 	"ranger": {
@@ -94,26 +96,27 @@ const TYPES := {
 		"desc": "Longbows: heavy arrows that reach much further, at a steady pace.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 5800, "damage": 120, "cooldown": 54, "projectile_speed": 380, "splash": 0,
-		"shot_cost": 9,
+		"range": 5800, "damage": 150, "cooldown": 54, "projectile_speed": 380, "splash": 0,
+		"shot_cost": 16,
 	},
 	"deadeye": {
 		"name": "Deadeye", "base": "arrow", "upgrades": [], "tier": 4,
 		"desc": "A marksman with a colossal rifle: one shot across the whole map at the toughest monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
-		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 11000, "damage": 650, "cooldown": 135, "projectile_speed": 650, "splash": 0,
-		"shot_cost": 18,
+		"ammo_item": SimBuilding.Item.FIRE_ARROW,
+		"range": 11000, "damage": 900, "cooldown": 135, "projectile_speed": 650, "splash": 0,
+		"shot_cost": 54,
 		"aim": "strongest",
 	},
 	"bombard": {
-		"name": "Bombard", "base": "arrow", "upgrades": [], "tier": 4,
-		"desc": "Explosive shells far away that blast everything around the impact. Cannot hit monsters close to it.",
+		"name": "Splitshot", "base": "arrow", "upgrades": [], "tier": 4,
+		"desc": "Fires three arrows at once, each at its own monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
-		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 6500, "damage": 200, "cooldown": 90, "projectile_speed": 260, "splash": 1800,
-		"shot_cost": 14,
-		"min_range": 2000,
+		"ammo_item": SimBuilding.Item.FIRE_ARROW,
+		"range": 6000, "damage": 110, "cooldown": 45, "projectile_speed": 420, "splash": 0,
+		"shot_cost": 18,
+		"min_range": 0,
+		"hits": 3,
 	},
 	"frost": {
 		"name": "Frost Spire", "base": "slow", "upgrades": [], "tier": 3,
@@ -121,31 +124,31 @@ const TYPES := {
 		"cost": {SimBuilding.Item.MINERAL: 25},
 		"ammo_item": SimBuilding.Item.MINERAL,
 		"range": 4000, "damage": 0, "cooldown": 40, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 4, "pulse": true, "slow_pct": 65, "slow_ticks": 75,
+		"shot_cost": 8, "pulse": true, "slow_pct": 65, "slow_ticks": 75,
 	},
 	"tremor": {
 		"name": "Tremor Tower", "base": "slow", "upgrades": [], "tier": 3,
-		"desc": "Each pulse shakes the ground: it slows a little and hurts every monster nearby.",
+		"desc": "Sends out a shock wave: slows a little and hurts every monster nearby.",
 		"cost": {SimBuilding.Item.MINERAL: 25},
 		"ammo_item": SimBuilding.Item.MINERAL,
-		"range": 3200, "damage": 55, "cooldown": 45, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 4, "pulse": true, "slow_pct": 25, "slow_ticks": 45,
+		"range": 3200, "damage": 80, "cooldown": 45, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 9, "pulse": true, "slow_pct": 25, "slow_ticks": 45,
 	},
 	"tempest": {
 		"name": "Tempest", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "Fast lightning that leaps through nine monsters at once.",
-		"cost": {SimBuilding.Item.MINERAL: 50},
-		"ammo_item": SimBuilding.Item.AETHER,
+		"cost": {SimBuilding.Item.AETHER: 50},
+		"ammo_item": SimBuilding.Item.AETHER_BOLT,
 		"range": 5500, "damage": 200, "cooldown": 38, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 6, "chain": 9,
+		"shot_cost": 10, "chain": 9,
 	},
 	"thunder": {
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "Huge bolts that strike the toughest monster first and jump to only two more, but each one hits like a hammer.",
-		"cost": {SimBuilding.Item.MINERAL: 50},
-		"ammo_item": SimBuilding.Item.AETHER,
+		"cost": {SimBuilding.Item.AETHER: 50},
+		"ammo_item": SimBuilding.Item.AETHER_BOLT,
 		"range": 6500, "damage": 800, "cooldown": 60, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 6, "chain": 3,
+		"shot_cost": 16, "chain": 3,
 		"aim": "strongest",
 	},
 }

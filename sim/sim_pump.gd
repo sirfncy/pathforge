@@ -5,10 +5,16 @@ extends SimBuilding
 ## See SimWorld._recompute_water.
 
 
-## Two tiles: its cell and the tile to its right (seen along dir).
+## Two tiles: its cell (the pump house, on land) and the tile to its right (seen along dir),
+## where the water wheel stands in the water.
 static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
 	return [c, c + DIRS[(d + 1) % 4]]
 
 
 func footprint() -> Array[Vector2i]:
 	return footprint_at(cell, dir)
+
+
+## The one pipe outlet: the land side of the pump house, away from the wheel.
+func outlet() -> Vector2i:
+	return cell - DIRS[(dir + 1) % 4]

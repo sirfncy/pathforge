@@ -617,13 +617,9 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
-	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4, two tiles, one of them by the water
-		if tier < 4 or not _can_build_area(SimPump.footprint_at(c, dir)):
-			return false
-		for f in SimPump.footprint_at(c, dir):
-			if _next_to_water(f):
-				return true
-		return false
+	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
+		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
+		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 2, 2×2 tiles
 		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
@@ -632,6 +628,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.ARMORY:
 		return tier >= 2 and _can_build_area(SimArmory.footprint_at(c, dir))  # Town Hall tier 2
+	if kind == SimGrid.Cell.ACADEMY and academy() != null:
+		return false  # only one War Academy
 	if kind == SimGrid.Cell.ACADEMY:  # Town Hall tier 3
 		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))  # also two tiles side by side
 	if not grid.in_bounds(c) or grid.get_cell(c) != SimGrid.Cell.EMPTY:
@@ -789,6 +787,11 @@ func _apply(cmd: Dictionary) -> void:
 						wave_starts.append(tick - w.interval * w.count - 1)
 						spawned += w.count
 						killed += w.count
+				"allitems":  # fill the inventory with tower items
+					inventory.clear()
+					for it in SimItems.ORDER:
+						if inventory.size() < INVENTORY_SIZE:
+							inventory.append(it)
 				"noammo":  # towers fire without ammo
 					infinite_ammo = true
 				"greedisgood":
@@ -824,7 +827,8 @@ func _apply(cmd: Dictionary) -> void:
 			var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
 			if big != null and big.footprint().size() > 1:
 				for f in big.footprint():
-					grid.set_cell(f, SimGrid.Cell.EMPTY)
+					if not (big is SimPump and f != big.cell):  # a pump's wheel stands in water: the water stays
+						grid.set_cell(f, SimGrid.Cell.EMPTY)
 					_footprint.erase(f)
 				buildings.erase(big.cell)
 				_recompute_flow()
@@ -969,7 +973,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 	if b != null:
 		buildings[c] = b
 		for f in b.footprint():
-			grid.set_cell(f, kind)
+			if not (b is SimPump and f != c):  # the pump's wheel tile stays water
+				grid.set_cell(f, kind)
 
 		_register_footprint(b)
 		_start_construction(b, kind)
@@ -1048,9 +1053,11 @@ func _recompute_water() -> void:
 	var todo: Array[Vector2i] = []
 	for b in buildings.values():
 		if b is SimPump and b.construction <= 0:
-			for f in b.footprint():
-				water[f] = true
-				todo.append(f)
+			# Water leaves through the pump's one outlet: the land side, away from the wheel.
+			var outlet: Vector2i = (b as SimPump).outlet()
+			if buildings.get(outlet) is SimPipe and buildings[outlet].construction <= 0:
+				water[outlet] = true
+				todo.append(outlet)
 	while not todo.is_empty():
 		var c: Vector2i = todo.pop_back()
 		for d in SimBuilding.DIRS:

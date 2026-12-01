@@ -23,13 +23,13 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "factory", "name": "Ammo Factory", "kind": SimGrid.Cell.FACTORY, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Turns wood into arrows or stone into boulders."},
 	{"id": "armory", "name": "Ammo Factory Plus", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
-		"desc": "Two tiles wide, two inputs at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders (2.5× damage). From Tier 4, aether makes aether ammo (4.5× damage)."},
+		"desc": "Two intakes at the back, one output. Minerals + wood → magic arrows, minerals + stone → magic boulders. From Tier 4: aether → aether bolts for the Storm Towers."},
 	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Two tiles wide, two inputs at the back. Slowly forges a powerful tower item from two resources. The finished item goes to your inventory; drag it onto a tower."},
 	{"id": "smelter", "name": "Smelter", "kind": SimGrid.Cell.SMELTER, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,
-		"desc": "Slowly smelts iron into iron bars, or iron and stone into steel."},
+		"desc": "Slowly smelts iron into iron bars, iron and stone into steel, or aether into aether glass – for the finest items."},
 	{"id": "pump", "name": "Water Pump", "kind": SimGrid.Cell.PUMP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 4,
-		"desc": "Built next to water. Fills the pipes joined to it: buildings next to a pipe with water work 50 % faster, and an Item Forger by water can forge the finest items."},
+		"desc": "Two tiles: the house on the shore, the wheel in the water. Pipes join at the house. Buildings by a pipe with water work 50 % faster; an Item Forger by water can forge the finest items."},
 	{"id": "academy", "name": "War Academy", "kind": SimGrid.Cell.ACADEMY, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
 		"desc": "A war school over two tiles. Research upgrades for every tower: damage, attack speed and range."},
 	{"id": "pipe", "name": "Pipe", "kind": SimGrid.Cell.PIPE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 4,
@@ -43,13 +43,13 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "splash", "name": "Splash Tower", "kind": SimGrid.Cell.TOWER, "tower": "splash", "key": KEY_NONE, "category": "Defense",
 		"desc": "Hurls boulders that hit everything around the impact. Ammo: boulders (stone) or magic boulders."},
 	{"id": "sniper", "name": "Sniper Tower", "kind": SimGrid.Cell.TOWER, "tower": "sniper", "key": KEY_NONE, "category": "Defense", "tier": 3,
-		"desc": "Shoots very far and always aims at the toughest monster in range: slow, heavy shots. Ammo: arrows or magic arrows."},
+		"desc": "Shoots very far at the toughest monster in range. Ammo: magic arrows."},
 	{"id": "slow", "name": "Slow Tower", "kind": SimGrid.Cell.TOWER, "tower": "slow", "key": KEY_NONE, "category": "Defense", "tier": 2,
 		"desc": "Pulses magic that slows every monster nearby. No damage. Ammo: minerals, straight from a belt."},
 	{"id": "aura", "name": "Aura Tower", "kind": SimGrid.Cell.TOWER, "tower": "aura", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "Boosts nearby towers: damage, attack speed or range."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
-		"desc": "Chain lightning through five monsters at once. Ammo: aether."},
+		"desc": "Chain lightning through five monsters at once. Ammo: aether bolts."},
 ]
 
 ## Build menu sections, in order.
@@ -73,6 +73,7 @@ const ITEM_NAMES := {
 	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
 	SimBuilding.Item.AETHER: "Aether", SimBuilding.Item.AETHER_ARROW: "Aether Arrows", SimBuilding.Item.AETHER_BOULDER: "Aether Boulders",
 	SimBuilding.Item.IRON: "Iron", SimBuilding.Item.IRON_BAR: "Iron Bars", SimBuilding.Item.STEEL: "Steel",
+	SimBuilding.Item.AETHER_BOLT: "Aether Bolts", SimBuilding.Item.AETHER_GLASS: "Aether Glass",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
@@ -81,6 +82,7 @@ const ITEM_ICON := {
 	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
 	SimBuilding.Item.AETHER: "item_aether", SimBuilding.Item.AETHER_ARROW: "item_aether_arrow", SimBuilding.Item.AETHER_BOULDER: "item_aether_boulder",
 	SimBuilding.Item.IRON: "item_iron", SimBuilding.Item.IRON_BAR: "item_iron_bar", SimBuilding.Item.STEEL: "item_steel",
+	SimBuilding.Item.AETHER_BOLT: "item_aether_bolt", SimBuilding.Item.AETHER_GLASS: "item_aether_glass",
 }
 
 

@@ -976,7 +976,7 @@ func _test_town_hall_tiers() -> void:
 	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(8, 7), "tower": "sniper"})
 	w.step()
 	var sn := w.buildings.get(Vector2i(8, 7)) as SimTower
-	_check(sn != null and sn.type == "sniper" and sn.ammo_item == SimBuilding.Item.ARROW, "tier 3 unlocks the Sniper Tower, which fires arrows")
+	_check(sn != null and sn.type == "sniper" and sn.ammo_item == SimBuilding.Item.FIRE_ARROW, "tier 3 unlocks the Sniper Tower, which fires magic arrows")
 	var again := SimSave.from_dict(SimSave.to_dict(w))
 	_check(again.tier == 3 and again.has_town_hall() and again.checksum() == w.checksum(), "tier and hall survive save and load")
 
@@ -1347,7 +1347,7 @@ func _test_two_upgrades_each() -> void:
 	sw.step()
 	var sm: SimSmelter = sw.buildings[Vector2i(5, 3)]
 	sm.set_recipe("iron_bars")
-	sm.inputs = {SimBuilding.Item.IRON: 2, SimBuilding.Item.WOOD: 1}
+	sm.inputs = {SimBuilding.Item.IRON: 15}
 	for i in 10 * 30 + 2:
 		sm.tick(sw)
 	_check(sm.output == 1 or sw.buildings.get(sm.front()) != null, "the Smelter makes an iron bar in about 10 s")
@@ -1561,7 +1561,7 @@ func _test_water_speeds_up_buildings() -> void:
 	w.grid.set_cell(Vector2i(2, 2), SimGrid.Cell.WATER)
 	var C := SimGrid.Cell
 	_check(not w.can_build(Vector2i(6, 6), C.PUMP), "a pump must stand next to water")
-	_build(w, C.PUMP, Vector2i(3, 2))
+	_build(w, C.PUMP, Vector2i(3, 2), 1)  # the house at (3, 2), the wheel in the water at (2, 2)
 	_build(w, C.PIPE, Vector2i(4, 2))
 	_build(w, C.PIPE, Vector2i(5, 2))
 	_build(w, C.FACTORY, Vector2i(6, 2))
@@ -1580,8 +1580,8 @@ func _test_water_speeds_up_buildings() -> void:
 
 func _test_sniper_takes_magic_arrows() -> void:
 	var t := SimTower.new(1, Vector2i(1, 1), 0, "sniper")
-	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(0, 1)) and t.accept(SimBuilding.Item.AETHER_ARROW, Vector2i(0, 1)),
-		"the Sniper Tower takes magic and aether arrows")
+	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(0, 1)) and not t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1)),
+		"the Sniper Tower takes magic arrows, not plain ones")
 	for i in 10:
 		t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1))
 	_check(t.ammo == 1 and SimTower.AMMO_MAX == 1, "towers store no ammo (one round at a time)")

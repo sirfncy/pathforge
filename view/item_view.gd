@@ -42,6 +42,9 @@ func setup(world: SimWorld) -> void:
 	_add(SimBuilding.Item.IRON, ore)
 	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
 	_add(SimBuilding.Item.STEEL, steel_mesh())
+	_add(SimBuilding.Item.AETHER_BOLT, aether_bolt_mesh())
+	var glass := Models.crystal_cluster_mesh(Color(0.85, 0.55, 1.0), 0.16, 2.2)
+	_add(SimBuilding.Item.AETHER_GLASS, glass)
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
@@ -53,6 +56,12 @@ const STEEL := Color(0.28, 0.36, 0.5)         ## blue-black steel bars
 
 
 ## An ingot: a bar, wider at the bottom, lying flat.
+## An aether bolt: a slim, glowing pink-violet shard with a bright core, lying along the
+## belt – the ammo of the Storm Towers (and the crystal on top of them).
+static func aether_bolt_mesh() -> ArrayMesh:
+	return Models.crystal_cluster_mesh(AETHER, 0.12, 3.0)
+
+
 ## Steel: a long, flat, blue-black bar with a bright polished top – unlike the stubby iron ingot.
 static func steel_mesh() -> BoxMesh:
 	var m := BoxMesh.new()

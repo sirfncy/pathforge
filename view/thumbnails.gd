@@ -104,6 +104,12 @@ func generate(grid_view: GridView) -> void:
 		bar.rotation.y = 0.0 if k < 2 else PI / 2.0
 		beams.add_child(bar)
 	jobs.append(["item_steel", beams])
+	for pair in [["item_aether_bolt", Models.crystal_cluster_mesh(ItemView.AETHER, 0.3, 3.0)], ["item_aether_glass", Models.crystal_cluster_mesh(Color(0.85, 0.55, 1.0), 0.3, 2.2)]]:
+		var holder := Node3D.new()
+		var mi := MeshInstance3D.new()
+		mi.mesh = pair[1]
+		holder.add_child(mi)
+		jobs.append([pair[0], holder])
 	jobs.append(["wave", (load("res://assets/monsters/Orc.gltf") as PackedScene).instantiate()])  # a wave to beat
 	for it in SimItems.ORDER:  # tower items
 		jobs.append(["titem_" + it, TowerItemView.make_charm(it)])

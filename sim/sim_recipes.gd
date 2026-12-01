@@ -5,8 +5,8 @@ extends RefCounted
 ## needs (default 1). Item Forger recipes make a tower item (item) instead of out.
 
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
-const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_arrows", "aether_boulders"]  ## advanced ammo factory
-const SMELTER_ORDER: Array[String] = ["iron_bars", "steel"]  ## smelter
+const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_bolts"]  ## advanced ammo factory
+const SMELTER_ORDER: Array[String] = ["iron_bars", "steel", "aether_glass"]  ## smelter
 const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm"]  ## item factory
 
 const _W := SimBuilding.Item.WOOD
@@ -16,6 +16,7 @@ const _A := SimBuilding.Item.AETHER
 const _I := SimBuilding.Item.IRON
 const _B := SimBuilding.Item.IRON_BAR
 const _ST := SimBuilding.Item.STEEL
+const _G := SimBuilding.Item.AETHER_GLASS
 
 const RECIPES := {
 	"arrows": {
@@ -52,27 +53,38 @@ const RECIPES := {
 	# Smelter (tier 3): slow on purpose – bars and steel are precious.
 	"iron_bars": {
 		"name": "Iron Bars",
-		"inputs": {_I: 2, _W: 1},
+		"inputs": {_I: 15},
 		"out": SimBuilding.Item.IRON_BAR, "out_count": 1, "ticks": 10 * 30,
 	},
 	"steel": {
 		"name": "Steel",
-		"inputs": {_I: 3, _S: 2},
+		"inputs": {_I: 15, _S: 10},
 		"out": SimBuilding.Item.STEEL, "out_count": 1, "ticks": 16 * 30,
+	},
+	"aether_glass": {
+		"name": "Aether Glass", "tier": 4,
+		"inputs": {_A: 10},
+		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 1, "ticks": 14 * 30,
+	},
+	# Ammo Factory Plus (tier 4): aether bolts, the only ammo of the Storm Tower and its upgrades.
+	"aether_bolts": {
+		"name": "Aether Bolts", "tier": 4,
+		"inputs": {_A: 1},
+		"out": SimBuilding.Item.AETHER_BOLT, "out_count": 2, "ticks": 60,
 	},
 	# Item Forger (tier 2): tower items. Slow and costly – a strong item is a big project.
 	"wisdom": {"name": "Stone of Wisdom", "item": "wisdom", "inputs": {_M: 80, _W: 80}, "ticks": 120 * 30},
 	"haste": {"name": "Windrunner Charm", "item": "haste", "inputs": {_W: 120, _M: 50}, "ticks": 120 * 30},
 	"power": {"name": "Titan's Heart", "item": "power", "inputs": {_S: 120, _M: 60}, "ticks": 120 * 30},
-	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_B: 20, _M: 50}, "ticks": 120 * 30},
+	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_B: 4, _M: 50}, "ticks": 120 * 30},
 	"multishot": {"name": "Hydra Fang", "item": "multishot", "tier": 3, "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
-	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 20, _M: 100}, "ticks": 150 * 30},
+	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 4, _M: 100}, "ticks": 150 * 30},
 	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "water": true, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
-	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_A: 60, _M: 100}, "ticks": 180 * 30},
+	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_G: 4, _M: 100}, "ticks": 180 * 30},
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.
-const SPECIAL_DAMAGE_PCT := 250
+const SPECIAL_DAMAGE_PCT := 300
 const AETHER_DAMAGE_PCT := 450
 const SPECIAL_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.FIRE_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.HEAVY_BOULDER}
 const AETHER_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.AETHER_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.AETHER_BOULDER}

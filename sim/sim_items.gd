@@ -7,15 +7,15 @@ extends RefCounted
 const WISDOM_LEVELS := 3      ## Stone of Wisdom: extra tower levels
 const HASTE_PCT := 75         ## Windrunner Charm: attack speed
 const POWER_PCT := 100        ## Titan's Heart: damage
-const RANGE_PCT := 60         ## Eagle Eye: range
+const RANGE_PCT := 90         ## Eagle Eye: range (made with iron bars: extra strong)
 const MULTI_TARGETS := 3      ## Hydra Fang: monsters hit by each attack
 const CRIT_CHANCE := 30       ## Assassin's Mark: % of shots that crit ...
 const CRIT_MULT := 4          ## ... for this many times the damage
-const BOUNCES := 3            ## Ricochet Stone: hops after the first hit ...
+const BOUNCES := 5            ## Ricochet Stone (made with steel): hops after the first hit ...
 const BOUNCE_PCT := 75        ## ... each with this share of the damage ...
 const BOUNCE_RANGE := 3000    ## ... to a monster this close (units)
 const STORM_EVERY := 3        ## Storm Shiv: every 3rd attack ...
-const STORM_TARGETS := 6      ## ... chain lightning through this many monsters
+const STORM_TARGETS := 9      ## ... chain lightning through this many monsters (aether glass)
 const CHAIN_RANGE := 2500     ## how far lightning jumps from one monster to the next
 
 const ITEMS := {

@@ -357,7 +357,7 @@ func _build_demo() -> void:
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(27, 7), "recipe": "iron_bars"})
 	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
 		world.grid.set_cell(wc, C.WATER)
-	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4)})
+	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4), "dir": 3})  # its wheel in the pond
 	for pc in [Vector2i(28, 4), Vector2i(27, 4), Vector2i(27, 5)]:
 		world.queue_command({"type": "build", "kind": C.PIPE, "cell": pc})
 	world.instant_build = true  # the demo starts finished; what the player builds takes time
@@ -936,7 +936,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "An item lies here – pick it up first."
 	elif e.get("tier", 1) > world.tier:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, e.tier]
-	elif e.kind == SimGrid.Cell.PUMP and not SimPump.footprint_at(c, dir).any(func(f): return world._next_to_water(f)):
+	elif e.kind == SimGrid.Cell.PUMP and world.grid.get_cell(SimPump.footprint_at(c, dir)[1]) != SimGrid.Cell.WATER:
 		reason = "A Water Pump must stand next to water."
 	elif e.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP] and world.tier < 2:
 		reason = "%s requires Tier 2 – upgrade your Town Hall." % e.name
@@ -1431,7 +1431,7 @@ func _handle_key(event: InputEventKey) -> void:
 			if _selected != null:
 				_demolish(_selected)
 				_select(null)
-		KEY_SPACE, KEY_P:
+		KEY_P:
 			_toggle_pause()
 		KEY_M:
 			_audio.toggle_mute()
