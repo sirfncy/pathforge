@@ -1397,6 +1397,12 @@ func _test_two_upgrades_each() -> void:
 	cw.queue_command({"type": "cheat", "code": "unlocktier3"})
 	cw.step()
 	_check(cw.stock(SimBuilding.Item.STONE) >= 1000000 and cw.tier == 3, "greedisgood gives resources, unlocktier3 unlocks tier 3")
+	var gw := SimWorld.new(38, 56, SimWaves.default_waves(), 7)
+	gw.queue_command({"type": "cheat", "code": "givemeeverything"})
+	gw.step()
+	gw.step()
+	_check(gw.tier == SimTownHall.MAX_TIER and gw.waves_cleared == 15 and gw.stock(SimBuilding.Item.STEEL) >= 1000000,
+		"givemeeverything: top tier, all resources, 15 waves beaten (cleared %d)" % gw.waves_cleared)
 	var kw := _w()
 	for i in 100:
 		kw.step()

@@ -750,6 +750,27 @@ func _apply(cmd: Dictionary) -> void:
 						wave_starts[i] = tick - w.interval * w.count - 1
 					for m in monsters:
 						m.hp = 0
+				"givemeeverything":  # top tier, every resource, and the first 15 waves beaten
+					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
+							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:
+						reserve[item] = 1000000
+					if tier < SimTownHall.MAX_TIER:
+						tier = SimTownHall.MAX_TIER
+						var gh := town_hall()
+						if gh != null:
+							gh.wants = next_tier_cost()
+						events.append({"type": "tier_up", "tier": tier, "pos": cell_center(gh.cell if gh != null else exit_cell)})
+					var upto := mini(15, waves.size())
+					for m in monsters:
+						if m.wave < upto:
+							m.hp = 0
+					if waves_begin_tick < 0:
+						waves_begin_tick = tick
+					while wave_starts.size() < upto:
+						var w: Dictionary = waves[wave_starts.size()]
+						wave_starts.append(tick - w.interval * w.count - 1)
+						spawned += w.count
+						killed += w.count
 				"greedisgood":
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
 							SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL, SimBuilding.Item.AETHER]:

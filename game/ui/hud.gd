@@ -211,7 +211,8 @@ func _draw_edge_marks() -> void:
 
 
 var _chat: LineEdit
-const CHEATS := ["greedisgood", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
+var _cheat_box: Label
+const CHEATS := ["givemeeverything", "greedisgood", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
 
 
 func open_chat() -> void:
@@ -2306,6 +2307,20 @@ func _build_overlays() -> void:
 			_chat.accept_event())
 	add_child(_chat)
 
+	# Dev: the cheat codes, in a small box in the bottom-left corner.
+	_cheat_box = Label.new()
+	_cheat_box.text = "CHEATS  (Enter)\ngivemeeverything\ngreedisgood\nkillall\nunlocktier2 … unlocktier5"
+	_cheat_box.add_theme_font_size_override("font_size", 11)
+	_cheat_box.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.75))
+	_cheat_box.add_theme_constant_override("outline_size", 3)
+	_cheat_box.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_cheat_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_cheat_box.offset_left = 10
+	_cheat_box.offset_top = -84
+	_cheat_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_cheat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cheat_box)
+
 	_wave_banner = Label.new()
 	_wave_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_wave_banner.offset_top = -180
@@ -2601,6 +2616,7 @@ func _update_new_badges() -> void:
 
 
 func refresh(state: Dictionary, delta: float) -> void:
+	_cheat_box.visible = not _info_panel.visible  # out of the way of the building panel
 	if _tip.visible:
 		if not is_instance_valid(_tip_owner) or not _tip_owner.is_visible_in_tree():
 			_hide_tip()
