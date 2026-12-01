@@ -1199,7 +1199,8 @@ func _spawn_waves() -> void:
 			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp * (100 + 20 * difficulty) / 100)
 			m.wave = i
 			# Every third wave after the first Town Hall upgrade, the monster in the middle of it carries a tower item.
-			if tier >= 2 and (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2:
+			# A boss always carries one, whatever the tier.
+			if w.get("boss", false) or (tier >= 2 and (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2):
 				m.drop = SimItems.drop_for_wave(i)
 			monsters.append(m)
 			spawned += 1
