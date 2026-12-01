@@ -49,7 +49,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "aura", "name": "Aura Tower", "kind": SimGrid.Cell.TOWER, "tower": "aura", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "Boosts nearby towers."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
-		"desc": "Chain lightning through five monsters."},
+		"desc": "A tornado that hits all in its path."},
 ]
 
 ## Build menu sections, in order.

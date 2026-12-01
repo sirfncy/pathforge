@@ -790,6 +790,21 @@ func _select(c: Variant) -> void:
 
 
 func _rotate(step: int) -> void:
+	if _mode != "build":
+		# Not building: R turns the belt under the mouse (or the selected one) a quarter turn.
+		var c: Variant = _hover_cell if _hover_cell != null and world.building_at(_hover_cell) is SimBelt else _selected
+		if c != null and world.grid.in_bounds(c):
+			var br: SimBelt = world.bridges.get(c)
+			var bl := br if br != null else world.building_at(c) as SimBelt
+			if bl != null:
+				var nd := posmod(bl.dir + step, 4)
+				for k in 3:  # skip a way that would point straight into another belt
+					if br != null or not world.belt_faces_belt(c, nd):
+						break
+					nd = posmod(nd + step, 4)
+				world.queue_command({"type": "rotate", "cell": c, "dir": nd, "bridge": br != null})
+				_audio.play("click")
+		return
 	_build_dir = posmod(_build_dir + step, 4)
 	_splitter_turn = posmod(_splitter_turn + step, 4)
 	_grid_view.set_build_dir(_build_dir)
@@ -1291,12 +1306,8 @@ func _gap_belt_dir(c: Vector2i) -> int:
 ## - next to the first belt of a line (nothing feeds it): point into it.
 ## -1 when no such line end is next to c.
 func _join_line_dir(c: Vector2i) -> int:
-	for d in 4:
-		var b: SimBuilding = world.building_at(c + SimBuilding.DIRS[d])
-		if b is SimBelt and b.front() != c and world.building_at(b.front()) == null:
-			var away := (d + 2) % 4
-			if not world.belt_faces_belt(c, away):
-				return away
+	# (A belt beside the end of another line no longer turns away from it: next to a
+	# parallel line that laid it sideways.)
 	for d in 4:
 		var b: SimBuilding = world.building_at(c + SimBuilding.DIRS[d])
 		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):

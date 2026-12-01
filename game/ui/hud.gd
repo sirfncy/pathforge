@@ -433,6 +433,7 @@ func _update_quest_panel() -> void:
 		var ql := _small(st[0], UiTheme.TEXT_DIM if st[1] else UiTheme.TEXT)
 		ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a narrow box: long steps wrap
 		ql.custom_minimum_size.x = 200
+		ql.add_theme_constant_override("line_spacing", -4)  # wrapped lines sit close together
 		row.add_child(ql)
 		_quest_box.add_child(row)
 
@@ -851,24 +852,46 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_academy()
 	elif b is SimPipe or b is SimPump:
 		var wet: bool = _world.water.has(cell)
-		# A cut-away pipe: water streams through it when it is joined to a pump, else it is empty.
-		var pipe_view := PanelContainer.new()
-		var pv := StyleBoxFlat.new()
-		pv.bg_color = Color(0.08, 0.07, 0.07)
-		pv.border_color = Color(0.72, 0.45, 0.25)
-		pv.set_border_width_all(4)
-		pv.set_corner_radius_all(16)
-		pipe_view.add_theme_stylebox_override("panel", pv)
-		pipe_view.custom_minimum_size = Vector2(340, 34)
-		pipe_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		if wet:
-			var flow_rect := ColorRect.new()
-			flow_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var fm := ShaderMaterial.new()
-			fm.shader = _water_shader()
-			flow_rect.material = fm
-			pipe_view.add_child(flow_rect)
-		_info_box.add_child(pipe_view)
+		if b is SimPump:  # the pump's water is counted at its outlet, where the pipes join
+			wet = b.construction <= 0 and _world.water.has((b as SimPump).outlet())
+		# A glass section of pipe between two copper flanges: water streams through it,
+		# rippling and bubbling, when it is joined to a pump; otherwise it is an empty tube.
+		var pipe_row := HBoxContainer.new()
+		pipe_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		pipe_row.add_theme_constant_override("separation", 0)
+		var copper := StyleBoxFlat.new()
+		copper.bg_color = Color(0.72, 0.45, 0.25)
+		copper.set_corner_radius_all(4)
+		copper.border_color = Color(0.45, 0.26, 0.13)
+		copper.set_border_width_all(2)
+		for side in 2:
+			var flange := Panel.new()
+			flange.custom_minimum_size = Vector2(16, 46)
+			flange.add_theme_stylebox_override("panel", copper)
+			if side == 1:
+				var tube := Panel.new()
+				tube.custom_minimum_size = Vector2(320, 32)
+				tube.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var glass := StyleBoxFlat.new()
+				glass.bg_color = Color(0.1, 0.12, 0.14)
+				glass.border_color = Color(0.45, 0.26, 0.13)
+				glass.border_width_top = 2
+				glass.border_width_bottom = 2
+				tube.add_theme_stylebox_override("panel", glass)
+				tube.clip_contents = true
+				var inner := ColorRect.new()
+				inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				inner.offset_top = 2
+				inner.offset_bottom = -2
+				inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var fm := ShaderMaterial.new()
+				fm.shader = _water_shader()
+				fm.set_shader_parameter("wet", wet)
+				inner.material = fm
+				tube.add_child(inner)
+				pipe_row.add_child(tube)
+			pipe_row.add_child(flange)
+		_info_box.add_child(pipe_row)
 		var pl := _small("Water flowing" if wet else "Empty", UiTheme.GOOD if wet else UiTheme.TEXT_DIM)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_info_box.add_child(pl)
@@ -951,20 +974,24 @@ func _fill_info_building(cell: Vector2i) -> void:
 		var fill_sb := StyleBoxFlat.new()
 		fill_sb.set_corner_radius_all(3)
 		gauge.add_theme_stylebox_override("fill", fill_sb)
-		var st := {"passed": -1, "t": 0.0, "rate": 0.0}
+		# Measured in game ticks (right at any game speed, and while paused) over a sliding
+		# window of about ten seconds, so the reading settles on a steady value.
+		var samples: Array = []  # [tick, items passed so far]
+		var st := {"rate": 0.0}
 		_info_refresh = func(_h: String) -> void:
 			var belt := _world.buildings.get(cell) as SimBelt
 			if belt == null:
 				return
-			var dt := get_process_delta_time()
-			if st.passed < 0:
-				st.passed = belt.passed
-			st.t += dt
-			if st.t >= 1.0:  # sample once a second
-				var per_min: float = (belt.passed - st.passed) * 60.0 / st.t
-				st.rate = lerpf(st.rate, per_min, 0.3)
-				st.passed = belt.passed
-				st.t = 0.0
+			if samples.is_empty() or samples[-1][0] != _world.tick:
+				samples.append([_world.tick, belt.passed])
+			while samples.size() > 2 and _world.tick - samples[1][0] >= 10 * SimWorld.TICK_RATE:
+				samples.pop_front()
+			var span: int = _world.tick - samples[0][0]
+			if span >= SimWorld.TICK_RATE:  # at least a second of data
+				var per_min: float = (belt.passed - samples[0][1]) * 60.0 * SimWorld.TICK_RATE / span
+				if per_min >= cap * 0.95:
+					per_min = cap  # a full belt: exactly its capacity
+				st.rate = per_min
 			var share: float = st.rate / maxf(cap, 1.0)
 			gauge.value = st.rate
 			gl.text = "%.0f / %.0f per min" % [st.rate, cap]
@@ -981,13 +1008,32 @@ func _water_shader() -> Shader:
 	if _water == null:
 		_water = Shader.new()
 		_water.code = """shader_type canvas_item;
+uniform bool wet = true;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
-	float x = FRAGCOORD.x * 0.05 - TIME * 3.0;
-	float wave = sin(x + UV.y * 3.0) * 0.5 + 0.5;
-	float glint = smoothstep(0.92, 1.0, sin(x * 1.7 + 1.3) * sin(UV.y * 6.0 + TIME));
-	vec3 deep = vec3(0.1, 0.35, 0.7);
-	vec3 light = vec3(0.35, 0.7, 1.0);
-	COLOR = vec4(mix(deep, light, wave * 0.6 + (1.0 - abs(UV.y - 0.5) * 2.0) * 0.3) + glint * 0.6, 1.0);
+	// Round-tube shading: darker at the top and bottom edges, a soft highlight band.
+	float y = UV.y;
+	float round_shade = 1.0 - pow(abs(y - 0.5) * 2.0, 2.0) * 0.55;
+	float sheen = exp(-pow((y - 0.28) * 9.0, 2.0));
+	if (!wet) {
+		vec3 empty = vec3(0.13, 0.15, 0.17) * round_shade + sheen * 0.18;
+		COLOR = vec4(empty, 1.0);
+	} else {
+		float x = FRAGCOORD.x;
+		float flow = x * 0.045 - TIME * 2.4;
+		float waves = sin(flow + sin(x * 0.013 + TIME) * 1.5) * 0.5 + 0.5;
+		float fine = sin(x * 0.12 - TIME * 5.0 + y * 4.0) * 0.5 + 0.5;
+		vec3 deep = vec3(0.05, 0.28, 0.62);
+		vec3 bright = vec3(0.3, 0.72, 1.0);
+		vec3 col = mix(deep, bright, waves * 0.55 + fine * 0.15) * round_shade;
+		// Little bubbles drifting along with the stream.
+		vec2 cell = vec2(floor((x + TIME * 70.0) / 22.0), floor(y * 3.0));
+		float rnd = hash(cell);
+		vec2 local = vec2(fract((x + TIME * 70.0) / 22.0), fract(y * 3.0));
+		float bubble = rnd > 0.72 ? smoothstep(0.22, 0.12, distance(local, vec2(0.5, 0.5 + (rnd - 0.86) * 2.0))) : 0.0;
+		col += bubble * 0.35 + sheen * 0.35;
+		COLOR = vec4(col, 1.0);
+	}
 }
 """
 	return _water

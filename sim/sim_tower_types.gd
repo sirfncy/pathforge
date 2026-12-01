@@ -48,10 +48,10 @@ const TYPES := {
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
-		"desc": "Chain lightning through five monsters at once.",
+		"desc": "A tornado that tears through every monster on its way.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
-		"range": 5000, "damage": 260, "cooldown": 45, "projectile_speed": 0, "splash": 0,
+		"range": 5500, "damage": 340, "cooldown": 42, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 6, "chain": 5,
 	},
 	# Built directly at tier 5: no attack. Boosts every tower in its range in one stat the
@@ -137,7 +137,7 @@ const TYPES := {
 	"tempest": {
 		"name": "Laser", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "A pink beam that burns one monster at a time.",
-		"cost": {SimBuilding.Item.AETHER: 50},
+		"cost": {SimBuilding.Item.AETHER_GLASS: 40},  # aether powder
 		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		# One target only, but about as strong as the Thunder Spire striking three.
 		"range": 5500, "damage": 1500, "cooldown": 38, "projectile_speed": 0, "splash": 0,

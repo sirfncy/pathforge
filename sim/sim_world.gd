@@ -1469,7 +1469,7 @@ func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first
 	return found
 
 
-const TORNADO_WIDTH := 600  ## how close to its track a monster must be to be caught (units)
+const TORNADO_WIDTH := 750  ## how close to its track a monster must be to be caught (units)
 
 
 ## The Storm Tower's tornado: it runs in a straight line over the ground from the tower to
