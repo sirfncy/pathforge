@@ -3,3 +3,12 @@ extends SimBuilding
 ## Water pump (Town Hall tier 4): built on the shore, next to water. It fills the pipes
 ## connected to it; every building next to a filled pipe (or the pump) works 50 % faster.
 ## See SimWorld._recompute_water.
+
+
+## Two tiles: its cell and the tile to its right (seen along dir).
+static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
+	return [c, c + DIRS[(d + 1) % 4]]
+
+
+func footprint() -> Array[Vector2i]:
+	return footprint_at(cell, dir)

@@ -211,7 +211,7 @@ func _draw_edge_marks() -> void:
 
 var _chat: LineEdit
 var _cheat_box: Label
-const CHEATS := ["givemeeverything", "greedisgood", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
+const CHEATS := ["givemeeverything", "greedisgood", "noammo", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
 
 
 func open_chat() -> void:
@@ -2357,7 +2357,7 @@ func _build_overlays() -> void:
 
 	# Dev: the cheat codes, in a small box in the bottom-left corner.
 	_cheat_box = Label.new()
-	_cheat_box.text = "CHEATS  (Enter)\ngivemeeverything\ngreedisgood\nkillall\nunlocktier2 … unlocktier5"
+	_cheat_box.text = "CHEATS  (Enter)\ngivemeeverything\ngreedisgood\nnoammo\nkillall\nunlocktier2 … unlocktier5"
 	_cheat_box.add_theme_font_size_override("font_size", 11)
 	_cheat_box.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.75))
 	_cheat_box.add_theme_constant_override("outline_size", 3)

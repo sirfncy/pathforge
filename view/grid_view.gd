@@ -746,10 +746,13 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 	var id := ""
 	if _building and c != null:
 		id = BuildCatalog.by_id(_build_tower).get("id", "") if _build_kind == SimGrid.Cell.TOWER else ""
+		if _build_kind == SimGrid.Cell.BELT:  # the ghost is the belt tier being built
+			id = {"t2": "belt2", "t3": "belt3"}.get(_build_tower, "belt")
 		if id == "":
 			for e in BuildCatalog.ENTRIES:
 				if e.kind == _build_kind and e.kind != SimGrid.Cell.TOWER:
 					id = e.id
+					break
 	var key := "%s:%d" % [id, _build_dir]
 	if key != _ghost_key:
 		_ghost_key = key
@@ -831,6 +834,7 @@ func set_hover(c: Variant) -> void:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
 			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.FACTORY, SimGrid.Cell.SMELTER:
 				cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.PUMP: cells = SimPump.footprint_at(c, _build_dir)
 		if cells.size() > 1:
 			var lo: Vector2i = cells[0]
 			var hi: Vector2i = cells[0]
@@ -1391,6 +1395,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				return Node3D.new()  # second tile: drawn by the first
 			return _make_item_works()
 		SimGrid.Cell.PUMP:
+			if b == null and not preview:
+				return Node3D.new()  # the second tile: drawn by the first
 			return _make_pump()
 		SimGrid.Cell.PIPE:
 			var pipe := _make_pipe(0b0101 if preview else _pipe_mask(c), not preview and _world.water.has(c))
@@ -1874,7 +1880,7 @@ func _flowers(parent: Node3D, pos: Vector3) -> void:
 var _constructing := {}  # rising model -> SimBuilding
 var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
-const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(1.0, 0.45, 0.9)]  ## wood, stone, aether pink
+const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.72, 0.46, 0.66)]  ## wood, stone, muted aether pink
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
 var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
 var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
@@ -2481,7 +2487,11 @@ func _make_armory(recipe: String) -> Node3D:
 		f.rotation.y = PI / 2.0
 		root.add_child(f)
 	Models.naturalize(hall, Models.STONE)
-	Models.naturalize(roof, Models.WOOD if works else Color(0.66, 0.17, 0.13), 0.0 if works else 0.55, 0.35)  # Plus: a red roof
+	Models.naturalize(roof, Models.WOOD if works else PLUS_RED, 0.0 if works else 0.25, 0.25)
+	if not works:  # both halls of the Plus under the same matte red
+		for r in root.find_children("*", "Node3D", true, false):
+			if (r as Node3D).scene_file_path.contains("roof"):
+				Models.naturalize(r, PLUS_RED, 0.25, 0.25)
 	return root
 
 
@@ -2704,6 +2714,9 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 	arm.add_child(head)
 	_spin(arm, Vector3(0, 0, 0.45), 1.6, false, "swing")
 	return root
+
+
+const PLUS_RED := Color(0.52, 0.22, 0.18)  ## Ammo Factory Plus roofs: a matte brick red
 
 
 ## Smelter (2×2): one big stone foundry. A long hall with a buttressed stone front and a
@@ -3092,7 +3105,8 @@ func _make_pipe(mask: int, wet: bool) -> Node3D:
 func _make_pump() -> Node3D:
 	var outer := Node3D.new()
 	var root := Node3D.new()
-	root.scale = Vector3.ONE * 1.45  # a big mill race: it may reach over the tile's edge
+	root.scale = Vector3.ONE * 1.6  # a big mill race over its two tiles (the second is local +Z)
+	root.position.z = 0.5
 	outer.add_child(root)
 	var wood := _mat(Color(0.5, 0.33, 0.18), 0.0)
 	var dark := _mat(Color(0.32, 0.21, 0.12), 0.0)

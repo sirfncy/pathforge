@@ -617,6 +617,13 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 2 and under is SimBelt and not bridges.has(c)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
+	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4, two tiles, one of them by the water
+		if tier < 4 or not _can_build_area(SimPump.footprint_at(c, dir)):
+			return false
+		for f in SimPump.footprint_at(c, dir):
+			if _next_to_water(f):
+				return true
+		return false
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 2, 2×2 tiles
 		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
@@ -782,6 +789,8 @@ func _apply(cmd: Dictionary) -> void:
 						wave_starts.append(tick - w.interval * w.count - 1)
 						spawned += w.count
 						killed += w.count
+				"noammo":  # towers fire without ammo
+					infinite_ammo = true
 				"greedisgood":
 					for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON,
 							SimBuilding.Item.AETHER]:
@@ -1039,8 +1048,9 @@ func _recompute_water() -> void:
 	var todo: Array[Vector2i] = []
 	for b in buildings.values():
 		if b is SimPump and b.construction <= 0:
-			water[b.cell] = true
-			todo.append(b.cell)
+			for f in b.footprint():
+				water[f] = true
+				todo.append(f)
 	while not todo.is_empty():
 		var c: Vector2i = todo.pop_back()
 		for d in SimBuilding.DIRS:

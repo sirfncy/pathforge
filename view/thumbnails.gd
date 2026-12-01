@@ -87,7 +87,7 @@ func generate(grid_view: GridView) -> void:
 	jobs.append(["item_aether_arrow", _item("td/weapon-ammo-arrow", ItemView.AETHER)])
 	jobs.append(["item_aether_boulder", _item("td/weapon-ammo-boulder", ItemView.AETHER)])
 	var iron_ore := grid_view.stone_preview()
-	Models.tint(iron_ore, ItemView.IRON_ORE)
+	Models.tint(iron_ore, Color(0.8, 0.5, 0.36))  # a light rust, so it reads on the dark UI
 	jobs.append(["item_iron", iron_ore])
 	var ingots := Node3D.new()  # iron bars: a little pyramid of stubby ingots
 	for k in 3:
@@ -142,7 +142,7 @@ func _item(model: String, tint: Color) -> Node3D:
 ## Icons that read too small (or off centre) get zoomed in a little.
 const ICON_ZOOM := {"wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9, "splitter": 0.72, "storehouse": 0.78, "miner": 0.78}
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"fence": 1.0, "pipe": 2.0, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
+const ICON_LIGHT := {"item_iron": 1.6, "fence": 1.0, "pipe": 2.0, "wave": 2.4, "belt": 2.6, "splitter": 2.2, "item_stone": 1.8, "item_mineral": 2.6}
 var _sun: DirectionalLight3D
 
 

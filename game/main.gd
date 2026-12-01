@@ -935,7 +935,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "An item lies here – pick it up first."
 	elif e.get("tier", 1) > world.tier:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, e.tier]
-	elif e.kind == SimGrid.Cell.PUMP and not world._next_to_water(c):
+	elif e.kind == SimGrid.Cell.PUMP and not SimPump.footprint_at(c, dir).any(func(f): return world._next_to_water(f)):
 		reason = "A Water Pump must stand next to water."
 	elif e.kind in [SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP] and world.tier < 2:
 		reason = "%s requires Tier 2 – upgrade your Town Hall." % e.name
