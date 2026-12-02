@@ -667,12 +667,12 @@ func _title(text: String) -> Label:
 
 
 ## A small on/off switch drawn in code: a light grey track (so it reads on the dark bar),
-## green when on, with a white knob.
+## the game's red when on, with a white knob.
 func _switch_icon(on: bool) -> ImageTexture:
-	var w := 34
-	var h := 18
+	var w := 28
+	var h := 15
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var track := Color(0.3, 0.7, 0.35) if on else Color(0.42, 0.42, 0.45)
+	var track := UiTheme.GOLD if on else Color(0.42, 0.42, 0.45)
 	var r := h / 2.0
 	var knob_x := (w - r) if on else r
 	for y in h:
@@ -680,7 +680,7 @@ func _switch_icon(on: bool) -> ImageTexture:
 			var p := Vector2(x + 0.5, y + 0.5)
 			var cx := clampf(p.x, r, w - r)
 			var d_track := p.distance_to(Vector2(cx, r)) - r          # rounded track
-			var d_knob := p.distance_to(Vector2(knob_x, r)) - (r - 2.5)  # knob, inset
+			var d_knob := p.distance_to(Vector2(knob_x, r)) - (r - 2.0)  # knob, inset
 			var c := track
 			c.a = clampf(0.5 - d_track, 0.0, 1.0)
 			var k := clampf(0.5 - d_knob, 0.0, 1.0)
