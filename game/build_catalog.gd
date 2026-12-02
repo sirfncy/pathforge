@@ -38,7 +38,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Stores resources from belts."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Makes the monsters' path longer."},
-	{"id": "eater", "name": "Resource Eater", "kind": SimGrid.Cell.EATER, "tower": "", "key": KEY_NONE, "category": "Special",
+	{"id": "eater", "name": "Resource Eater", "kind": SimGrid.Cell.EATER, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
 		"desc": "Eats any resource. When full: +1 life."},
 	{"id": "wall_hole", "name": "Wall Hole", "kind": SimGrid.Cell.WALL_HOLE, "tower": "", "key": KEY_NONE, "category": "Defense", "tier": 3,
 		"desc": "A belt through a wall. Monsters can't pass."},

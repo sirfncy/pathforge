@@ -482,12 +482,13 @@ func _test_full_chain_feeds_tower() -> void:
 	_check(tower.ammo > 0, "the tower should have received ammo, had %d" % tower.ammo)
 	# 20 s / 1.5 s per mineral ≈ 13 minerals ≈ 52 ammo, but the tower's magazine only holds 10.
 	_check(tower.ammo == SimTower.AMMO_MAX, "the tower should be full after 20 s, had %d" % tower.ammo)
-	# The rest queues on the belt in front of the tower.
+	# The rest is used up all the same: the belt in front of the tower never jams.
 	var last_belt: SimBelt = w.buildings[Vector2i(8, 3)]
-	var prev_belt: SimBelt = w.buildings[Vector2i(8, 2)]
-	_check(last_belt.item == SimBuilding.Item.ARROW and last_belt.progress >= SimWorld.UNIT, "ammo should wait at the very front of the belt")
-	_check(prev_belt.item == SimBuilding.Item.ARROW, "the queue should continue back along the belt")
-	_check(factory.output > 0 or factory.stock(SimBuilding.Item.MINERAL) > 0, "the surplus should remain in the factory")
+	var moving := false
+	for i in 30:
+		w.step()
+		moving = moving or last_belt.progress < SimWorld.UNIT
+	_check(moving, "ammo keeps flowing into a full tower: the surplus is used up")
 
 
 func _test_tower_needs_ammo() -> void:
@@ -1100,7 +1101,7 @@ func _test_armory_makes_special_ammo() -> void:
 		a.tick(w)
 	_check(a.output == SimRecipes.RECIPES.fire_arrows.out_count, "1 mineral + 1 wood -> 2 fire arrows")
 	var t := SimTower.new(99, Vector2i(9, 9), 0, "arrow")
-	_check(not t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)), "a tower set to plain arrows refuses magic ones")
+	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 0, "a tower set to plain arrows uses up magic ones without loading them")
 	t.ammo_pick = 1
 	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers set to magic arrows take them")
 	_check(not t.accept(SimBuilding.Item.HEAVY_BOULDER, Vector2i(8, 9)), "but not heavy boulders")
@@ -1387,6 +1388,9 @@ func _test_two_upgrades_each() -> void:
 	# Resource Eater: 300 points of anything (wood is worth 1) give one life.
 	var eat_w := _factory_world()
 	eat_w.free_towers = true
+	eat_w.tier = 2
+	_check(not eat_w.can_build(Vector2i(10, 2), SimGrid.Cell.EATER), "the Resource Eater needs Town Hall tier 3")
+	eat_w.tier = 3
 	_build(eat_w, SimGrid.Cell.EATER, Vector2i(10, 2))
 	eat_w.step()
 	var eat := eat_w.buildings.get(Vector2i(10, 2)) as SimEater

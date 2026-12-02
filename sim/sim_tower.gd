@@ -175,18 +175,20 @@ func dps() -> float:
 func accept(p_item: int, _from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
-	if p_item != [ammo_item, special_item(), aether_item()][clampi(ammo_pick, 0, 2)]:
-		return false  # only the ammo the player picked
-	if p_item == ammo_item and ammo < AMMO_MAX:
-		ammo += 1
+	var kinds := [ammo_item, special_item(), aether_item()]
+	if p_item == Item.NONE or not p_item in kinds:
+		return false  # not ammo for this tower
+	# Ammo always goes in, so the belts never stop: the kind the player picked loads the
+	# breech; anything else, or a round when the breech is full, is used up all the same.
+	if p_item != kinds[clampi(ammo_pick, 0, 2)]:
 		return true
-	if p_item != Item.NONE and p_item == special_item() and special_ammo < AMMO_MAX:
-		special_ammo += 1
-		return true
-	if p_item != Item.NONE and p_item == aether_item() and aether_ammo < AMMO_MAX:
-		aether_ammo += 1
-		return true
-	return false
+	if p_item == ammo_item:
+		ammo = mini(ammo + 1, AMMO_MAX)
+	elif p_item == special_item():
+		special_ammo = mini(special_ammo + 1, AMMO_MAX)
+	else:
+		aether_ammo = mini(aether_ammo + 1, AMMO_MAX)
+	return true
 
 
 func state() -> Array:
