@@ -202,7 +202,7 @@ func upgrade_cost(to_type: String) -> Dictionary:
 ## Large buildings: every tile must be free and off nodes, and the path must stay open.
 func _can_build_area(cells: Array[Vector2i]) -> bool:
 	for f in cells:
-		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY or ground_items.has(f) \
+		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY or ground_items.has(f) or bridges.has(f) \
 				or grid.get_resource(f) != SimGrid.Ore.NONE or f == spawn_cell or f == exit_cell:
 			return false
 		for m in monsters:
@@ -635,9 +635,12 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # deep in the fog of war: only near the lit land can you build
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
-	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt on top of a ground belt
+	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a pipe or bare ground
 		var under: SimBuilding = buildings.get(c)
-		return tier >= 2 and ((under is SimBelt and not under.walled) or under is SimPipe) and not bridges.has(c)  # over a belt or a pipe
+		var bare: bool = under == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and c != spawn_cell and c != exit_cell
+		return tier >= 2 and ((under is SimBelt and not under.walled) or under is SimPipe or bare) and not bridges.has(c)
+	if bridges.has(c) and kind != SimGrid.Cell.BELT and kind != SimGrid.Cell.PIPE:
+		return false  # under a bridge only a belt or a pipe fits (the monsters still walk there)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
@@ -1308,6 +1311,7 @@ func _move_monsters() -> void:
 		while m.progress >= m.segment_length():
 			m.progress -= m.segment_length()
 			m.from_cell = m.target
+			_trample(m.target)
 			if m.target == exit_cell:
 				done = true
 				break
@@ -1421,7 +1425,7 @@ func is_revealed(c: Vector2i) -> bool:
 	return not fog or (grid.in_bounds(c) and revealed[c.y * grid.width + c.x] == 1)
 
 
-## Monsters smash the belts they walk over (raised belts on a bridge are out of reach).
+## Monsters smash the belts they walk over on the ground (a bridge's raised belt is out of reach).
 func _trample(c: Vector2i) -> void:
 	var b: SimBuilding = buildings.get(c)
 	if b is SimBelt and not (b as SimBelt).elevated:

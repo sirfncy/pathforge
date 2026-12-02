@@ -15,7 +15,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "splitter", "name": "Splitter", "kind": SimGrid.Cell.SPLITTER, "tower": "", "key": KEY_NONE, "category": "Logistics",
 		"desc": "Splits a belt three ways."},
 	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 2,
-		"desc": "Lets one belt cross a belt or pipe."},
+		"desc": "A raised belt. Monsters walk under it."},
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Cuts wood on a wood node."},
 	{"id": "miner", "name": "Miner", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",

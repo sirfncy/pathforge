@@ -145,6 +145,7 @@ func _ready() -> void:
 		if arg.begins_with("--place="):
 			world.instant_build = not "--slow-build" in args  # --slow-build: watch them go up
 			world.free_towers = true
+			world.tier = maxi(world.tier, 4)  # anything may be placed, whatever its tier
 			for spec in arg.trim_prefix("--place=").split(";"):
 				var p := spec.split(",")
 				world.queue_command({"type": "build", "kind": SimGrid.Cell[p[0]], "cell": Vector2i(int(p[1]), int(p[2])),

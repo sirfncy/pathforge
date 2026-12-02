@@ -1242,7 +1242,7 @@ func _test_bridge_lets_lines_cross() -> void:
 	w.step()
 	_build(w, C.BELT, Vector2i(5, 5), S)
 	w.step()
-	_check(not w.can_build(Vector2i(4, 4), C.BRIDGE), "no bridge on empty ground")
+	_check(w.can_build(Vector2i(4, 4), C.BRIDGE), "a bridge can stand on empty ground")
 	_build(w, C.BRIDGE, Vector2i(5, 5), E)
 	w.step()
 	_check(w.bridges.has(Vector2i(5, 5)) and w.buildings.get(Vector2i(5, 5)) is SimBelt, "the bridge sits on top of the belt")
@@ -1339,7 +1339,17 @@ func _test_two_upgrades_each() -> void:
 	for x in range(2, 18):
 		if tw.buildings.get(Vector2i(x, 5)) is SimBelt:
 			left += 1
-	_check(left == 16, "monsters walk over belts without breaking them (%d of 16 left)" % left)
+	_check(left < 16, "monsters smash the ground belts they walk over (%d of 16 left)" % left)
+	# A bridge can stand on bare ground; the monsters walk under it and leave it whole.
+	var brw := _w(20, 11)
+	brw.tier = 2
+	brw.free_towers = true
+	for x in range(2, 18):
+		brw.queue_command({"type": "build", "kind": SimGrid.Cell.BRIDGE, "cell": Vector2i(x, 5), "dir": 0})
+	for i in 600:
+		brw.step()
+	_check(brw.bridges.size() == 16 and not brw.can_build(Vector2i(4, 5), SimGrid.Cell.TOWER),
+		"bridges stand on bare ground, monsters pass under them, and nothing but a belt fits beneath")
 	# Smelter: iron and wood become an iron bar, slowly; it needs Town Hall tier 3.
 	var sw := _factory_world()
 	sw.tier = 2
