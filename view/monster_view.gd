@@ -116,6 +116,8 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	model.position.y = look.get("fly", 0.0)
 	root.add_child(model)
 	var top: float = look.height + look.get("fly", 0.0) + 0.2
+	# Small enough to pass under a belt bridge without bumping its head (and its health bar).
+	root.set_meta("under_scale", minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1)))
 	var bar := MeshInstance3D.new()
 	bar.mesh = _bar
 	bar.position.y = top
@@ -177,10 +179,10 @@ func draw(alpha: float) -> void:
 			_nodes[m.id] = node
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
 		node.position = Vector3(p.x, 0.0, p.y)
-		# Under a belt bridge they crouch: a bit smaller, as if passing beneath it, and they
-		# grow back bit by bit when they come out.
-		var under := _world.bridges.has(Vector2i(floori(p.x), floori(p.y)))
-		var bs := move_toward(float(node.get_meta("bridge_scale", 1.0)), 0.72 if under else 1.0, get_process_delta_time() * 2.0)
+		# Near a belt bridge they shrink until they fit under it, starting a good way before
+		# it so they are small in time, and grow back once they are past it.
+		var bs := move_toward(float(node.get_meta("bridge_scale", 1.0)),
+			float(node.get_meta("under_scale", 0.72)) if _near_bridge(p) else 1.0, get_process_delta_time() * 4.0)
 		node.set_meta("bridge_scale", bs)
 		node.scale = Vector3.ONE * bs
 		var vel := Vector2(m.pos - m.prev_pos)
@@ -213,6 +215,17 @@ func draw(alpha: float) -> void:
 			_play_death(node)
 		else:
 			node.queue_free()  # leaked out through the exit
+
+
+## Is a bridge within about a tile and a half of this point (tile centre to point)?
+func _near_bridge(p: Vector2) -> bool:
+	var c := Vector2i(floori(p.x), floori(p.y))
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var t := c + Vector2i(dx, dy)
+			if _world.bridges.has(t) and (Vector2(t) + Vector2(0.5, 0.5)).distance_to(p) < 1.6:
+				return true
+	return false
 
 
 func _play_death(node: Node3D) -> void:

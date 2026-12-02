@@ -9,7 +9,7 @@ extends RefCounted
 
 enum { STRAIGHT = 0, CURVE_A = 1, CURVE_B = 2, RAMP_UP = 3, RAMP_DOWN = 4 }
 
-const BRIDGE_Y := 0.6      ## how high a raised belt (bridge) runs above a ground belt
+const BRIDGE_Y := 0.8      ## how high a raised belt (bridge) runs above a ground belt
 
 const SAMPLES := 12        ## path samples for curves
 const SURFACE_Y := 0.075   ## height of the moving surface
