@@ -389,6 +389,7 @@ func _build_top_bar() -> void:
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:  # just the switch, no button box
 		_auto_toggle.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	_auto_toggle.custom_minimum_size = Vector2(0, 0)
+	_auto_toggle.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # the 4× switch, scaled down smoothly
 	_auto_toggle.add_theme_icon_override("unchecked", _switch_icon(false))
 	_auto_toggle.add_theme_icon_override("checked", _switch_icon(true))
 	_auto_toggle.tooltip_text = "Start the waves automatically"
@@ -669,24 +670,29 @@ func _title(text: String) -> Label:
 ## A small on/off switch drawn in code: a light grey track with a bronze border (so it reads on the dark bar),
 ## the game's red when on, with a white knob.
 func _switch_icon(on: bool) -> ImageTexture:
-	var w := 24
-	var h := 13
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	const SS := 4  # drawn at 4× and shown at 24×13, so it stays sharp on high-density screens
+	var w := 24.0
+	var h := 13.0
+	var img := Image.create(int(w) * SS, int(h) * SS, false, Image.FORMAT_RGBA8)
 	var track := UiTheme.GOLD if on else Color(0.42, 0.42, 0.45)
+	var border := UiTheme.BRONZE.lightened(0.25)
 	var r := h / 2.0
 	var knob_x := (w - r) if on else r
-	for y in h:
-		for x in w:
-			var p := Vector2(x + 0.5, y + 0.5)
+	var aa := 1.0 / SS  # one real pixel of edge softening
+	for y in img.get_height():
+		for x in img.get_width():
+			var p := Vector2(x + 0.5, y + 0.5) / SS
 			var cx := clampf(p.x, r, w - r)
 			var d_track := p.distance_to(Vector2(cx, r)) - r          # rounded track
 			var d_knob := p.distance_to(Vector2(knob_x, r)) - (r - 2.5)  # knob, inset inside the border
-			var c := track.lerp(UiTheme.BRONZE.lightened(0.25), clampf(d_track + 1.6, 0.0, 1.0))  # a thin bronze border
-			c.a = clampf(0.5 - d_track, 0.0, 1.0)
-			var k := clampf(0.5 - d_knob, 0.0, 1.0)
-			c = Color(c.r, c.g, c.b, c.a).lerp(Color(0.95, 0.95, 0.95, 1.0), k)
+			var c := track.lerp(border, clampf((d_track + 1.0) / aa + 0.5, 0.0, 1.0))  # a 1 px bronze border
+			c.a = clampf(0.5 - d_track / aa, 0.0, 1.0)
+			c = c.lerp(Color(0.95, 0.95, 0.95, 1.0), clampf(0.5 - d_knob / aa, 0.0, 1.0))
 			img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	tex.set_size_override(Vector2i(int(w), int(h)))
+	return tex
 
 
 func _small(text: String, color := UiTheme.TEXT_DIM) -> Label:
