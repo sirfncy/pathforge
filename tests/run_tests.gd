@@ -1385,12 +1385,25 @@ func _test_two_upgrades_each() -> void:
 		eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2))
 	eat_w.step()
 	_check(eat != null and eat_w.lives == lives0 + 1 and eat.points == 0, "the Resource Eater turns 300 wood into a life")
+	var all_tiles := true
+	for t in [Vector2i(10, 2), Vector2i(11, 2), Vector2i(10, 3), Vector2i(11, 3)]:
+		all_tiles = all_tiles and eat_w.building_at(t) == eat
+	_check(all_tiles, "the Resource Eater covers 2×2 tiles")
+	eat.accept(SimBuilding.Item.IRON, Vector2i(12, 3))
+	var eat2 := SimSave.from_dict(SimSave.to_dict(eat_w)).buildings.get(Vector2i(10, 2)) as SimEater
+	_check(eat2 != null and eat2.points == 4, "the Resource Eater keeps its points in a save")
 	# A Wall hole takes the tier of the belt running into it.
 	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(8, 8), 0)
 	hw.step()
 	hw.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(7, 8), "dir": 0, "tower": "t2"})
 	hw.step()
 	_check((hw.buildings.get(Vector2i(8, 8)) as SimBelt).tier == 2, "a Wall hole fed by a Mk2 belt becomes Mk2")
+	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(9, 8), 0)
+	hw.step()
+	hw.tier = 4  # Mk3 belts need Town Hall tier 4
+	hw.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(7, 8), "dir": 0, "tower": "t3"})
+	hw.step()
+	_check((hw.buildings.get(Vector2i(9, 8)) as SimBelt).tier == 3, "two Wall holes in a row both follow the belt's tier")
 	# A splitter right at a big factory's output takes what it makes (the factory hands it
 	# over from the tile next to the splitter, not from its far corner).
 	var fw := _factory_world()

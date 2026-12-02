@@ -1059,8 +1059,9 @@ func _match_hole_tiers(c: Vector2i) -> void:
 		if hole == null or not hole.walled:
 			continue
 		var feeder := buildings.get(hole.back()) as SimBelt
-		if feeder != null and feeder.front() == hole.cell and not feeder.walled:
+		if feeder != null and feeder.front() == hole.cell and feeder.tier != hole.tier:
 			hole.tier = feeder.tier
+			_match_hole_tiers(hole.front())  # a thick wall: the next hole follows too
 
 
 func _tick_buildings() -> void:
