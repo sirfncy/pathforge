@@ -643,6 +643,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
 		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
 		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
+	if kind == SimGrid.Cell.EATER:  # 2×2 tiles
+		return _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 3, 2×2 tiles
 		return tier >= 3 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
@@ -767,6 +769,7 @@ func _apply(cmd: Dictionary) -> void:
 				if rb is SimBelt and belt_faces_belt(rb.cell, new_dir):
 					return  # two belts may never point into each other
 				rb.dir = new_dir
+				_match_hole_tiers(rb.cell)
 		"set_recipe":
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
@@ -956,6 +959,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			_pay(cost_of(SimGrid.Cell.WALL_HOLE))
 			(buildings[c] as SimBelt).walled = true
 			grid.set_cell(c, SimGrid.Cell.WALL_HOLE)
+			_match_hole_tiers(c)
 			fences_built += 1
 			_recompute_flow()
 		return
@@ -971,6 +975,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		_add_refund_belt(old_belt.tier)
 		old_belt.tier = belt_tier
 		old_belt.dir = posmod(dir, 4)
+		_match_hole_tiers(c)
 		return
 	if not can_build(c, kind, dir) or not can_afford(kind, tower_type):
 		return
@@ -1042,6 +1047,20 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		_register_footprint(b)
 		_start_construction(b, kind)
 	_recompute_flow()
+	_match_hole_tiers(c)
+
+
+## A Wall hole's belt takes the tier of the belt that runs into it, so a Mk2 or Mk3 line
+## stays as fast through the wall. Checks the holes at and around c.
+func _match_hole_tiers(c: Vector2i) -> void:
+	for d in 5:
+		var hc: Vector2i = c if d == 4 else c + SimBuilding.DIRS[d]
+		var hole := buildings.get(hc) as SimBelt
+		if hole == null or not hole.walled:
+			continue
+		var feeder := buildings.get(hole.back()) as SimBelt
+		if feeder != null and feeder.front() == hole.cell and not feeder.walled:
+			hole.tier = feeder.tier
 
 
 func _tick_buildings() -> void:

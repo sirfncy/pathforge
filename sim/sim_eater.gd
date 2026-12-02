@@ -13,6 +13,11 @@ const VALUES := {
 }
 
 var points: int = 0
+
+
+## 2×2 tiles (like the Item Forger); it eats from every side.
+func footprint() -> Array[Vector2i]:
+	return SimArmory.footprint_at(cell, dir)
 var chew: int = 0  ## ticks left of chewing (display only)
 
 

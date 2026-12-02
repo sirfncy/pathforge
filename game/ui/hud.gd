@@ -386,6 +386,9 @@ func _build_top_bar() -> void:
 	auto_col.add_child(auto_l)
 	_auto_toggle = CheckButton.new()
 	_auto_toggle.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:  # just the switch, no button box
+		_auto_toggle.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	_auto_toggle.custom_minimum_size = Vector2(0, 0)
 	_auto_toggle.tooltip_text = "Start the waves automatically"
 	_auto_toggle.toggled.connect(func(on: bool): _world.queue_command({"type": "auto_waves", "on": on}))
 	auto_col.add_child(_auto_toggle)

@@ -838,7 +838,7 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP:
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.EATER:
 				cells = SimArmory.footprint_at(c, _build_dir)
 			SimGrid.Cell.FACTORY: cells = SimFactory.footprint_at(c, _build_dir)
 			SimGrid.Cell.SMELTER: cells = SimSmelter.footprint_at(c, _build_dir)
@@ -1513,6 +1513,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				_add_intake_holes(t, [0, 1, 2, 3], 0.49 if base == "splash" else 0.42)
 			return t
 		SimGrid.Cell.EATER:
+			if b == null and not preview:
+				return Node3D.new()  # the other three tiles: drawn by the first
 			return _make_eater()
 		SimGrid.Cell.WALL_HOLE:  # the belt, with a stretch of wall over it and a framed opening
 			var hole := _make_building(SimGrid.Cell.BELT, c, b, preview)
@@ -2644,7 +2646,7 @@ func _update_warnings() -> void:
 
 ## Buildings that stand on a stone foundation.
 const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.EATER]
 var _foundation_mat: StandardMaterial3D
 
 
@@ -2860,106 +2862,214 @@ func _make_ammo_factory_long(recipe: String) -> Node3D:
 	return root
 
 
-## The Resource Eater: a squat, round stone beast sunk in the ground – a wide gullet ringed
-## with teeth, a heavy upper jaw with two glowing eyes that chomps while it is fed, little
-## tusks and a moss-green belly band.
+## The Resource Eater (2×2): a big stone beast squatting on a plinth in the middle of its
+## four tiles. Every edge tile has a framed feeding hole with a stone lip and a lolling
+## tongue-chute leading up into the beast, so what the belts bring vanishes into it. The
+## beast has a heavy hinged jaw that chomps while it is fed, fangs, tusks, horns, glowing
+## eyes, a gold nose ring, a moss belly band, and a caged red life-crystal on a post
+## behind it that shows what its meals become. Local frame: cell (0, 0); the footprint
+## reaches +X and +Z, so the middle is (0.5, 0.5).
 func _make_eater() -> Node3D:
 	var root := Node3D.new()
-	var stone := _mat(Color(0.5, 0.47, 0.44), 0.0)
-	var moss := _mat(Color(0.35, 0.5, 0.28), 0.0)
-	var bone := _mat(Color(0.95, 0.92, 0.82), 0.0)
-	var maw := _mat(Color(0.2, 0.05, 0.05), 0.0)
-	var eye := _mat(Color(1.0, 0.85, 0.3), 2.5)
+	var mid := Vector3(0.5, 0, 0.5)
+	var stone := _mat(Color(0.52, 0.49, 0.46), 0.0)
+	var dark_stone := _mat(Color(0.36, 0.34, 0.33), 0.0)
+	var moss := _mat(Color(0.33, 0.48, 0.26), 0.0)
+	var bone := _mat(Color(0.94, 0.91, 0.82), 0.0)
+	var maw := _mat(Color(0.25, 0.05, 0.06), 0.0)
+	var tongue_m := _mat(Color(0.55, 0.2, 0.22), 0.0)
+	var eye := _mat(Color(1.0, 0.82, 0.25), 3.0)
+	var timber := _mat(Color(0.45, 0.3, 0.17), 0.0)
+	var gold := _mat(Color(0.9, 0.68, 0.3), 0.0)
+	gold.metallic = 0.8
+	gold.roughness = 0.3
+	# Feeding holes at every edge tile (where belts deliver), framed in timber.
+	for z in [0.0, 1.0]:
+		_tunnel(root, -0.42, z, -1.0, timber)
+		_tunnel(root, 1.42, z, 1.0, timber)
+	for x in [0.0, 1.0]:
+		for side in [-1.0, 1.0]:
+			var pivot := Node3D.new()
+			pivot.position = Vector3(x, 0, 1.0 if side > 0 else 0.0)
+			pivot.rotation.y = PI / 2.0 if side > 0 else -PI / 2.0
+			root.add_child(pivot)
+			_tunnel(pivot, -0.42, 0.0, -1.0, timber)
+	# A low stone ring wall round the beast, with the feeding holes cut through it.
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.78
+	rm.outer_radius = 0.9
+	rm.rings = 32
+	rm.ring_segments = 6
+	ring.mesh = rm
+	ring.material_override = dark_stone
+	ring.scale = Vector3(1, 1.4, 1)
+	ring.position = mid + Vector3(0, 0.08, 0)
+	root.add_child(ring)
+	# The beast's body: a fat round trunk with a moss band.
 	var body := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.4
-	bm.bottom_radius = 0.46
-	bm.height = 0.36
-	bm.radial_segments = 20
+	bm.top_radius = 0.6
+	bm.bottom_radius = 0.7
+	bm.height = 0.55
+	bm.radial_segments = 24
 	body.mesh = bm
 	body.material_override = stone
-	body.position.y = 0.18
+	body.position = mid + Vector3(0, 0.3, 0)
 	root.add_child(body)
 	var band := MeshInstance3D.new()
 	var bdm := TorusMesh.new()
-	bdm.inner_radius = 0.42
-	bdm.outer_radius = 0.48
-	bdm.rings = 28
+	bdm.inner_radius = 0.64
+	bdm.outer_radius = 0.72
+	bdm.rings = 32
 	bdm.ring_segments = 6
 	band.mesh = bdm
 	band.material_override = moss
-	band.scale = Vector3(1, 0.6, 1)
-	band.position.y = 0.12
+	band.scale = Vector3(1, 0.7, 1)
+	band.position = mid + Vector3(0, 0.2, 0)
 	root.add_child(band)
+	# The open gullet on top, ringed with lower teeth.
 	var gullet := MeshInstance3D.new()
 	var gm := CylinderMesh.new()
-	gm.top_radius = 0.3
-	gm.bottom_radius = 0.3
+	gm.top_radius = 0.48
+	gm.bottom_radius = 0.48
 	gm.height = 0.02
 	gullet.mesh = gm
 	gullet.material_override = maw
-	gullet.position.y = 0.37
+	gullet.position = mid + Vector3(0, 0.58, 0)
 	root.add_child(gullet)
-	for k in 10:  # lower teeth round the rim
-		var a := TAU * k / 10.0
-		if absf(sin(a)) > 0.92:
-			continue
+	for k in 14:
+		var a := TAU * k / 14.0
 		var tooth := MeshInstance3D.new()
 		var tm := CylinderMesh.new()
 		tm.top_radius = 0.0
-		tm.bottom_radius = 0.04
-		tm.height = 0.1
+		tm.bottom_radius = 0.055
+		tm.height = 0.14
 		tooth.mesh = tm
 		tooth.material_override = bone
-		tooth.position = Vector3(cos(a) * 0.3, 0.42, sin(a) * 0.3)
+		tooth.position = mid + Vector3(cos(a) * 0.47, 0.65, sin(a) * 0.47)
 		root.add_child(tooth)
-	# The upper jaw: a dome hinged at the back (-X) that lifts and chomps down.
+	# Tongue-chutes: from each side's holes up the body into the gullet, so food goes in.
+	for d in 4:
+		var dv := Vector3(SimBuilding.DIRS[d].x, 0, SimBuilding.DIRS[d].y)
+		var chute := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.24, 0.035, 0.5)
+		chute.mesh = cm
+		chute.material_override = tongue_m
+		chute.position = mid + dv * 0.62 + Vector3(0, 0.36, 0)
+		chute.rotation.y = atan2(dv.x, dv.z)
+		chute.rotate_object_local(Vector3.RIGHT, -0.75)
+		root.add_child(chute)
+	# The upper jaw: a great dome hinged at the back, with fangs, eyes, horns and a nose ring.
 	var hinge := Node3D.new()
-	hinge.position = Vector3(-0.32, 0.38, 0)
+	hinge.position = mid + Vector3(-0.5, 0.6, 0)
 	root.add_child(hinge)
 	var jaw := MeshInstance3D.new()
 	var jm := SphereMesh.new()
-	jm.radius = 0.36
-	jm.height = 0.36
+	jm.radius = 0.55
+	jm.height = 0.5
 	jm.is_hemisphere = true
-	jm.radial_segments = 20
-	jm.rings = 6
+	jm.radial_segments = 24
+	jm.rings = 8
 	jaw.mesh = jm
 	jaw.material_override = stone
-	jaw.position = Vector3(0.32, 0.0, 0)
+	jaw.position = Vector3(0.5, 0.0, 0)
 	hinge.add_child(jaw)
-	for k in 6:  # upper fangs hanging from the jaw's rim
-		var a := PI * (k + 0.5) / 6.0 - PI / 2.0
+	var brow := MeshInstance3D.new()
+	var brm := BoxMesh.new()
+	brm.size = Vector3(0.14, 0.1, 0.62)
+	brow.mesh = brm
+	brow.material_override = dark_stone
+	brow.position = Vector3(0.88, 0.3, 0)
+	hinge.add_child(brow)
+	for k in 9:
+		var a := PI * (k + 0.5) / 9.0 - PI / 2.0
 		var fang := MeshInstance3D.new()
 		var fm := CylinderMesh.new()
-		fm.top_radius = 0.035
+		fm.top_radius = 0.05
 		fm.bottom_radius = 0.0
-		fm.height = 0.1
+		fm.height = 0.15
 		fang.mesh = fm
 		fang.material_override = bone
-		fang.position = Vector3(0.32 + cos(a) * 0.3, -0.04, sin(a) * 0.3)
+		fang.position = Vector3(0.5 + cos(a) * 0.48, -0.06, sin(a) * 0.48)
 		hinge.add_child(fang)
 	for side in [-1.0, 1.0]:
 		var e := MeshInstance3D.new()
 		var em := SphereMesh.new()
-		em.radius = 0.055
-		em.height = 0.11
+		em.radius = 0.08
+		em.height = 0.16
 		e.mesh = em
 		e.material_override = eye
-		e.position = Vector3(0.52, 0.2, side * 0.14)
+		e.position = Vector3(0.86, 0.22, side * 0.2)
 		hinge.add_child(e)
+		var horn := MeshInstance3D.new()
+		var hm := CylinderMesh.new()
+		hm.top_radius = 0.0
+		hm.bottom_radius = 0.08
+		hm.height = 0.36
+		horn.mesh = hm
+		horn.material_override = bone
+		horn.position = Vector3(0.42, 0.48, side * 0.3)
+		horn.rotation = Vector3(side * 0.6, 0, 0.3)
+		hinge.add_child(horn)
 		var tusk := MeshInstance3D.new()
 		var tkm := CylinderMesh.new()
 		tkm.top_radius = 0.0
-		tkm.bottom_radius = 0.045
-		tkm.height = 0.2
+		tkm.bottom_radius = 0.06
+		tkm.height = 0.28
 		tusk.mesh = tkm
 		tusk.material_override = bone
-		tusk.position = Vector3(0.36, 0.38, side * 0.3)
-		tusk.rotation = Vector3(side * 0.5, 0, -0.4)
+		tusk.position = mid + Vector3(0.52, 0.62, side * 0.42)
+		tusk.rotation = Vector3(side * 0.5, 0, -0.45)
 		root.add_child(tusk)
-	hinge.rotation.z = 0.35
-	_spin(hinge, Vector3(0, 0, 0.35), 2.2, false, "swing")  # chomp, chomp
+	var nose := MeshInstance3D.new()
+	var nm := TorusMesh.new()
+	nm.inner_radius = 0.05
+	nm.outer_radius = 0.08
+	nm.rings = 16
+	nose.mesh = nm
+	nose.material_override = gold
+	nose.position = Vector3(1.02, 0.1, 0)
+	nose.rotation.z = PI / 2.0
+	hinge.add_child(nose)
+	hinge.rotation.z = 0.32
+	_spin(hinge, Vector3(0, 0, 0.32), 2.0, false, "swing")  # chomp, chomp
+	# Behind it: a post with an iron cage round a glowing red life-crystal.
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.08, 1.2, 0.08)
+	post.mesh = pm
+	post.material_override = timber
+	post.position = Vector3(-0.3, 0.6, 1.3)
+	root.add_child(post)
+	var crystal := MeshInstance3D.new()
+	crystal.mesh = Models.crystal_cluster_mesh(Color(1.0, 0.25, 0.3), 0.16, 2.2)
+	crystal.position = Vector3(-0.3, 1.2, 1.3)
+	root.add_child(crystal)
+	_spin(crystal, Vector3.ZERO, 0.0, true)
+	var cage := MeshInstance3D.new()
+	var cgm := TorusMesh.new()
+	cgm.inner_radius = 0.14
+	cgm.outer_radius = 0.16
+	cgm.rings = 16
+	cage.mesh = cgm
+	cage.material_override = dark_stone
+	cage.position = Vector3(-0.3, 1.3, 1.3)
+	cage.rotation.x = PI / 2.0
+	root.add_child(cage)
+	# A little pile of gnawed bones by the ring wall.
+	for k in 3:
+		var bn := MeshInstance3D.new()
+		var bnm := CylinderMesh.new()
+		bnm.top_radius = 0.025
+		bnm.bottom_radius = 0.025
+		bnm.height = 0.22
+		bn.mesh = bnm
+		bn.material_override = bone
+		bn.position = Vector3(1.3 - k * 0.05, 0.05, -0.3 + k * 0.06)
+		bn.rotation = Vector3(PI / 2.0, k * 0.9, 0)
+		root.add_child(bn)
 	return root
 
 

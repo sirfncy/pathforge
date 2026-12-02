@@ -1385,6 +1385,12 @@ func _test_two_upgrades_each() -> void:
 		eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2))
 	eat_w.step()
 	_check(eat != null and eat_w.lives == lives0 + 1 and eat.points == 0, "the Resource Eater turns 300 wood into a life")
+	# A Wall hole takes the tier of the belt running into it.
+	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(8, 8), 0)
+	hw.step()
+	hw.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(7, 8), "dir": 0, "tower": "t2"})
+	hw.step()
+	_check((hw.buildings.get(Vector2i(8, 8)) as SimBelt).tier == 2, "a Wall hole fed by a Mk2 belt becomes Mk2")
 	# A splitter right at a big factory's output takes what it makes (the factory hands it
 	# over from the tile next to the splitter, not from its far corner).
 	var fw := _factory_world()
