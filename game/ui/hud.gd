@@ -2168,12 +2168,12 @@ func _fill_town_hall() -> void:
 
 ## What each Town Hall unlock looks like in the panel: icon and short name.
 const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
-	"The Slow Tower": "slow", "The Ammo Factory Plus": "armory", "The Item Forger": "workshop", "The War Academy": "academy",
+	"The Slow Tower": "slow", "The Arcane Ammo Factory": "armory", "The Item Forger": "workshop", "The War Academy": "academy",
 	"Belt bridges": "bridge", "The Sniper Tower": "sniper", "Mines on the aether node": "item_aether",
 	"Aether ammo": "item_aether_arrow", "Aether items": "titem_crit", "Water pumps and pipes": "pump",
 	"The Storm Tower": "storm", "The Storm Shiv": "titem_storm"}
 const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Slow Tower": "Slow Tower", "The Ammo Factory Plus": "Ammo Factory Plus", "The Item Forger": "Item Forger",
+	"The Slow Tower": "Slow Tower", "The Arcane Ammo Factory": "Arcane Ammo Factory", "The Item Forger": "Item Forger",
 	"The War Academy": "War Academy", "Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower",
 	"Mines on the aether node": "Aether mining", "Aether ammo": "Aether ammo", "Aether items": "Aether items",
 	"Water pumps and pipes": "Water", "The Storm Tower": "Storm Tower", "The Storm Shiv": "Storm Shiv"}

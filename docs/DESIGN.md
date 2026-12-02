@@ -289,7 +289,7 @@ Mac first. Single player now, multiplayer later.
 
 ### Tier 3, Factory, Sniper Tower, magic ammo
 - The Town Hall can only be built once quest 1 is done (greyed out before).
-- Renamed: Factory → Ammo Factory, Armory → Ammo Factory Plus; fire arrows / heavy
+- Renamed: Factory → Ammo Factory, Armory → Ammo Factory Plus (later Arcane Ammo Factory); fire arrows / heavy
   boulders → Magic Arrows / Magic Boulders (cyan-violet, strong glow, also in flight).
   Magic ammo now hits 2.5× (was 1.7×).
 - New Factory (tier 2, two tiles like the advanced one): wood + stone → Timber Frames.
@@ -411,7 +411,7 @@ Mac first. Single player now, multiplayer later.
 - Towers' ammo use per minute: Volley/Ranger 45 arrows, Cannon/Trebuchet 30 boulders, Sniper
   45 and Deadeye/Splitshot 60 magic arrows, Frost/Tremor 30 minerals, Tempest/Thunder 40
   aether bolts. Magic ammo does 3× damage.
-- Ammo Factory Plus: magic arrows, magic boulders, and (tier 4) aether bolts – the only ammo of
+- Arcane Ammo Factory: magic arrows, magic boulders, and (tier 4) aether bolts – the only ammo of
   the Storm family. Storm upgrades cost aether.
 - Smelter (3×2): iron bars (15 iron), steel (15 iron + 10 stone), aether glass (10 aether).
   Items made with them are extra strong (Eagle Eye, Ricochet Stone, Storm Shiv).

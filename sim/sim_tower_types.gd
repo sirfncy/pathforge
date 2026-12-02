@@ -50,7 +50,7 @@ const TYPES := {
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
 		"desc": "A tornado that tears through every monster on its way.",
 		"cost": {},
-		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Ammo Factory Plus
+		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
 		"range": 5500, "damage": 324, "cooldown": 40, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 8, "chain": 5,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
@@ -138,7 +138,7 @@ const TYPES := {
 		"name": "Laser", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "A pink beam that burns one monster at a time.",
 		"cost": {SimBuilding.Item.AETHER_GLASS: 40},  # aether powder
-		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Ammo Factory Plus
+		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
 		# One target only, but about as strong as the Thunder Spire striking three.
 		"range": 5500, "damage": 1579, "cooldown": 40, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 16, "chain": 1,  # 30 ammo a minute: whole numbers that divide a mine's 120
@@ -147,7 +147,7 @@ const TYPES := {
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "Huge bolts that strike the toughest monster first and jump to only two more, but each one hits like a hammer.",
 		"cost": {SimBuilding.Item.AETHER: 50},
-		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Ammo Factory Plus
+		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
 		"range": 6500, "damage": 800, "cooldown": 60, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 24, "chain": 3,
 		"aim": "strongest",

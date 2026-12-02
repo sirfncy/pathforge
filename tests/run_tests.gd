@@ -1105,10 +1105,10 @@ func _test_armory_makes_special_ammo() -> void:
 	t.ammo_pick = 1
 	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers set to magic arrows take them")
 	_check(not t.accept(SimBuilding.Item.HEAVY_BOULDER, Vector2i(8, 9)), "but not heavy boulders")
-	# Aether energy: the Ammo Factory Plus charges aether powder into the Storm Towers' ammo.
+	# Aether energy: the Arcane Ammo Factory charges aether powder into the Storm Towers' ammo.
 	var en := SimRecipes.RECIPES.aether_energy
 	_check("aether_energy" in SimRecipes.ARMORY_ORDER and en.inputs.has(SimBuilding.Item.AETHER_GLASS) and en.out == SimBuilding.Item.AETHER_ENERGY,
-		"the Ammo Factory Plus makes aether energy from aether powder")
+		"the Arcane Ammo Factory makes aether energy from aether powder")
 	var st := SimTower.new(98, Vector2i(9, 9), 0, "storm")
 	_check(st.accept(SimBuilding.Item.AETHER_ENERGY, Vector2i(8, 9)) and st.ammo == 1 and not st.accept(SimBuilding.Item.AETHER_GLASS, Vector2i(8, 9)),
 		"Storm Towers fire aether energy, not aether powder")

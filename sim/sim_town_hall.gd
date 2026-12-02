@@ -28,7 +28,7 @@ const TIER_WAVES := {2: 3, 3: 7, 4: 11, 5: 15}
 
 ## What each tier unlocks (shown in the UI).
 const TIER_UNLOCKS := {
-	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Ammo Factory Plus", "The Item Forger", "Belt bridges"],
+	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Arcane Ammo Factory", "The Item Forger", "Belt bridges"],
 	3: ["The Sniper Tower", "The War Academy", "Iron mines", "The Smelter"],
 	4: ["Mines on the aether node", "Aether ammo", "Aether items", "Water pumps and pipes"],
 	5: ["The Storm Tower", "The Storm Shiv"],

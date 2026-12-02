@@ -1561,6 +1561,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			_tunnel(plus, -0.36, 0.0, -1.0, pf)  # the two intakes at the back
 			_tunnel(plus, -0.36, 1.0, -1.0, pf)
 			_tunnel(plus, 1.36, 0.0, 1.0, pf)    # the output at the front
+			_arcane_touch(plus)
 			return plus
 		SimGrid.Cell.WORKSHOP:
 			if b == null and not preview:
@@ -3120,6 +3121,83 @@ func _make_armory(recipe: String) -> Node3D:
 	return root
 
 
+## The Arcane Ammo Factory's magic: a crystal floating over the roofs inside two turning
+## rune rings, glowing runes on the walls, a rune circle at the output and sparks rising.
+func _arcane_touch(root: Node3D) -> void:
+	var arcane := Color(0.2, 0.6, 1.0)  # the minerals' light blue, like the magic ammo
+	var rune := _mat(arcane, 1.4)
+	var top := Vector3(0.5, 2.35, 0.5)
+	var crystal := MeshInstance3D.new()
+	crystal.mesh = Models.crystal_cluster_mesh(arcane, 0.28, 1.8)
+	crystal.position = top
+	root.add_child(crystal)
+	_spin(crystal, Vector3.UP * 0.12, 0.35, false, "bob")
+	_spin(crystal, Vector3.UP, 0.8)
+	for k in 2:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.34 + 0.12 * k
+		tm.outer_radius = 0.37 + 0.12 * k
+		tm.rings = 32
+		tm.ring_segments = 6
+		ring.mesh = tm
+		ring.material_override = rune
+		ring.position = top + Vector3(0, 0.12, 0)
+		ring.rotation = Vector3(0.5 if k == 0 else -0.4, 0, 0.3 if k == 0 else -0.5)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ring)
+		_spin(ring, Vector3.UP if k == 0 else Vector3(1, 1, 0), 1.2 if k == 0 else -0.9)
+	# Glowing runes on the front walls of both halls.
+	for z in [0.0, 1.0]:
+		for i in 3:
+			var r := MeshInstance3D.new()
+			var rm := BoxMesh.new()
+			rm.size = Vector3(0.02, 0.1 if i != 1 else 0.16, 0.05)
+			r.mesh = rm
+			r.material_override = rune
+			r.position = Vector3(1.29, 0.75 + (0.04 if i == 1 else 0.0), z - 0.14 + 0.14 * i)
+			r.rotation.x = [0.5, 0.0, -0.5][i]
+			root.add_child(r)
+			_spin(r, Vector3.ZERO, 0.0, true)
+	# A rune circle glowing on the ground in front of the output.
+	var circle := MeshInstance3D.new()
+	var cm := TorusMesh.new()
+	cm.inner_radius = 0.22
+	cm.outer_radius = 0.25
+	cm.rings = 32
+	cm.ring_segments = 4
+	circle.mesh = cm
+	circle.material_override = rune
+	circle.scale = Vector3(1, 0.15, 1)
+	circle.position = Vector3(1.55, 0.02, 0.0)
+	root.add_child(circle)
+	_spin(circle, Vector3.UP, 0.6)
+	# Little blue sparks drifting up from the crystal.
+	var sparks := GPUParticles3D.new()
+	sparks.amount = 24
+	sparks.lifetime = 1.8
+	var sm := SphereMesh.new()
+	sm.radius = 0.025
+	sm.height = 0.05
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = _mat(arcane, 2.5)
+	sparks.draw_pass_1 = sm
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.35
+	pm.direction = Vector3.UP
+	pm.spread = 30.0
+	pm.initial_velocity_min = 0.15
+	pm.initial_velocity_max = 0.35
+	pm.gravity = Vector3(0, 0.1, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.2
+	sparks.process_material = pm
+	sparks.position = top
+	root.add_child(sparks)
+
+
 ## A 2×2 building made from an older, smaller model: the model is scaled up and moved to
 ## the middle of the four tiles, its own port arrows are dropped, and new ones mark the two
 ## intakes behind the back row and the output in front of the front row (local +X).
@@ -3350,7 +3428,7 @@ func _make_ammo_factory(recipe: String) -> Node3D:
 	return root
 
 
-const PLUS_RED := Color(0.52, 0.22, 0.18)  ## Ammo Factory Plus roofs: a matte brick red
+const PLUS_RED := Color(0.27, 0.2, 0.46)  ## Arcane Ammo Factory roofs: a deep arcane violet
 
 
 ## Smelter (3×2): a stone smelting hall under a steep roof, a round furnace tower at its front,
