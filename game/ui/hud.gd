@@ -381,7 +381,7 @@ func _build_top_bar() -> void:
 	auto_col.add_theme_constant_override("separation", 0)
 	auto_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	var auto_l := _small("Auto", Color.WHITE)
-	auto_l.add_theme_font_size_override("font_size", 12)
+	auto_l.add_theme_font_size_override("font_size", 10)
 	auto_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	auto_col.add_child(auto_l)
 	_auto_toggle = CheckButton.new()
@@ -389,6 +389,8 @@ func _build_top_bar() -> void:
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:  # just the switch, no button box
 		_auto_toggle.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	_auto_toggle.custom_minimum_size = Vector2(0, 0)
+	_auto_toggle.add_theme_icon_override("unchecked", _switch_icon(false))
+	_auto_toggle.add_theme_icon_override("checked", _switch_icon(true))
 	_auto_toggle.tooltip_text = "Start the waves automatically"
 	_auto_toggle.toggled.connect(func(on: bool): _world.queue_command({"type": "auto_waves", "on": on}))
 	auto_col.add_child(_auto_toggle)
@@ -662,6 +664,29 @@ func _title(text: String) -> Label:
 	l.add_theme_font_size_override("font_size", 24)
 	l.add_theme_color_override("font_color", UiTheme.TEXT)
 	return l
+
+
+## A small on/off switch drawn in code: a light grey track (so it reads on the dark bar),
+## green when on, with a white knob.
+func _switch_icon(on: bool) -> ImageTexture:
+	var w := 34
+	var h := 18
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var track := Color(0.3, 0.7, 0.35) if on else Color(0.42, 0.42, 0.45)
+	var r := h / 2.0
+	var knob_x := (w - r) if on else r
+	for y in h:
+		for x in w:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var cx := clampf(p.x, r, w - r)
+			var d_track := p.distance_to(Vector2(cx, r)) - r          # rounded track
+			var d_knob := p.distance_to(Vector2(knob_x, r)) - (r - 2.5)  # knob, inset
+			var c := track
+			c.a = clampf(0.5 - d_track, 0.0, 1.0)
+			var k := clampf(0.5 - d_knob, 0.0, 1.0)
+			c = Color(c.r, c.g, c.b, c.a).lerp(Color(0.95, 0.95, 0.95, 1.0), k)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 
 func _small(text: String, color := UiTheme.TEXT_DIM) -> Label:
