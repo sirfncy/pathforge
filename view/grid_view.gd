@@ -838,8 +838,9 @@ func set_hover(c: Variant) -> void:
 		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.FACTORY:
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP:
 				cells = SimArmory.footprint_at(c, _build_dir)
+			SimGrid.Cell.FACTORY: cells = SimFactory.footprint_at(c, _build_dir)
 			SimGrid.Cell.SMELTER: cells = SimSmelter.footprint_at(c, _build_dir)
 			SimGrid.Cell.PUMP: cells = SimPump.footprint_at(c, _build_dir)
 		if cells.size() > 1:
@@ -943,7 +944,7 @@ func sync() -> void:
 					for pt in node.find_children("*", "GPUParticles3D", true, false):
 						_particle_owner[pt] = b
 				if b != null and cell in FOUNDATION_KINDS:
-					node.add_child(_foundation(b.footprint().size()))
+					node.add_child(_foundation(-2 if (b is SimFactory and not (b is SimArmory) and not (b is SimSmelter) and b.footprint().size() == 2) else b.footprint().size()))
 				if b != null and b.construction > 0:
 					node = _under_construction(node, b)
 				node.set_meta("key", key)
@@ -1268,7 +1269,7 @@ func _spin(node: Node3D, axis: Vector3, speed: float, flicker := false, mode := 
 ## A few grass tufts and pebbles round a building's footprint, so it grows out of the ground.
 func _add_tufts(node: Node3D, b: SimBuilding) -> void:
 	var n := b.footprint().size()
-	var centre := Vector3(1.0, 0, 0.5) if n == 6 else (Vector3(0.5, 0, 0.5) if n >= 4 else Vector3.ZERO)
+	var centre := Vector3(1.0, 0, 0.5) if n == 6 else (Vector3(0.5, 0, 0.5) if n >= 4 else (Vector3(0.5, 0, 0) if (b is SimFactory and not (b is SimArmory) and not (b is SimSmelter) and b.footprint().size() == 2) else Vector3.ZERO))
 	var half := Vector2(1.5, 1.0) if n == 6 else (Vector2(1.0, 1.0) if n >= 4 else Vector2(0.5, 0.5))
 	if b is SimTownHall:
 		centre = Vector3(0.5, 0, 0.5)
@@ -1305,6 +1306,8 @@ func _working(b: SimBuilding) -> bool:
 		return (b as SimFactory).recipe != "" and (b as SimFactory).progress > 0
 	if b is SimAcademy:
 		return (b as SimAcademy).target != ""
+	if b is SimEater:
+		return (b as SimEater).chew > 0  # it chews while it is being fed
 	return true
 
 
@@ -1409,7 +1412,11 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 			weapon.add_child(load)
 			weapon.set_meta("load_pos", LOAD_POS)
 			weapon.set_meta("load_scale", 1.35)
-		else:  # the ballista model has its own bolt: shown while loaded
+		else:
+			# Only Splitshot's own bolts come and go. The ballista models' "arrow" node is the
+			# bow and the bolt together: hiding it made the whole ballista vanish on each shot.
+			if t.type != "bombard":
+				return
 			load = weapon.find_child("arrow", true, false) as Node3D
 			if load == null:
 				return
@@ -1505,6 +1512,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 				var base: String = SimTowerTypes.TYPES.get(b.type, {}).get("base", "arrow") if b is SimTower else "arrow"
 				_add_intake_holes(t, [0, 1, 2, 3], 0.49 if base == "splash" else 0.42)
 			return t
+		SimGrid.Cell.EATER:
+			return _make_eater()
 		SimGrid.Cell.WALL_HOLE:  # the belt, with a stretch of wall over it and a framed opening
 			var hole := _make_building(SimGrid.Cell.BELT, c, b, preview)
 			hole.add_child(Models.wall_hole())
@@ -1533,7 +1542,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.FACTORY:
 			if b == null and not preview:
 				return Node3D.new()  # the other tiles: drawn by the first
-			return _make_ammo_factory(b.recipe if b is SimFactory else "")
+			return _make_ammo_factory_long(b.recipe if b is SimFactory else "")
 		SimGrid.Cell.SMELTER:
 			if b == null and not preview:
 				return Node3D.new()
@@ -2146,6 +2155,9 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	if b is SimTownHall:
 		scaffold.scale = Vector3(2.0, 1.8, 2.0)
 		scaffold.position = Vector3(0.5, 0, 0.5)
+	elif (b is SimFactory and not (b is SimArmory) and not (b is SimSmelter) and b.footprint().size() == 2):  # the long Ammo Factory
+		scaffold.scale = Vector3(2.0, 1.3, 1.0)
+		scaffold.position = Vector3(0.5, 0, 0)
 	elif b.footprint().size() == 4:  # 2×2 buildings: the scaffolding covers all four tiles
 		scaffold.scale = Vector3(2.0, 1.5, 2.0)
 		scaffold.position = Vector3(0.5, 0, 0.5)  # the middle of the footprint, in the building's frame
@@ -2305,13 +2317,13 @@ func splitter_mask(sp: SimSplitter) -> int:
 	var mask := 0
 	for d in 4:
 		var n: SimBuilding = _world.building_at(sp.cell + SimBuilding.DIRS[d])
-		if n == null:
-			continue
 		var kind := 0
-		if n is SimMiner or (not (n is SimTower) and n.front() == sp.cell):
+		if n != null and (n is SimMiner or (not (n is SimTower) and n.front() == sp.cell)):
 			kind = 2
-		elif sp.linked(_world, d):
-			kind = 3 if sp.is_closed(d) else 1
+		elif sp.is_closed(d):
+			kind = 3  # shut by the player: always shown, connected or not
+		elif n != null and sp.linked(_world, d):
+			kind = 1
 		mask |= kind << (d * 2)
 	return mask
 
@@ -2643,7 +2655,10 @@ func _foundation(tiles: int) -> MeshInstance3D:
 		_foundation_mat.roughness = 0.95
 	var m := BoxMesh.new()
 	var mi := MeshInstance3D.new()
-	if tiles == 4:  # 2×2 (the Item Forger): its cell, local +Z and the two tiles in front (+X)
+	if tiles == -2:  # the two-tile Ammo Factory: its cell and the tile in front (+X)
+		m.size = Vector3(1.98, 0.07, 0.98)
+		mi.position = Vector3(0.5, 0.035, 0)
+	elif tiles == 4:  # 2×2 (the Item Forger): its cell, local +Z and the two tiles in front (+X)
 		m.size = Vector3(1.98, 0.07, 1.98)
 		mi.position = Vector3(0.5, 0.035, 0.5)
 	elif tiles == 6:  # 3×2 (the Smelter): three deep along +X, two wide along +Z
@@ -2755,6 +2770,197 @@ func _factory_works(root: Node3D, wheel_at: Vector3, piston_at: Vector3) -> void
 	head.material_override = iron
 	rod.add_child(head)
 	_spin(rod, Vector3(0, 0.16, 0), 1.4, false, "bob")
+
+
+## The Ammo Factory, two tiles long: the workshop house on the first tile (intake at its
+## back), and on the second a big trip hammer under a timber frame that slams down on a
+## glowing billet on the anvil, a large cog turning beside it, and the output beyond.
+func _make_ammo_factory_long(recipe: String) -> Node3D:
+	var root := _make_factory(recipe)
+	for c in root.get_children():  # the house's own ports: replaced by the long factory's
+		if c is MeshInstance3D and (c as MeshInstance3D).material_override in [_port_mats.get("in"), _port_mats.get("out")]:
+			c.queue_free()
+	_port_arrow(root, Vector2(-1, 0), true)
+	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)
+	var timber := _mat(Color(0.45, 0.3, 0.17), 0.0)
+	var iron := _mat(Color(0.26, 0.26, 0.29), 0.0)
+	iron.metallic = 0.7
+	iron.roughness = 0.4
+	var yard := MeshInstance3D.new()
+	var ydm := BoxMesh.new()
+	ydm.size = Vector3(0.9, 0.06, 0.9)
+	yard.mesh = ydm
+	yard.material_override = _mat(Color(0.42, 0.4, 0.38), 0.0)
+	yard.position = Vector3(1.0, 0.03, 0)
+	root.add_child(yard)
+	for z in [-0.34, 0.34]:  # the frame
+		var post := MeshInstance3D.new()
+		var pbm := BoxMesh.new()
+		pbm.size = Vector3(0.1, 1.15, 0.1)
+		post.mesh = pbm
+		post.material_override = timber
+		post.position = Vector3(0.78, 0.58, z)
+		root.add_child(post)
+	var top := MeshInstance3D.new()
+	var tpm := BoxMesh.new()
+	tpm.size = Vector3(0.14, 0.1, 0.82)
+	top.mesh = tpm
+	top.material_override = timber
+	top.position = Vector3(0.78, 1.15, 0)
+	root.add_child(top)
+	var anvil := MeshInstance3D.new()
+	var avm := BoxMesh.new()
+	avm.size = Vector3(0.34, 0.24, 0.26)
+	anvil.mesh = avm
+	anvil.material_override = iron
+	anvil.position = Vector3(1.3, 0.15, 0)
+	root.add_child(anvil)
+	var billet := MeshInstance3D.new()
+	var blm := BoxMesh.new()
+	blm.size = Vector3(0.2, 0.06, 0.12)
+	billet.mesh = blm
+	billet.material_override = _furnace_mats.get(recipe, _furnace_mats.arrows)
+	billet.position = Vector3(1.3, 0.3, 0)
+	root.add_child(billet)
+	_spin(billet, Vector3.ZERO, 0.0, true)
+	# The trip hammer: a long arm on an axle in the frame, a heavy head at its far end.
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0.78, 0.98, 0)
+	root.add_child(pivot)
+	var arm := MeshInstance3D.new()
+	var arm_m := BoxMesh.new()
+	arm_m.size = Vector3(0.62, 0.08, 0.08)
+	arm.mesh = arm_m
+	arm.material_override = timber
+	arm.position = Vector3(0.3, 0, 0)
+	pivot.add_child(arm)
+	var head := MeshInstance3D.new()
+	var hdm := BoxMesh.new()
+	hdm.size = Vector3(0.22, 0.34, 0.26)
+	head.mesh = hdm
+	head.material_override = iron
+	head.position = Vector3(0.55, -0.12, 0)
+	pivot.add_child(head)
+	var weight := MeshInstance3D.new()
+	var wtm := BoxMesh.new()
+	wtm.size = Vector3(0.16, 0.16, 0.16)
+	weight.mesh = wtm
+	weight.material_override = iron
+	weight.position = Vector3(-0.14, 0, 0)
+	pivot.add_child(weight)
+	pivot.rotation.z = -0.25
+	_spin(pivot, Vector3(0, 0, 0.45), 0.9, false, "swing")  # up and slam down, over and over
+	var cog := MeshInstance3D.new()
+	cog.mesh = _gear_mesh
+	cog.position = Vector3(0.78, 0.62, 0.42)
+	cog.rotation.x = PI / 2.0
+	cog.scale = Vector3.ONE * 2.2
+	root.add_child(cog)
+	_spin(cog, Vector3.UP, 1.4)
+	return root
+
+
+## The Resource Eater: a squat, round stone beast sunk in the ground – a wide gullet ringed
+## with teeth, a heavy upper jaw with two glowing eyes that chomps while it is fed, little
+## tusks and a moss-green belly band.
+func _make_eater() -> Node3D:
+	var root := Node3D.new()
+	var stone := _mat(Color(0.5, 0.47, 0.44), 0.0)
+	var moss := _mat(Color(0.35, 0.5, 0.28), 0.0)
+	var bone := _mat(Color(0.95, 0.92, 0.82), 0.0)
+	var maw := _mat(Color(0.2, 0.05, 0.05), 0.0)
+	var eye := _mat(Color(1.0, 0.85, 0.3), 2.5)
+	var body := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.4
+	bm.bottom_radius = 0.46
+	bm.height = 0.36
+	bm.radial_segments = 20
+	body.mesh = bm
+	body.material_override = stone
+	body.position.y = 0.18
+	root.add_child(body)
+	var band := MeshInstance3D.new()
+	var bdm := TorusMesh.new()
+	bdm.inner_radius = 0.42
+	bdm.outer_radius = 0.48
+	bdm.rings = 28
+	bdm.ring_segments = 6
+	band.mesh = bdm
+	band.material_override = moss
+	band.scale = Vector3(1, 0.6, 1)
+	band.position.y = 0.12
+	root.add_child(band)
+	var gullet := MeshInstance3D.new()
+	var gm := CylinderMesh.new()
+	gm.top_radius = 0.3
+	gm.bottom_radius = 0.3
+	gm.height = 0.02
+	gullet.mesh = gm
+	gullet.material_override = maw
+	gullet.position.y = 0.37
+	root.add_child(gullet)
+	for k in 10:  # lower teeth round the rim
+		var a := TAU * k / 10.0
+		if absf(sin(a)) > 0.92:
+			continue
+		var tooth := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.0
+		tm.bottom_radius = 0.04
+		tm.height = 0.1
+		tooth.mesh = tm
+		tooth.material_override = bone
+		tooth.position = Vector3(cos(a) * 0.3, 0.42, sin(a) * 0.3)
+		root.add_child(tooth)
+	# The upper jaw: a dome hinged at the back (-X) that lifts and chomps down.
+	var hinge := Node3D.new()
+	hinge.position = Vector3(-0.32, 0.38, 0)
+	root.add_child(hinge)
+	var jaw := MeshInstance3D.new()
+	var jm := SphereMesh.new()
+	jm.radius = 0.36
+	jm.height = 0.36
+	jm.is_hemisphere = true
+	jm.radial_segments = 20
+	jm.rings = 6
+	jaw.mesh = jm
+	jaw.material_override = stone
+	jaw.position = Vector3(0.32, 0.0, 0)
+	hinge.add_child(jaw)
+	for k in 6:  # upper fangs hanging from the jaw's rim
+		var a := PI * (k + 0.5) / 6.0 - PI / 2.0
+		var fang := MeshInstance3D.new()
+		var fm := CylinderMesh.new()
+		fm.top_radius = 0.035
+		fm.bottom_radius = 0.0
+		fm.height = 0.1
+		fang.mesh = fm
+		fang.material_override = bone
+		fang.position = Vector3(0.32 + cos(a) * 0.3, -0.04, sin(a) * 0.3)
+		hinge.add_child(fang)
+	for side in [-1.0, 1.0]:
+		var e := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.055
+		em.height = 0.11
+		e.mesh = em
+		e.material_override = eye
+		e.position = Vector3(0.52, 0.2, side * 0.14)
+		hinge.add_child(e)
+		var tusk := MeshInstance3D.new()
+		var tkm := CylinderMesh.new()
+		tkm.top_radius = 0.0
+		tkm.bottom_radius = 0.045
+		tkm.height = 0.2
+		tusk.mesh = tkm
+		tusk.material_override = bone
+		tusk.position = Vector3(0.36, 0.38, side * 0.3)
+		tusk.rotation = Vector3(side * 0.5, 0, -0.4)
+		root.add_child(tusk)
+	hinge.rotation.z = 0.35
+	_spin(hinge, Vector3(0, 0, 0.35), 2.2, false, "swing")  # chomp, chomp
+	return root
 
 
 func _make_armory(recipe: String) -> Node3D:
@@ -3947,3 +4153,35 @@ func _update_mask(path: Array[Vector2i]) -> void:
 		_mask_img.set_pixelv(c, px)
 	_mask_tex.update(_mask_img)
 	_terrain_tex.update(_terrain_img)
+
+
+var _line_marks: Node3D
+var _line_key := ""
+
+
+## Yellow marks on the tiles of an older belt line that a click would upgrade.
+func set_line_marks(cells: Array) -> void:
+	var key := str(cells)
+	if key == _line_key:
+		return
+	_line_key = key
+	if _line_marks != null:
+		_line_marks.queue_free()
+		_line_marks = null
+	if cells.is_empty():
+		return
+	_line_marks = Node3D.new()
+	add_child(_line_marks)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.85, 0.3, 0.45)
+	m.no_depth_test = true
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.94, 0.94)
+	pm.material = m
+	for c in cells:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.position = cell_to_world(c) + Vector3(0, 0.2, 0)
+		_line_marks.add_child(mi)

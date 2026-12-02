@@ -40,6 +40,7 @@ var _thumbs: Thumbnails
 var _next_label: Label
 var _wave_box: PanelContainer  ## next wave, and the "Start wave" button
 var _wave_btn: Button
+var _auto_toggle: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
 var _quest_key := ""
@@ -375,6 +376,20 @@ func _build_top_bar() -> void:
 	_wave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	_wave_btn.pressed.connect(func(): next_wave_pressed.emit())
 	wrow.add_child(_wave_btn)
+	# "Auto" with a little toggle under it: on, the waves come by themselves.
+	var auto_col := VBoxContainer.new()
+	auto_col.add_theme_constant_override("separation", 0)
+	auto_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var auto_l := _small("Auto", Color.WHITE)
+	auto_l.add_theme_font_size_override("font_size", 12)
+	auto_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	auto_col.add_child(auto_l)
+	_auto_toggle = CheckButton.new()
+	_auto_toggle.focus_mode = Control.FOCUS_NONE
+	_auto_toggle.tooltip_text = "Start the waves automatically"
+	_auto_toggle.toggled.connect(func(on: bool): _world.queue_command({"type": "auto_waves", "on": on}))
+	auto_col.add_child(_auto_toggle)
+	wrow.add_child(auto_col)
 
 
 ## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
@@ -669,7 +684,7 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 		if b is SimMiner:
 			key += ":L%d" % b.level
 		if b is SimTower:
-			key += ":%d:%d:%s" % [b.level(), _world.tier, b.item]
+			key += ":%d:%d:%s:%d" % [b.level(), _world.tier, b.item, b.ammo_pick]
 		elif b is SimWorkshop:
 			key += ":%s" % b.held
 		elif b is SimTownHall:
@@ -851,6 +866,8 @@ func _fill_info_building(cell: Vector2i) -> void:
 		_fill_tower(b)
 	elif b is SimMiner:
 		_fill_miner(b)
+	elif b is SimEater:
+		_fill_eater(b)
 	elif b is SimStorehouse:
 		_fill_storehouse(b)
 	elif b is SimTownHall:
@@ -1623,8 +1640,27 @@ func _fill_tower(t: SimTower) -> void:
 	var flow := HBoxContainer.new()
 	flow.add_theme_constant_override("separation", 8)
 	flow.alignment = BoxContainer.ALIGNMENT_CENTER
-	var ammo_card := _rate_card(t.ammo_item, per_min, SimTower.AMMO_MAX)
-	flow.add_child(_framed(ammo_card.root, "INPUT"))
+	# Under INPUT: which ammo it takes, when it can take more than one kind (plain or magic).
+	var kinds: Array = [t.ammo_item]
+	if t.special_item() != SimBuilding.Item.NONE and _world.tier >= 2:
+		kinds.append(t.special_item())
+	var picked: int = kinds[clampi(t.ammo_pick, 0, kinds.size() - 1)]
+	var ammo_card := _rate_card(picked, per_min, SimTower.AMMO_MAX)
+	var in_col := VBoxContainer.new()
+	in_col.add_theme_constant_override("separation", 6)
+	in_col.add_child(_framed(ammo_card.root, "INPUT"))
+	if kinds.size() > 1:
+		var pick := OptionButton.new()
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.custom_minimum_size = Vector2(150, 34)
+		for i in kinds.size():
+			pick.add_icon_item(_thumbs.get_icon(BuildCatalog.ITEM_ICON[kinds[i]]), BuildCatalog.ITEM_NAMES[kinds[i]], i)
+		pick.get_popup().add_theme_constant_override("icon_max_width", 22)
+		pick.add_theme_constant_override("icon_max_width", 22)
+		pick.select(clampi(t.ammo_pick, 0, kinds.size() - 1))
+		pick.item_selected.connect(func(i: int): _world.queue_command({"type": "set_ammo", "cell": cell, "pick": i}))
+		in_col.add_child(pick)
+	flow.add_child(in_col)
 	flow.add_child(_flow_arrow())
 	var tags := ""
 	if t.volley > 1:
@@ -1711,7 +1747,7 @@ func _fill_tower(t: SimTower) -> void:
 				var sty: Dictionary = aim_on if on else aim_off
 				for st in sty:
 					abtn.add_theme_stylebox_override(st, sty[st])
-		ammo_card.fill.call(tw.ammo)
+		ammo_card.fill.call([tw.ammo, tw.special_ammo, tw.aether_ammo][clampi(tw.ammo_pick, 0, 2)])
 		var empty: bool = not tw.has_ammo() and not _world.infinite_ammo
 		var firing: bool = tw.cooldown > 0
 		var word := "Firing" if firing else ("No ammo" if empty else "Waiting for monsters")
@@ -2216,6 +2252,45 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 		fill_bar.value = total
 		stripes.size = Vector2(fill_bar.size.x * total / fill_bar.max_value, fill_bar.size.y)
 		fill.text = "%d / %d" % [total, int(fill_bar.max_value)]
+
+
+## Resource Eater: how full it is towards the next life – the striped progress bar.
+func _fill_eater(ea: SimEater) -> void:
+	var cell := ea.cell
+	var cap := _small("NEXT LIFE", UiTheme.TEXT_DIM)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info_box.add_child(cap)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(340, 30)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.max_value = SimEater.LIFE_POINTS
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.75, 0.22, 0.25)
+	fill.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fill)
+	var stripes := ColorRect.new()
+	stripes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = _stripe_shader()
+	stripes.material = sm
+	bar.add_child(stripes)
+	var lab := _small("", Color.WHITE)
+	lab.add_theme_font_size_override("font_size", 14)
+	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lab.add_theme_constant_override("outline_size", 4)
+	lab.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	bar.add_child(lab)
+	_info_box.add_child(bar)
+	_info_refresh = func(_h: String) -> void:
+		var e2 := _world.buildings.get(cell) as SimEater
+		if e2 == null:
+			return
+		bar.value = e2.points
+		stripes.size = Vector2(bar.size.x * e2.points / float(SimEater.LIFE_POINTS), bar.size.y)
+		lab.text = "%d / %d" % [e2.points, SimEater.LIFE_POINTS]
 
 
 func _fill_miner(m: SimMiner) -> void:
@@ -3131,6 +3206,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 			hb.remove_theme_stylebox_override("normal")
 
 	# The building panel sits above the hotbar, and above the open category row too.
+	if _auto_toggle != null and _auto_toggle.button_pressed != _world.auto_waves:
+		_auto_toggle.set_pressed_no_signal(_world.auto_waves)
 	var panel_bottom := -118.0 - (_cat_panel.size.y + 6.0 if _cat_panel.visible else 0.0)
 	if not is_equal_approx(_info_panel.offset_bottom, panel_bottom):
 		_info_panel.offset_bottom = panel_bottom

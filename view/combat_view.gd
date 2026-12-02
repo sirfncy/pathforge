@@ -254,6 +254,9 @@ func play_events(events: Array[Dictionary]) -> void:
 						_pulse(at, pr, Color(0.45, 0.9, 1.0))
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
 				_stun_stars(e.id, at)
+			"life_gained":  # the Resource Eater is full: a life
+				_burst(at + Vector3(0, 0.6, 0), Color(1.0, 0.3, 0.35) * 4.0, 40, 2.5)
+				_float_text(at + Vector3(0, 1.2, 0), "+1 ♥", Color(1.0, 0.4, 0.45))
 			"drop":
 				var col := TowerItemView.color_of(e.item)
 				_burst(at + Vector3(0, 0.5, 0), col * 4.0, 60, 3.0)

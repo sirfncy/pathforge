@@ -39,6 +39,7 @@ var chain: int = 0           ## Storm Tower: lightning through this many monster
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
 var aim := "first"           ## "first": furthest along the road; "strongest": most hit points; "nearest": closest to the tower
 var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
+var ammo_pick := 0           ## which ammo it takes from belts: 0 plain, 1 magic (more damage), 2 aether
 var burst: int = 1           ## shots per burst (Volley: 2), burst_gap ticks apart, then the cooldown
 var burst_gap: int = 0
 var burst_left: int = 0      ## shots fired so far in the current burst
@@ -174,6 +175,8 @@ func dps() -> float:
 func accept(p_item: int, _from_cell: Vector2i) -> bool:
 	if construction > 0:
 		return false  # still being built
+	if p_item != [ammo_item, special_item(), aether_item()][clampi(ammo_pick, 0, 2)]:
+		return false  # only the ammo the player picked
 	if p_item == ammo_item and ammo < AMMO_MAX:
 		ammo += 1
 		return true

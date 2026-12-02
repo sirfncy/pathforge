@@ -7,8 +7,9 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 17  # 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
-const DEFAULT_PATH := "user://savegame.save"
+const FORMAT_VERSION := 18  # 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
+const SAVE_DIR := "user://saves/"            ## every save is its own file here
 
 
 static func to_dict(w: SimWorld) -> Dictionary:
@@ -17,7 +18,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
@@ -37,6 +38,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 				"output": b.output, "progress": b.progress})
 		elif b is SimPump or b is SimPipe:
 			e["kind"] = "pump" if b is SimPump else "pipe"
+		elif b is SimEater:
+			e.merge({"kind": "eater", "points": b.points})
 		buildings.append(e)
 	var bridges := []
 	for br in w.bridges.values():
@@ -136,6 +139,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.attacks = e.attacks
 				t.aura_focus = e.get("aura_focus", "damage")
 				t.aim_choice = e.get("aim_choice", "")
+				t.ammo_pick = e.get("ammo_pick", 0)
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)
@@ -195,6 +199,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				b = SimPump.new(e.id, e.cell, e.dir)
 			"pipe":
 				b = SimPipe.new(e.id, e.cell, e.dir)
+			"eater":
+				var ea := SimEater.new(e.id, e.cell, e.dir)
+				ea.points = e.get("points", 0)
+				b = ea
 		b.construction = e.construction
 		b.construction_total = e.construction_total
 		w.buildings[e.cell] = b
@@ -229,13 +237,17 @@ static func from_dict(d: Dictionary) -> SimWorld:
 
 
 ## Writes the world (plus optional view data such as the camera) to a file.
-static func save_file(w: SimWorld, extra := {}, path := DEFAULT_PATH) -> bool:
+static func save_file(w: SimWorld, extra := {}, path := "") -> bool:
+	if path == "":  # a new file each time, named after the moment
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVE_DIR))
+		path = SAVE_DIR + "save_%s.save" % Time.get_datetime_string_from_system().replace(":", "-")
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
 	var d := to_dict(w)
 	d["extra"] = extra
 	d["saved_at"] = Time.get_datetime_string_from_system()
+	d["summary"] = {"wave": w.waves_started(), "tier": w.tier, "seed": w.map_seed}
 	f.store_string(var_to_str(d))
 	return true
 
@@ -253,5 +265,33 @@ static func read_file(path := DEFAULT_PATH) -> Dictionary:
 	return d
 
 
-static func has_save(path := DEFAULT_PATH) -> bool:
-	return not read_file(path).is_empty()
+static func has_save(path := "") -> bool:
+	if path != "":
+		return not read_file(path).is_empty()
+	return not list_saves().is_empty()
+
+
+## Every save file, newest first: {path, version, ok (this game can load it), saved_at,
+## wave, tier}. Saves from an older version are listed too, marked not ok.
+static func list_saves() -> Array:
+	var paths: Array = []
+	var dir := DirAccess.open(SAVE_DIR)
+	if dir != null:
+		for fn in dir.get_files():
+			if fn.ends_with(".save"):
+				paths.append(SAVE_DIR + fn)
+	if FileAccess.file_exists(DEFAULT_PATH):
+		paths.append(DEFAULT_PATH)
+	var out: Array = []
+	for p in paths:
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var d = str_to_var(f.get_as_text())
+		if not (d is Dictionary):
+			continue
+		var sm: Dictionary = d.get("summary", {})
+		out.append({"path": p, "version": int(d.get("version", 0)), "ok": int(d.get("version", 0)) == FORMAT_VERSION,
+			"saved_at": str(d.get("saved_at", "")), "wave": int(sm.get("wave", d.get("waves_cleared", 0))), "tier": int(sm.get("tier", d.get("tier", 1)))})
+	out.sort_custom(func(a, b): return a.saved_at > b.saved_at)
+	return out

@@ -958,7 +958,7 @@ func _test_town_hall_tiers() -> void:
 	hall.stored[SimBuilding.Item.STONE] = 150
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 10 and hall.stock(SimBuilding.Item.STONE) == 0, "tier 2 bought with wood and stone delivered to the hall")
+	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 60 and hall.stock(SimBuilding.Item.STONE) == 50, "tier 2 bought with 100 wood and 100 stone delivered to the hall")
 	_check(w.can_build(Vector2i(3, 3), C.MINER), "tier 2 unlocks the mineral mine")
 	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "volley"})
 	w.step()
@@ -1100,7 +1100,9 @@ func _test_armory_makes_special_ammo() -> void:
 		a.tick(w)
 	_check(a.output == SimRecipes.RECIPES.fire_arrows.out_count, "1 mineral + 1 wood -> 2 fire arrows")
 	var t := SimTower.new(99, Vector2i(9, 9), 0, "arrow")
-	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers take fire arrows")
+	_check(not t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)), "a tower set to plain arrows refuses magic ones")
+	t.ammo_pick = 1
+	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(8, 9)) and t.special_ammo == 1, "arrow towers set to magic arrows take them")
 	_check(not t.accept(SimBuilding.Item.HEAVY_BOULDER, Vector2i(8, 9)), "but not heavy boulders")
 	w.queue_command({"type": "remove", "cell": Vector2i(6, 6)})
 	w.step()
@@ -1354,6 +1356,7 @@ func _test_two_upgrades_each() -> void:
 	# Wall hole: a wall built on a belt keeps the belt (items still flow) but blocks monsters.
 	var hw := _factory_world()
 	hw.free_towers = true
+	hw.tier = 3  # Wall holes come with Town Hall tier 3
 	_build(hw, SimGrid.Cell.BELT, Vector2i(3, 6), 0)
 	hw.step()
 	_build(hw, SimGrid.Cell.FENCE, Vector2i(3, 6))
@@ -1371,6 +1374,17 @@ func _test_two_upgrades_each() -> void:
 	hw.step()
 	var hb3 := hw.buildings.get(Vector2i(6, 6)) as SimBelt
 	_check(hb3 != null and hb3.walled and hw.grid.get_cell(Vector2i(6, 6)) == SimGrid.Cell.WALL_HOLE, "a Wall hole built on a wall turns it into one")
+	# Resource Eater: 300 points of anything (wood is worth 1) give one life.
+	var eat_w := _factory_world()
+	eat_w.free_towers = true
+	_build(eat_w, SimGrid.Cell.EATER, Vector2i(10, 2))
+	eat_w.step()
+	var eat := eat_w.buildings.get(Vector2i(10, 2)) as SimEater
+	var lives0 := eat_w.lives
+	for i in 300:
+		eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2))
+	eat_w.step()
+	_check(eat != null and eat_w.lives == lives0 + 1 and eat.points == 0, "the Resource Eater turns 300 wood into a life")
 	# A splitter right at a big factory's output takes what it makes (the factory hands it
 	# over from the tile next to the splitter, not from its far corner).
 	var fw := _factory_world()
@@ -1472,6 +1486,7 @@ func _test_academy_needs_tier2() -> void:
 ## until it is put on a tower, where it changes the tower's stats, and can lie on the ground.
 func _test_item_factory_and_tower_items() -> void:
 	var w := _factory_world()
+	w.tier = 3  # the Item Forger comes with Town Hall tier 3
 	var C := SimGrid.Cell
 	_build(w, C.WORKSHOP, Vector2i(8, 5))
 	w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(3, 3), "tower": "arrow"})

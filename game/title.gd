@@ -67,12 +67,12 @@ func _ready() -> void:
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu)
-	# Continue only when there is a saved game, and then first.
-	if SimSave.has_save():
-		_continue_btn = _menu_button("CONTINUE", _on_continue, true)
-		menu.add_child(_continue_btn)
-	var play := _menu_button("PLAY", _on_play, not SimSave.has_save())
+	var play := _menu_button("PLAY", _on_play, true)
 	menu.add_child(play)
+	# LOAD lists every saved game (with its version) to pick one from.
+	_continue_btn = _menu_button("LOAD", _open_load)
+	_continue_btn.disabled = SimSave.list_saves().is_empty()
+	menu.add_child(_continue_btn)
 	menu.add_child(_menu_button("SETTINGS", _open_settings))
 	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
@@ -250,6 +250,67 @@ func _seed_from(text: String) -> int:
 	return v if v != 0 else 1
 
 
-func _on_continue() -> void:
-	GameSession.load_on_start = true
-	get_tree().change_scene_to_file(GAME_SCENE)
+## The saved games, newest first: when it was saved, the wave and tier, and the version.
+## A save from an older version can't be loaded: it is shown dimmed, saying so.
+func _open_load() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var panel := PanelContainer.new()
+	var pbox := UiTheme.panel_box()
+	pbox.set_content_margin_all(24)
+	panel.add_theme_stylebox_override("panel", pbox)
+	dim.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	col.custom_minimum_size.x = 520
+	panel.add_child(col)
+	var head_row := HBoxContainer.new()
+	col.add_child(head_row)
+	var head := Label.new()
+	head.text = "LOAD"
+	head.add_theme_font_override("font", UiTheme.title_font())
+	head.add_theme_font_size_override("font_size", 40)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_row.add_child(head)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 22)
+	close.pressed.connect(func():
+		_audio.play("click")
+		dim.queue_free())
+	head_row.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 360
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	for sv in SimSave.list_saves():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 58)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var when: String = String(sv.saved_at).replace("T", "  ")
+		b.text = "  %s      Wave %d  ·  Tier %d      %s" % [when, sv.wave, sv.tier,
+			("v%d" % sv.version) if sv.ok else ("v%d – old version, can't be loaded" % sv.version)]
+		b.disabled = not sv.ok
+		var styles := UiTheme.game_button_styles(Color(0.2, 0.16, 0.13))
+		for st in styles:
+			b.add_theme_stylebox_override(st, styles[st])
+		var path: String = sv.path
+		b.pressed.connect(func():
+			_audio.play("click")
+			GameSession.load_path = path
+			GameSession.load_on_start = true
+			get_tree().change_scene_to_file(GAME_SCENE))
+		rows.add_child(b)
+	var centre := func() -> void:
+		panel.reset_size()
+		panel.position = (get_viewport_rect().size - panel.size) / 2.0
+	centre.call_deferred()

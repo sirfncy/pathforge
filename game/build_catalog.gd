@@ -24,7 +24,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Wood → arrows, stone → boulders."},
 	{"id": "armory", "name": "Ammo Factory Plus", "kind": SimGrid.Cell.ARMORY, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
 		"desc": "Makes magic ammo."},
-	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 2,
+	{"id": "workshop", "name": "Item Forger", "kind": SimGrid.Cell.WORKSHOP, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,
 		"desc": "Forges tower items."},
 	{"id": "smelter", "name": "Smelter", "kind": SimGrid.Cell.SMELTER, "tower": "", "key": KEY_NONE, "category": "Production", "tier": 3,
 		"desc": "Smelts iron, steel and aether powder."},
@@ -38,7 +38,9 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Stores resources from belts."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Makes the monsters' path longer."},
-	{"id": "wall_hole", "name": "Wall Hole", "kind": SimGrid.Cell.WALL_HOLE, "tower": "", "key": KEY_NONE, "category": "Defense",
+	{"id": "eater", "name": "Resource Eater", "kind": SimGrid.Cell.EATER, "tower": "", "key": KEY_NONE, "category": "Special",
+		"desc": "Eats any resource. When full: +1 life."},
+	{"id": "wall_hole", "name": "Wall Hole", "kind": SimGrid.Cell.WALL_HOLE, "tower": "", "key": KEY_NONE, "category": "Defense", "tier": 3,
 		"desc": "A belt through a wall. Monsters can't pass."},
 	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
 		"desc": "Fast arrows at the monster nearest the exit."},
@@ -131,6 +133,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.WALL_HOLE: return "wall_hole"
+		SimGrid.Cell.EATER: return "eater"
 		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"
 		SimGrid.Cell.MINER: return "miner"
 		SimGrid.Cell.HARVESTER: return "harvester"

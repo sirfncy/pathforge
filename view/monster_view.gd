@@ -177,6 +177,12 @@ func draw(alpha: float) -> void:
 			_nodes[m.id] = node
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
 		node.position = Vector3(p.x, 0.0, p.y)
+		# Under a belt bridge they crouch: a bit smaller, as if passing beneath it, and they
+		# grow back bit by bit when they come out.
+		var under := _world.bridges.has(Vector2i(floori(p.x), floori(p.y)))
+		var bs := move_toward(float(node.get_meta("bridge_scale", 1.0)), 0.72 if under else 1.0, get_process_delta_time() * 2.0)
+		node.set_meta("bridge_scale", bs)
+		node.scale = Vector3.ONE * bs
 		var vel := Vector2(m.pos - m.prev_pos)
 		if vel.length_squared() > 0.0:
 			var model: Node3D = node.get_child(0)

@@ -8,7 +8,7 @@ var _mm := {}  # SimBuilding.Item -> MultiMesh
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.19, 1.6)  # a small crystal cluster
+	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.25, 1.6)  # a crystal cluster, easy to see on a belt
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
 	var wood := log_bundle_mesh(_glow(Color(0.66, 0.44, 0.24), 0.0), _glow(Color(1.0, 0.86, 0.6), 0.25))  # light bark, bright cut ends: they show on the brown wooden belts
 	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
@@ -47,7 +47,7 @@ func setup(world: SimWorld) -> void:
 
 
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
-const MAGIC_SHAFT := Color(0.55, 0.4, 1.0)   ## the magic arrow's violet shaft
+const MAGIC_SHAFT := Color(0.35, 0.75, 1.0)  ## the magic arrow's shaft: the minerals' light blue
 const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
 const IRON_ORE := Color(0.55, 0.32, 0.22)     ## rusty iron ore
 const IRON_BAR := Color(0.7, 0.62, 0.54)      ## warm grey iron ingots

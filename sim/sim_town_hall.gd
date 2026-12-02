@@ -18,7 +18,7 @@ var wants := {}
 
 ## Cost to reach a tier, delivered to the hall by belts.
 const TIER_COSTS := {
-	2: {SimBuilding.Item.WOOD: 150, SimBuilding.Item.STONE: 150},
+	2: {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100},
 	3: {SimBuilding.Item.MINERAL: 200},
 	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.IRON: 120},
 	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.MINERAL: 400},

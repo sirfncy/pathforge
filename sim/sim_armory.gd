@@ -24,6 +24,10 @@ static func intakes_at(c: Vector2i, d: int) -> Array[Vector2i]:
 	return [c - DIRS[d], c + DIRS[(d + 1) % 4] - DIRS[d]]
 
 
+func footprint() -> Array[Vector2i]:
+	return footprint_at(cell, dir)  # 2×2 (also the Item Forger)
+
+
 func recipe_ids() -> Array[String]:
 	return SimRecipes.ARMORY_ORDER
 

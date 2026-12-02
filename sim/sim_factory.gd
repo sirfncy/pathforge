@@ -27,9 +27,14 @@ func recipe_ids() -> Array[String]:
 	return SimRecipes.ORDER
 
 
-## Factories cover 2×2 tiles (see SimArmory.footprint_at).
+## The Ammo Factory is two tiles long: its cell and the tile in front (the output is in
+## front of that). The bigger factories override this.
 func footprint() -> Array[Vector2i]:
-	return SimArmory.footprint_at(cell, dir)
+	return footprint_at(cell, dir)
+
+
+static func footprint_at(c: Vector2i, d: int) -> Array[Vector2i]:
+	return [c, c + DIRS[d]]
 
 
 ## The output port: in front of the front row.
@@ -98,7 +103,8 @@ func _push_out(world: SimWorld, item: int) -> bool:
 	var target: SimBuilding = world.building_at(front())
 	# Handed over from the footprint tile right behind the output (not the corner cell, which
 	# is two or three tiles away on the big factories): a splitter checks where items come from.
-	return target != null and leads_away(target) and target.accept(item, front() - DIRS[dir])
+	var src := front() - DIRS[dir]
+	return target != null and leads_away(world, target, src) and target.accept(item, src)
 
 
 func state() -> Array:

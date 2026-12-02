@@ -51,8 +51,8 @@ const TYPES := {
 		"desc": "A tornado that tears through every monster on its way.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
-		"range": 5500, "damage": 340, "cooldown": 42, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 6, "chain": 5,
+		"range": 5500, "damage": 324, "cooldown": 40, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 8, "chain": 5,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	# Built directly at tier 5: no attack. Boosts every tower in its range in one stat the
 	# player picks (aura_focus): damage, attack speed or range. Needs no ammo.
@@ -69,8 +69,8 @@ const TYPES := {
 		"desc": "Quick bursts of two arrows, each hitting two monsters. Short range.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 3200, "damage": 24, "cooldown": 27, "projectile_speed": 360, "splash": 0,
-		"shot_cost": 5, "hits": 2, "burst": 2, "burst_gap": 5,  # ~67 dps in all, like the Ranger
+		"range": 3200, "damage": 22, "cooldown": 25, "projectile_speed": 360, "splash": 0,
+		"shot_cost": 3, "hits": 2, "burst": 2, "burst_gap": 5,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	# Upgrades of the splash tower.
 	"trebuchet": {
@@ -87,8 +87,8 @@ const TYPES := {
 		"desc": "A squat cannon: short range, but rapid cannonballs that burst over a wide area.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
 		"ammo_item": SimBuilding.Item.BOULDER,
-		"range": 3000, "damage": 55, "cooldown": 36, "projectile_speed": 220, "splash": 2600,
-		"shot_cost": 7,
+		"range": 3000, "damage": 61, "cooldown": 40, "projectile_speed": 220, "splash": 2600,
+		"shot_cost": 8,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	# Second upgrades: every tower has two paths.
 	"ranger": {
@@ -96,8 +96,8 @@ const TYPES := {
 		"desc": "Longbows: heavy arrows that reach much further, at a steady pace.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 5800, "damage": 150, "cooldown": 54, "projectile_speed": 380, "splash": 0,
-		"shot_cost": 16,
+		"range": 5800, "damage": 167, "cooldown": 60, "projectile_speed": 380, "splash": 0,
+		"shot_cost": 12,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	"deadeye": {
 		"name": "Deadeye", "base": "arrow", "upgrades": [], "tier": 4,
@@ -105,7 +105,7 @@ const TYPES := {
 		"cost": {SimBuilding.Item.MINERAL: 40},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
 		"range": 11000, "damage": 900, "cooldown": 135, "projectile_speed": 650, "splash": 0,
-		"shot_cost": 54,
+		"shot_cost": 81,
 		"aim": "strongest",
 	},
 	"bombard": {
@@ -114,7 +114,7 @@ const TYPES := {
 		"cost": {SimBuilding.Item.MINERAL: 40},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
 		"range": 6000, "damage": 110, "cooldown": 45, "projectile_speed": 420, "splash": 0,
-		"shot_cost": 18,
+		"shot_cost": 27,
 		"min_range": 0,
 		"hits": 3,
 	},
@@ -140,8 +140,8 @@ const TYPES := {
 		"cost": {SimBuilding.Item.AETHER_GLASS: 40},  # aether powder
 		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		# One target only, but about as strong as the Thunder Spire striking three.
-		"range": 5500, "damage": 1500, "cooldown": 38, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 10, "chain": 1,
+		"range": 5500, "damage": 1579, "cooldown": 40, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 16, "chain": 1,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	"thunder": {
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,
@@ -149,7 +149,7 @@ const TYPES := {
 		"cost": {SimBuilding.Item.AETHER: 50},
 		"ammo_item": SimBuilding.Item.AETHER_GLASS,  # aether powder from the Smelter
 		"range": 6500, "damage": 800, "cooldown": 60, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 16, "chain": 3,
+		"shot_cost": 24, "chain": 3,
 		"aim": "strongest",
 	},
 }

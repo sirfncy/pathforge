@@ -168,6 +168,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 2}
 		SimGrid.Cell.WALL_HOLE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
+		SimGrid.Cell.EATER: return {SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.SMELTER: return {SimBuilding.Item.STONE: 30, SimBuilding.Item.WOOD: 10}
@@ -318,6 +319,8 @@ func _refund_building(c: Vector2i) -> void:
 			_add_cost(refund, b.upgrade_cost())
 	elif b is SimPump or b is SimPipe:
 		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
+	elif b is SimEater:
+		_add_cost(refund, cost_of(SimGrid.Cell.EATER))
 	elif b is SimWorkshop:
 		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
 	elif b is SimSmelter:
@@ -414,8 +417,8 @@ func countdown_ticks() -> int:
 var quests := false
 var quest := 0
 ## The quest line, in order; _quest_done says when each is complete.
-const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "item_factory",
-	"equip_item", "tier3", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]
+const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
+	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]  # the Item Forger comes with tier 3
 const QUEST_COUNT := 16
 ## Finished towers of each type that complete the towers quest.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
@@ -616,6 +619,8 @@ var _testing_hole := false  ## can_build is checking a wall on a belt as if the 
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
 	# A Wall hole (or a wall) on a ground belt: the belt stays and the wall goes round it.
 	# The tile then blocks the monsters, so it is checked as if a wall stood there.
+	if kind == SimGrid.Cell.WALL_HOLE and tier < 3:
+		return false  # Wall holes come with Town Hall tier 3
 	if not _testing_hole and kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and grid.in_bounds(c) and buildings.get(c) is SimBelt:
 		var on: SimBelt = buildings[c]
 		if on.walled or bridges.has(c) or grid.get_cell(c) != SimGrid.Cell.BELT:
@@ -638,10 +643,10 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
 		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
 		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
-	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 2, 2×2 tiles
-		return tier >= 2 and _can_build_area(SimWorkshop.footprint_at(c, dir))
+	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 3, 2×2 tiles
+		return tier >= 3 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
-		return _can_build_area(SimArmory.footprint_at(c, dir))
+		return _can_build_area(SimFactory.footprint_at(c, dir))  # two tiles long
 	if kind == SimGrid.Cell.SMELTER:  # Town Hall tier 3, 3×2 tiles
 		return tier >= 3 and _can_build_area(SimSmelter.footprint_at(c, dir))
 	if kind == SimGrid.Cell.ARMORY:
@@ -745,6 +750,8 @@ func _apply(cmd: Dictionary) -> void:
 				tier += 1
 				hall.wants = next_tier_cost()  # nothing more to deliver until there is a next tier
 				reserve[SimBuilding.Item.MINERAL] = reserve.get(SimBuilding.Item.MINERAL, 0) + 1  # enough for a mineral miner
+				if tier == 2:
+					_reveal_nearest_ore(hall.cell, SimGrid.Ore.MINERAL)  # show where the first mineral mine can go
 				for b in buildings.values():
 					if b is SimTownHall:
 						events.append({"type": "tier_up", "tier": tier, "pos": cell_center(b.cell)})
@@ -764,6 +771,10 @@ func _apply(cmd: Dictionary) -> void:
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
 				f.set_recipe(cmd.recipe)
+		"set_ammo":  # which ammo a tower takes: 0 plain, 1 magic, 2 aether
+			var at2: SimBuilding = buildings.get(cmd.cell)
+			if at2 is SimTower:
+				at2.ammo_pick = clampi(cmd.get("pick", 0), 0, 2)
 		"set_aim":  # the tower's target priority
 			var tt: SimBuilding = buildings.get(cmd.cell)
 			if tt is SimTower and cmd.get("aim", "") in ["first", "strongest", "nearest"]:
@@ -1020,6 +1031,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimPump.new(_new_id(), c, dir)
 		SimGrid.Cell.PIPE:
 			b = SimPipe.new(_new_id(), c, dir)
+		SimGrid.Cell.EATER:
+			b = SimEater.new(_new_id(), c, dir)
 	if b != null:
 		buildings[c] = b
 		for f in b.footprint():
@@ -1341,6 +1354,22 @@ func enable_fog() -> void:
 						best = c
 		if best.x >= 0:
 			reveal_around(best, 3)
+
+
+## Lifts the fog off the nearest node of an ore (and a little round it).
+func _reveal_nearest_ore(from: Vector2i, ore: int) -> void:
+	var best := Vector2i(-1, -1)
+	var best_d := 1 << 30
+	for y in grid.height:
+		for x in grid.width:
+			var c := Vector2i(x, y)
+			if grid.get_resource(c) == ore:
+				var d := (c - from).length_squared()
+				if d < best_d:
+					best_d = d
+					best = c
+	if best.x >= 0:
+		reveal_around(best, 3)
 
 
 func reveal_around(c: Vector2i, r: int) -> void:

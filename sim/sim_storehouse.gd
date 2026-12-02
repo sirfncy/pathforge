@@ -26,7 +26,7 @@ func accept(item: int, from_cell: Vector2i) -> bool:
 
 func tick(world: SimWorld) -> void:
 	var target: SimBuilding = world.building_at(front())
-	if target == null or not leads_away(target):
+	if target == null or not leads_away(world, target, cell):
 		return  # nothing at the output, or a belt only running past it
 	for i in ACCEPTS.size():
 		var k := (next_item + i) % ACCEPTS.size()

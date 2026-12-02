@@ -64,7 +64,8 @@ static func side_of(p_dir: int, which: String) -> int:
 func outputs() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for turn in [0, 3, 1]:
-		out.append(cell + DIRS[(dir + turn) % 4])
+		if not is_closed((dir + turn) % 4):  # a side the player shut is no output
+			out.append(cell + DIRS[(dir + turn) % 4])
 	return out
 
 

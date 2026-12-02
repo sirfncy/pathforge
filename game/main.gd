@@ -55,7 +55,14 @@ func _ready() -> void:
 	var loaded := {}
 	if GameSession.load_on_start:
 		GameSession.load_on_start = false
-		loaded = SimSave.read_file()
+		var lp := GameSession.load_path
+		if lp == "":
+			for sv in SimSave.list_saves():
+				if sv.ok:
+					lp = sv.path
+					break
+		loaded = SimSave.read_file(lp) if lp != "" else {}
+		GameSession.load_path = ""
 	if not loaded.is_empty():
 		world = SimSave.from_dict(loaded)
 		world.auto_waves = false  # waves are always started by hand
@@ -681,8 +688,11 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
-	if _build_id in ["belt", "belt2", "belt3", "miner", "factory", "splitter"] and not _dragging and _hover_cell != null:
+	if _build_id in ["belt", "belt2", "belt3", "miner", "factory", "splitter", "storehouse", "wall_hole", "bridge"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
+	# Holding a faster belt over an older line: the whole line lights up, a click upgrades it.
+	_upgrade_line = _belt_line_to_upgrade(_hover_cell) if _mode == "build" and not _dragging else []
+	_grid_view.set_line_marks(_upgrade_line)
 	_grid_view.demolish_mode = _mode == "demolish"
 	GameSettings.set_demolish_cursor(_mode == "demolish")
 	_grid_view.set_hover(_hover_cell)
@@ -764,6 +774,7 @@ func _choose_build(id: String) -> void:
 		return
 	_mode = "build"
 	_build_id = id
+	_manual_dir = false  # the automatic direction again, until R is pressed
 	_select(null)
 	_grid_view.set_build_kind(e.kind, e.tower if e.tower != "" else "arrow")
 	_grid_view.set_build_dir(_build_dir)
@@ -807,6 +818,7 @@ func _rotate(step: int) -> void:
 				_audio.play("click")
 		return
 	_build_dir = posmod(_build_dir + step, 4)
+	_manual_dir = true  # the player turned it: their way wins over the automatic one
 	_splitter_turn = posmod(_splitter_turn + step, 4)
 	_grid_view.set_build_dir(_build_dir)
 
@@ -1127,6 +1139,9 @@ func _drag_to(c: Vector2i) -> void:
 					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 				if hole.dir != dir:
 					world.queue_command({"type": "rotate", "cell": nxt, "dir": dir})
+				var tool_tower: String = BuildCatalog.by_id(_build_id).get("tower", "")
+				if tool_tower.begins_with("t") and int(tool_tower.substr(1)) > hole.tier:  # a faster line: the hole's belt too
+					world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": nxt, "dir": dir, "tower": tool_tower})
 				_drag_cells[nxt] = "hole"
 				head = nxt
 				continue
@@ -1174,7 +1189,7 @@ func _belt_into_input(c: Vector2i) -> int:
 			continue
 		if (b is SimFactory or b is SimAcademy) and c in b.input_cells():
 			return d
-		if b is SimTower:
+		if b is SimTower or b is SimEater:
 			return d
 	return -1
 
@@ -1240,7 +1255,7 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.building_at(n)
-		if b is SimTower or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
+		if b is SimTower or b is SimEater or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
 				or world.building_at(n) is SimTownHall:
 			return d
 	return -1
@@ -1342,7 +1357,7 @@ func _gap_belt_dir(c: Vector2i) -> int:
 		var score := 0
 		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):
 			score = 3 if b.dir == d else 2   # the start of a line carrying on the same way fits best
-		elif b is SimTower or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
+		elif b is SimTower or b is SimEater or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
 			score = 1
 		if score > best_score:
 			best = d
@@ -1436,6 +1451,8 @@ func _auto_splitter_dir(c: Vector2i) -> int:
 
 ## Direction to use when placing the current building at c (automatic where it helps).
 func _place_dir(c: Vector2i) -> int:
+	if _manual_dir:
+		return _build_dir
 	var auto := -1
 	match _build_id:
 		"belt", "belt2", "belt3": auto = _auto_belt_dir(c)
@@ -1474,6 +1491,42 @@ func _wall_hole_dir(c: Vector2i) -> int:
 	return belt_axis  # 0 east or 1 south
 
 
+var _manual_dir := false        ## R was pressed while building: keep the player's direction
+var _upgrade_line: Array = []   ## the older belt line under the mouse a faster belt would replace
+
+
+## With a faster belt chosen and the mouse over a slower ground belt: every slower belt of
+## that line (following it both ways), else an empty list.
+func _belt_line_to_upgrade(c: Variant) -> Array:
+	if c == null or not _build_id in ["belt2", "belt3"]:
+		return []
+	var tier := 2 if _build_id == "belt2" else 3
+	var start := world.building_at(c) as SimBelt
+	if start == null or start.elevated or start.tier >= tier:
+		return []
+	var line := {c: true}
+	var cur := start
+	for i in 400:  # downstream
+		var nb := world.building_at(cur.front()) as SimBelt
+		if nb == null or nb.elevated or nb.tier >= tier or line.has(nb.cell):
+			break
+		line[nb.cell] = true
+		cur = nb
+	cur = start
+	for i in 400:  # upstream: the one belt that feeds it
+		var prev: SimBelt = null
+		for d in 4:
+			var pb := world.building_at(cur.cell + SimBuilding.DIRS[d]) as SimBelt
+			if pb != null and not pb.elevated and pb.front() == cur.cell and pb.tier < tier and not line.has(pb.cell):
+				prev = pb
+				break
+		if prev == null:
+			break
+		line[prev.cell] = true
+		cur = prev
+	return line.keys()
+
+
 ## One straight step from a toward b (x first, then y).
 func _step_toward(a: Vector2i, b: Vector2i) -> Vector2i:
 	if a.x != b.x:
@@ -1510,6 +1563,15 @@ func _on_left_click() -> void:
 	var c: Vector2i = _hover_cell
 	match _mode:
 		"build":
+			# A faster belt over an older line: replace the whole line.
+			if not _upgrade_line.is_empty():
+				var tool_tower: String = BuildCatalog.by_id(_build_id).get("tower", "")
+				for lc in _upgrade_line:
+					var lb := world.building_at(lc) as SimBelt
+					if lb != null:
+						world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": lc, "dir": lb.dir, "tower": tool_tower})
+				_audio.play("build")
+				return
 			# A belt drag may start from a Wall hole: the line runs out of it.
 			var hole_start := world.building_at(c) as SimBelt
 			if _build_id.begins_with("belt") and hole_start != null and hole_start.walled:

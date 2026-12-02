@@ -67,7 +67,7 @@ func state() -> Array:
 ## Whether something at this building's output is joined to it: any building, but a belt
 ## only when it leads straight away from the output – one merely running past the output
 ## gets nothing.
-func leads_away(target: SimBuilding) -> bool:
+func leads_away(world: SimWorld, target: SimBuilding, src: Vector2i) -> bool:
 	if target is SimBelt and not (target as SimBelt).elevated:
-		return (target as SimBelt).dir == dir
+		return world.belt_starts_at(target, src)  # straight on, or a belt turning away at once
 	return true
