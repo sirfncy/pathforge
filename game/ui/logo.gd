@@ -1,6 +1,6 @@
-class_name PathforgeLogo
+class_name MazebeltLogo
 extends Control
-## The Pathforge logo, drawn in code: a rust-orange cog with a winding path that runs
+## The Mazebelt logo, drawn in code: a rust-orange cog with a winding path that runs
 ## through a gate in its middle, next to the name in DIN Condensed.
 
 const RUST := Color(0.82, 0.15, 0.12)       ## the game's red
@@ -18,7 +18,7 @@ func _init(scale_factor := 1.0) -> void:
 	spaced.base_font = UiTheme.title_font()
 	spaced.spacing_glyph = int(6 * s)
 	_name_label = Label.new()
-	_name_label.text = "PATHFORGE"
+	_name_label.text = "MAZEBELT"
 	_name_label.add_theme_font_override("font", spaced)
 	_name_label.add_theme_font_size_override("font_size", int(104 * s))
 	_name_label.add_theme_color_override("font_color", STEEL)
