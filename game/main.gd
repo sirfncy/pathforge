@@ -963,10 +963,10 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		var why := ""
 		if world.tier < 2:
 			why = "Belt bridges require Tier 2 – upgrade your Town Hall."
-		elif not (world.building_at(c) is SimBelt or world.building_at(c) is SimPipe):
-			why = "Build the bridge on a belt or a pipe."
 		elif world.bridges.has(c):
 			why = "There is already a bridge here."
+		elif not world.can_build(c, e.kind):
+			why = "A bridge goes on open ground, a belt or a pipe."
 		elif not world.can_afford(e.kind):
 			why = "Not enough resources in your storehouses."
 		if why != "":
