@@ -77,7 +77,7 @@ const ITEM_NAMES := {
 	SimBuilding.Item.FIRE_ARROW: "Magic Arrows", SimBuilding.Item.HEAVY_BOULDER: "Magic Boulders",
 	SimBuilding.Item.AETHER: "Aether", SimBuilding.Item.AETHER_ARROW: "Aether Arrows", SimBuilding.Item.AETHER_BOULDER: "Aether Boulders",
 	SimBuilding.Item.IRON: "Iron", SimBuilding.Item.IRON_BAR: "Iron Bars", SimBuilding.Item.STEEL: "Steel",
-	SimBuilding.Item.AETHER_BOLT: "Aether Bolts", SimBuilding.Item.AETHER_GLASS: "Aether Powder",
+	SimBuilding.Item.AETHER_BOLT: "Aether Bolts", SimBuilding.Item.AETHER_GLASS: "Aether Powder", SimBuilding.Item.AETHER_ENERGY: "Aether Energy",
 }
 ## Icon key for an item.
 const ITEM_ICON := {
@@ -86,7 +86,7 @@ const ITEM_ICON := {
 	SimBuilding.Item.FIRE_ARROW: "item_fire_arrow", SimBuilding.Item.HEAVY_BOULDER: "item_heavy_boulder",
 	SimBuilding.Item.AETHER: "item_aether", SimBuilding.Item.AETHER_ARROW: "item_aether_arrow", SimBuilding.Item.AETHER_BOULDER: "item_aether_boulder",
 	SimBuilding.Item.IRON: "item_iron", SimBuilding.Item.IRON_BAR: "item_iron_bar", SimBuilding.Item.STEEL: "item_steel",
-	SimBuilding.Item.AETHER_BOLT: "item_aether_bolt", SimBuilding.Item.AETHER_GLASS: "item_aether_glass",
+	SimBuilding.Item.AETHER_BOLT: "item_aether_bolt", SimBuilding.Item.AETHER_GLASS: "item_aether_glass", SimBuilding.Item.AETHER_ENERGY: "item_aether_energy",
 }
 
 

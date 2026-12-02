@@ -104,7 +104,7 @@ func generate(grid_view: GridView) -> void:
 		bar.rotation.y = 0.0 if k < 2 else PI / 2.0
 		beams.add_child(bar)
 	jobs.append(["item_steel", beams])
-	for pair in [["item_aether_bolt", Models.crystal_cluster_mesh(ItemView.AETHER, 0.3, 3.0)], ["item_aether_glass", ItemView.powder_jar_mesh(2.0)]]:
+	for pair in [["item_aether_bolt", Models.crystal_cluster_mesh(ItemView.AETHER, 0.3, 3.0)], ["item_aether_glass", ItemView.powder_jar_mesh(2.0)], ["item_aether_energy", ItemView.energy_cell_mesh(2.0)]]:
 		var holder := Node3D.new()
 		var mi := MeshInstance3D.new()
 		mi.mesh = pair[1]

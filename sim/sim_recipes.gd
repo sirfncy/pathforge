@@ -5,7 +5,7 @@ extends RefCounted
 ## needs (default 1). Item Forger recipes make a tower item (item) instead of out.
 
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
-const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders"]  ## advanced ammo factory (aether bolts are gone: the Storm Towers burn aether powder)
+const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_energy"]  ## advanced ammo factory
 const SMELTER_ORDER: Array[String] = ["iron_bars", "steel", "aether_glass"]  ## smelter
 const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm", "stun"]  ## item factory
 
@@ -40,6 +40,12 @@ const RECIPES := {
 		"inputs": {_M: 1, _S: 2},
 		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 1, "ticks": 120,
 	},
+	# Aether energy: the Storm Towers' ammo, charged from the Smelter's aether powder.
+	"aether_energy": {
+		"name": "Aether Energy", "tier": 4,
+		"inputs": {_G: 1},
+		"out": SimBuilding.Item.AETHER_ENERGY, "out_count": 1, "ticks": 30,  # 60 a minute
+	},
 	"aether_arrows": {
 		"name": "Aether Arrows", "tier": 4,
 		"inputs": {_A: 1, _W: 1},
@@ -67,7 +73,7 @@ const RECIPES := {
 		"inputs": {_A: 40},
 		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 60, "ticks": 48 * 30,
 	},
-	# Old aether bolts: no longer made (kept so old saves load); the Storm Towers use aether powder.
+	# Old aether bolts: no longer made (kept so old saves load); the Storm Towers use aether energy.
 	"aether_bolts": {
 		"name": "Aether Bolts", "tier": 4,
 		"inputs": {_A: 1},

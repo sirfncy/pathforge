@@ -9,7 +9,7 @@ const VALUES := {
 	Item.WOOD: 1, Item.STONE: 1, Item.ARROW: 1, Item.BOULDER: 1,
 	Item.MINERAL: 3, Item.FIRE_ARROW: 3, Item.HEAVY_BOULDER: 3,
 	Item.IRON: 4, Item.AETHER: 6, Item.AETHER_ARROW: 6, Item.AETHER_BOULDER: 6, Item.AETHER_BOLT: 5,
-	Item.IRON_BAR: 6, Item.STEEL: 8, Item.AETHER_GLASS: 8,
+	Item.IRON_BAR: 6, Item.STEEL: 8, Item.AETHER_GLASS: 8, Item.AETHER_ENERGY: 9,
 }
 
 var points: int = 0

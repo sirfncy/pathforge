@@ -44,8 +44,10 @@ func setup(world: SimWorld) -> void:
 	_add(SimBuilding.Item.STEEL, steel_mesh())
 	_add(SimBuilding.Item.AETHER_BOLT, aether_bolt_mesh())
 	_add(SimBuilding.Item.AETHER_GLASS, powder_jar_mesh())
+	_add(SimBuilding.Item.AETHER_ENERGY, energy_cell_mesh())
 
 
+const ENERGY := Color(1.0, 0.3, 0.9)  ## aether energy: a hotter, whiter pink than the powder
 const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
 const MAGIC_SHAFT := Color(0.35, 0.75, 1.0)  ## the magic arrow's shaft: the minerals' light blue
 const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
@@ -84,6 +86,48 @@ static func powder_jar_mesh(s := 1.0) -> ArrayMesh:
 		[_cyl(0.1, 0.095, 0.15), glass, 0.075],      # the glass
 		[_cyl(0.07, 0.07, 0.035), brass, 0.165],     # the lid
 		[_cyl(0.025, 0.025, 0.03), brass, 0.19],     # its knob
+	]
+	for p in parts:
+		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			verts[i] = (verts[i] + Vector3(0, p[2], 0)) * s
+		arr[Mesh.ARRAY_VERTEX] = verts
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, p[1])
+	return out
+
+
+## Aether energy: a glass cell on a brass base, a bright crackling orb of aether inside.
+static func energy_cell_mesh(s := 1.0) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.9, 0.85, 1.0, 0.12)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05
+	glass.metallic_specular = 1.0
+	var orb := StandardMaterial3D.new()
+	orb.albedo_color = ENERGY
+	orb.emission_enabled = true
+	orb.emission = ENERGY
+	orb.emission_energy_multiplier = 2.5
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.85, 0.62, 0.3)
+	brass.metallic = 0.8
+	brass.roughness = 0.35
+	var ball := SphereMesh.new()
+	ball.radius = 0.068
+	ball.height = 0.136
+	ball.radial_segments = 12
+	ball.rings = 6
+	var parts := [
+		[_cyl(0.09, 0.1, 0.04), brass, 0.02],      # the base
+		[ball, orb, 0.115],                        # the glowing orb
+		[_cyl(0.008, 0.008, 0.16), orb, 0.12],     # a spark of light through the middle
+		[_cyl(0.08, 0.08, 0.15), glass, 0.115],    # the glass cell
+		[_cyl(0.085, 0.085, 0.015), brass, 0.115], # a band round its waist
+		[_cyl(0.06, 0.09, 0.035), brass, 0.205],   # the cap
+		[_cyl(0.012, 0.012, 0.05), brass, 0.245],  # its terminal
 	]
 	for p in parts:
 		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
@@ -309,7 +353,7 @@ func draw(alpha: float) -> void:
 			# Rocks, ore, crystals and bars lie flat along the belt. (No per-belt twist: a rock
 			# would jump round each time it moved on to the next belt.)
 			if b.item in [SimBuilding.Item.STONE, SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL,
-					SimBuilding.Item.AETHER_BOLT, SimBuilding.Item.AETHER_GLASS]:
+					SimBuilding.Item.AETHER_BOLT, SimBuilding.Item.AETHER_GLASS, SimBuilding.Item.AETHER_ENERGY]:
 				basis = Basis(Vector3.UP, heading)
 			elif b.item == SimBuilding.Item.MINERAL:  # the crystal cluster stands upright
 				basis = Basis(Vector3.UP, heading)
