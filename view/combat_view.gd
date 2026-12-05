@@ -259,10 +259,6 @@ func play_events(events: Array[Dictionary]) -> void:
 			"life_gained":  # the Resource Eater is full: a life
 				_burst(at + Vector3(0, 0.6, 0), Color(1.0, 0.3, 0.35) * 4.0, 40, 2.5)
 				_float_text(at + Vector3(0, 1.2, 0), "+1 ♥", Color(1.0, 0.4, 0.45))
-			"drop":
-				var col := TowerItemView.color_of(e.item)
-				_burst(at + Vector3(0, 0.5, 0), col * 4.0, 60, 3.0)
-				_float_text(at + Vector3(0, 1.2, 0), SimItems.item_name(e.item) + "!", col)
 			"equip":
 				var ecol := TowerItemView.color_of(e.item)
 				_burst(at + Vector3(0, 2.0, 0), ecol * 5.0, 60, 3.0)

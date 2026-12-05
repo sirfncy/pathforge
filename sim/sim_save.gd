@@ -49,7 +49,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
-			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "drop": m.drop})
+			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
@@ -63,7 +63,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"tick": w.tick, "next_id": w._next_id,
 		"waves": w.waves, "endless": w.endless, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
 		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
-		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "waves_begin_tick": w.waves_begin_tick,
+		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "card_offer": w.card_offer.duplicate(), "cards_given": w.cards_given, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "difficulty": w.difficulty, "map_seed": w.map_seed, "fog": w.fog, "revealed": Array(w.revealed), "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
@@ -90,6 +90,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.endless = d.get("endless", false)
 	w.ground_items = d.ground_items.duplicate()
 	w.inventory.assign(d.inventory)
+	w.card_offer.assign(d.get("card_offer", []))
+	w.cards_given = d.get("cards_given", w.waves_cleared / SimWorld.CARD_EVERY)
 	w.waves_begin_tick = d.waves_begin_tick
 	w.fences_built = d.fences_built
 	w.belts_built = d.belts_built
@@ -217,7 +219,6 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.prev_pos = e.prev
 		m.slow_ticks = e.slow_ticks
 		m.slow_pct = e.slow_pct
-		m.drop = e.drop
 		w.monsters.append(m)
 	w.projectiles = []
 	for e in d.projectiles:

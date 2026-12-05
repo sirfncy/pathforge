@@ -1,6 +1,6 @@
 class_name SimItems
 extends RefCounted
-## Tower items. They are made in the Item Forger or dropped by monsters, and never travel
+## Tower items. They are made in the Item Forger or picked from cards every few waves, and never travel
 ## on belts: the player picks one up and puts it on a tower (one per tower) or down on the
 ## ground. An item changes the tower's stats while it is equipped, and its look.
 
@@ -33,17 +33,8 @@ const ITEMS := {
 }
 const ORDER: Array[String] = ["wisdom", "haste", "multishot", "power", "range", "crit", "bounce", "storm", "stun"]
 
-## Every DROP_EVERY-th wave, one monster carries an item and drops it when it dies.
-const DROP_EVERY := 3
-
-
 static func item_name(id: String) -> String:
 	return ITEMS.get(id, {}).get("name", "")
-
-
-## The item a wave's carrier drops: a fixed sequence, so every game is the same.
-static func drop_for_wave(wave: int) -> String:
-	return ORDER[(wave * 5 + 2) % ORDER.size()]
 
 
 ## Whether an item does anything on a kind of tower. Items that change the shots (more

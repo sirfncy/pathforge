@@ -32,6 +32,7 @@ signal item_slot_clicked(cell: Vector2i)
 signal item_drag_start(where: String, cell: Vector2i)  ## an item pressed in its slot: carry it  ## the open tower's empty item slot was clicked
 signal inventory_grab(slot: int)
 signal inventory_release(over_ui: bool)
+signal card_picked(i: int)  ## one of the offered item cards was chosen
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -182,6 +183,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_tip()
 	_build_overlays()
 	_build_inventory()
+	_build_item_cards()
 	_edge_marks = Control.new()
 	_edge_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -573,6 +575,92 @@ func _update_inventory(state: Dictionary) -> void:
 	if carrying != "":
 		_drag_icon.texture = _thumbs.get_icon("titem_" + carrying)
 		_drag_icon.position = get_viewport().get_mouse_position() - Vector2(28, 28)
+
+
+# ------------------------------------------------------------------ item cards
+var _cards_layer: Control
+var _cards_row: HBoxContainer
+var _cards_key := ""
+
+
+## Every fifth wave: three item cards over a dimmed screen; the player picks one.
+func _build_item_cards() -> void:
+	_cards_layer = ColorRect.new()
+	_cards_layer.color = Color(0, 0, 0, 0.55)
+	_cards_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cards_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cards_layer.visible = false
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cards_layer.add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 18)
+	center.add_child(col)
+	var title := Label.new()
+	title.text = "Pick one"
+	title.add_theme_font_override("font", UiTheme.title_font())
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", UiTheme.TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	_cards_row = HBoxContainer.new()
+	_cards_row.add_theme_constant_override("separation", 18)
+	col.add_child(_cards_row)
+	add_child(_cards_layer)
+
+
+func _update_item_cards() -> void:
+	var offer := _world.card_offer
+	_cards_layer.visible = not offer.is_empty()
+	var key := "%s|%s" % [str(offer), _thumbs.get_icon("titem_" + SimItems.ORDER[-1]) != null]
+	if key == _cards_key:
+		return
+	_cards_key = key
+	for c in _cards_row.get_children():
+		c.queue_free()
+	for i in offer.size():
+		var it: String = offer[i]
+		var tint := TowerItemView.color_of(it)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(200, 270)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_stylebox_override("normal", UiTheme.panel_box(Color(0.04, 0.05, 0.06, 0.95), Color(tint, 0.55), 2))
+		b.add_theme_stylebox_override("hover", UiTheme.panel_box(Color(tint * 0.25, 0.97), tint.lightened(0.3), 2))
+		b.add_theme_stylebox_override("pressed", UiTheme.panel_box(Color(tint * 0.35, 0.97), tint.lightened(0.5), 2))
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.offset_left = 14
+		v.offset_right = -14
+		v.offset_top = 20
+		v.offset_bottom = -16
+		v.add_theme_constant_override("separation", 12)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.custom_minimum_size = Vector2(96, 96)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture = _thumbs.get_icon("titem_" + it)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
+		var name_l := Label.new()
+		name_l.text = SimItems.item_name(it)
+		name_l.add_theme_font_size_override("font_size", 18)
+		name_l.add_theme_color_override("font_color", tint.lightened(0.35))
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(name_l)
+		var eff := Label.new()
+		eff.text = SimItems.ITEMS[it].effect
+		eff.add_theme_font_size_override("font_size", 13)
+		eff.add_theme_color_override("font_color", UiTheme.TEXT)
+		eff.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		eff.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(eff)
+		b.add_child(v)
+		var idx := i
+		b.pressed.connect(func() -> void: card_picked.emit(idx))
+		_cards_row.add_child(b)
 
 
 ## FPS counter in the top-left corner.
@@ -3157,6 +3245,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	var played := _world.tick / SimWorld.TICK_RATE
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
 	_update_inventory(state)
+	_update_item_cards()
 	_wave_btn.tooltip_text = "Send the next wave now [N]"
 	var running := _world.wave_running()
 	var shown := started - 1 if running else started  # the wave under way, else the next one

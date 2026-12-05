@@ -53,6 +53,10 @@ var ground_items := {}
 ## Tower items the player holds (picked up, taken from towers or the Item Forger).
 var inventory: Array[String] = []
 const INVENTORY_SIZE := 10
+## Every CARD_EVERY-th wave beaten, three tower items are offered as cards; the player keeps one.
+const CARD_EVERY := 5
+var card_offer: Array[String] = []  ## the cards on offer now ([] = none)
+var cards_given := 0  ## how many offers have been made
 ## Cells of pipes and pumps that carry water (see _recompute_water).
 var water := {}
 ## Tick when the first wave starts, or -1 while still in the calm build phase.
@@ -596,6 +600,30 @@ func _wave_done(i: int) -> bool:
 func _update_cleared() -> void:
 	while _wave_done(waves_cleared):
 		waves_cleared += 1
+	if card_offer.is_empty() and waves_cleared / CARD_EVERY > cards_given:
+		cards_given += 1
+		var rng := RandomNumberGenerator.new()  # seeded: every game with the same map gets the same cards
+		rng.seed = map_seed * 31 + cards_given * 7919 + 1
+		var pool: Array[String] = SimRecipes.WORKSHOP_ORDER.duplicate()
+		for k in 3:
+			card_offer.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+		events.append({"type": "cards"})
+
+
+## The player picks one of the offered cards: that item goes into the inventory (when it is
+## full, down on the ground by the Town Hall).
+func pick_card(i: int) -> bool:
+	if i < 0 or i >= card_offer.size():
+		return false
+	var item := card_offer[i]
+	var hall := town_hall()
+	if inventory.size() < INVENTORY_SIZE or hall == null:
+		inventory.append(item)
+	else:
+		place_ground_item(hall.cell, item)
+	card_offer.clear()
+	events.append({"type": "pickup", "item": item})
+	return true
 
 
 ## Quest games: the wave that must be beaten before the next tier (0 = none).
@@ -1279,10 +1307,6 @@ func _spawn_waves() -> void:
 		if t % w.interval == 0 and t / w.interval < w.count:
 			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp * (100 + 20 * difficulty) / 100)
 			m.wave = i
-			# Every third wave after the first Town Hall upgrade, the monster in the middle of it carries a tower item.
-			# A boss always carries one, whatever the tier.
-			if w.get("boss", false) or (tier >= 2 and (i + 1) % SimItems.DROP_EVERY == 0 and t / w.interval == w.count / 2):
-				m.drop = SimItems.drop_for_wave(i)
 			monsters.append(m)
 			spawned += 1
 
@@ -1654,9 +1678,6 @@ func _remove_dead() -> void:
 		else:
 			killed += 1
 			events.append({"type": "kill", "pos": m.pos, "id": m.id, "wave": m.wave})
-			if m.drop != "":
-				place_ground_item(m.cell(), m.drop)
-				events.append({"type": "drop", "pos": m.pos, "item": m.drop})
 	monsters = alive
 
 

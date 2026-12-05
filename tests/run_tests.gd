@@ -74,7 +74,7 @@ func _init() -> void:
 	_test_item_factory_and_tower_items()
 	_test_manual_waves()
 	_test_slow_and_storm_towers()
-	_test_monster_drops_item()
+	_test_cards_every_five_waves()
 	_test_water_speeds_up_buildings()
 	_test_sniper_takes_magic_arrows()
 	if _checks == 0:
@@ -1649,16 +1649,23 @@ func _test_slow_and_storm_towers() -> void:
 	_check(torn_ok, "the tornado hits every monster along its track")
 
 
-## Every third wave one monster carries an item and drops it when it dies.
-func _test_monster_drops_item() -> void:
-	_check(SimItems.drop_for_wave(2) != "", "wave 3 has an item to drop")
+## Every fifth wave beaten offers three different tower items as cards; one is kept.
+func _test_cards_every_five_waves() -> void:
 	var w := _w()
-	var m := SimMonster.new(500, Vector2i(5, 15), 10, 10)
-	m.drop = "haste"
-	w.monsters.append(m)
-	m.hp = 0
-	w.step()
-	_check(w.ground_items.values().has("haste"), "the item falls to the ground where it died")
+	w.waves_cleared = 4
+	w._update_cleared()
+	_check(w.card_offer.is_empty(), "no cards before wave 5")
+	w.waves_cleared = 5
+	w._update_cleared()
+	_check(w.card_offer.size() == 3, "three cards after wave 5")
+	var uniq := {}
+	for c in w.card_offer:
+		uniq[c] = true
+	_check(uniq.size() == 3 and w.card_offer.all(func(c): return c in SimRecipes.WORKSHOP_ORDER), "three different forgeable items")
+	var pick := w.card_offer[1]
+	_check(w.pick_card(1) and w.inventory == [pick] and w.card_offer.is_empty(), "the picked item goes to the inventory")
+	w._update_cleared()
+	_check(w.card_offer.is_empty(), "only one pick per five waves")
 
 
 ## A pump next to water fills the pipes joined to it; buildings next to them work faster.

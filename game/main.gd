@@ -300,6 +300,7 @@ func _connect_hud() -> void:
 			_drop_carry(cell))
 	_hud.inventory_grab.connect(_grab_from_inventory)
 	_hud.inventory_release.connect(_release_inventory_drag)
+	_hud.card_picked.connect(_pick_card)
 	_hud.tier_up_pressed.connect(func():
 		var hall := world.town_hall()
 		if world.waves_cleared < world.tier_wave_needed():
@@ -641,7 +642,7 @@ func _process(delta: float) -> void:
 			_save_key_art()
 	var speed: int = SPEEDS[_speed_index]
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
-	if not _paused and not _hud.is_menu_open() and not _hud.is_intro_open() and world.result == SimWorld.Result.PLAYING:
+	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and not _hud.is_intro_open() and world.result == SimWorld.Result.PLAYING:
 		_accum += delta * speed
 	var ticks := 0
 	var t0 := Time.get_ticks_usec()
@@ -869,6 +870,15 @@ func _take_item(where: String, cell: Vector2i) -> void:
 		return
 	world.queue_command({"type": "move_item", "from": where, "from_cell": cell, "to": "inventory", "to_cell": Vector2i.ZERO})
 	_audio.play("click")
+
+
+## The player chose one of the offered item cards (the game waits until then).
+func _pick_card(i: int) -> void:
+	var full := world.inventory.size() >= SimWorld.INVENTORY_SIZE
+	if world.pick_card(i):
+		_audio.play_events(world.events)
+		if full:
+			_hud.show_toast("Inventory full – it is by the Town Hall", false)
 
 
 ## The player pressed an inventory slot: start carrying that item (drag or click-then-click).
