@@ -72,6 +72,7 @@ func _init() -> void:
 	_test_academy_needs_tier2()
 	_test_two_upgrades_each()
 	_test_item_factory_and_tower_items()
+	_test_spell_items()
 	_test_manual_waves()
 	_test_slow_and_storm_towers()
 	_test_cards_every_five_waves()
@@ -1574,6 +1575,36 @@ func _test_item_factory_and_tower_items() -> void:
 	w.queue_command({"type": "move_item", "from": "inventory", "from_cell": Vector2i.ZERO, "to": "tower", "to_cell": Vector2i(3, 3)})
 	w.step()
 	_check(w.inventory.is_empty() and (w.buildings[Vector2i(3, 3)] as SimTower).item == "power", "from the inventory onto a tower")
+
+
+## Spell items: the tower casts a spell of its own on top of its shots, without ammo.
+func _test_spell_items() -> void:
+	var results := {}
+	for spell in ["frostwave", "meteor", "plague"]:
+		var w := _w()
+		w.tier = 5
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "arrow"})
+		for i in 5:
+			w.step()
+		var t := w.buildings.get(Vector2i(3, 14)) as SimTower
+		w.monsters.clear()
+		w.auto_waves = false
+		t.item = spell
+		var mine: Array[SimMonster] = []
+		for i in 3:
+			var m := SimMonster.new(100 + i, Vector2i(4 + i, 14), 0, 50000)
+			m.target = m.from_cell
+			w.monsters.append(m)
+			mine.append(m)
+		for i in 130:
+			w.step()
+		var hurt := mine.filter(func(m): return m.hp < 50000).size()
+		results[spell] = hurt
+		if spell == "frostwave":
+			_check(mine[2].slow_ticks > 0 or mine[2].hp < 50000, "the frost wave slows what it rolls over")
+		var again := SimSave.from_dict(SimSave.to_dict(w))
+		_check(again.checksum() == w.checksum(), "%s: spells in flight survive save and load" % spell)
+	_check(results.frostwave == 3 and results.meteor == 3 and results.plague >= 2, "every spell hits the monsters around its target without ammo (%s)" % results)
 
 
 ## Without Auto, waves only come when the player starts them.

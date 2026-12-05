@@ -254,6 +254,20 @@ func play_events(events: Array[Dictionary]) -> void:
 						_pulse(at, pr, Color(0.45, 0.9, 1.0))
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
 				_stun_stars(e.id, at)
+			"frostwave":
+				var fto := Vector2(e.to) / SimWorld.UNIT
+				_frost_wave(Vector3(p.x, 0.0, p.y), Vector3(fto.x, 0.0, fto.y), e.seconds)
+			"meteor":
+				_meteor_fall(Vector3(p.x, 0.0, p.y), e.seconds)
+			"meteor_hit":
+				var mr: float = e.radius / float(SimWorld.UNIT)
+				_shockwave(Vector3(p.x, 0.05, p.y), Color(1.0, 0.45, 0.1), mr, 0.5)
+				_shockwave(Vector3(p.x, 0.05, p.y), Color(1.0, 0.85, 0.4), mr * 0.6, 0.35)
+				_burst(at + Vector3(0, 0.3, 0), Color(1.0, 0.5, 0.12) * 6.0, 70, mr * 4.0)
+				_burst(at + Vector3(0, 0.2, 0), Color(0.3, 0.22, 0.18) * 1.5, 40, mr * 2.5)
+				_flash(at, Color(1.0, 0.55, 0.2), 8.0, 0.5)
+			"plague":
+				_plague_cloud(Vector3(p.x, 0.0, p.y), e.radius / float(SimWorld.UNIT), e.seconds)
 			"belt_broken":  # a monster smashed a ground belt: wood splinters
 				_burst(at + Vector3(0, 0.15, 0), Color(0.75, 0.5, 0.25) * 2.0, 18, 1.2)
 			"life_gained":  # the Resource Eater is full: a life
@@ -650,6 +664,116 @@ func _tornado_run(from: Vector3, to: Vector3) -> void:
 
 
 var _pulse_mesh: PlaneMesh
+
+
+# --- Spell items -------------------------------------------------------------------------
+
+## Frost Wave: a low wall of ice shards rolls out from the tower over the ground, leaving a
+## trail of frost mist behind it.
+func _frost_wave(from: Vector3, to: Vector3, seconds: float) -> void:
+	var dir := (to - from).normalized()
+	var side := dir.cross(Vector3.UP).normalized()
+	var wall := Node3D.new()
+	wall.position = from
+	wall.look_at_from_position(from, from + dir, Vector3.UP)
+	for k in 9:  # shards across the front, taller in the middle
+		var x := (k - 4) / 4.0
+		var shard := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.12
+		cm.height = 0.7 * (1.0 - absf(x) * 0.5)
+		cm.radial_segments = 4
+		shard.mesh = cm
+		shard.material_override = _fx_mat(Color(0.55, 0.85, 1.0, 0.8), false)
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shard.position = Vector3(x * 0.9, cm.height / 2.0, absf(x) * 0.25)
+		shard.rotation = Vector3(-0.35, k * 0.7, x * 0.3)
+		wall.add_child(shard)
+	wall.scale = Vector3(0.3, 0.3, 0.3)
+	add_child(wall)
+	_burst(from + Vector3(0, 0.4, 0), Color(0.8, 0.95, 1.0) * 4.0, 30, 2.5)
+	var grow := create_tween()
+	grow.tween_property(wall, "scale", Vector3.ONE, 0.15)
+	var mv := create_tween()
+	mv.tween_method(func(t: float) -> void:
+		wall.position = from.lerp(to, t)
+		if randf() < 0.5:  # frost mist and ice flung up behind the front
+			_burst(wall.position + side * randf_range(-0.8, 0.8) + Vector3(0, 0.2, 0), Color(0.75, 0.92, 1.0) * 3.0, 5, 1.3),
+		0.0, 1.0, seconds)
+	mv.tween_property(wall, "scale", Vector3(1.2, 0.0, 1.2), 0.2).set_ease(Tween.EASE_IN)
+	mv.tween_callback(wall.queue_free)
+
+
+## Meteor Core: a burning rock streaks down out of the sky onto the spot.
+func _meteor_fall(at: Vector3, seconds: float) -> void:
+	var rock := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.35
+	sm.height = 0.7
+	sm.radial_segments = 8
+	sm.rings = 5
+	rock.mesh = sm
+	rock.material_override = _fx_mat(Color(1.0, 0.5, 0.12) * 2.5, false)
+	rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var start := at + Vector3(-3.0, 12.0, -2.0)
+	rock.position = start
+	add_child(rock)
+	var mark := MeshInstance3D.new()  # a glowing mark on the ground where it will land
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.85
+	tm.outer_radius = 1.0
+	tm.rings = 32
+	tm.ring_segments = 4
+	mark.mesh = tm
+	mark.material_override = _fx_mat(Color(1.0, 0.35, 0.1, 0.8))
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position = at + Vector3(0, 0.06, 0)
+	mark.scale = Vector3(1.6, 0.2, 1.6)
+	add_child(mark)
+	var mt := create_tween()
+	mt.tween_property(mark, "scale", Vector3(0.3, 0.2, 0.3), seconds)
+	mt.tween_callback(mark.queue_free)
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		rock.position = start.lerp(at, t * t)
+		_burst(rock.position, Color(1.0, 0.45, 0.1) * 4.0, 4, 0.6),
+		0.0, 1.0, seconds)
+	tw.tween_callback(rock.queue_free)
+
+
+## Plague Flask: a green cloud of poison bubbles on the road for a while.
+func _plague_cloud(at: Vector3, radius: float, seconds: float) -> void:
+	var cloud := Node3D.new()
+	cloud.position = at
+	for k in 7:
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 0.6
+		sm.radial_segments = 10
+		sm.rings = 5
+		puff.mesh = sm
+		puff.material_override = _fx_mat(Color(0.4, 0.85, 0.15, 0.22))
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := TAU * k / 7.0
+		var r := 0.0 if k == 0 else radius * 0.55
+		puff.position = Vector3(cos(a) * r, 0.25, sin(a) * r)
+		puff.scale = Vector3.ONE * (radius * 0.9 if k == 0 else radius * 0.6)
+		cloud.add_child(puff)
+	cloud.scale = Vector3(0.2, 0.2, 0.2)
+	add_child(cloud)
+	_burst(at + Vector3(0, 0.4, 0), Color(0.5, 1.0, 0.2) * 4.0, 40, radius * 2.0)
+	var tw := create_tween()
+	tw.tween_property(cloud, "scale", Vector3.ONE, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.tween_method(func(t: float) -> void:
+		cloud.rotation.y = t * 2.0
+		if randf() < 0.3:  # bubbles popping
+			var a := randf() * TAU
+			_burst(at + Vector3(cos(a), 0.3, sin(a)) * randf() * radius, Color(0.55, 1.0, 0.25) * 3.0, 3, 0.8),
+		0.0, 1.0, maxf(seconds - 0.6, 0.1))
+	tw.tween_property(cloud, "scale", Vector3(1.2, 0.0, 1.2), 0.3).set_ease(Tween.EASE_IN)
+	tw.tween_callback(cloud.queue_free)
 
 
 ## Slow Tower: a frost wave with ice-crystal spokes sweeping out to the edge of its range.

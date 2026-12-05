@@ -18,7 +18,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
@@ -68,6 +68,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"tier": w.tier, "difficulty": w.difficulty, "map_seed": w.map_seed, "fog": w.fog, "revealed": Array(w.revealed), "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
 		"infinite_ammo": w.infinite_ammo, "instant_build": w.instant_build, "free_towers": w.free_towers,
 		"buildings": buildings, "bridges": bridges, "monsters": monsters, "projectiles": projectiles,
+		"spells": w.spells.duplicate(true),
 	}
 
 
@@ -139,6 +140,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.aether_credit = e.aether_credit
 				t.item = e.item
 				t.attacks = e.attacks
+				t.spell_cd = e.get("spell_cd", 0)
 				t.aura_focus = e.get("aura_focus", "damage")
 				t.aim_choice = e.get("aim_choice", "")
 				t.ammo_pick = e.get("ammo_pick", 0)
@@ -232,6 +234,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		p.electric = e.electric
 		p.bounces = e.bounces
 		w.projectiles.append(p)
+	w.spells.assign(d.get("spells", []))
 	w.rebuild_footprints()
 	w._recompute_flow()
 	return w

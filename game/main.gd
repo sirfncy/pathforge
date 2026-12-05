@@ -404,13 +404,14 @@ func _build_demo() -> void:
 	world.instant_build = true  # the demo starts finished; what the player builds takes time
 	world.step()
 	world.instant_build = false
-	for ic in [[Vector2i(8, 11), "storm"], [Vector2i(10, 10), "power"], [Vector2i(7, 10), "haste"], [Vector2i(16, 21), "wisdom"]]:
+	for ic in [[Vector2i(8, 11), "storm"], [Vector2i(10, 10), "power"], [Vector2i(7, 10), "frostwave"], [Vector2i(16, 21), "meteor"], [Vector2i(10, 12), "plague"]]:
 		var tw := world.building_at(ic[0]) as SimTower
 		if tw != null:
 			tw.item = ic[1]
 			tw.recompute()
 	world.ground_items[Vector2i(23, 8)] = "crit"
 	world.ground_items[Vector2i(25, 9)] = "bounce"
+	world.ground_items[Vector2i(24, 10)] = "plague"
 	world.inventory.assign(["range", "multishot"])
 
 

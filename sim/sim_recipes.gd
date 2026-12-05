@@ -7,7 +7,7 @@ extends RefCounted
 const ORDER: Array[String] = ["arrows", "boulders"]           ## ammo factory
 const ARMORY_ORDER: Array[String] = ["fire_arrows", "heavy_boulders", "aether_energy"]  ## advanced ammo factory
 const SMELTER_ORDER: Array[String] = ["iron_bars", "steel", "aether_glass"]  ## smelter
-const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm", "stun"]  ## item factory
+const WORKSHOP_ORDER: Array[String] = ["wisdom", "haste", "power", "range", "multishot", "bounce", "crit", "storm", "stun", "frostwave", "meteor", "plague"]  ## item factory
 
 const _W := SimBuilding.Item.WOOD
 const _S := SimBuilding.Item.STONE
@@ -90,6 +90,10 @@ const RECIPES := {
 	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_G: 4, _M: 100}, "ticks": 180 * 30},
 	# One of the best items in the game, and priced like it: steel, aether powder and water.
 	"stun": {"name": "Stun Hammer", "item": "stun", "tier": 5, "water": true, "inputs": {_ST: 8, _G: 8, _M: 150}, "ticks": 240 * 30},
+	# Spell items: a spell of the tower's own on top of its shots.
+	"frostwave": {"name": "Frost Wave", "item": "frostwave", "tier": 3, "water": true, "inputs": {_M: 100, _S: 80}, "ticks": 150 * 30},
+	"plague": {"name": "Plague Flask", "item": "plague", "tier": 4, "inputs": {_A: 30, _W: 100, _M: 60}, "ticks": 150 * 30},
+	"meteor": {"name": "Meteor Core", "item": "meteor", "tier": 5, "inputs": {_ST: 6, _B: 6, _M: 120}, "ticks": 200 * 30},
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.

@@ -39,6 +39,9 @@ var research := {"damage": 0, "speed": 0, "range": 0}
 ## Extra tiles of buildings that cover several (Town Hall, Armory) -> the building.
 var _footprint := {}
 var projectiles: Array[SimProjectile] = []
+## Spells cast by spell items (SimItems.SPELLS) that are still at work: a rolling frost wave,
+## a falling meteor, a lingering poison cloud. Plain dictionaries, see _cast_spell().
+var spells: Array[Dictionary] = []
 var waves: Array[Dictionary]
 var prep_ticks: int = SimWaves.PREP_TICKS
 var wave_gap_ticks: int = SimWaves.WAVE_GAP_TICKS
@@ -387,6 +390,7 @@ func step() -> void:
 		_tick_buildings()
 		_move_monsters()
 		_move_projectiles()
+		_tick_spells()
 		_apply_auras()
 		_fire_towers()
 		_remove_dead()
@@ -1509,6 +1513,8 @@ func _move_projectiles() -> void:
 
 func _fire_towers() -> void:
 	for t in towers:
+		if SimItems.is_spell(t.item):
+			_cast_spell(t)
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
@@ -1571,6 +1577,86 @@ func _fire_towers() -> void:
 				projectiles.append(shot)
 		if t.item == "storm" and t.attacks % SimItems.STORM_EVERY == 0:
 			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id)
+
+
+## A spell item's own attack: cast every SimItems.SPELLS[item] ticks when a monster is in range,
+## whether or not the tower has ammo.
+func _cast_spell(t: SimTower) -> void:
+	if t.spell_cd > 0:
+		t.spell_cd -= 1
+		return
+	if t.construction > 0 or t.ammo_item == SimBuilding.Item.NONE:
+		return
+	var origin := cell_center(t.cell)
+	var found := _targets_in_range(origin, t.range_units, 1, t.aim, t.min_range)
+	if found.is_empty():
+		return
+	var target := found[0]
+	t.spell_cd = SimItems.SPELLS[t.item]
+	match t.item:
+		"frostwave":
+			var dir := Vector2(target.pos - origin).normalized()
+			if dir == Vector2.ZERO:
+				dir = Vector2.RIGHT
+			var d := Vector2i(roundi(dir.x * 1000), roundi(dir.y * 1000))
+			spells.append({"kind": "frostwave", "pos": origin, "dir": d, "dist": 0, "src": t.id,
+				"dmg": t.spell_damage(200, SimItems.FROST_DMG_MIN), "hit": {}})
+			events.append({"type": "frostwave", "pos": origin, "to": origin + d * SimItems.FROST_LEN / 1000,
+				"seconds": float(SimItems.FROST_LEN) / SimItems.FROST_SPEED / TICK_RATE})
+		"meteor":
+			spells.append({"kind": "meteor", "pos": target.pos, "t": SimItems.METEOR_FALL, "src": t.id,
+				"dmg": t.spell_damage(400, SimItems.METEOR_DMG_MIN)})
+			events.append({"type": "meteor", "pos": target.pos, "seconds": float(SimItems.METEOR_FALL) / TICK_RATE})
+		"plague":
+			spells.append({"kind": "plague", "pos": target.pos, "t": SimItems.PLAGUE_TICKS, "src": t.id,
+				"dmg": t.spell_damage(30, SimItems.PLAGUE_DMG_MIN)})
+			events.append({"type": "plague", "pos": target.pos, "radius": SimItems.PLAGUE_RADIUS,
+				"seconds": float(SimItems.PLAGUE_TICKS) / TICK_RATE})
+
+
+func _tick_spells() -> void:
+	var left: Array[Dictionary] = []
+	for sp in spells:
+		match sp.kind:
+			"frostwave":  # the front rolls on; what it passes over is hurt and slowed, once
+				var dist: int = sp.dist + SimItems.FROST_SPEED
+				var dir: Vector2i = sp.dir
+				for m in monsters:
+					if m.hp <= 0 or sp.hit.has(m.id):
+						continue
+					var d: Vector2i = m.pos - sp.pos
+					var along := (d.x * dir.x + d.y * dir.y) / 1000
+					var perp := absi(d.x * dir.y - d.y * dir.x) / 1000
+					if along >= sp.dist - 600 and along <= dist and perp <= SimItems.FROST_WIDTH:
+						sp.hit[m.id] = true
+						m.slow_ticks = maxi(m.slow_ticks, SimItems.FROST_SLOW_TICKS)
+						m.slow_pct = maxi(m.slow_pct, SimItems.FROST_SLOW_PCT)
+						_damage(m, sp.dmg, sp.src)
+				sp.dist = dist
+				if dist < SimItems.FROST_LEN:
+					left.append(sp)
+			"meteor":
+				sp.t -= 1
+				if sp.t > 0:
+					left.append(sp)
+					continue
+				_hurt_around(sp.pos, SimItems.METEOR_RADIUS, sp.dmg, sp.src)
+				events.append({"type": "meteor_hit", "pos": sp.pos, "radius": SimItems.METEOR_RADIUS})
+			"plague":
+				sp.t -= 1
+				if sp.t % SimItems.PLAGUE_PERIOD == 0:
+					_hurt_around(sp.pos, SimItems.PLAGUE_RADIUS, sp.dmg, sp.src)
+				if sp.t > 0:
+					left.append(sp)
+	spells = left
+
+
+func _hurt_around(at: Vector2i, radius: int, dmg: int, source_id: int) -> void:
+	var r2 := radius * radius
+	for m in monsters:
+		var d := m.pos - at
+		if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
+			_damage(m, dmg, source_id)
 
 
 ## Up to n living monsters within range of origin (and outside min_range), closest to the
@@ -1703,4 +1789,6 @@ func checksum() -> int:
 		parts.append([br.state(), br.construction])
 	for p in projectiles:
 		parts.append([p.id, p.pos, p.target_id])
+	for sp in spells:
+		parts.append([sp.kind, sp.pos, sp.get("dist", 0), sp.get("t", 0)])
 	return hash(parts)

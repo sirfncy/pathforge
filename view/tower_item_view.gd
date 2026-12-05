@@ -8,6 +8,7 @@ const COLORS := {
 	"wisdom": Color(0.6, 0.45, 1.0), "haste": Color(0.35, 1.0, 0.55), "multishot": Color(1.0, 0.55, 0.25),
 	"power": Color(1.0, 0.22, 0.2), "range": Color(1.0, 0.85, 0.3), "crit": Color(0.85, 0.1, 0.35),
 	"bounce": Color(1.0, 0.65, 0.15), "storm": Color(0.45, 0.85, 1.0), "stun": Color(0.25, 0.95, 0.8),
+	"frostwave": Color(0.6, 0.9, 1.0), "meteor": Color(1.0, 0.42, 0.08), "plague": Color(0.55, 1.0, 0.2),
 }
 ## How high a charm floats over each kind of tower (above its weapon).
 const TOP := {"arrow": 2.55, "volley": 2.55, "sniper": 3.25, "splash": 2.15, "trebuchet": 2.3,
@@ -208,6 +209,67 @@ static func make_charm(item: String) -> Node3D:
 				var star := _mesh(_gem(0.035, 0.07), white)
 				star.position = Vector3(cos(i * TAU / 3.0) * 0.26, 0.34, sin(i * TAU / 3.0) * 0.26)
 				root.add_child(star)
+		"frostwave":  # a six-armed snowflake of ice crystals round a golden boss
+			for i in 3:
+				var arm := _mesh(_gem(0.05, 0.6), mat)
+				arm.rotation.z = i * PI / 3.0
+				arm.scale = Vector3(1, 1, 0.4)
+				root.add_child(arm)
+			for i in 6:  # little side spikes near each tip
+				var a := i * PI / 3.0 + PI / 2.0
+				var tip := _mesh(_gem(0.03, 0.14), white)
+				tip.position = Vector3(cos(a), sin(a), 0) * 0.2
+				tip.rotation.z = a + 0.8
+				root.add_child(tip)
+			root.add_child(_mesh(_sphere(0.06, 10), gold))
+			var halo := _mesh(_torus(0.33, 0.012), gold)
+			halo.rotation.x = PI / 2.0
+			root.add_child(halo)
+		"meteor":  # a dark rock with a glowing heart breaking through, a fiery tail behind
+			var rockm := StandardMaterial3D.new()
+			rockm.albedo_color = Color(0.16, 0.12, 0.1)
+			rockm.roughness = 0.9
+			var rock := _mesh(_sphere(0.16, 7), rockm)
+			rock.scale = Vector3(1.0, 0.9, 0.95)
+			root.add_child(rock)
+			for i in 5:  # glowing cracks: embers poking out of the rock
+				var a := i * TAU / 5.0
+				var ember := _mesh(_sphere(0.05, 6), mat)
+				ember.position = Vector3(cos(a) * 0.13, sin(a * 2.0) * 0.07, sin(a) * 0.13)
+				root.add_child(ember)
+			for i in 3:  # the tail, streaming up and back
+				var flame := _mesh(_cone(0.11 - i * 0.025, 0.26 + i * 0.06), mat)
+				flame.position = Vector3((i - 1) * 0.08, 0.2 + i * 0.03, -0.05)
+				flame.rotation.z = (1 - i) * 0.35
+				root.add_child(flame)
+			var band := _mesh(_torus(0.19, 0.02), gold)
+			band.rotation = Vector3(0.4, 0, 0.3)
+			root.add_child(band)
+		"plague":  # a round glass flask of glowing poison, gold neck, cork, bubbles rising
+			root.add_child(_mesh(_sphere(0.17, 14), mat))
+			var neck := CylinderMesh.new()
+			neck.top_radius = 0.045
+			neck.bottom_radius = 0.06
+			neck.height = 0.14
+			var nk := _mesh(neck, gold)
+			nk.position.y = 0.2
+			root.add_child(nk)
+			var cork := CylinderMesh.new()
+			cork.top_radius = 0.05
+			cork.bottom_radius = 0.045
+			cork.height = 0.06
+			var corkm := StandardMaterial3D.new()
+			corkm.albedo_color = Color(0.45, 0.3, 0.15)
+			var ck := _mesh(cork, corkm)
+			ck.position.y = 0.3
+			root.add_child(ck)
+			var collar := _mesh(_torus(0.16, 0.02), gold)
+			collar.position.y = 0.04
+			root.add_child(collar)
+			for i in 3:  # bubbles drifting up out of it
+				var b := _mesh(_sphere(0.025 + i * 0.008, 6), mat)
+				b.position = Vector3(0.08 - i * 0.07, 0.38 + i * 0.07, 0.02)
+				root.add_child(b)
 		_:
 			root.add_child(_mesh(_gem(0.15, 0.4), mat))
 	return root
