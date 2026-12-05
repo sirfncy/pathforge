@@ -624,9 +624,9 @@ func _update_item_cards() -> void:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(250, 340)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_stylebox_override("normal", UiTheme.panel_box(Color(0.04, 0.05, 0.06, 0.95), Color(tint, 0.55), 2))
-		b.add_theme_stylebox_override("hover", UiTheme.panel_box(Color(tint * 0.25, 0.97), tint.lightened(0.3), 2))
-		b.add_theme_stylebox_override("pressed", UiTheme.panel_box(Color(tint * 0.35, 0.97), tint.lightened(0.5), 2))
+		b.add_theme_stylebox_override("normal", UiTheme.panel_box(Color(0.04, 0.05, 0.06, 0.95), Color(UiTheme.BRONZE, 0.55), 1))
+		b.add_theme_stylebox_override("hover", UiTheme.panel_box(Color(tint * 0.25, 0.97), UiTheme.BRONZE, 1))
+		b.add_theme_stylebox_override("pressed", UiTheme.panel_box(Color(tint * 0.35, 0.97), UiTheme.BRONZE.lightened(0.3), 1))
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		v.offset_left = 28
