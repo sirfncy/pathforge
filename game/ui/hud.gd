@@ -604,7 +604,7 @@ func _build_item_cards() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	_cards_row = HBoxContainer.new()
-	_cards_row.add_theme_constant_override("separation", 18)
+	_cards_row.add_theme_constant_override("separation", 24)
 	col.add_child(_cards_row)
 	add_child(_cards_layer)
 
@@ -622,21 +622,21 @@ func _update_item_cards() -> void:
 		var it: String = offer[i]
 		var tint := TowerItemView.color_of(it)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(200, 270)
+		b.custom_minimum_size = Vector2(250, 340)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_stylebox_override("normal", UiTheme.panel_box(Color(0.04, 0.05, 0.06, 0.95), Color(tint, 0.55), 2))
 		b.add_theme_stylebox_override("hover", UiTheme.panel_box(Color(tint * 0.25, 0.97), tint.lightened(0.3), 2))
 		b.add_theme_stylebox_override("pressed", UiTheme.panel_box(Color(tint * 0.35, 0.97), tint.lightened(0.5), 2))
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		v.offset_left = 14
-		v.offset_right = -14
-		v.offset_top = 20
-		v.offset_bottom = -16
-		v.add_theme_constant_override("separation", 12)
+		v.offset_left = 28
+		v.offset_right = -28
+		v.offset_top = 36
+		v.offset_bottom = -28
+		v.add_theme_constant_override("separation", 18)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ic := TextureRect.new()
-		ic.custom_minimum_size = Vector2(96, 96)
+		ic.custom_minimum_size = Vector2(112, 112)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.texture = _thumbs.get_icon("titem_" + it)
@@ -644,14 +644,14 @@ func _update_item_cards() -> void:
 		v.add_child(ic)
 		var name_l := Label.new()
 		name_l.text = SimItems.item_name(it)
-		name_l.add_theme_font_size_override("font_size", 18)
+		name_l.add_theme_font_size_override("font_size", 20)
 		name_l.add_theme_color_override("font_color", tint.lightened(0.35))
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(name_l)
 		var eff := Label.new()
 		eff.text = SimItems.ITEMS[it].effect
-		eff.add_theme_font_size_override("font_size", 13)
+		eff.add_theme_font_size_override("font_size", 14)
 		eff.add_theme_color_override("font_color", UiTheme.TEXT)
 		eff.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
