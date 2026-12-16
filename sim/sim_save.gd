@@ -49,7 +49,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
-			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct})
+			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
@@ -74,7 +74,12 @@ static func to_dict(w: SimWorld) -> Dictionary:
 
 static func from_dict(d: Dictionary) -> SimWorld:
 	var waves: Array[Dictionary] = []
+	var base := SimWaves.default_waves()
 	for wave in d.waves:
+		# Saves from before monster traits: the waves get the traits they have now.
+		var def: Dictionary = base[waves.size() % base.size()]
+		if not wave.has("traits") and def.has("traits") and str(wave.name).begins_with(def.name):
+			wave.traits = def.traits
 		waves.append(wave)
 	var w := SimWorld.new(d.width, d.height, waves)
 	w.grid._cells = d.cells
@@ -221,6 +226,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.prev_pos = e.prev
 		m.slow_ticks = e.slow_ticks
 		m.slow_pct = e.slow_pct
+		m.burn_ticks = e.get("burn_ticks", 0)
+		m.traits = waves[m.wave].get("traits", []) if m.wave < waves.size() else []
 		w.monsters.append(m)
 	w.projectiles = []
 	for e in d.projectiles:

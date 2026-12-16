@@ -189,6 +189,11 @@ func draw(alpha: float) -> void:
 		if vel.length_squared() > 0.0:
 			var model: Node3D = node.get_child(0)
 			model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.y), 0.3)  # the models face +Z
+		# Stealth: see-through while no Detect tower has it in range.
+		var ghost := not m.visible()
+		if bool(node.get_meta("ghost", false)) != ghost:
+			node.set_meta("ghost", ghost)
+			_set_ghost(node.get_child(0), 0.65 if ghost else 0.0)
 		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		var bar: MeshInstance3D = node.get_child(1)
 		bar.visible = frac < 1.0 and show_bars
@@ -236,3 +241,10 @@ func _play_death(node: Node3D) -> void:
 		ap.play("Death")
 	var t := get_tree().create_timer(DEATH_SECONDS)
 	t.timeout.connect(node.queue_free)
+
+
+func _set_ghost(n: Node, amount: float) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).transparency = amount
+	for c in n.get_children():
+		_set_ghost(c, amount)

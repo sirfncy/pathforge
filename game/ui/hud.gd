@@ -39,6 +39,8 @@ var _thumbs: Thumbnails
 
 # Top bar
 var _next_label: Label
+var _trait_row: HBoxContainer  ## the coming wave's monster traits, next to _next_label
+var _trait_key := ""           ## what _trait_row shows now (rebuilt only when it changes)
 var _wave_box: PanelContainer  ## next wave, and the "Start wave" button
 var _wave_btn: Button
 var _auto_toggle: CheckButton
@@ -366,6 +368,10 @@ func _build_top_bar() -> void:
 	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrow.add_child(_next_label)
+	_trait_row = HBoxContainer.new()
+	_trait_row.add_theme_constant_override("separation", 6)
+	_trait_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wrow.add_child(_trait_row)
 	_wave_btn = Button.new()
 	_wave_btn.text = "Start wave"
 	_wave_btn.tooltip_text = "Send the next wave now [N]"
@@ -783,6 +789,84 @@ func _switch_icon(on: bool) -> ImageTexture:
 	return tex
 
 
+## Traits as chips beside the wave label: the shown wave's, then the coming one's
+## ("Next:") while a wave runs.
+func _update_trait_row(started: int, running: bool) -> void:
+	var now: Array = _wave_traits(started - 1) if running else _wave_traits(started)
+	var nxt: Array = _wave_traits(started) if running else []
+	var key := "%d %s %s %s" % [started, running, now, nxt]
+	if key == _trait_key:
+		return
+	_trait_key = key
+	for c in _trait_row.get_children():
+		c.queue_free()
+	_trait_row.visible = not now.is_empty() or not nxt.is_empty()
+	for tr in SimTraits.MONSTER_ORDER:
+		if now.has(tr):
+			_trait_row.add_child(_monster_trait_chip(tr))
+	if not nxt.is_empty():
+		_trait_row.add_child(_small("Next:", Color.WHITE))
+		for tr in SimTraits.MONSTER_ORDER:
+			if nxt.has(tr):
+				_trait_row.add_child(_monster_trait_chip(tr))
+
+
+func _wave_traits(i: int) -> Array:
+	return _world.waves[i].get("traits", []) if i >= 0 and i < _world.waves.size() else []
+
+
+func _monster_trait_chip(tr: String) -> Control:
+	var info: Dictionary = SimTraits.MONSTER[tr]
+	var ctr: Dictionary = SimTraits.TOWER[info.counter]
+	var chip := _trait_chip(info.name, ctr.color)
+	tip(chip, func(box: VBoxContainer):
+		var hd := _title(info.name)
+		hd.add_theme_font_size_override("font_size", 20)
+		box.add_child(hd)
+		box.add_child(_small(info.desc, UiTheme.TEXT))
+		box.add_child(_trait_chip(ctr.name, ctr.color))
+		var names: Array[String] = []
+		for id in SimTraits.towers_with(info.counter):
+			names.append(SimTowerTypes.TYPES[id].name)
+		var l := _small(", ".join(names), UiTheme.TEXT_DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 240
+		box.add_child(l))
+	return chip
+
+
+## A small coloured tag: a monster trait (coloured by its counter) or a tower trait.
+func _trait_chip(text: String, col: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.9)
+	sb.border_color = col
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	chip.add_theme_stylebox_override("panel", sb)
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	var l := _small(text, col)
+	l.add_theme_font_size_override("font_size", 12)
+	chip.add_child(l)
+	return chip
+
+
+## A tower type's traits as a row of chips (empty when it has none).
+func _tower_trait_row(type: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for tr in SimTraits.tower_traits(type):
+		var info: Dictionary = SimTraits.TOWER[tr]
+		var chip := _trait_chip(info.name, info.color)
+		chip.tooltip_text = info.desc
+		row.add_child(chip)
+	return row
+
+
 func _small(text: String, color := UiTheme.TEXT_DIM) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -907,6 +991,10 @@ func _fill_info_building(cell: Vector2i) -> void:
 		badge = "TIER %d" % _world.tier
 	if badge != "":
 		title_row.add_child(_badge(badge))
+	if b is SimTower:
+		var trow := _tower_trait_row(b.type)
+		trow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		title_row.add_child(trow)
 	names.add_child(title_row)
 	_title_row = title_row
 	header.add_child(names)
@@ -1958,6 +2046,7 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 	head.add_child(nm)
 	box.add_child(head)
 	box.add_child(_small(b.desc, UiTheme.TEXT))
+	box.add_child(_tower_trait_row(to))
 	var rows := [
 		["Damage", a.damage, b.damage, "%d", true],
 		["Shots / s", _shots_per_s(a), _shots_per_s(b), "%.1f", true],
@@ -2847,7 +2936,9 @@ func _build_card(e: Dictionary) -> Button:
 		var dl := _small(e.desc, UiTheme.TEXT)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a narrow tip: wraps to two lines
 		dl.custom_minimum_size.x = 220
-		box.add_child(dl))
+		box.add_child(dl)
+		if SimTowerTypes.TYPES.has(e.get("tower", "")):
+			box.add_child(_tower_trait_row(e.tower)))
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func():
 		open_build_menu(false)
@@ -3266,6 +3357,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 			_next_label.text += "  -  %d left" % left
 		_next_label.add_theme_color_override("font_color", UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
 	_wave_btn.visible = not running and started < _world.waves.size()
+	_update_trait_row(started, running)
 	(_top_lives[1] as Label).text = str(_world.lives)
 	(_top_lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)

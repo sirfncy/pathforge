@@ -19,6 +19,18 @@ var prev_pos: Vector2i   ## position last tick, for smooth rendering
 var stun_ticks: int = 0  ## ticks left of a Stun Hammer's stun: it stands still
 var slow_ticks: int = 0  ## ticks left of a Slow Tower's pulse ...
 var slow_pct: int = 0    ## ... and how much slower it walks meanwhile
+var traits: Array = []   ## SimTraits.MONSTER keys, from its wave
+var burn_ticks: int = 0  ## ticks left in which a burning hit stops its Regen
+var revealed := false    ## Stealth: inside a Detect tower's range this tick
+
+
+func has_trait(t: String) -> bool:
+	return traits.has(t)
+
+
+## Can towers aim at it? A Stealth monster only inside a Detect tower's range.
+func visible() -> bool:
+	return revealed or not traits.has("stealth")
 
 
 func _init(p_id: int, cell: Vector2i, p_speed: int, p_hp: int = 100) -> void:

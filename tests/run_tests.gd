@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_tower_blocks_path()
 	_test_tower_kills_monster()
 	_test_tower_targets_closest_to_exit()
+	_test_monster_traits()
 	_test_projectile_fizzles_without_target()
 	_test_remove_tower()
 	_test_determinism_with_towers()
@@ -299,6 +300,52 @@ func _test_tower_targets_closest_to_exit() -> void:
 	w._fire_towers()
 	_check(w.projectiles.size() == 1, "one shot should be fired")
 	_check(w.projectiles[0].target_id == 501, "the tower should target the monster closest to the exit")
+
+
+func _test_monster_traits() -> void:
+	var w := _w(20, 11)
+	w.queue_command({"type": "place_tower", "cell": Vector2i(8, 4)})
+	w.step()
+	var t: SimTower = w.towers[0]
+	# Stealth: an Arrow Tower can't see it; a Detect tower in range reveals it.
+	var ghost := SimMonster.new(600, Vector2i(9, 5), 0)
+	ghost.traits = ["stealth"]
+	w.monsters = [ghost]
+	t.cooldown = 0
+	w._reveal_stealth()
+	w._fire_towers()
+	_check(w.projectiles.is_empty(), "a tower without Detect should not shoot a stealthed monster")
+	var slow := SimTower.new(990, Vector2i(10, 4), 0, "slow")
+	w.towers.append(slow)
+	w._reveal_stealth()
+	_check(ghost.visible(), "a Detect tower in range should reveal a stealthed monster")
+	# Armored: half damage, unless the tower pierces.
+	var tank := SimMonster.new(601, Vector2i(9, 5), 0, 1000)
+	tank.traits = ["armored", "immune", "regen"]
+	w._damage(tank, 100, t.id)
+	_check(tank.hp == 950, "armor should halve an Arrow Tower's hit (hp %d)" % tank.hp)
+	var sn := SimTower.new(991, Vector2i(12, 4), 0, "sniper")
+	w.towers.append(sn)
+	w._damage(tank, 100, sn.id)
+	_check(tank.hp == 850, "a piercing hit should do full damage (hp %d)" % tank.hp)
+	_check(tank.burn_ticks > 0, "a burning hit should stop regen")
+	# Immune: no slow from a plain Slow Tower, but from an Arcane one.
+	_check(not w._can_slow(tank, slow.id), "an immune monster should not be slowed by a Slow Tower")
+	var fr := SimTower.new(992, Vector2i(14, 4), 0, "frost")
+	w.towers.append(fr)
+	_check(w._can_slow(tank, fr.id), "an Arcane tower should slow an immune monster")
+	# Every trait's counter is on a tower unlocked before the first wave with that trait.
+	var waves := SimWaves.default_waves()
+	for i in waves.size():
+		for tr in waves[i].get("traits", []):
+			var best := 9
+			for id in SimTraits.towers_with(SimTraits.counter(tr)):
+				best = mini(best, SimTowerTypes.TYPES[id].get("tier", 2))
+			var need := 1
+			for tier in SimTownHall.TIER_WAVES:
+				if tier <= best:
+					need = maxi(need, SimTownHall.TIER_WAVES[tier] + 1)
+			_check(i + 1 > need, "wave %d (%s) comes before its counter is unlocked (after wave %d)" % [i + 1, tr, need])
 
 
 func _test_projectile_fizzles_without_target() -> void:

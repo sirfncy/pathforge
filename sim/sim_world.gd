@@ -392,6 +392,7 @@ func step() -> void:
 		_move_projectiles()
 		_tick_spells()
 		_apply_auras()
+		_reveal_stealth()
 		_fire_towers()
 		_remove_dead()
 		_update_cleared()
@@ -1311,6 +1312,7 @@ func _spawn_waves() -> void:
 		if t % w.interval == 0 and t / w.interval < w.count:
 			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp * (100 + 20 * difficulty) / 100)
 			m.wave = i
+			m.traits = w.get("traits", [])
 			monsters.append(m)
 			spawned += 1
 
@@ -1326,6 +1328,10 @@ func _move_monsters() -> void:
 	var survivors: Array[SimMonster] = []
 	for m in monsters:
 		m.prev_pos = m.pos
+		if m.burn_ticks > 0:
+			m.burn_ticks -= 1
+		elif m.traits.has("regen") and m.hp > 0 and m.hp < m.max_hp and (tick + m.id) % SimTraits.REGEN_EVERY == 0:
+			m.hp = mini(m.hp + maxi(m.max_hp * SimTraits.REGEN_PCT / 100, 1), m.max_hp)
 		if m.stun_ticks > 0:  # stunned: stands still for now
 			m.stun_ticks -= 1
 			survivors.append(m)
@@ -1492,7 +1498,7 @@ func _move_projectiles() -> void:
 				_damage(target, p.damage, p.source_id)
 				events.append({"type": "hit", "pos": target.pos, "crit": p.crit, "electric": p.electric})
 				# Stun Hammer: a chance to stun a monster that is walking (never one already stunned).
-				if p.stun and target.hp > 0 and target.stun_ticks <= 0 and _roll(p.source_id, p.id) < SimItems.STUN_CHANCE:
+				if p.stun and target.hp > 0 and target.stun_ticks <= 0 and _can_slow(target, p.source_id) and _roll(p.source_id, p.id) < SimItems.STUN_CHANCE:
 					target.stun_ticks = SimItems.STUN_TICKS
 					events.append({"type": "stun", "pos": target.pos, "id": target.id})
 			if p.bounces > 0:  # Ricochet Stone: on to the nearest other monster
@@ -1544,8 +1550,9 @@ func _fire_towers() -> void:
 			for m in monsters:
 				var d := m.pos - origin
 				if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
-					m.slow_ticks = t.slow_ticks
-					m.slow_pct = t.slow_pct
+					if _can_slow(m, t.id):
+						m.slow_ticks = t.slow_ticks
+						m.slow_pct = t.slow_pct
 					if pulse_dmg > 0:  # Tremor Tower: the pulse also hurts
 						_damage(m, pulse_dmg, t.id)
 			events.append({"type": "pulse", "pos": origin, "radius": t.range_units, "tower": t.type})
@@ -1629,8 +1636,9 @@ func _tick_spells() -> void:
 					var perp := absi(d.x * dir.y - d.y * dir.x) / 1000
 					if along >= sp.dist - 600 and along <= dist and perp <= SimItems.FROST_WIDTH:
 						sp.hit[m.id] = true
-						m.slow_ticks = maxi(m.slow_ticks, SimItems.FROST_SLOW_TICKS)
-						m.slow_pct = maxi(m.slow_pct, SimItems.FROST_SLOW_PCT)
+						if _can_slow(m, sp.src):
+							m.slow_ticks = maxi(m.slow_ticks, SimItems.FROST_SLOW_TICKS)
+							m.slow_pct = maxi(m.slow_pct, SimItems.FROST_SLOW_PCT)
 						_damage(m, sp.dmg, sp.src)
 				sp.dist = dist
 				if dist < SimItems.FROST_LEN:
@@ -1667,7 +1675,7 @@ func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first
 	var r2 := range_units * range_units
 	var min2 := min_range * min_range
 	for m in monsters:
-		if m.hp <= 0:
+		if m.hp <= 0 or not m.visible():
 			continue
 		var d := m.pos - origin
 		var dd := d.x * d.x + d.y * d.y
@@ -1745,6 +1753,13 @@ func _roll(tower_id: int, salt: int) -> int:
 func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 	if m.hp <= 0:
 		return
+	if not m.traits.is_empty():
+		var src := _tower_by_id(source_id)
+		var type := src.type if src != null else ""
+		if m.traits.has("armored") and not SimTraits.tower_has(type, "pierce"):
+			amount = maxi(amount * (100 - SimTraits.ARMOR_PCT) / 100, 1)
+		if m.traits.has("regen") and SimTraits.tower_has(type, "burn"):
+			m.burn_ticks = SimTraits.BURN_TICKS
 	m.hp -= amount
 	if m.hp <= 0:
 		for t in towers:
@@ -1753,6 +1768,38 @@ func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 				if t.kills == SimTower.kills_for_level(t.base_level()):
 					events.append({"type": "level_up", "id": t.id, "level": t.level(),
 						"pos": Vector2i(t.cell.x * UNIT + UNIT / 2, t.cell.y * UNIT + UNIT / 2)})
+				break
+
+
+func _tower_by_id(id: int) -> SimTower:
+	for t in towers:
+		if t.id == id:
+			return t
+	return null
+
+
+## Slows and stuns: an Immune monster only from an Arcane tower.
+func _can_slow(m: SimMonster, source_id: int) -> bool:
+	if not m.traits.has("immune"):
+		return true
+	var src := _tower_by_id(source_id)
+	return src != null and SimTraits.tower_has(src.type, "arcane")
+
+
+## Stealth: a monster can be aimed at only while inside a Detect tower's range.
+func _reveal_stealth() -> void:
+	var detectors: Array[SimTower] = []
+	for t in towers:
+		if t.construction <= 0 and SimTraits.tower_has(t.type, "detect"):
+			detectors.append(t)
+	for m in monsters:
+		if not m.traits.has("stealth"):
+			continue
+		m.revealed = false
+		for t in detectors:
+			var d := m.pos - cell_center(t.cell)
+			if d.x * d.x + d.y * d.y <= t.range_units * t.range_units:
+				m.revealed = true
 				break
 
 

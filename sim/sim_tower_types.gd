@@ -6,7 +6,7 @@ extends RefCounted
 const ORDER: Array[String] = ["arrow", "splash"]
 
 const TYPES := {
-	# Optional fields: "hits" (monsters per attack), "aim" ("first" = closest to the exit,
+	# Optional fields: "traits" (SimTraits.TOWER), "hits" (monsters per attack), "aim" ("first" = closest to the exit,
 	# "strongest" = most hit points), "min_range" (dead zone in units), "chain", "pulse".
 	"arrow": {
 		"name": "Arrow Tower", "base": "arrow", "upgrades": ["volley", "ranger"], "tier": 1,
@@ -17,6 +17,7 @@ const TYPES := {
 		"shot_cost": 3,  # 60 shots a minute from 15 arrows
 	},
 	"splash": {
+		"traits": ["pierce"],
 		"name": "Splash Tower", "base": "splash", "upgrades": ["trebuchet", "rockfall"], "tier": 1,
 		"desc": "Hurls boulders that hit everything around the impact.",
 		"cost": {},
@@ -27,6 +28,7 @@ const TYPES := {
 	# Upgrades of the arrow tower.
 	# Built directly at Town Hall tier 3: arrow ammo, very long range, slow and heavy.
 	"sniper": {
+		"traits": ["pierce", "detect", "burn"],
 		"name": "Sniper Tower", "base": "arrow", "upgrades": ["deadeye", "bombard"], "tier": 3,
 		"desc": "Shoots very far at the toughest monster in range.",
 		"cost": {},
@@ -37,6 +39,7 @@ const TYPES := {
 	},
 	# Built directly at tier 2: no damage, its pulse slows every monster around it. Ammo: minerals.
 	"slow": {
+		"traits": ["detect"],
 		"name": "Slow Tower", "base": "slow", "upgrades": ["frost", "tremor"], "tier": 2,
 		"desc": "Pulses magic that slows every monster nearby. No damage.",
 		"cost": {},
@@ -47,6 +50,7 @@ const TYPES := {
 	},
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {
+		"traits": ["burn", "arcane"],
 		"name": "Storm Tower", "base": "storm", "upgrades": ["tempest", "thunder"], "tier": 5,
 		"desc": "A tornado that tears through every monster on its way.",
 		"cost": {},
@@ -57,6 +61,7 @@ const TYPES := {
 	# Built directly at tier 5: no attack. Boosts every tower in its range in one stat the
 	# player picks (aura_focus): damage, attack speed or range. Needs no ammo.
 	"aura": {
+		"traits": ["detect"],
 		"name": "Aura Tower", "base": "aura", "upgrades": [], "tier": 5,
 		"desc": "Boosts nearby towers: damage, attack speed or range.",
 		"cost": {},
@@ -74,6 +79,7 @@ const TYPES := {
 	},
 	# Upgrades of the splash tower.
 	"trebuchet": {
+		"traits": ["pierce"],
 		"name": "Trebuchet", "base": "splash", "upgrades": [],
 		"desc": "Hurls huge boulders across the whole map, but cannot hit monsters close to it.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
@@ -83,6 +89,7 @@ const TYPES := {
 		"shot_cost": 30,
 	},
 	"rockfall": {
+		"traits": ["pierce"],
 		"name": "Cannon Tower", "base": "splash", "upgrades": [],
 		"desc": "A squat cannon: short range, but rapid cannonballs that burst over a wide area.",
 		"cost": {SimBuilding.Item.MINERAL: 20},
@@ -92,6 +99,7 @@ const TYPES := {
 	},
 	# Second upgrades: every tower has two paths.
 	"ranger": {
+		"traits": ["pierce"],
 		"name": "Ranger Tower", "base": "arrow", "upgrades": [],
 		"desc": "Longbows: heavy arrows that reach much further, at a steady pace.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
@@ -100,6 +108,7 @@ const TYPES := {
 		"shot_cost": 12,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	"deadeye": {
+		"traits": ["pierce", "detect", "burn"],
 		"name": "Deadeye", "base": "arrow", "upgrades": [], "tier": 4,
 		"desc": "A marksman with a colossal rifle: one shot across the whole map at the toughest monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
@@ -109,6 +118,7 @@ const TYPES := {
 		"aim": "strongest",
 	},
 	"bombard": {
+		"traits": ["burn"],
 		"name": "Splitshot", "base": "arrow", "upgrades": [], "tier": 4,
 		"desc": "Fires three arrows at once, each at its own monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
@@ -119,6 +129,7 @@ const TYPES := {
 		"hits": 3,
 	},
 	"frost": {
+		"traits": ["detect", "arcane"],
 		"name": "Frost Spire", "base": "slow", "upgrades": [], "tier": 3,
 		"desc": "A deeper chill over a wider area: monsters crawl at a third of their speed.",
 		"cost": {SimBuilding.Item.MINERAL: 25},
@@ -127,6 +138,7 @@ const TYPES := {
 		"shot_cost": 8, "pulse": true, "slow_pct": 65, "slow_ticks": 75,
 	},
 	"tremor": {
+		"traits": ["detect", "burn"],
 		"name": "Tremor Tower", "base": "slow", "upgrades": [], "tier": 3,
 		"desc": "Sends out a shock wave: slows a little and hurts every monster nearby.",
 		"cost": {SimBuilding.Item.MINERAL: 25},
@@ -135,6 +147,7 @@ const TYPES := {
 		"shot_cost": 9, "pulse": true, "slow_pct": 25, "slow_ticks": 45,
 	},
 	"tempest": {
+		"traits": ["pierce", "burn", "arcane"],
 		"name": "Laser", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "A pink beam that burns one monster at a time.",
 		"cost": {SimBuilding.Item.AETHER_GLASS: 40},  # aether powder
@@ -144,6 +157,7 @@ const TYPES := {
 		"shot_cost": 16, "chain": 1,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	"thunder": {
+		"traits": ["pierce", "arcane"],
 		"name": "Thunder Spire", "base": "storm", "upgrades": [], "tier": 5,
 		"desc": "Huge bolts that strike the toughest monster first and jump to only two more, but each one hits like a hammer.",
 		"cost": {SimBuilding.Item.AETHER: 50},
