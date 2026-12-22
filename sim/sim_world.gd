@@ -1331,7 +1331,9 @@ func _move_monsters() -> void:
 		if m.burn_ticks > 0:
 			m.burn_ticks -= 1
 		elif m.traits.has("regen") and m.hp > 0 and m.hp < m.max_hp and (tick + m.id) % SimTraits.REGEN_EVERY == 0:
-			m.hp = mini(m.hp + maxi(m.max_hp * SimTraits.REGEN_PCT / 100, 1), m.max_hp)
+			var boss: bool = m.wave < waves.size() and waves[m.wave].get("boss", false)
+			var heal := SimTraits.REGEN_PERMILLE_BOSS if boss else SimTraits.REGEN_PERMILLE
+			m.hp = mini(m.hp + maxi(m.max_hp * heal / 1000, 1), m.max_hp)
 		if m.stun_ticks > 0:  # stunned: stands still for now
 			m.stun_ticks -= 1
 			survivors.append(m)
@@ -1786,11 +1788,14 @@ func _can_slow(m: SimMonster, source_id: int) -> bool:
 	return src != null and SimTraits.tower_has(src.type, "arcane")
 
 
-## Stealth: a monster can be aimed at only while inside a Detect tower's range.
+## Stealth: a monster can be aimed at only while inside the range of a Detect tower that is
+## supplied: loaded, or still in the cooldown of an attack it has paid for (so it does not
+## flicker between two rounds).
 func _reveal_stealth() -> void:
 	var detectors: Array[SimTower] = []
 	for t in towers:
-		if t.construction <= 0 and SimTraits.tower_has(t.type, "detect"):
+		if t.construction <= 0 and (infinite_ammo or t.has_ammo() or t.cooldown > 0) \
+				and SimTraits.tower_has(t.type, "detect"):
 			detectors.append(t)
 	for m in monsters:
 		if not m.traits.has("stealth"):

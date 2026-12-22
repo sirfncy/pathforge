@@ -420,3 +420,15 @@ Mac first. Single player now, multiplayer later.
   60 / 90 / 120.
 - Look: idle buildings stand still; grass tufts round buildings; short nights and rain now and
   then (view only).
+
+## Monster traits (2026-12-22)
+
+- Waves can have traits, each beaten by a tower trait: Armored (half damage) – Pierce, Stealth
+  (can't be aimed at) – Detect, Regen (heals) – Burn, Immune (no slow or stun) – Arcane. The data
+  is in `sim_traits.gd`, `sim_waves.gd` and `sim_tower_types.gd`; a test checks that every counter
+  is unlocked before the first wave that needs it.
+- The first Stealth wave (8) is smaller than the starting lives: missing Detect is a lesson, not
+  the end. Wave 13 is the real exam.
+- Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
+- `tests/balance.gd` plays all 30 waves. "Medium" builds the counters the wave bar asks for,
+  "Blind" is the same player ignoring them. `--no-traits` and `--lives=1000` help comparing.

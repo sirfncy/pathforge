@@ -317,6 +317,10 @@ func _test_monster_traits() -> void:
 	_check(w.projectiles.is_empty(), "a tower without Detect should not shoot a stealthed monster")
 	var slow := SimTower.new(990, Vector2i(10, 4), 0, "slow")
 	w.towers.append(slow)
+	w.infinite_ammo = false
+	w._reveal_stealth()
+	_check(not ghost.visible(), "a Detect tower without ammo should reveal nothing")
+	slow.ammo = 1
 	w._reveal_stealth()
 	_check(ghost.visible(), "a Detect tower in range should reveal a stealthed monster")
 	# Armored: half damage, unless the tower pierces.
@@ -334,6 +338,25 @@ func _test_monster_traits() -> void:
 	var fr := SimTower.new(992, Vector2i(14, 4), 0, "frost")
 	w.towers.append(fr)
 	_check(w._can_slow(tank, fr.id), "an Arcane tower should slow an immune monster")
+	# Regen: a boss heals a far smaller share than other monsters.
+	var healed := {}
+	for boss in [false, true]:
+		var rw := _w(20, 11)
+		rw.waves = [{"name": "X", "hp": 10000, "speed": 0, "count": 1, "interval": 30, "boss": boss}] as Array[Dictionary]
+		var rm := SimMonster.new(700, Vector2i(9, 5), 0, 10000)
+		rm.traits = ["regen"]
+		rm.hp = 5000
+		rw.monsters = [rm]
+		for i in SimTraits.REGEN_EVERY:
+			rw._move_monsters()
+			rw.tick += 1
+		healed[boss] = rm.hp - 5000
+	_check(healed[false] == 200 and healed[true] == 50, "regen per second should be 200 and 50 for a boss, was %s" % healed)
+	# The first Stealth wave can't end a game on its own.
+	for wv in SimWaves.default_waves():
+		if "stealth" in wv.get("traits", []):
+			_check(wv.count < SimWorld.START_LIVES, "the first Stealth wave should be smaller than the starting lives")
+			break
 	# Every trait's counter is on a tower unlocked before the first wave with that trait.
 	var waves := SimWaves.default_waves()
 	for i in waves.size():

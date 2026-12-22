@@ -41,7 +41,7 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Beast", "hp": 720, "speed": 40, "count": 7, "interval": 70},  # a little harder
 		{"name": "Hunter", "hp": 210, "speed": 85, "count": 22, "interval": 16},
 		{"name": "Colossus", "hp": 1100, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
-		{"name": "Wraith", "hp": 290, "speed": 105, "count": 22, "interval": 15, "traits": ["stealth"]},
+		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 2400, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
 		{"name": "Warlord", "hp": 16000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored"]},
 		{"name": "Ravager", "hp": 450, "speed": 65, "count": 22, "interval": 22},
