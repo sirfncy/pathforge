@@ -22,12 +22,12 @@ const MONSTER := {
 }
 const MONSTER_ORDER: Array[String] = ["armored", "stealth", "regen", "immune"]
 
-## Tower trait -> name, colour and a short line for tips.
+## Tower trait -> name and a short line for tips.
 const TOWER := {
-	"pierce": {"name": "Pierce", "color": Color(0.85, 0.85, 0.9), "desc": "Full damage to Armored."},
-	"detect": {"name": "Detect", "color": Color(0.55, 0.85, 1.0), "desc": "Reveals Stealth while loaded."},
-	"burn": {"name": "Burn", "color": Color(1.0, 0.55, 0.25), "desc": "Stops Regen."},
-	"arcane": {"name": "Arcane", "color": Color(0.85, 0.55, 1.0), "desc": "Slows and stuns Immune."},
+	"pierce": {"name": "Pierce", "desc": "Full damage to Armored."},
+	"detect": {"name": "Detect", "desc": "Reveals Stealth while loaded."},
+	"burn": {"name": "Burn", "desc": "Stops Regen."},
+	"arcane": {"name": "Arcane", "desc": "Slows and stuns Immune."},
 }
 
 
@@ -42,6 +42,14 @@ static func tower_has(type: String, t: String) -> bool:
 ## The tower trait that beats a monster trait.
 static func counter(monster_trait: String) -> String:
 	return MONSTER[monster_trait].counter
+
+
+## The monster trait that a tower trait beats.
+static func beaten_by(tower_trait: String) -> String:
+	for m in MONSTER_ORDER:
+		if MONSTER[m].counter == tower_trait:
+			return m
+	return ""
 
 
 ## Every tower type with a tower trait, ordered by tier.

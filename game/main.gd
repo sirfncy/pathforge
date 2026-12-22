@@ -5,7 +5,7 @@ extends Node3D
 const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging (enough for 3x speed)
 const SPEEDS := [1, 2, 3]
 ## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
-## Towers placed along the path in the key-art battle, so every look shows up.
+## Towers placed along the path in the staged battle, so every look shows up.
 const TOWER_SHOWCASE := ["sniper", "deadeye", "bombard", "ranger", "frost", "tremor", "tempest", "thunder",
 	"arrow", "splash", "trebuchet", "volley", "rockfall"]
 const MAP_SIZE := Vector2i(38, 56)
@@ -30,8 +30,7 @@ var _overview := false
 var _last_countdown_sec := 0
 var _key_art := false
 var _key_art_frames := 0
-var _world_env: WorldEnvironment
-var _sun: DirectionalLight3D
+var _light: Lighting
 
 # Player mode: "none", "build" or "demolish".
 var _mode := "none"
@@ -89,8 +88,9 @@ func _ready() -> void:
 
 	_combat_view = CombatView.new()
 	add_child(_combat_view)
-	_combat_view.setup(world)
+	_combat_view.setup(world, _grid_view.lamps)
 	_combat_view.grid_view = _grid_view
+	_grid_view.fx = _combat_view.fx
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
@@ -122,8 +122,9 @@ func _ready() -> void:
 		world.wave_gap_ticks = 150  # a new wave every 5 seconds
 	if "--monster-gallery" in args:
 		_build_gallery()
-	if "--key-art" in args:
-		_build_key_art()
+	if "--key-art" in args:  # dev: photograph the maze for the title screen
+		_build_maze_scene()
+		_key_art = true
 	for arg in args:  # dev: --walls=x,y;x,y;... places walls (e.g. to look at how they join)
 		if arg.begins_with("--walls="):
 			world.instant_build = true
@@ -169,31 +170,20 @@ func _ready() -> void:
 		for b in world.buildings.values():
 			if b is SimSmelter or b is SimWorkshop:
 				print("big building at ", b.cell, " ", b)
-	for a in args:  # dev: --fx-test=storm|tempest|thunder fires that effect over and over
+	for a in args:  # dev: --fx-test=storm|fire|frost|… shows that effect over and over (see CombatView)
 		if str(a).begins_with("--fx-test="):
-			var kind := str(a).get_slice("=", 1)
 			if world.fog:  # see the effect in daylight, not under the fog of war
 				world.revealed.fill(1)
 				world.reveal_version += 1
 			var ft := Timer.new()
-			ft.wait_time = 0.25
+			ft.wait_time = 1.2
 			ft.autostart = true
-			ft.timeout.connect(func() -> void:
-				var c := Vector3(20, 0, 15)
-				var pts: Array[Vector3] = [c + Vector3(0, 2.6, 0), c + Vector3(2.5, 0.55, 1.0), c + Vector3(3.5, 0.55, 3.0), c + Vector3(1.5, 0.55, 4.0)]
-				if kind == "storm":
-					_combat_view._tornado_run(Vector3(c.x, 0, c.z), Vector3(c.x + 4.0, 0, c.z + 2.0))
-				elif kind == "tremor":
-					_combat_view._tremor(Vector3(c.x, 0, c.z), 3.0)
-				elif kind == "tempest":
-					_combat_view._beam(pts)
-				else:
-					_combat_view._thunder(pts))
+			ft.timeout.connect(func(): _combat_view.show_off(str(a).get_slice("=", 1), Vector3(20, 0, 15)))
 			add_child(ft)
 	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
 		_build_tower_lineup()
-	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
-		_build_key_art(false)
+	if "--battle" in args:  # dev: every tower along a crowded path (used with --profile)
+		_build_battle()
 		world.wave_gap_ticks = 300
 	if "--maze" in args:  # dev: a full maze with towers, belts and waves under way
 		_build_maze_scene()
@@ -247,7 +237,7 @@ func _ready() -> void:
 	if not _key_art and (not "--shot" in str(args) or "--weather" in str(args)):  # dynamic weather: short nights, some rain
 		var weather := Weather.new()
 		add_child(weather)
-		weather.setup(_world_env.environment, _sun, _rig)
+		weather.setup(_light, _rig)
 	for arg in args:  # dev: --look=x,y[,zoom] centres the camera on a tile, zoomed in
 		if arg.begins_with("--look="):
 			var lp := arg.trim_prefix("--look=").split(",")
@@ -454,10 +444,9 @@ func _build_tower_lineup() -> void:
 			return
 
 
-## Dev helper: stage a dramatic scene for the title screen still and save it as a PNG.
-## A battle on the real map – towers on good spots, monsters from many waves on the
-## path – then a low perspective camera under a smoky sky. Run without --headless.
-func _build_key_art(for_key_art := true) -> void:
+## Dev helper: a battle on the real map, with towers on good spots along the path and monsters
+## from many waves on it.
+func _build_battle() -> void:
 	_battle_rules(25)
 	world.queue_command({"type": "next_wave_now"})
 	world.step()
@@ -481,7 +470,6 @@ func _build_key_art(for_key_art := true) -> void:
 			world.wave_starts.append(world.tick)  # overlapping waves (the button would wait)
 		world.step()
 	world.instant_build = false
-	_key_art = for_key_art
 
 
 ## Everything free, built at once and in full view, with tougher monsters so that the path
@@ -564,45 +552,19 @@ func _build_maze_scene() -> void:
 		world.step()
 
 
+## The title picture: the maze at dusk from low behind its last turn, with all lamps lit. It
+## stands to the right, since the menu covers the left. Run without --headless.
 func _setup_key_art_camera() -> void:
 	_hud.visible = false
 	_monster_view.show_bars = false
-	var path := world.flow.path_from(world.spawn_cell)
-	var near: Vector2i = path[path.size() / 5]
-	var far: Vector2i = path[path.size() * 3 / 4]
-	var look_at_pt := Vector3(far.x + 0.5, 0.0, far.y + 0.5).lerp(Vector3(near.x + 0.5, 0, near.y + 0.5), 0.55)
 	var cam := Camera3D.new()
-	cam.fov = 50
+	cam.fov = 38
 	cam.far = 250
 	add_child(cam)
-	# Behind and above the near end of the path, looking along it toward the far end and the sky.
-	var along := (Vector3(far.x, 0, far.y) - Vector3(near.x, 0, near.y)).normalized()
-	# Steep enough that no horizon shows: the battle fills the whole picture.
-	cam.position = Vector3(near.x + 0.5, 0, near.y + 0.5) - along * 6.0 + Vector3(0, 13.0, 0)
-	cam.look_at(look_at_pt + Vector3(0, -2.0, 0), Vector3.UP)
+	cam.position = Vector3(31, 8.5, 12)
+	cam.look_at(Vector3(18.5, 0, 28))
 	cam.make_current()
-	# Low, orange back light from the far end for drama.
-	for child in get_children():
-		if child is DirectionalLight3D:
-			child.light_color = Color(1.0, 0.62, 0.4)
-			child.light_energy = 1.6
-			child.look_at_from_position(Vector3.ZERO, -along + Vector3(0, -0.35, 0), Vector3.UP)
-			child.rotation.x = deg_to_rad(-14)
-	# A smoky, burning sky for the key art.
-	var env := _world_env.environment
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.08, 0.08, 0.1)
-	sky_mat.sky_horizon_color = Color(0.55, 0.28, 0.14)
-	sky_mat.ground_horizon_color = Color(0.3, 0.18, 0.12)
-	sky_mat.ground_bottom_color = Color(0.05, 0.05, 0.05)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.fog_density = 0.012  # a light haze, so the battle stays crisp
-	env.fog_light_color = Color(0.5, 0.29, 0.18)
-	env.fog_sky_affect = 0.6
-	env.ambient_light_energy = 0.7
+	_light.show_time(212.0)
 
 
 func _save_key_art() -> void:
@@ -628,69 +590,11 @@ func _exit_tree() -> void:
 
 
 func _setup_environment() -> void:
-	# Dark fantasy in the spirit of Diablo: earthy and desaturated, deep cool shadows, warm
-	# highlights, magic that glows, and a heavy vignette that pulls the eye to the middle.
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0, 0, 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.62, 0.7)  # soft fill: bright, friendly shadows
-	env.ambient_light_energy = 0.66
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92  # a touch under 1: highlights keep their colour
-	env.ssao_enabled = true
-	env.ssao_radius = 1.0  # soft shade where things meet the ground, no dark lines round every stone
-	env.ssao_intensity = 1.3
-	env.ssao_detail = 0.0
-	env.ssao_sharpness = 0.6
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.0
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.3, 0.3, 0.33)
-	env.fog_density = 0.004
-	env.fog_sky_affect = 0.0
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.08
-	env.adjustment_brightness = 1.0
-	# Grade: bright and warm, goblin-workshop cheerful (a curve per channel).
-	var grade := Gradient.new()
-	grade.set_color(0, Color(0.02, 0.02, 0.03))
-	grade.set_color(1, Color(1.0, 0.97, 0.9))
-	grade.add_point(0.5, Color(0.53, 0.51, 0.46))
-	var lut := GradientTexture1D.new()
-	lut.gradient = grade
-	env.adjustment_color_correction = lut
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	_world_env = we
-
-	# The sun stands to the left of the camera: every shape gets a lit and a shaded side, and its
-	# shadow falls beside it instead of hiding behind it.
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -20, 0)
-	sun.light_color = Color(1.0, 0.93, 0.8)  # high, warm afternoon sun
-	sun.light_energy = 1.75
-	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.6
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
-	# One shadow map is enough: the camera only sees a thin slice of depth (see CameraRig).
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.light_angular_distance = 0.0
-	add_child(sun)
-	_sun = sun
+	_light = Lighting.new()
+	add_child(_light)
 	var vig_layer := CanvasLayer.new()  # under the HUD, over the 3D view
 	vig_layer.layer = -1
-	var vig := ColorRect.new()
-	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vm := ShaderMaterial.new()
-	vm.shader = load("res://view/shaders/vignette.gdshader")
-	vig.material = vm
+	var vig := Vignette.new()
 	vig_layer.add_child(vig)
 	add_child(vig_layer)
 
@@ -742,7 +646,7 @@ func _process(delta: float) -> void:
 	_monster_view.draw(alpha, pace)
 	var t3 := Time.get_ticks_usec()
 	_prof_add("monsters", t3 - t2)
-	_combat_view.draw(alpha)
+	_combat_view.draw(alpha, pace)
 	var t4 := Time.get_ticks_usec()
 	_prof_add("combat", t4 - t3)
 	_item_view.draw(alpha)

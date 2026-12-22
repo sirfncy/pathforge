@@ -1,6 +1,8 @@
 // Everything baked by view/mesh_bake.gd: buildings, trees, rocks and grass share this one
 // material. COLOR.rgb = colour (sRGB), COLOR.a = how clearly single stones show,
-// UV = roughness and metal, UV2.x = sway in the wind (-1: stones laid in a circle), UV2.y = glow.
+// UV = roughness and metal, UV2.x = sway in the wind (-1: stones laid in a circle; 2..3: cloth, from
+// where it hangs to its hem), UV2.y = glow. Smooth things that glow are crystals, quite rough ones
+// are embers and molten metal.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -13,7 +15,12 @@ void vertex() {
 	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnormal = mat3(MODEL_MATRIX) * NORMAL;
-	if (UV2.x > 0.0) {  // leaves and grass lean with slow gusts that travel over the map
+	if (UV2.x > 1.5) {  // ripples run down a cloth, and gusts lift it
+		float hang = UV2.x - 2.0;
+		float t = TIME * 2.4 + wpos.x * 2.0 - wpos.z * 1.6 - hang * 4.5;
+		VERTEX += NORMAL * (sin(t) * 0.022 + max(wind(wpos.xz), -0.2) * 0.05) * hang;
+		NORMAL = normalize(NORMAL + vec3(0.0, cos(t) * 0.35 * hang, 0.0));
+	} else if (UV2.x > 0.0) {  // leaves and grass lean with slow gusts that travel over the map
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * (vec3(0.075, 0.0, 0.05) * wind(wpos.xz) * UV2.x);
 	}
 }
@@ -23,7 +30,7 @@ void fragment() {
 	// Uneven like hand-painted: no surface is one flat colour. (Height counts against the ground
 	// plane: that way nothing is smeared out on the slopes that face the camera.)
 	float cloud = texture(noise, wpos.xz * 0.35 - wpos.y * vec2(0.27, 0.19)).r;
-	float leafy = step(0.02, UV2.x);
+	float leafy = step(0.02, UV2.x) * step(UV2.x, 1.5);
 	float fine = texture(noise, wpos.xz * 1.9 - wpos.y * vec2(1.3, 1.1)).r;
 	col *= 1.0 + (cloud - 0.5) * 0.3 + (fine - 0.5) * mix(0.16, 0.75, leafy);
 	if (COLOR.a > 0.02) {  // courses of rounded stones, every stone its own shade
@@ -43,8 +50,19 @@ void fragment() {
 		col *= 1.0 + show * ((h - 0.5) * 0.34 + f.y * 0.16 - mortar * 0.38);
 	}
 	col *= mix(mix(0.6, 0.85, leafy), 1.0, smoothstep(-0.05, 0.4, wpos.y));  // darker where it meets the ground
-	ALBEDO = col * cloud_shade(wpos.xz);
-	ROUGHNESS = UV.x;
+	float damp = wet * smoothstep(-0.2, 0.8, normalize(wnormal).y) * (1.0 - 0.6 * leafy);  // rain on it
+	float glassy = step(UV.x, 0.15) * step(0.001, UV2.y);  // a crystal: deep where you look into it, light in its edges
+	float edge = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+	col *= mix(1.0, 0.5 + 1.1 * edge, glassy);
+	float burn = 1.0;
+	if (UV2.y > 0.0 && UV2.y < 1.5 && UV.x > 0.97) {  // embers: a dark skin creeps over the glow and tears open
+		float skin = texture(noise, wpos.xz * 1.15 + vec2(TIME * 0.022, -TIME * 0.016) - wpos.y * 0.8).r;
+		burn = mix(0.12, 1.3, smoothstep(0.36, 0.62, skin + 0.12 * (fine - 0.5)));
+		col *= burn;
+	}
+	ALBEDO = col * cloud_shade(wpos.xz) * (1.0 - 0.28 * damp);
+	ROUGHNESS = mix(UV.x, 0.35, damp * 0.75);
 	METALLIC = UV.y;
-	EMISSION = COLOR.rgb * UV2.y;
+	float glow = UV2.y * burn * (1.0 + 0.8 * dark) * (1.0 + glassy * (2.4 * edge * edge + 0.18 * sin(TIME * 1.6 + wpos.x * 2.0 + wpos.z)));
+	EMISSION = COLOR.rgb * glow + ALBEDO * lamplight(wpos, normalize(wnormal));
 }

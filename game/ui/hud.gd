@@ -38,11 +38,7 @@ var _world: SimWorld
 var _thumbs: Thumbnails
 
 # Top bar
-var _next_label: Label
-var _trait_row: HBoxContainer  ## the coming wave's monster traits, next to _next_label
-var _trait_key := ""           ## what _trait_row shows now (rebuilt only when it changes)
-var _wave_box: PanelContainer  ## next wave, and the "Start wave" button
-var _wave_btn: Button
+var _wave_panel: WavePanel
 var _auto_toggle: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
@@ -76,11 +72,8 @@ var _open_cat := ""
 # Overlays
 var _toast: Label
 var _toast_time := 0.0
-var _wave_banner: Label
+var _wave_banner: WaveBanner
 var _count_label: Label     ## big "5, 4, 3, 2, 1" before the first wave
-var _coming_label: Label    ## "They are coming!"
-var _coming_time := 0.0
-var _wave_banner_time := 0.0
 var _last_wave := 0
 var _end_panel: PanelContainer
 var _end_title: Label
@@ -321,54 +314,23 @@ func _build_top_bar() -> void:
 	_quest_box.add_theme_constant_override("separation", 4)
 	_quest_panel.add_child(_quest_box)
 
-	# Next wave, centred at the top.
-	# Next wave, the button that starts it and the auto toggle, together at the top.
-	_wave_box = PanelContainer.new()
-	var wsb := UiTheme.panel_box()
-	wsb.content_margin_left = 14
-	wsb.content_margin_right = 8
-	wsb.content_margin_top = 4
-	wsb.content_margin_bottom = 4
-	_wave_box.add_theme_stylebox_override("panel", wsb)
-	_wave_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_wave_box.offset_top = 6
-	_wave_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	add_child(_wave_box)
-	var wrow := HBoxContainer.new()
-	wrow.add_theme_constant_override("separation", 12)
-	_wave_box.add_child(wrow)
-	_next_label = Label.new()
-	_next_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_next_label.add_theme_font_override("font", UiTheme.title_font())
-	_next_label.add_theme_font_size_override("font_size", 22)
-	_next_label.add_theme_constant_override("outline_size", 6)
-	_next_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_next_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrow.add_child(_next_label)
-	_trait_row = HBoxContainer.new()
-	_trait_row.add_theme_constant_override("separation", 6)
-	_trait_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wrow.add_child(_trait_row)
-	_wave_btn = Button.new()
-	_wave_btn.text = "Start wave"
-	_wave_btn.tooltip_text = "Send the next wave now [N]"
-	_wave_btn.focus_mode = Control.FOCUS_NONE
-	_wave_btn.custom_minimum_size = Vector2(120, 34)
-	_wave_btn.add_theme_font_override("font", UiTheme.title_font())
-	_wave_btn.add_theme_font_size_override("font_size", 17)
-	_style_game_button(_wave_btn, Color(0.55, 0.1, 0.07))
-	_wave_btn.add_theme_color_override("font_color", Color.WHITE)
-	_wave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	_wave_btn.pressed.connect(func(): next_wave_pressed.emit())
-	wrow.add_child(_wave_btn)
+	# The wave, the button that starts it and the auto toggle, together at the top.
+	var start := Button.new()
+	start.text = "Start wave"
+	start.tooltip_text = "Send the next wave now [N]"
+	start.focus_mode = Control.FOCUS_NONE
+	start.custom_minimum_size = Vector2(120, 36)
+	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	start.add_theme_font_override("font", UiTheme.title_font())
+	start.add_theme_font_size_override("font_size", 18)
+	_style_game_button(start, Color(0.55, 0.1, 0.07))
+	start.add_theme_color_override("font_color", Color.WHITE)
+	start.add_theme_color_override("font_hover_color", Color.WHITE)
 	# "Auto" with a little toggle under it: on, the waves come by themselves.
 	var auto_col := VBoxContainer.new()
-	auto_col.add_theme_constant_override("separation", 0)
+	auto_col.add_theme_constant_override("separation", 1)
 	auto_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var auto_l := _small("Auto", Color.WHITE)
-	auto_l.add_theme_font_size_override("font_size", 10)
-	auto_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	auto_col.add_child(auto_l)
+	auto_col.add_child(WavePanel.caption("AUTO"))
 	_auto_toggle = CheckButton.new()
 	_auto_toggle.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:  # just the switch, no button box
@@ -380,7 +342,10 @@ func _build_top_bar() -> void:
 	_auto_toggle.tooltip_text = "Start the waves automatically"
 	_auto_toggle.toggled.connect(func(on: bool): _world.queue_command({"type": "auto_waves", "on": on}))
 	auto_col.add_child(_auto_toggle)
-	wrow.add_child(auto_col)
+	_wave_panel = WavePanel.new()
+	add_child(_wave_panel)
+	_wave_panel.setup(_world, _thumbs, tip, _trait_tip, start, auto_col)
+	_wave_panel.start_pressed.connect(func(): next_wave_pressed.emit())
 
 
 ## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
@@ -766,69 +731,40 @@ func _switch_icon(on: bool) -> ImageTexture:
 	return tex
 
 
-## Traits as chips beside the wave label: the shown wave's, then the coming one's
-## ("Next:") while a wave runs.
-func _update_trait_row(started: int, running: bool) -> void:
-	var now: Array = _wave_traits(started - 1) if running else _wave_traits(started)
-	var nxt: Array = _wave_traits(started) if running else []
-	var key := "%d %s %s %s" % [started, running, now, nxt]
-	if key == _trait_key:
-		return
-	_trait_key = key
-	for c in _trait_row.get_children():
-		c.queue_free()
-	_trait_row.visible = not now.is_empty() or not nxt.is_empty()
-	for tr in SimTraits.MONSTER_ORDER:
-		if now.has(tr):
-			_trait_row.add_child(_monster_trait_chip(tr))
-	if not nxt.is_empty():
-		_trait_row.add_child(_small("Next:", Color.WHITE))
-		for tr in SimTraits.MONSTER_ORDER:
-			if nxt.has(tr):
-				_trait_row.add_child(_monster_trait_chip(tr))
-
-
-func _wave_traits(i: int) -> Array:
-	return _world.waves[i].get("traits", []) if i >= 0 and i < _world.waves.size() else []
-
-
-func _monster_trait_chip(tr: String) -> Control:
+## What a monster trait does, and what beats it.
+func _trait_tip(box: VBoxContainer, tr: String) -> void:
 	var info: Dictionary = SimTraits.MONSTER[tr]
-	var ctr: Dictionary = SimTraits.TOWER[info.counter]
-	var chip := _trait_chip(info.name, ctr.color)
-	tip(chip, func(box: VBoxContainer):
-		var hd := _title(info.name)
-		hd.add_theme_font_size_override("font_size", 20)
-		box.add_child(hd)
-		box.add_child(_small(info.desc, UiTheme.TEXT))
-		box.add_child(_trait_chip(ctr.name, ctr.color))
-		var names: Array[String] = []
-		for id in SimTraits.towers_with(info.counter):
-			names.append(SimTowerTypes.TYPES[id].name)
-		var l := _small(", ".join(names), UiTheme.TEXT_DIM)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 240
-		box.add_child(l))
-	return chip
+	var hd := _title(info.name)
+	hd.add_theme_font_size_override("font_size", 20)
+	box.add_child(hd)
+	box.add_child(_small(info.desc, UiTheme.TEXT))
+	var chip := _trait_chip(info.counter)
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(chip)
+	var names: Array[String] = []
+	for id in SimTraits.towers_with(info.counter):
+		names.append(SimTowerTypes.TYPES[id].name)
+	var l := _small(", ".join(names), UiTheme.TEXT_DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 240
+	box.add_child(l)
 
 
-## A small coloured tag: a monster trait (coloured by its counter) or a tower trait.
-func _trait_chip(text: String, col: Color) -> PanelContainer:
+## A small tag for a tower trait: the symbol of the monster trait it beats, and its name.
+func _trait_chip(tr: String) -> PanelContainer:
 	var chip := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.9)
-	sb.border_color = col
+	sb.bg_color = Color(1, 1, 1, 0.06)
+	sb.border_color = Color(UiTheme.BRONZE, 0.7)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 8
 	sb.content_margin_top = 1
 	sb.content_margin_bottom = 1
 	chip.add_theme_stylebox_override("panel", sb)
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	var l := _small(text, col)
-	l.add_theme_font_size_override("font_size", 12)
-	chip.add_child(l)
+	chip.add_child(WavePanel.symbol(SimTraits.beaten_by(tr), SimTraits.TOWER[tr].name, true, 0.9))
 	return chip
 
 
@@ -837,9 +773,8 @@ func _tower_trait_row(type: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	for tr in SimTraits.tower_traits(type):
-		var info: Dictionary = SimTraits.TOWER[tr]
-		var chip := _trait_chip(info.name, info.color)
-		chip.tooltip_text = info.desc
+		var chip := _trait_chip(tr)
+		chip.tooltip_text = SimTraits.TOWER[tr].desc
 		row.add_child(chip)
 	return row
 
@@ -2962,18 +2897,7 @@ func _build_overlays() -> void:
 	_cheat_box.visible = OS.is_debug_build()  # not listed in the exported game
 	add_child(_cheat_box)
 
-	_wave_banner = Label.new()
-	_wave_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_wave_banner.offset_top = -180
-	_wave_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wave_banner.add_theme_font_override("font", UiTheme.title_font())
-	_wave_banner.add_theme_font_size_override("font_size", 64)
-	_wave_banner.add_theme_constant_override("outline_size", 10)
-	_wave_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_wave_banner.add_theme_color_override("font_color", Color.WHITE)
-	_wave_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wave_banner.modulate.a = 0.0
+	_wave_banner = WaveBanner.new()
 	add_child(_wave_banner)
 
 	_count_label = Label.new()
@@ -2990,20 +2914,6 @@ func _build_overlays() -> void:
 	_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_count_label.visible = false
 	add_child(_count_label)
-	_coming_label = Label.new()
-	_coming_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_coming_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_coming_label.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_coming_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coming_label.text = "THEY ARE COMING!"
-	_coming_label.add_theme_font_override("font", UiTheme.title_font())
-	_coming_label.add_theme_font_size_override("font_size", 110)
-	_coming_label.add_theme_constant_override("outline_size", 14)
-	_coming_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_coming_label.add_theme_color_override("font_color", Color.WHITE)
-	_coming_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_coming_label.modulate.a = 0.0
-	add_child(_coming_label)
 
 	_blood = ColorRect.new()
 	_blood.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3278,7 +3188,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if _figures_wait <= 0.0 or doing != _figures_for:
 		_figures_wait = 0.1
 		_figures_for = doing
-		_update_figures(state, started)
+		_update_figures(state)
 	# The building panel sits above the hotbar, and above the open category row too.
 	var panel_bottom := -118.0 - (_cat_panel.size.y + 6.0 if _cat_panel.visible else 0.0)
 	if not is_equal_approx(_info_panel.offset_bottom, panel_bottom):
@@ -3300,19 +3210,13 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_count_label.scale = Vector2.ONE * (1.0 + 0.35 * frac)
 		_count_label.modulate.a = 0.35 + 0.65 * frac
 	if started > _last_wave:
-		_last_wave = started  # (no "They are coming!" banner: the wave banner says it)
-		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
-		_wave_banner_time = 3.0
+		_last_wave = started
+		_wave_banner.announce(started - 1, _world.waves[started - 1])
 	if _world.result != SimWorld.Result.PLAYING:
-		_coming_time = 0.0
 		_count_label.visible = false
-		_wave_banner_time = 0.0
-	_coming_time = maxf(_coming_time - delta, 0.0)
-	_coming_label.modulate.a = clampf(_coming_time / 0.6, 0.0, 1.0)
-	_coming_label.pivot_offset = _coming_label.size / 2.0
-	_coming_label.scale = Vector2.ONE * (1.0 + 0.08 * (2.6 - _coming_time))
-	_wave_banner_time = maxf(_wave_banner_time - delta, 0.0)
-	_wave_banner.modulate.a = 0.0 if _build_window.visible else clampf(_wave_banner_time / 0.8, 0.0, 1.0)
+		_wave_banner.dismiss()
+	if _build_window.visible:
+		_wave_banner.dismiss()
 
 	# End of the game: blood floods the screen on defeat; the panel fades in after a moment.
 	if _world.result == SimWorld.Result.PLAYING:
@@ -3383,33 +3287,13 @@ static func _dress(b: Button, box: StyleBox) -> void:
 
 
 ## Wave, lives, resources, and which buildings you can afford.
-func _update_figures(state: Dictionary, started: int) -> void:
-	_wave_box.visible = _world.result == SimWorld.Result.PLAYING
+func _update_figures(state: Dictionary) -> void:
+	_wave_panel.visible = _world.result == SimWorld.Result.PLAYING
 	_update_quest_panel()
 	var played := _world.tick / SimWorld.TICK_RATE
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
-	var running := _world.wave_running()
-	var shown := started - 1 if running else started  # the wave under way, else the next one
-	if shown >= _world.waves.size():
-		_next_label.text = "All waves beaten"
-	else:
-		var wv0: Dictionary = _world.waves[shown]
-		var who0: String = wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"
-		var boss := " (Boss)" if wv0.get("boss", false) else ""
-		var line := ("Wave %d: %s%s" % [shown + 1, who0, boss]) if _world.endless \
-			else "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
-		if running:
-			var alive := 0
-			for m in _world.monsters:
-				if m.wave == shown:
-					alive += 1
-			var left: int = wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
-			line += "  -  %d left" % left
-		_next_label.text = line
-		_paint(_next_label, UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
-	_wave_btn.visible = not running and started < _world.waves.size()
-	_update_trait_row(started, running)
+	_wave_panel.refresh()
 	(_top_lives[1] as Label).text = str(_world.lives)
 	_paint(_top_lives[1], UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)

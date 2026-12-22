@@ -1,0 +1,160 @@
+class_name Machinery
+extends RefCounted
+## What moves on the buildings – wheels, hammers, jaws, ladles – and what comes off them: smoke,
+## sparks, chips. Only a building that is at work does anything; an idle one coasts to a stop.
+## The parts and places are noted on the models by Buildings.
+
+class Machine:
+	var root: Node3D
+	var building: SimBuilding
+	var parts: Array[Part] = []
+	var breath: Array = []  ## [kind, place, seconds between two, when the next one comes]
+	var pace := 0.0         ## 0 = at rest, 1 = at work
+
+class Part:
+	var node: Node3D
+	var axis: Vector3
+	var speed: float    ## turns, or strokes a second
+	var mode: String    ## spin, bob, swing (to and fro), strike (lifted slowly, falls hard) or snap (shuts at once, opens slowly)
+	var rest: Vector3   ## its angles or place at rest
+	var time := 0.0     ## strokes since it was built
+	var blow := []      ## [kind, place]: what flies when it strikes
+
+const HOT := Color(1.0, 0.42, 0.1)
+const COLD := Color(0.35, 0.6, 1.0)
+
+var fx: Fx
+
+var _machines: Array[Machine] = []
+var _clock := 0.0
+
+
+## Takes on a building that now stands on the map.
+func add(root: Node3D, b: SimBuilding) -> void:
+	var m := Machine.new()
+	m.root = root
+	m.building = b
+	var start := randf()  # no two in step, but the parts of one always are
+	for n: Node3D in root.find_children("*", "Node3D", true, false):
+		if n.has_meta("anim"):
+			var spec: Array = n.get_meta("anim")
+			var p := Part.new()
+			p.node = n
+			p.axis = spec[0]
+			p.speed = spec[1]
+			p.mode = spec[2]
+			p.rest = n.position if p.mode == "bob" else n.rotation
+			p.time = start if p.mode == "bob" else 0.0
+			p.blow = n.get_meta("blow", [])
+			m.parts.append(p)
+	for spec: Array in root.get_meta("breath", []):
+		m.breath.append(spec + [0.0])
+	if not m.parts.is_empty() or not m.breath.is_empty():
+		_machines.append(m)
+
+
+## Is a building doing its job right now? What is no building (null) never rests.
+static func at_work(b: SimBuilding) -> bool:
+	if b == null:
+		return true
+	if b.construction > 0:
+		return false
+	if b is SimMiner:
+		return (b as SimMiner).buffer < SimMiner.BUFFER_MAX
+	if b is SimWorkshop:
+		return (b as SimWorkshop).progress > 0
+	if b is SimFactory:
+		return (b as SimFactory).recipe != "" and (b as SimFactory).progress > 0
+	if b is SimAcademy:
+		return (b as SimAcademy).target != ""
+	if b is SimEater:
+		return (b as SimEater).chew > 0
+	return true
+
+
+## dt = game time since the last frame: nothing in a pause, more at double speed.
+func run(dt: float, camera: Camera3D) -> void:
+	_clock += dt
+	if dt <= 0.0:
+		return
+	var screen := camera.get_viewport().get_visible_rect().grow(220.0) if camera != null else Rect2()
+	for i in range(_machines.size() - 1, -1, -1):
+		var m := _machines[i]
+		if not is_instance_valid(m.root):
+			_machines.remove_at(i)
+			continue
+		if not m.root.is_inside_tree() or (camera != null and not screen.has_point(camera.unproject_position(m.root.global_position))):
+			continue
+		var busy := at_work(m.building)
+		m.pace = move_toward(m.pace, 1.0 if busy else 0.0, dt * 1.5)
+		for p in m.parts:
+			_move(p, dt, busy, m.pace)
+		if busy and fx != null:
+			for b: Array in m.breath:
+				if _clock >= b[3]:
+					b[3] = _clock + b[2] * randf_range(0.75, 1.3)
+					_give_off(b[0], m.root.global_transform * (b[1] as Vector3))
+
+
+func _move(p: Part, dt: float, busy: bool, pace: float) -> void:
+	if p.mode == "spin":
+		if pace > 0.0:
+			p.node.rotate_object_local(p.axis, p.speed * pace * dt)
+		return
+	var was := p.time
+	if busy:
+		p.time += p.speed * dt
+	elif p.time != ceilf(p.time):  # it ends the stroke it has begun
+		p.time = minf(p.time + p.speed * dt, ceilf(p.time))
+	else:
+		return
+	match p.mode:
+		"bob":
+			p.node.position = p.rest + p.axis * sin(p.time * TAU)
+		"swing":
+			p.node.rotation = p.rest + p.axis * sin(p.time * TAU)
+		"snap":
+			var t := fposmod(p.time, 1.0)
+			var shut := pow(t / 0.13, 2.0) if t < 0.13 else 1.0 - smoothstep(0.34, 0.9, t)
+			p.node.rotation = p.rest + p.axis * shut
+		"strike":
+			const FALL := 0.8  # the part of the stroke when it lands
+			var t := fposmod(p.time, 1.0)
+			var up := smoothstep(0.08, 0.62, t)
+			if t > 0.68:
+				up = maxf(1.0 - pow((t - 0.68) / (FALL - 0.68), 2.0), 0.0)
+			if t > FALL:  # and springs back a little
+				up = 0.1 * sin((t - FALL) / (1.0 - FALL) * PI)
+			p.node.rotation = p.rest - p.axis * up
+			if not p.blow.is_empty() and fx != null and fposmod(was, 1.0) < FALL and (t >= FALL or t < fposmod(was, 1.0)):
+				_give_off(p.blow[0], (p.node.get_parent() as Node3D).global_transform * (p.blow[1] as Vector3))
+
+
+func _give_off(kind: String, at: Vector3) -> void:
+	match kind:
+		"smoke":  # out of a chimney, drifting off with the wind
+			var grey := randf_range(0.2, 0.3)
+			fx.grain(Fx.PUFF, at + _any(0.03), Vector3(randf_range(0.1, 0.24), randf_range(0.42, 0.58), randf_range(-0.04, 0.1)),
+				Color(grey, grey * 0.97, grey * 0.94), randf_range(2.0, 2.8), Vector2(0.1, randf_range(0.36, 0.5)), 0.75, 0.0, 0.35, 0.0, 0.0, randf() * TAU)
+		"grit":  # out of a shaft
+			fx.chips(at + _any(0.1), Color(0.3, 0.28, 0.25), 1, 1.1, 0.032)
+			fx.grain(Fx.PUFF, at + _any(0.12), Vector3(randf_range(-0.12, 0.12), 0.3, randf_range(-0.12, 0.12)), Color(0.27, 0.23, 0.18), 1.1, Vector2(0.08, 0.24), 0.3, 0.0, 1.0, 0.0, 0.0, randf() * TAU)
+		"splinters":  # where an axe hits
+			fx.chips(at, Color(0.5, 0.38, 0.22), 5, 1.5, 0.035)
+		"sparks", "cold sparks":  # where a hammer hits hot metal
+			var color := HOT if kind == "sparks" else COLD
+			fx.sparks(at, color * 5.0, 9, 1.9, Vector3.UP, 0.2, 0.016, 0.38)
+			fx.grain(Fx.GLOW, at, Vector3.ZERO, color * 0.55, 0.16, Vector2(0.26, 0.3), 0.0)
+		"embers":  # over a fire
+			fx.grain(Fx.SPARK, at + Vector3(randf_range(-0.22, 0.22), 0, randf_range(-0.22, 0.22)), Vector3(randf_range(-0.12, 0.12), randf_range(0.4, 0.75), randf_range(-0.12, 0.12)),
+				HOT * 3.0, randf_range(0.8, 1.4), Vector2(0.013, 0.004), 0.2, -0.1, 0.4, 0.02)
+		"motes":  # magic that is drawn toward a crystal
+			var from := _any(0.5)
+			fx.grain(Fx.SPARK, at + from, -from * 1.5 + from.cross(Vector3.UP) * 0.8, COLD * 2.2, 0.6, Vector2(0.006, 0.014), 0.15, 0.0, 0.2, 0.03)
+		"splash":  # off the paddles of a wheel
+			fx.grain(Fx.CHIP, at + Vector3(randf_range(-0.14, 0.14), 0, randf_range(-0.1, 0.1)), Vector3(randf_range(-0.3, 0.3), randf_range(0.5, 1.1), randf_range(-0.1, 0.5)),
+				Color(0.45, 0.72, 0.8), 0.5, Vector2(0.022, 0.012), 0.8, 4.0)
+
+
+static func _any(far: float) -> Vector3:
+	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * far

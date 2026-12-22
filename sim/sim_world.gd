@@ -1494,10 +1494,10 @@ func _move_projectiles() -> void:
 					var d := m.pos - p.pos
 					if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
 						_damage(m, p.damage, p.source_id)
-				events.append({"type": "splash", "pos": p.pos, "radius": p.splash})
+				events.append({"type": "splash", "pos": p.pos, "radius": p.splash, "shot": p.id})
 			else:
 				_damage(target, p.damage, p.source_id)
-				events.append({"type": "hit", "pos": target.pos, "crit": p.crit, "electric": p.electric})
+				events.append({"type": "hit", "pos": target.pos, "crit": p.crit, "electric": p.electric, "shot": p.id})
 				# Stun Hammer: a chance to stun a monster that is walking (never one already stunned).
 				if p.stun and target.hp > 0 and target.stun_ticks <= 0 and _can_slow(target, p.source_id) and _roll(p.source_id, p.id) < SimItems.STUN_CHANCE:
 					target.stun_ticks = SimItems.STUN_TICKS

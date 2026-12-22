@@ -85,7 +85,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 	var scale := 1.0
 	match quality:
 		"high":
-			soft = RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+			soft = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM  # softer still looks the same and costs 1 ms
 			vp.msaa_3d = Viewport.MSAA_4X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"low":

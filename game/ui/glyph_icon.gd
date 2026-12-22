@@ -46,6 +46,11 @@ func _draw() -> void:
 			"stat_speed": _bolt(o, s, c, w_add)
 			"stat_range": _rings(o, s, c, w_add)
 			"aim_first": _chevrons(o, s, c, w_add)
+			"armored": _armor(o, s, c, w_add)
+			"stealth": _unseen(o, s, c, w_add)
+			"regen": _healing(o, s, c, w_add)
+			"immune": _ward(o, s, c, w_add)
+			"boss": _skull(o, s, c, w_add)
 
 
 func _p(o: Vector2, s: float, x: float, y: float) -> Vector2:
@@ -237,6 +242,70 @@ func _crosshair(o: Vector2, s: float, c: Color, w: float) -> void:
 func _chevrons(o: Vector2, s: float, c: Color, w: float) -> void:
 	for x0 in [0.22, 0.48]:
 		draw_polyline(PackedVector2Array([_p(o, s, x0, 0.22), _p(o, s, x0 + 0.26, 0.5), _p(o, s, x0, 0.78)]), c, s * 0.1 + w, true)
+
+
+## Armored: a shield, its right half in shadow.
+func _armor(o: Vector2, s: float, c: Color, w: float) -> void:
+	var left := PackedVector2Array([_p(o, s, 0.5, 0.06), _p(o, s, 0.5, 0.95), _p(o, s, 0.3, 0.8), _p(o, s, 0.17, 0.6), _p(o, s, 0.12, 0.38), _p(o, s, 0.12, 0.18), _p(o, s, 0.32, 0.15)])
+	var right := PackedVector2Array()
+	for q in left:
+		right.append(Vector2(2.0 * (o.x + 0.5 * s) - q.x, q.y))
+	for half in [left, right]:
+		if w > 0.0:
+			draw_polyline(half, c, w + 1.0, true)
+		draw_colored_polygon(half, c if half == left or w > 0.0 else c.darkened(0.38))
+
+
+## Stealth: an eye, crossed out.
+func _unseen(o: Vector2, s: float, c: Color, w: float) -> void:
+	var lid := PackedVector2Array()
+	for i in 21:
+		var x := -1.0 + i / 10.0
+		lid.append(_p(o, s, 0.5 + 0.44 * x, 0.5 - 0.27 * (1.0 - x * x)))
+	for i in range(1, 21):
+		var x := 1.0 - i / 10.0
+		lid.append(_p(o, s, 0.5 + 0.44 * x, 0.5 + 0.27 * (1.0 - x * x)))
+	draw_polyline(lid, c, s * 0.09 + w, true)
+	draw_circle(_p(o, s, 0.5, 0.5), s * 0.13 + w / 2.0, c)
+	if w == 0.0:
+		draw_line(_p(o, s, 0.24, 0.92), _p(o, s, 0.84, 0.16), Color(0.08, 0.07, 0.06), s * 0.24)  # a gap round the stroke
+	draw_line(_p(o, s, 0.17, 0.86), _p(o, s, 0.83, 0.14), c, s * 0.1 + w, true)
+
+
+## Regen: a heart with a plus.
+func _healing(o: Vector2, s: float, c: Color, w: float) -> void:
+	_heart(o - Vector2(s, s) * 0.08, s * 1.16, c, w)
+	if w == 0.0:
+		var dark := Color(0.1, 0.07, 0.05)
+		draw_line(_p(o, s, 0.5, 0.3), _p(o, s, 0.5, 0.66), dark, s * 0.13)
+		draw_line(_p(o, s, 0.32, 0.48), _p(o, s, 0.68, 0.48), dark, s * 0.13)
+
+
+## Boss: a skull.
+func _skull(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_circle(_p(o, s, 0.5, 0.42), s * 0.36 + w / 2.0, c)
+	draw_rect(Rect2(_p(o, s, 0.31, 0.6) - Vector2(w, w) / 2.0, Vector2(0.38, 0.3) * s + Vector2(w, w)), c)
+	if w > 0.0:
+		return
+	var dark := Color(0.1, 0.08, 0.07)
+	for x: float in [0.36, 0.64]:
+		draw_circle(_p(o, s, x, 0.45), s * 0.1, dark)
+	draw_colored_polygon(PackedVector2Array([_p(o, s, 0.5, 0.55), _p(o, s, 0.56, 0.66), _p(o, s, 0.44, 0.66)]), dark)
+	for x: float in [0.42, 0.5, 0.58]:
+		draw_line(_p(o, s, x, 0.76), _p(o, s, x, 0.92), dark, s * 0.04)
+
+
+## Immune: a star of warding, with a small one beside it.
+func _ward(o: Vector2, s: float, c: Color, w: float) -> void:
+	for star in [[0.44, 0.55, 0.43], [0.83, 0.18, 0.18]]:
+		var pts := PackedVector2Array()
+		for i in 32:
+			var a := TAU * i / 32.0
+			var r: float = star[2] * (0.26 + 0.74 * pow(absf(cos(2.0 * a)), 5.0))
+			pts.append(_p(o, s, star[0] + cos(a) * r, star[1] + sin(a) * r))
+		if w > 0.0:
+			draw_polyline(pts + PackedVector2Array([pts[0]]), c, w + 1.0, true)
+		draw_colored_polygon(pts, c)
 
 
 func _pause(o: Vector2, s: float, c: Color, w: float) -> void:

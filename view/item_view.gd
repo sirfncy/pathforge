@@ -1,259 +1,113 @@
 class_name ItemView
 extends Node3D
-## Draws items lying on belts. One MultiMesh per item type.
+## Draws the goods lying on belts: one MultiMesh for every kind.
 
 var _world: SimWorld
 var _mm := {}  # SimBuilding.Item -> MultiMesh
 
+const LIES := BeltShapes.SURFACE_Y + 0.004  ## the goods' height on a belt
+
 
 func setup(world: SimWorld) -> void:
 	_world = world
-	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.25, 1.6)  # a crystal cluster, easy to see on a belt
-	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
-	var wood := log_bundle_mesh(_glow(Color(0.66, 0.44, 0.24), 0.0), _glow(Color(1.0, 0.86, 0.6), 0.25))  # light bark, bright cut ends: they show on the brown wooden belts
-	var stone := _rock_mesh(0, Vector3(0.15, 0.1, 0.12), _glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: a broken lump
-	var boulder := SphereMesh.new()  # a boulder: worked round
-	boulder.radius = 0.15
-	boulder.height = 0.28
-	boulder.radial_segments = 14
-	boulder.rings = 7
-	boulder.material = _glow(Color(0.45, 0.43, 0.4), 0.0)
-	_add(SimBuilding.Item.MINERAL, mineral)
-	_add(SimBuilding.Item.ARROW, arrow)
-	_add(SimBuilding.Item.WOOD, wood)
-	_add(SimBuilding.Item.STONE, stone)
-	_add(SimBuilding.Item.BOULDER, boulder)
-	# Magic ammo (made with minerals): the mineral's cyan-violet light, glowing strongly.
-	var magic := _arrow_mesh(_glow(MAGIC_SHAFT, 2.0), _glow(MAGIC, 7.0))
-	_add(SimBuilding.Item.FIRE_ARROW, magic)
-	var heavy := boulder.duplicate() as SphereMesh
-	heavy.material = _glow(MAGIC, 4.5)
-	_add(SimBuilding.Item.HEAVY_BOULDER, heavy)
-	_add(SimBuilding.Item.AETHER, Models.crystal_cluster_mesh(AETHER, 0.17, 2.4))  # raw aether: a small pink crystal cluster
-	# Aether ammo: a pink-violet light, even brighter than magic.
-	_add(SimBuilding.Item.AETHER_ARROW, _arrow_mesh(_glow(AETHER, 2.5), _glow(AETHER, 8.0)))
-	var aeb := boulder.duplicate() as SphereMesh
-	aeb.material = _glow(AETHER, 5.0)
-	_add(SimBuilding.Item.AETHER_BOULDER, aeb)
-	_add(SimBuilding.Item.IRON, _rock_mesh(3, Vector3(0.14, 0.12, 0.14), _glow(IRON_ORE, 0.0)))  # iron ore: a rusty lump
-	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
-	_add(SimBuilding.Item.STEEL, steel_mesh())
-	_add(SimBuilding.Item.AETHER_BOLT, aether_bolt_mesh())
-	_add(SimBuilding.Item.AETHER_GLASS, powder_jar_mesh())
-	_add(SimBuilding.Item.AETHER_ENERGY, energy_cell_mesh())
+	for item: int in GOODS:
+		_add(item, mesh_of(item))
 
 
-const ENERGY := Color(1.0, 0.3, 0.9)  ## aether energy: a hotter, whiter pink than the powder
-const MAGIC := Color(0.45, 0.85, 1.0)        ## glow of magic arrows and boulders
-const MAGIC_SHAFT := Color(0.35, 0.75, 1.0)  ## the magic arrow's shaft: the minerals' light blue
-const AETHER := Color(1.0, 0.45, 0.95)       ## aether crystals and aether ammo
-const IRON_ORE := Color(0.55, 0.32, 0.22)     ## rusty iron ore
-const IRON_BAR := Color(0.7, 0.62, 0.54)      ## warm grey iron ingots
-const STEEL := Color(0.62, 0.72, 0.86)        ## bright blue-silver steel bars
+const AETHER := Color(1.0, 0.32, 0.9)   ## the light of aether
 
 
-## An ingot: a bar, wider at the bottom, lying flat.
-## An aether bolt: a slim, glowing pink-violet shard with a bright core, lying along the
-## belt – the ammo of the Storm Towers (and the crystal on top of them).
-static func aether_bolt_mesh() -> ArrayMesh:
-	return Models.crystal_cluster_mesh(AETHER, 0.12, 3.0)
+static func mesh_of(item: int) -> ArrayMesh:
+	return Kit.kept("goods%d" % item, func(k: Kit) -> void: (GOODS[item] as Callable).call(k))
 
 
-## Aether powder: a round, squat glass jar with a brass lid, glowing pink powder inside.
-static func powder_jar_mesh(s := 1.0) -> ArrayMesh:
-	var out := ArrayMesh.new()
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.85, 0.9, 1.0, 0.35)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.1
-	glass.metallic_specular = 1.0
-	var powder := StandardMaterial3D.new()
-	powder.albedo_color = AETHER
-	powder.emission_enabled = true
-	powder.emission = AETHER
-	powder.emission_energy_multiplier = 1.6
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.85, 0.62, 0.3)
-	brass.metallic = 0.8
-	brass.roughness = 0.35
-	var parts := [
-		[_cyl(0.085, 0.085, 0.1), powder, 0.055],    # the powder, filling most of the jar
-		[_sph(0.075, 0.03), powder, 0.105],          # a heaped top
-		[_cyl(0.1, 0.095, 0.15), glass, 0.075],      # the glass
-		[_cyl(0.07, 0.07, 0.035), brass, 0.165],     # the lid
-		[_cyl(0.025, 0.025, 0.03), brass, 0.19],     # its knob
-	]
-	for p in parts:
-		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
-		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		for i in verts.size():
-			verts[i] = (verts[i] + Vector3(0, p[2], 0)) * s
-		arr[Mesh.ARRAY_VERTEX] = verts
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		out.surface_set_material(out.get_surface_count() - 1, p[1])
-	return out
+## What every kind of goods looks like, on a belt and in its icon: it lies along +X on the ground,
+## in the paint of the buildings.
+static var GOODS := {
+	SimBuilding.Item.WOOD: func(k: Kit) -> void:
+		for q in [Vector2(0.066, -0.068), Vector2(0.066, 0.068), Vector2(0.18, 0.0)]:
+			k.use([Color(0.52, 0.42, 0.33), 0.1, 0.95]).rod(Vector3(-0.18, q.x, q.y), Vector3(0.18, q.x, q.y), 0.068, 0.064, 9)
+			k.use(Kit.WOOD_END, 1.15).rod(Vector3(-0.187, q.x, q.y), Vector3(0.187, q.x, q.y), 0.055, 0.052, 9),
+	SimBuilding.Item.STONE: func(k: Kit) -> void: _lumps(k, [Color(0.56, 0.55, 0.53), 0.12, 0.95]),
+	SimBuilding.Item.IRON: func(k: Kit) -> void:
+		_lumps(k, [Color(0.34, 0.29, 0.27), 0.1, 0.95])
+		k.use([Color(0.6, 0.33, 0.2), 0.12, 0.6, 0.35])
+		for q in [Vector3(-0.1, 0.15, 0.05), Vector3(0.02, 0.13, 0.08), Vector3(0.11, 0.12, -0.02), Vector3(-0.03, 0.17, -0.05)]:
+			k.rock(q, Vector3(0.045, 0.04, 0.045)),
+	SimBuilding.Item.MINERAL: func(k: Kit) -> void: k.use(Kit.MINERAL).cluster(Vector3.ZERO, 0.2, 5),
+	SimBuilding.Item.AETHER: func(k: Kit) -> void: k.use(Kit.AETHER).cluster(Vector3.ZERO, 0.2, 5),
+	SimBuilding.Item.ARROW: _sheaf.bind(0),
+	SimBuilding.Item.FIRE_ARROW: _sheaf.bind(1),
+	SimBuilding.Item.AETHER_ARROW: _sheaf.bind(2),
+	SimBuilding.Item.BOULDER: _boulder.bind(0),
+	SimBuilding.Item.HEAVY_BOULDER: _boulder.bind(1),
+	SimBuilding.Item.AETHER_BOULDER: _boulder.bind(2),
+	SimBuilding.Item.IRON_BAR: func(k: Kit) -> void:  # as it comes out of the mould: narrower at the top
+		k.use([Color(0.5, 0.45, 0.42), 0.04, 0.45, 0.45]).turned([[0.115, 0], [0.085, 0.1], [0, 0.1]], 4, Vector3.ZERO, Vector3.ZERO, 0.02),
+	SimBuilding.Item.STEEL: func(k: Kit) -> void:  # two long bars, bound together
+		k.use([Color(0.55, 0.61, 0.7), 0.04, 0.3, 0.5])
+		for z: float in [-0.055, 0.055]:
+			k.box(Vector3(0.4, 0.075, 0.09), Vector3(0, 0.04, z), Vector3.ZERO, 0.016)
+		k.use(Kit.LEATHER).box(Vector3(0.045, 0.09, 0.215), Vector3(0, 0.042, 0), Vector3.ZERO, 0.01),
+	SimBuilding.Item.AETHER_BOLT: func(k: Kit) -> void:
+		k.use(Kit.AETHER)
+		for q in [Vector2(0.055, -0.05), Vector2(0.055, 0.055), Vector2(0.13, 0.0)]:
+			k.crystal(Vector3(-0.17, q.x, q.y), Vector3(0.2, q.x, q.y), 0.05, true)
+		k.use(Kit.LEATHER).box(Vector3(0.04, 0.17, 0.19), Vector3(-0.03, 0.09, 0), Vector3.ZERO, 0.05),
+	SimBuilding.Item.AETHER_GLASS: func(k: Kit) -> void:  # powder in a jar with a lid of bronze
+		k.use(Kit.POWDER).turned([[0.07, 0.0], [0.105, 0.04], [0.105, 0.12], [0.065, 0.165]])
+		k.use(Kit.BRONZE).turned([[0.075, 0.16], [0.075, 0.195], [0, 0.205]])
+		k.ball(Vector3(0, 0.215, 0), Vector3(0.022, 0.02, 0.022)),
+	SimBuilding.Item.AETHER_ENERGY: func(k: Kit) -> void:  # a spark of aether, caged in bronze
+		k.use(Kit.BRONZE).turned([[0.1, 0], [0.1, 0.03], [0.05, 0.05], [0, 0.05]])
+		k.turned([[0, 0.235], [0.055, 0.235], [0.03, 0.265], [0, 0.3]])
+		for i in 4:
+			var d := TAU * i / 4.0
+			k.tube([Kit.round_at(d, 0.085, 0.03), Kit.round_at(d, 0.1, 0.13), Kit.round_at(d, 0.045, 0.25)], 0.009, 5)
+		k.use([Color(0.9, 0.36, 0.82), 0.0, 0.1, 0.0, 1.1]).crystal(Vector3(0, 0.05, 0), Vector3(0, 0.24, 0), 0.058, true),
+}
 
 
-## Aether energy: a glass cell on a brass base, a bright crackling orb of aether inside.
-static func energy_cell_mesh(s := 1.0) -> ArrayMesh:
-	var out := ArrayMesh.new()
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.9, 0.85, 1.0, 0.12)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.05
-	glass.metallic_specular = 1.0
-	var orb := StandardMaterial3D.new()
-	orb.albedo_color = ENERGY
-	orb.emission_enabled = true
-	orb.emission = ENERGY
-	orb.emission_energy_multiplier = 2.5
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.85, 0.62, 0.3)
-	brass.metallic = 0.8
-	brass.roughness = 0.35
-	var ball := SphereMesh.new()
-	ball.radius = 0.068
-	ball.height = 0.136
-	ball.radial_segments = 12
-	ball.rings = 6
-	var parts := [
-		[_cyl(0.09, 0.1, 0.04), brass, 0.02],      # the base
-		[ball, orb, 0.115],                        # the glowing orb
-		[_cyl(0.008, 0.008, 0.16), orb, 0.12],     # a spark of light through the middle
-		[_cyl(0.08, 0.08, 0.15), glass, 0.115],    # the glass cell
-		[_cyl(0.085, 0.085, 0.015), brass, 0.115], # a band round its waist
-		[_cyl(0.06, 0.09, 0.035), brass, 0.205],   # the cap
-		[_cyl(0.012, 0.012, 0.05), brass, 0.245],  # its terminal
-	]
-	for p in parts:
-		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
-		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		for i in verts.size():
-			verts[i] = (verts[i] + Vector3(0, p[2], 0)) * s
-		arr[Mesh.ARRAY_VERTEX] = verts
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		out.surface_set_material(out.get_surface_count() - 1, p[1])
-	return out
+## Three rough stones, as they were broken loose.
+static func _lumps(k: Kit, stuff: Array) -> void:
+	k.use(stuff)
+	k.rock(Vector3(-0.05, 0.075, 0.0), Vector3(0.12, 0.09, 0.11))
+	k.rock(Vector3(0.1, 0.05, 0.05), Vector3(0.085, 0.065, 0.075))
+	k.rock(Vector3(0.07, 0.045, -0.09), Vector3(0.065, 0.055, 0.06))
 
 
-static func _cyl(top: float, bottom: float, h: float) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = top
-	c.bottom_radius = bottom
-	c.height = h
-	c.radial_segments = 16
-	c.rings = 1
-	return c
+## Three arrows tied together. kind: 0 plain, 1 magic, 2 aether.
+static func _sheaf(k: Kit, kind: int) -> void:
+	var light: Color = [Color.WHITE, Color(0.25, 0.68, 0.95), Color(0.95, 0.3, 0.85)][kind]
+	k.at = Transform3D(Basis.from_scale(Vector3.ONE * 1.2))
+	for q in [Vector3(0.04, 0.025, -0.055), Vector3(-0.02, 0.025, 0.055), Vector3(0.01, 0.06, 0.0)]:
+		k.use([Color(0.8, 0.7, 0.54), 0.08]).rod(q + Vector3(-0.17, 0, 0), q + Vector3(0.13, 0, 0), 0.014, -1.0, 5)
+		k.use(Kit.STEEL if kind == 0 else [light, 0.0, 0.5, 0.0, 1.1]).rod(q + Vector3(0.12, 0, 0), q + Vector3(0.21, 0, 0), 0.034, 0.0, 6)
+		k.use(Kit.CREAM if kind == 0 else [light, 0.0, 0.8, 0.0, 0.35])
+		for turn: float in [0.7, -0.7]:
+			k.box(Vector3(0.09, 0.056, 0.008), q + Vector3(-0.13, 0, 0), Vector3(turn, 0, 0), 0.002)
+	k.use(Kit.LEATHER).box(Vector3(0.035, 0.075, 0.15), Vector3(0.0, 0.04, 0), Vector3.ZERO, 0.025)
 
 
-static func _sph(r: float, h: float) -> SphereMesh:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = h * 2.0
-	m.radial_segments = 16
-	m.rings = 4
-	m.is_hemisphere = true
-	return m
+## A stone worked round; magic ones are set with shards that glow.
+static func _boulder(k: Kit, kind: int) -> void:
+	k.at.origin.y = 0.14
+	k.use([Color(0.47, 0.45, 0.42), 0.05, 0.9] if kind == 0 else [Color(0.3, 0.29, 0.31), 0.05, 0.9])
+	k.ball(Vector3.ZERO, Vector3(0.145, 0.14, 0.145), Vector3.ZERO, 14)
+	if kind > 0:
+		shards(k, kind)
 
 
-## Steel: a long, flat, bright blue-silver bar with a faint sheen – unlike the stubby iron ingot.
-static func steel_mesh() -> BoxMesh:
-	var m := BoxMesh.new()
-	m.size = Vector3(0.36, 0.07, 0.09)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = STEEL
-	mat.metallic = 0.55
-	mat.roughness = 0.25
-	mat.emission_enabled = true  # a faint sheen, so it reads clearly on belts and in icons
-	mat.emission = STEEL
-	mat.emission_energy_multiplier = 0.25
-	m.material = mat
-	return m
+## Shards of crystal that stand out of a ball. kind: 1 mineral, 2 aether.
+static func shards(k: Kit, kind: int) -> void:
+	k.use(Kit.MINERAL if kind == 1 else Kit.AETHER)
+	for d in [Vector3(0.2, 1, 0.1), Vector3(1, 0.5, 0.4), Vector3(-0.7, 0.6, 0.7), Vector3(-0.8, 0.4, -0.6), Vector3(0.5, 0.45, -0.9), Vector3(0.25, 0.15, 1), Vector3(-0.2, -1, 0.1)]:
+		var out: Vector3 = d.normalized()
+		k.crystal(out * 0.1, out * 0.2, 0.04)
 
 
-static func ingot_mesh(color: Color) -> PrismMesh:
-	var m := PrismMesh.new()
-	m.size = Vector3(0.3, 0.1, 0.14)
-	m.left_to_right = 0.5
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.metallic = 0.85
-	mat.roughness = 0.35
-	m.material = mat
-	return m
-
-
-## Harvested wood: a bundle of three logs (two below, one on top) lying along Y, with pale
-## cut ends. On a belt the item is turned so that local -X points up.
-static func log_bundle_mesh(bark: Material, cut: Material) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
-	var ends := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	ends.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for spot in [Vector3(0.0, 0, -0.065), Vector3(0.0, 0, 0.065), Vector3(-0.1, 0.02, 0.0)]:
-		var log := CylinderMesh.new()
-		log.top_radius = 0.06
-		log.bottom_radius = 0.065
-		log.height = 0.34
-		log.radial_segments = 8
-		log.rings = 1
-		log.cap_top = false
-		log.cap_bottom = false
-		st.append_from(log, 0, Transform3D(Basis(), spot))
-		for y in [-0.17, 0.17]:  # the sawn ends
-			var cap := CylinderMesh.new()
-			cap.top_radius = 0.058
-			cap.bottom_radius = 0.058
-			cap.height = 0.01
-			cap.radial_segments = 8
-			cap.rings = 1
-			ends.append_from(cap, 0, Transform3D(Basis(), spot + Vector3(0, y, 0)))
-	st.generate_normals()
-	st.set_material(bark)
-	st.commit(mesh)
-	ends.set_material(cut)
-	ends.commit(mesh)
-	return mesh
-
-
-## An arrow lying along Y: wooden shaft, metal head (tip_mat) and feathers.
-func _arrow_mesh(shaft_mat: Material, tip_mat: Material) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	var mesh := ArrayMesh.new()
-	var shaft := CylinderMesh.new()
-	shaft.top_radius = 0.018
-	shaft.bottom_radius = 0.018
-	shaft.height = 0.34
-	shaft.radial_segments = 6
-	st.append_from(shaft, 0, Transform3D(Basis(), Vector3(0, -0.02, 0)))
-	var fl := BoxMesh.new()
-	fl.size = Vector3(0.09, 0.08, 0.01)
-	st.append_from(fl, 0, Transform3D(Basis(), Vector3(0, -0.15, 0)))
-	st.append_from(fl, 0, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, -0.15, 0)))
-	st.set_material(shaft_mat)
-	st.commit(mesh)
-	st = SurfaceTool.new()
-	var head := CylinderMesh.new()
-	head.top_radius = 0.0
-	head.bottom_radius = 0.05
-	head.height = 0.09
-	head.radial_segments = 6
-	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 0.19, 0)))
-	st.set_material(tip_mat)
-	st.commit(mesh)
-	return mesh
-
-
-## A lump of stone or ore, lying on the belt.
-func _rock_mesh(kind: int, size: Vector3, mat: Material) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.append_from(Models.boulder_mesh(kind), 0, Transform3D(Basis.from_scale(size), Vector3(0, size.y * 0.8 - 0.08, 0)))
-	st.set_material(mat)
-	return st.commit()
-
-
-func _glow(c: Color, e: float) -> StandardMaterial3D:
+## A plain colour that shines with strength e.
+static func glow(c: Color, e: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.emission_enabled = true
@@ -288,11 +142,7 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			var flat: bool = b.item in [SimBuilding.Item.STONE, SimBuilding.Item.AETHER, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL]
-			var sb := Basis(Vector3.UP, heading) if flat \
-				else Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
-			per_item[b.item].append(Transform3D(sb,
-				Vector3(b.cell.x + 0.5 + off.x, 0.17, b.cell.y + 0.5 + off.y)))
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), Vector3(b.cell.x + 0.5 + off.x, LIES, b.cell.y + 0.5 + off.y)))
 			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# Follow the belt's visual path (straight or curved), rotated into world space.
@@ -303,21 +153,9 @@ func draw(alpha: float) -> void:
 			var tg := BeltShapes.tangent(shape, prog)
 			var world_off := Vector3(local.x, 0, local.y).rotated(Vector3.UP, yaw)
 			var heading := atan2(-tg.y, tg.x) + yaw  # yaw that turns local +X into the travel direction
-			var y := 0.17 + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
+			var y := LIES + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
 			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
-			var basis := Basis(Vector3.UP, heading) * Basis(Vector3.FORWARD, PI / 2.0)
-			# Rocks, ore, crystals and bars lie flat along the belt. (No per-belt twist: a rock
-			# would jump round each time it moved on to the next belt.)
-			if b.item in [SimBuilding.Item.STONE, SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL,
-					SimBuilding.Item.AETHER_BOLT, SimBuilding.Item.AETHER_GLASS, SimBuilding.Item.AETHER_ENERGY]:
-				basis = Basis(Vector3.UP, heading)
-			elif b.item == SimBuilding.Item.MINERAL:  # the crystal cluster stands upright
-				basis = Basis(Vector3.UP, heading)
-				p.y -= 0.1
-			elif b.item == SimBuilding.Item.AETHER:  # the crystal stands upright
-				basis = Basis(Vector3.UP, heading)
-				p.y += 0.05
-			per_item[b.item].append(Transform3D(basis, p))
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), p))
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]
 		var list: Array = per_item[item]

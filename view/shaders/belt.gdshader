@@ -4,6 +4,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "ground.gdshaderinc"
+
 uniform float scroll = 0.0;         // how far a plain belt has moved, in cells (from the game's clock)
 instance uniform float rate = 1.0;  // this belt's speed compared with a plain one; 0 while it is blocked ...
 instance uniform float hold = 0.0;  // ... and where it stopped then
@@ -14,10 +16,16 @@ uniform vec3 rubber : source_color = vec3(0.07, 0.07, 0.075);
 uniform vec3 stripe : source_color = vec3(0.32, 0.3, 0.26);
 // Tier-1 belts are wooden: planks laid across the belt, with dark gaps and some grain.
 uniform bool wood = false;
-uniform vec3 plank : source_color = vec3(0.52, 0.34, 0.19);
-uniform vec3 alt_plank : source_color = vec3(0.52, 0.34, 0.19);  // every other plank (Mk2: stone slabs and wood)
+uniform vec3 plank : source_color = vec3(0.47, 0.385, 0.295);
+uniform vec3 alt_plank : source_color = vec3(0.45, 0.365, 0.275);  // every other plank (Mk2: stone slabs and wood)
+
+varying vec3 wpos;
 
 float h1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 
 void fragment() {
 	float moved = scroll * rate + hold;
@@ -46,4 +54,5 @@ void fragment() {
 	ROUGHNESS = 0.85;
 	METALLIC = 0.0;
 	}
+	EMISSION = ALBEDO * lamplight(wpos, vec3(0.0, 1.0, 0.0));
 }

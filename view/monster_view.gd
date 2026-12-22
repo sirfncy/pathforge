@@ -18,11 +18,12 @@ const LOOKS := [
 	{"model": "Dragon_Evolved", "height": 1.8, "walk": "Fast_Flying", "fly": 0.5},  # Overlord
 ]
 const DEATH_SECONDS := 1.4
+const SKIN_SHADER := preload("res://view/shaders/monster.gdshader")
 
 var _world: SimWorld
 var _bodies := {}    # monster id -> Body
 var _killed := {}    # monster id -> true, from events; decides whether to play the death animation
-var _scenes := {}    # model name -> PackedScene
+static var _scenes := {}  # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
 var _bar: QuadMesh
 const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays yellow this long before it drains away
@@ -54,25 +55,41 @@ func setup(world: SimWorld) -> void:
 	_bar.material = mat
 
 
-func _scene(model: String) -> PackedScene:
+## The look of a wave's monsters; every boss is the same dragon, towering over the rest.
+static func look_of(wave: int, boss: bool) -> Dictionary:
+	if not boss:
+		return LOOKS[wave % LOOKS.size()]
+	var look: Dictionary = LOOKS[9].duplicate()
+	look.height = 2.6
+	return look
+
+
+## The icon with the portrait of a wave's monsters (see Thumbnails).
+static func portrait_of(wave: int, boss: bool) -> String:
+	return "monster_" + look_of(wave, boss).model
+
+
+static func scene(model: String) -> PackedScene:
 	if not _scenes.has(model):
-		var scene: PackedScene = load("res://assets/monsters/%s.gltf" % model)
-		_brighten(scene)
-		_scenes[model] = scene
+		var packed: PackedScene = load("res://assets/monsters/%s.gltf" % model)
+		_paint(packed)
+		_scenes[model] = packed
 	return _scenes[model]
 
 
-## The Quaternius atlas is dark against our painted terrain; brighten the base color.
-## Modifies the shared materials once per model.
-func _brighten(scene: PackedScene) -> void:
-	var inst := scene.instantiate()
+## Gives a model our own skin shader, with the same picture on it. Once per model: the meshes
+## are shared.
+static func _paint(packed: PackedScene) -> void:
+	var inst := packed.instantiate()
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var mesh := (mi as MeshInstance3D).mesh
 		for i in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(i) as StandardMaterial3D
-			if mat != null and not mat.has_meta("brightened"):
-				mat.set_meta("brightened", true)
-				mat.albedo_color = Color(1.3, 1.3, 1.3)  # >1 brightens the dark atlas (more washes them out)
+			if mat != null:
+				var skin := ShaderMaterial.new()
+				skin.shader = SKIN_SHADER
+				skin.set_shader_parameter("skin", mat.albedo_texture)
+				mesh.surface_set_material(i, skin)
 	inst.free()
 
 
@@ -88,13 +105,10 @@ func _model_height(model: String, inst: Node3D) -> float:
 
 
 func _make_body(wave: int, speed: int) -> Body:
-	var look: Dictionary = LOOKS[wave % LOOKS.size()]
 	var boss: bool = wave < _world.waves.size() and _world.waves[wave].get("boss", false)
-	if boss:
-		look = LOOKS[9].duplicate()
-		look.height = 2.6  # bosses tower over the rest
+	var look := look_of(wave, boss)
 	var root := Node3D.new()
-	var model: Node3D = _scene(look.model).instantiate()
+	var model: Node3D = scene(look.model).instantiate()
 	var h := _model_height(look.model, model)
 	model.scale = Vector3.ONE * (look.height / h)
 	model.position.y = look.get("fly", 0.0)

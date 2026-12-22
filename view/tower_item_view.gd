@@ -10,10 +10,6 @@ const COLORS := {
 	"bounce": Color(1.0, 0.65, 0.15), "storm": Color(0.45, 0.85, 1.0), "stun": Color(0.25, 0.95, 0.8),
 	"frostwave": Color(0.6, 0.9, 1.0), "meteor": Color(1.0, 0.42, 0.08), "plague": Color(0.55, 1.0, 0.2),
 }
-## How high a charm floats over each kind of tower (above its weapon).
-const TOP := {"arrow": 2.55, "volley": 2.55, "sniper": 3.25, "splash": 2.15, "trebuchet": 2.3,
-	"rockfall": 2.35, "ranger": 2.7, "deadeye": 3.9, "bombard": 2.2, "frost": 3.0, "tremor": 2.2, "tempest": 3.5, "thunder": 3.9, "slow": 2.45, "storm": 3.35, "tower": 2.0}
-
 var _world: SimWorld
 var _nodes := {}  # "t:<cell>" / "g:<cell>" -> Node3D
 var _keys := {}   # same key -> item id it shows
@@ -381,7 +377,7 @@ func _process(delta: float) -> void:
 	var want := {}
 	for t in _world.towers:
 		if t.item != "":
-			want["t:%s" % t.cell] = [t.item, t.cell, TOP.get(t.type, 2.4)]
+			want["t:%s" % t.cell] = [t.item, t.cell, Towers.TOPS[t.type] + 0.25]
 	for c in _world.ground_items:
 		want["g:%s" % c] = [_world.ground_items[c], c, 0.35]
 	for k in _nodes.keys():

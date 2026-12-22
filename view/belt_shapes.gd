@@ -8,15 +8,14 @@ extends RefCounted
 ## World rotation for a belt with direction d is a yaw of -d·90° (see GridView.dir_yaw).
 
 enum { STRAIGHT = 0, CURVE_A = 1, CURVE_B = 2, RAMP_UP = 3, RAMP_DOWN = 4 }
+enum { WOOD, STONE, IRON, DUST }  ## what the frame is made of; DUST: trodden into the monsters' path
 
 const BRIDGE_Y := 0.8      ## how high a raised belt (bridge) runs above a ground belt
 
 const SAMPLES := 12        ## path samples for curves
 const SURFACE_Y := 0.075   ## height of the moving surface
 const HALF_WIDTH := 0.36   ## half width of the moving surface
-const RAIL_IN := 0.38      ## rails sit between these offsets from the centre line
-const RAIL_OUT := 0.46
-const RAIL_TOP := 0.14
+const RAIL := 0.42         ## the rails' distance from the centre line
 
 
 ## Which shape a belt has, from what feeds into it.
@@ -80,79 +79,85 @@ static func tangent(shape: int, t: float) -> Vector2:
 	return (point(shape, minf(t + e, 1.0)) - point(shape, maxf(t - e, 0.0))).normalized()
 
 
-## Builds the belt geometry for a shape: moving surface (surface 0), base (surface 1), rails (surface 2).
-static func build_mesh(shape: int, surface_mat: Material, base_mat: Material, rail_mat: Material) -> ArrayMesh:
-	var n := 1 if shape == STRAIGHT else SAMPLES
-	var pts: Array[Vector2] = []
-	var nrm: Array[Vector2] = []
-	var lifts: Array[float] = []
-	for i in n + 1:
-		var t := i / float(n)
-		lifts.append(lift(shape, t))
-		pts.append(point(shape, t))
-		var tg := tangent(shape, t)
-		nrm.append(Vector2(-tg.y, tg.x))  # to the right of travel, in the xz plane
+## A place beside the belt's centre line: t along it, off to the right of travel, y above its level.
+static func beside(shape: int, t: float, off: float, y: float) -> Vector3:
+	var p := point(shape, t)
+	var way := tangent(shape, t)
+	return Vector3(p.x - way.y * off, y + lift(shape, t), p.y + way.x * off)
 
+
+## The mesh of a belt: what moves (surface 0), in the belts' own shader, and the frame it runs in
+## (surface 1), in the paint of the buildings. Without sides it is only the bed under the belt.
+static func build_mesh(shape: int, moving: Material, frame: int, sides := true) -> ArrayMesh:
+	var n := SAMPLES if shape in [CURVE_A, CURVE_B] else 1
 	var mesh := ArrayMesh.new()
-	# Surface 0: the moving belt, UV.x across, UV.y along (0 at entry, 1 at exit).
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in n:
-		var y0 := SURFACE_Y + lifts[i]
-		var y1 := SURFACE_Y + lifts[i + 1]
-		_quad(st,
-			_v(pts[i] - nrm[i] * HALF_WIDTH, y0), _v(pts[i] + nrm[i] * HALF_WIDTH, y0),
-			_v(pts[i + 1] + nrm[i + 1] * HALF_WIDTH, y1), _v(pts[i + 1] - nrm[i + 1] * HALF_WIDTH, y1),
-			Vector2(0, i / float(n)), Vector2(1, i / float(n)), Vector2(1, (i + 1) / float(n)), Vector2(0, (i + 1) / float(n)))
+	for i in n:  # UV.x across, UV.y along (0 at the entry, 1 at the exit)
+		var t0 := i / float(n)
+		var t1 := (i + 1) / float(n)
+		var corners := [[t0, -1], [t1, 1], [t0, 1], [t0, -1], [t1, -1], [t1, 1]]
+		for c in corners:
+			st.set_uv(Vector2(0.5 + c[1] * 0.5, c[0]))
+			st.add_vertex(beside(shape, c[0], c[1] * HALF_WIDTH, SURFACE_Y))
 	st.generate_normals()
-	st.set_material(surface_mat)
+	st.set_material(moving)
 	st.commit(mesh)
-
-	# Surface 1: dark base under the belt, slightly wider than the surface.
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in n:
-		var b0 := SURFACE_Y - 0.01 + lifts[i]
-		var b1 := SURFACE_Y - 0.01 + lifts[i + 1]
-		_quad(st,
-			_v(pts[i] - nrm[i] * RAIL_IN, b0), _v(pts[i] + nrm[i] * RAIL_IN, b0),
-			_v(pts[i + 1] + nrm[i + 1] * RAIL_IN, b1), _v(pts[i + 1] - nrm[i + 1] * RAIL_IN, b1))
-	st.generate_normals()
-	st.set_material(base_mat)
-	st.commit(mesh)
-
-	# Surface 2: rails on both sides (outer wall, inner wall and top cap).
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side: float in [-1.0, 1.0]:
-		for i in n:
-			var a_in: Vector2 = pts[i] + nrm[i] * RAIL_IN * side
-			var b_in: Vector2 = pts[i + 1] + nrm[i + 1] * RAIL_IN * side
-			var a_out: Vector2 = pts[i] + nrm[i] * RAIL_OUT * side
-			var b_out: Vector2 = pts[i + 1] + nrm[i + 1] * RAIL_OUT * side
-			var la := lifts[i]
-			var lb := lifts[i + 1]
-			# Top cap.
-			_quad(st, _v(a_in, RAIL_TOP + la), _v(a_out, RAIL_TOP + la), _v(b_out, RAIL_TOP + lb), _v(b_in, RAIL_TOP + lb), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
-			# Outer wall down to the ground (on a ramp it closes the side), inner wall.
-			_quad(st, _v(a_out, 0.0), _v(b_out, 0.0), _v(b_out, RAIL_TOP + lb), _v(a_out, RAIL_TOP + la), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
-			_quad(st, _v(b_in, lb), _v(a_in, la), _v(a_in, RAIL_TOP + la), _v(b_in, RAIL_TOP + lb), Vector2(), Vector2(), Vector2(), Vector2(), side > 0)
-	st.generate_normals()
-	st.set_material(rail_mat)
-	st.commit(mesh)
+	var k := Kit.new(shape + frame * 8 + 3)
+	_bed(k, shape, n, frame)
+	if sides:
+		_sides(k, shape, frame)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, k.mesh().surface_get_arrays(0))
+	mesh.surface_set_material(1, MeshBake.material())
 	return mesh
 
 
-static func _v(p: Vector2, y: float) -> Vector3:
-	return Vector3(p.x, y, p.y)
+static func _bed(k: Kit, shape: int, n: int, frame: int) -> void:
+	var line := []
+	for i in n + 1:
+		line.append(beside(shape, i / float(n), 0.0, SURFACE_Y - 0.032))
+	k.use([Color(0.36, 0.31, 0.25)] if frame == DUST else [Color(0.14, 0.115, 0.095)]).rail(line, 0.8, 0.04, 0.004)
 
 
-## Two triangles a-b-c, a-c-d, wound so the face points up/outward (flip to reverse).
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
-		ua := Vector2(), ub := Vector2(), uc := Vector2(), ud := Vector2(), flip := false) -> void:
-	var tris := [[a, ua], [c, uc], [b, ub], [a, ua], [d, ud], [c, uc]]
-	if flip:
-		tris = [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]
-	for v in tris:
-		st.set_uv(v[1])
-		st.add_vertex(v[0])
+static func _sides(k: Kit, shape: int, frame: int) -> void:
+	var bent := shape in [CURVE_A, CURVE_B]
+	for side: float in [-1.0, 1.0]:
+		var line := func(y: float) -> Array:
+			var out := []
+			for i in (9 if bent else 2):
+				out.append(beside(shape, i / (8.0 if bent else 1.0), side * RAIL, y))
+			return out
+		match frame:
+			WOOD:
+				k.use(Kit.OAK).rail(line.call(0.076), 0.068, 0.13, 0.02)
+			DUST:
+				k.use([Color(0.5, 0.43, 0.34), 0.04, 1.0]).rail(line.call(0.06), 0.075, 0.12, 0.03)
+			IRON:
+				k.use(Kit.IRON).rail(line.call(0.072), 0.07, 0.125, 0.02)
+				k.use(Kit.BRONZE).rail(line.call(0.138), 0.03, 0.014, 0.004)
+			STONE:
+				for i in 3:
+					var t := (i + 0.5) / 3.0
+					var way := beside(shape, t + 0.05, side * RAIL, 0) - beside(shape, t - 0.05, side * RAIL, 0)
+					var length := beside(shape, i / 3.0, side * RAIL, 0).distance_to(beside(shape, (i + 1) / 3.0, side * RAIL, 0))
+					k.use(Kit.FLINT, 1.15)
+					var high := k.rng.randf_range(0.13, 0.15)
+					var pos := beside(shape, t, side * RAIL, high * 0.5)
+					k.beam(pos - way.normalized() * length * 0.485, pos + way.normalized() * length * 0.485, 0.1, high, 0.028)
+		if frame in [WOOD, IRON]:  # the ends of the sleepers it lies on
+			for t: float in [1.0 / 6.0, 0.5, 5.0 / 6.0]:
+				var a := beside(shape, t, side * (RAIL - 0.02), 0.03)
+				k.use(Kit.DARK_OAK if frame == WOOD else Kit.IRON).beam(a, beside(shape, t, side * (RAIL + 0.085), 0.03), 0.085, 0.055, 0.014)
+				if frame == IRON:
+					k.use(Kit.BRONZE).ball(beside(shape, t, side * (RAIL + 0.037), 0.09), Vector3(0.017, 0.017, 0.017), Vector3.ZERO, 6)
+		if shape in [RAMP_UP, RAMP_DOWN]:  # what carries it up to the bridge
+			var foot := func(t: float) -> Vector3: return beside(shape, t, side * (RAIL + 0.03), 0) * Vector3(1, 0, 1)
+			k.use(Kit.DARK_OAK)
+			for t: float in [0.3, 0.62, 0.94]:
+				var u := t if shape == RAMP_UP else 1.0 - t
+				k.beam(foot.call(u), beside(shape, u, side * RAIL, 0.02), 0.06, 0.06)
+			k.use(Kit.OAK)
+			var u0 := 0.62 if shape == RAMP_UP else 0.38
+			var u1 := 0.94 if shape == RAMP_UP else 0.06
+			k.beam(foot.call(u0) + Vector3(0, 0.05, 0), foot.call(u1) + Vector3(0, lift(shape, u1) - 0.12, 0), 0.034)
+			k.beam(foot.call(u1) + Vector3(0, 0.05, 0), foot.call(u0) + Vector3(0, lift(shape, u0) - 0.08, 0), 0.034)

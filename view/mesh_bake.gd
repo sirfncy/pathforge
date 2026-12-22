@@ -6,23 +6,15 @@ extends RefCounted
 ## cylinders and balls get rounded edges on the way. Moving parts keep their own nodes.
 
 const SHADER := preload("res://view/shaders/soft.gdshader")
-## Parts that the game looks up by name and moves.
-const NAMED := ["arrow", "arrow_l", "arrow_r", "string_l", "string_r", "barrel", "arm", "catapult"]
-const MOSS := Color(0.24, 0.34, 0.12)
-
 static var _material: ShaderMaterial
 static var _parts := {}    ## [mesh, surface, look] -> [id, ArrayMesh]
 static var _merged := {}   ## [part, transform, part, transform, ...] -> ArrayMesh
-static var _images := {}   ## texture -> Image
-
-
 static func clear_cache() -> void:
 	_material = null
 	_noise = null
 	_parts.clear()
 	_merged.clear()
 	_by_id.clear()
-	_images.clear()
 
 
 ## The one material of everything baked.
@@ -51,7 +43,7 @@ static func soft_noise() -> ImageTexture:
 
 
 ## Merge everything under root that never moves on its own. moving: nodes (as keys) that
-## turn, bob, flicker or are looked up later; what hangs under them is merged per node.
+## turn, bob or flicker; so do those marked "moves". What hangs under them is merged per node.
 static func flatten(root: Node3D, moving := {}) -> void:
 	var todo: Array[Node3D] = [root]
 	while not todo.is_empty():
@@ -78,7 +70,7 @@ static func _collect(node: Node3D, xf: Transform3D, moving: Dictionary, todo: Ar
 		var n := ch as Node3D
 		if n == null:
 			continue
-		if moving.has(n) or n.has_meta("anim") or String(n.name) in NAMED or not n.visible:
+		if moving.has(n) or n.has_meta("anim") or n.has_meta("moves") or not n.visible:
 			todo.append(n)
 			continue
 		var taken := n.get_class() == "Node3D" and n.get_script() == null
@@ -135,17 +127,17 @@ static func part(mesh: Mesh, surface: int, mat: Material, x: Transform3D) -> Arr
 	var look := _look(mat)
 	if look.is_empty():
 		return []
-	var shape: Variant = mesh
+	var form: Variant = mesh
 	var at := x
 	if mesh is PrimitiveMesh:
-		shape = _primitive(mesh, x)
-		if shape[0] != "other":
+		form = _primitive(mesh, x)
+		if form[0] != "other":
 			at = Transform3D(x.basis.orthonormalized(), x.origin)
 			if x.basis.determinant() < 0.0:
 				at.basis = at.basis * Basis.from_scale(Vector3(-1, 1, 1))
-	var key := [shape, surface, look]
+	var key := [form, surface, look]
 	if not _parts.has(key):
-		var a: Array = mesh.surface_get_arrays(surface) if not shape is Array or shape[0] == "other" else _shape(shape)
+		var a: Array = mesh.surface_get_arrays(surface) if not form is Array or form[0] == "other" else shape(form)
 		_parts[key] = _add(_coloured(a, look, mesh))
 	return [_parts[key], at]
 
@@ -155,15 +147,8 @@ static func _add(m: ArrayMesh) -> int:
 	return _by_id.size() - 1
 
 
-## What a material looks like, by value: [colour, texture, tint, saturation, variation, rough,
-## metal, glow, vertex colours]; [] if it cannot be baked.
+## What a material looks like, by value: [colour, roughness, metal, glow]; [] if it cannot be baked.
 static func _look(mat: Material) -> Array:
-	if mat is ShaderMaterial:
-		var sm := mat as ShaderMaterial
-		if not Models.is_natural(sm):
-			return []
-		return [sm.get_shader_parameter("base"), sm.get_shader_parameter("tex"), sm.get_shader_parameter("tint"),
-			sm.get_shader_parameter("saturation"), sm.get_shader_parameter("variation"), 0.88, 0.0, 0.0, false]
 	var m := mat as StandardMaterial3D
 	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.no_depth_test or m.next_pass != null \
 			or m.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED or m.normal_enabled or m.blend_mode != BaseMaterial3D.BLEND_MODE_MIX:
@@ -178,57 +163,27 @@ static func _look(mat: Material) -> Array:
 		var peak := maxf(maxf(col.r, col.g), maxf(col.b, 1.0))
 		col = Color(col.r / peak, col.g / peak, col.b / peak)
 		glow = maxf(glow, 0.45 * peak)
-	return [col, m.albedo_texture, null, 1.0, 0.0, m.roughness, m.metallic, glow, m.vertex_color_use_as_albedo]
+	return [col, m.roughness, m.metallic, glow]
 
 
 # ------------------------------------------------------------------------ colours into vertices
 
 static func _coloured(a: Array, look: Array, mesh: Mesh) -> ArrayMesh:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	var uv = a[Mesh.ARRAY_TEX_UV]
-	var vc = a[Mesh.ARRAY_COLOR]
-	var nature: bool = mesh.get_meta("nature", false)
-	var rock: bool = mesh.get_meta("rock", false)
-	var img: Image = _image(look[1]) if look[1] != null and uv != null else null
-	var base: Color = (look[0] as Color).srgb_to_linear()
-	var tint = (look[2] as Color).srgb_to_linear() if look[2] != null else null
-	var sat: float = look[3]
-	# Masonry only on stone: timber (more of its own colour kept) stays plain.
-	var bricks: float = look[4] if sat < 0.2 else 0.0
-	var leafy: float = mesh.get_meta("leafy", 0.0)
-	var size := Vector2(img.get_size()) if img != null else Vector2.ONE
+	var c: Color = look[0]
 	var cols := PackedColorArray()
 	var surf := PackedVector2Array()
 	var extra := PackedVector2Array()
 	cols.resize(v.size())
 	surf.resize(v.size())
 	extra.resize(v.size())
-	surf.fill(Vector2(look[5], look[6]))
-	extra.fill(Vector2(-1.0 if bricks > 0.0 and mesh.get_meta("round", false) else leafy, look[7]))
-	var moss := MOSS.srgb_to_linear()
-	for i in v.size():
-		var c := base
-		if img != null:
-			c *= img.get_pixelv(Vector2i(uv[i].posmod(1.0) * size)).srgb_to_linear()
-		if tint != null:
-			var l := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
-			c = Color(lerpf(l, c.r, sat) * tint.r * 1.25, lerpf(l, c.g, sat) * tint.g * 1.25, lerpf(l, c.b, sat) * tint.b * 1.25)
-		if vc != null:
-			if nature:  # shade, leaf, sway (see tools/soften_models.gd)
-				var shade: float = vc[i].r / 0.8
-				c = Color(c.r * shade, c.g * shade, c.b * shade)
-				extra[i].x = vc[i].b
-			elif look[8]:
-				c *= vc[i]
-		if rock and n[i].y > 0.45:
-			c = c.lerp(moss * (0.6 + 0.8 * c.g / 0.4), smoothstep(0.45, 0.95, n[i].y) * 0.5)
-		c = c.linear_to_srgb()
-		cols[i] = Color(clampf(c.r, 0.0, 1.0), clampf(c.g, 0.0, 1.0), clampf(c.b, 0.0, 1.0), bricks)
+	surf.fill(Vector2(look[1], look[2]))
+	extra.fill(Vector2(mesh.get_meta("leafy", 0.0), look[3]))
+	cols.fill(Color(clampf(c.r, 0.0, 1.0), clampf(c.g, 0.0, 1.0), clampf(c.b, 0.0, 1.0), 0.0))
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = v
-	out[Mesh.ARRAY_NORMAL] = n
+	out[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
 	out[Mesh.ARRAY_COLOR] = cols
 	out[Mesh.ARRAY_TEX_UV] = surf
 	out[Mesh.ARRAY_TEX_UV2] = extra
@@ -236,15 +191,6 @@ static func _coloured(a: Array, look: Array, mesh: Mesh) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 	return m
-
-
-static func _image(tex: Texture2D) -> Image:
-	if not _images.has(tex):
-		var img := tex.get_image()
-		if img.is_compressed():
-			img.decompress()
-		_images[tex] = img
-	return _images[tex]
 
 
 # ---------------------------------------------------------------------------- rounded shapes
@@ -272,7 +218,8 @@ static func _primitive(mesh: Mesh, x: Transform3D) -> Array:
 	return ["other", mesh]
 
 
-static func _shape(p: Array) -> Array:
+## Points, normals and triangles of a shape by its measures, as _primitive() gives them.
+static func shape(p: Array) -> Array:
 	match p[0]:
 		"box":
 			return _rounded_box(p[1], p[2])
@@ -322,12 +269,12 @@ static func _rounded_box(size: Vector3, edge: float) -> Array:
 			var c2 := c1 | (1 << ax)
 			quad(idx, v, n, c1 * 3 + (ax + 1) % 3, c2 * 3 + (ax + 1) % 3, c2 * 3 + (ax + 2) % 3, c1 * 3 + (ax + 2) % 3)
 	for c in 8:
-		_tri(idx, v, n, c * 3, c * 3 + 1, c * 3 + 2)
+		tri(idx, v, n, c * 3, c * 3 + 1, c * 3 + 2)
 	return _arrays(v, n, idx)
 
 
 ## Adds a triangle facing the way its normals point (Godot's front faces are clockwise).
-static func _tri(idx: PackedInt32Array, v: PackedVector3Array, n: PackedVector3Array, a: int, b: int, c: int) -> void:
+static func tri(idx: PackedInt32Array, v: PackedVector3Array, n: PackedVector3Array, a: int, b: int, c: int) -> void:
 	var g := (v[c] - v[a]).cross(v[b] - v[a])
 	if g.dot(n[a] + n[b] + n[c]) >= 0.0:
 		idx.append_array([a, b, c])
@@ -336,8 +283,8 @@ static func _tri(idx: PackedInt32Array, v: PackedVector3Array, n: PackedVector3A
 
 
 static func quad(idx: PackedInt32Array, v: PackedVector3Array, n: PackedVector3Array, a: int, b: int, c: int, d: int) -> void:
-	_tri(idx, v, n, a, b, c)
-	_tri(idx, v, n, a, c, d)
+	tri(idx, v, n, a, b, c)
+	tri(idx, v, n, a, c, d)
 
 
 ## A profile of [radius, height, normal out, normal up] turned round the Y axis.
@@ -356,9 +303,9 @@ static func _lathe(profile: Array, segments: int) -> Array:
 		for k in segments:
 			var a := i * w + k
 			if profile[i][0] > 0.00001:
-				_tri(idx, v, n, a, a + 1, a + w)
+				tri(idx, v, n, a, a + 1, a + w)
 			if profile[i + 1][0] > 0.00001:
-				_tri(idx, v, n, a + 1, a + w + 1, a + w)
+				tri(idx, v, n, a + 1, a + w + 1, a + w)
 	return _arrays(v, n, idx)
 
 
@@ -437,6 +384,6 @@ static func _torus(radius: float, thick: float, flat: float) -> Array:
 	for i in around:
 		for k in tube:
 			var a := i * w + k
-			_tri(idx, v, n, a, a + 1, a + w)
-			_tri(idx, v, n, a + 1, a + w + 1, a + w)
+			tri(idx, v, n, a, a + 1, a + w)
+			tri(idx, v, n, a + 1, a + w + 1, a + w)
 	return _arrays(v, n, idx)

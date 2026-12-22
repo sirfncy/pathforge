@@ -9,6 +9,8 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled, shadows_disabled;
 uniform sampler2D mask : filter_linear, repeat_disable;
 uniform sampler2D terrain_mask : filter_linear, repeat_disable;
 
+varying vec3 glow;
+
 void vertex() {
 	vec2 at = MODEL_MATRIX[3].xz;
 	vec2 q = wander(at);
@@ -24,13 +26,15 @@ void vertex() {
 	float fine = textureLod(noise, at * 0.57 + 0.71, 0.0).r;
 	vec3 col = meadow(at, fine) * mix(0.8, 1.35, COLOR.r);
 	col.r *= 1.0 + 0.12 * COLOR.r;
-	col = mix(col, INSTANCE_CUSTOM.rgb, COLOR.g);
+	col = soaked(mix(col, INSTANCE_CUSTOM.rgb, COLOR.g));
 	vec2 beyond = max(-at, at - map_size);
 	COLOR.rgb = col * mix(1.0, 0.45, smoothstep(-0.12, 0.3, max(beyond.x, beyond.y))) * cloud_shade(at);
+	glow = lamplight(vec3(at.x, 0.0, at.y), vec3(0.0, 1.0, 0.0));
 }
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
+	EMISSION = COLOR.rgb * glow;
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;  // lit like the ground, from both sides
 	ROUGHNESS = 1.0;
 }

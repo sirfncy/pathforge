@@ -33,5 +33,25 @@ window/stretch/aspect="expand"
 
 rendering_device/driver.windows="d3d12"
 environment/ssao/quality=1
+environment/glow/upscale_mode=0
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+dark={
+"type": "float",
+"value": 0.0
+}
+wet={
+"type": "float",
+"value": 0.0
+}
+lamps={
+"type": "float",
+"value": 0.0
+}
+lamp_map={
+"type": "sampler2D",
+"value": ""
+}
