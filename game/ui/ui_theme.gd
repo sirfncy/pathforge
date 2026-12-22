@@ -152,11 +152,11 @@ static func button_styles(look: String) -> Dictionary:
 	return _dress[look]
 
 
-## Body text: Avenir Next – clean and readable (Segoe UI on Windows).
+## Body text: Avenir Next – clean and readable. On Windows Segoe UI, a little heavier to match it.
 static func font() -> Font:
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
-	f.font_weight = 400
+	f.font_weight = 600 if OS.has_feature("windows") else 400
 	return f
 
 
@@ -169,11 +169,12 @@ static func title_font() -> Font:
 		var f := SystemFont.new()
 		f.font_names = PackedStringArray(["DIN Condensed", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", "sans-serif"])
 		f.font_weight = 700
+		f.font_stretch = 75  # Bahnschrift has every width: take the narrow one
 		# DIN Condensed sits high in its line box (a large descender area); nudge the glyphs
 		# down so text is vertically centred in buttons and highlights.
 		var v := FontVariation.new()
 		v.base_font = f
-		v.baseline_offset = TITLE_BASELINE_OFFSET
+		v.baseline_offset = 0.0 if OS.has_feature("windows") else TITLE_BASELINE_OFFSET
 		_title_font = v
 	return _title_font
 

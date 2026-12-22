@@ -27,12 +27,19 @@ static func load_settings() -> void:
 	_loaded = true
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
+		quality = _first_quality()
 		return
 	window_mode = cfg.get_value("display", "window_mode", window_mode)
 	resolution = cfg.get_value("display", "resolution", resolution)
 	ui_scale = cfg.get_value("display", "ui_scale", ui_scale)
 	quality = cfg.get_value("graphics", "quality", quality)
 	muted = cfg.get_value("audio", "muted", muted)
+
+
+## Before anyone has chosen: the graphics built into an ordinary PC get the light version.
+static func _first_quality() -> String:
+	var own_card := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	return "medium" if own_card or RenderingServer.get_video_adapter_vendor() == "Apple" else "low"
 
 
 static func save_settings() -> void:

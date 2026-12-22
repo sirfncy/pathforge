@@ -1,0 +1,59 @@
+# Plays the Windows build on a real Windows machine and keeps pictures of it. By hand only:
+#   tools/build.sh && tools/test_windows.sh
+name: Windows test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download test-build --repo ${{ github.repository }} --pattern Pathforge-windows.zip
+          Expand-Archive Pathforge-windows.zip game
+          Get-ChildItem game
+          (Get-Item game/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
+          Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion
+      - name: Play
+        shell: pwsh
+        run: |
+          $out = "$pwd\out"
+          mkdir $out | Out-Null
+          $runs = [ordered]@{
+            d3d12_title  = @('--rendering-driver', 'd3d12')
+            d3d12_maze   = @('--rendering-driver', 'd3d12', '--', '--maze', '--look=14,26,15', '--quality=low', "--shot=$out\d3d12_maze.png")
+            d3d12_high   = @('--rendering-driver', 'd3d12', '--', '--maze', '--look=14,26,15', '--quality=high', '--weather=night', "--shot=$out\d3d12_high.png")
+            d3d12_build  = @('--rendering-driver', 'd3d12', '--', '--open-build', "--shot=$out\d3d12_build.png")
+          }
+          foreach ($name in $runs.Keys) {
+            $a = @('--audio-driver', 'Dummy', '--resolution', '1600x900', '--log-file', "$out\$name.log") + $runs[$name]
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process game\Pathforge.exe -ArgumentList $a -PassThru
+            if ($name -like '*title') {  # nothing ends it by itself: photograph the screen
+              Start-Sleep 45
+              Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $pic = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $pic.Save("$out\$name.png")
+              $alive = -not $p.HasExited
+              if ($alive) { $p.Kill() }
+              echo "$name alive=$alive"
+            } else {
+              $done = $p.WaitForExit(240000)
+              if (-not $done) { $p.Kill() }
+              echo "$name finished=$done exit=$($p.ExitCode) seconds=$([int]$clock.Elapsed.TotalSeconds) picture=$(Test-Path "$out\$name.png")"
+            }
+          }
+          Get-ChildItem $out
+          Get-ChildItem $out\*.log | ForEach-Object { echo "=== $($_.Name)"; Get-Content $_ -TotalCount 40 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: out
