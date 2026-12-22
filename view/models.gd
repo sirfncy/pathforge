@@ -6,6 +6,7 @@ extends RefCounted
 ## Release the cached scenes (called when the game exits, so nothing leaks).
 static func clear_cache() -> void:
 	_boulders.clear()
+	_crags.clear()
 	_globes.clear()
 	Foliage.clear_cache()
 	Towers.clear_cache()
@@ -26,12 +27,16 @@ static func scenery(model: String) -> Mesh:
 	var kind := model.rstrip("0123456789")
 	var number := model.to_int()
 	match kind:
-		"crag": return Kit.kept(model, _crag.bind(number))
+		"crag":
+			if not _crags.has(number):  # many, and most of them small in the picture
+				_crags[number] = MeshBake.with_coarser(Kit.kept(model, _crag.bind(number)))
+			return _crags[number]
 		"reeds": return Kit.kept(model, _reeds)
 		"lilies": return Kit.kept(model, _lilies)
 	return Foliage.mesh_of(kind, number)
 
 
+static var _crags := {}   ## number -> mesh
 static var _globes := {}  ## detail -> [points, triangles]
 
 

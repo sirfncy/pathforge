@@ -40,6 +40,7 @@ func body() -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.material_override = skin(SKIN)
 	mi.extra_cull_margin = 0.6  # its limbs reach further than the resting body
+	mi.lod_bias = 0.4  # something that small and lively may be drawn with fewer faces
 	return mi
 
 

@@ -152,6 +152,30 @@ func _todo() -> void:
 
 
 ## Take: up and out of a tray.
+func _arrow() -> void:
+	_steel(_an_arrow(), 1.8)
+
+
+func _arrow_left() -> void:
+	_steel(_turned(_an_arrow(), -90), 1.8)
+
+
+func _arrow_right() -> void:
+	_steel(_turned(_an_arrow(), 90), 1.8)
+
+
+func _an_arrow() -> Array[PackedVector2Array]:
+	return Forge.unite(Forge.box(Vector2(40, 40), Vector2(60, 92)), Forge.shape([Vector2(50, 7), Vector2(90, 52), Vector2(10, 52)]))
+
+
+## What has been learnt.
+func _star() -> void:
+	var out: Array[Vector2] = []
+	for i in 10:
+		out.append(Vector2(50, 54) + Vector2.from_angle(TAU * i / 10 - PI / 2.0) * (48.0 if i % 2 == 0 else 21.0))
+	_bronze(Forge.shape(out), 1.0, 24.0)
+
+
 func _take() -> void:
 	_bronze(Forge.stroke([Vector2(11, 58), Vector2(11, 88), Vector2(89, 88), Vector2(89, 58)], 14), 1.8, 7.0)
 	_steel(Forge.unite(Forge.box(Vector2(42.5, 30), Vector2(57.5, 74)), Forge.shape([Vector2(50, 4), Vector2(80, 38), Vector2(20, 38)])), 1.8)

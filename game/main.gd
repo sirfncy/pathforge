@@ -3,10 +3,6 @@ extends Node3D
 ## actions in as commands. The view and the UI then read the state.
 
 const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging
-## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
-## Towers placed along the path in the staged battle, so every look shows up.
-const TOWER_SHOWCASE := ["sniper", "deadeye", "bombard", "ranger", "frost", "tremor", "tempest", "thunder",
-	"arrow", "splash", "trebuchet", "volley", "rockfall"]
 const MAP_SIZE := Vector2i(38, 56)
 const MAP_SEED := 1337
 
@@ -25,7 +21,6 @@ var _thumbs: Thumbnails
 var _hud: GameHud
 var _audio: GameAudio
 var _hover_cell: Variant = null
-var _overview := false
 var _last_countdown_sec := 0
 var _fallen := false      ## the camera has gone to see the village fall
 var _light: Lighting
@@ -117,121 +112,7 @@ func _ready() -> void:
 	_connect_hud()
 	_thumbs.generate(_grid_view)
 
-	# Developer aids: `godot --path . -- --demo-maze [--fast-waves] [--overview] [--monster-gallery]`
-	if "--demo-maze" in args:
-		_build_demo()
-	if "--overview" in args:
-		_overview = true
-	if "--fast-waves" in args:
-		world.wave_gap_ticks = 150  # a new wave every 5 seconds
-	if "--monster-gallery" in args:
-		_build_gallery()
-	for arg in args:  # dev: --walls=x,y;x,y;... places walls (e.g. to look at how they join)
-		if arg.begins_with("--walls="):
-			world.instant_build = true
-			for xy in arg.trim_prefix("--walls=").split(";"):
-				var p := xy.split(",")
-				world.queue_command({"type": "place_fence", "cell": Vector2i(int(p[0]), int(p[1]))})
-			world.step()
-	for arg in args:  # dev: --belts=x,y,dir,tier;... lays belts (to look at belt tiers)
-		if arg.begins_with("--belts="):
-			world.instant_build = true
-			world.free_towers = true
-			for xy in arg.trim_prefix("--belts=").split(";"):
-				var p := xy.split(",")
-				world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(int(p[0]), int(p[1])),
-					"dir": int(p[2]), "tower": "t%s" % p[3]})
-			world.step()
-	for arg in args:  # dev: --place=KIND,x,y,dir;... builds anything (KIND = a SimGrid.Cell name); storehouses come full
-		if arg.begins_with("--place="):
-			world.instant_build = not "--slow-build" in args  # --slow-build: watch them go up
-			world.free_towers = true
-			world.tier = maxi(world.tier, 4)  # anything may be placed, whatever its tier
-			for spec in arg.trim_prefix("--place=").split(";"):
-				var p := spec.split(",")
-				world.queue_command({"type": "build", "kind": SimGrid.Cell[p[0]], "cell": Vector2i(int(p[1]), int(p[2])),
-					"dir": int(p[3]) if p.size() > 3 else 0})
-			world.step()
-			for b in world.buildings.values():
-				if b is SimStorehouse:
-					var only := ""  # dev: --fill=wood fills it with one kind only
-					for fa in args:
-						if fa.begins_with("--fill="):
-							only = fa
-					for item in SimStorehouse.ACCEPTS:
-						b.stored[item] = 20 if only == "" or BuildCatalog.ITEM_NAMES[item].to_lower() == only.trim_prefix("--fill=") else 0
-	if "--probe-2x2" in args:  # dev: print where a 2×2 building fits
-		var ok := []
-		for y in world.grid.height:
-			for x in world.grid.width:
-				if world.can_build(Vector2i(x, y), SimGrid.Cell.SMELTER, 0):
-					ok.append(Vector2i(x, y))
-		print("2x2 mid: ", ok.filter(func(v): return v.x > 18 and v.x < 30 and v.y > 6 and v.y < 14).slice(0, 12))
-		print("2x2 fits: ", ok.size(), " at 33,12: ", world.can_build(Vector2i(33, 12), SimGrid.Cell.SMELTER, 0), " afford ", world.can_afford(SimGrid.Cell.SMELTER), " tier ", world.tier)
-		for b in world.buildings.values():
-			if b is SimSmelter or b is SimWorkshop:
-				print("big building at ", b.cell, " ", b)
-	for a in args:  # dev: --fx-test=storm|fire|frost|… shows that effect over and over (see CombatView)
-		if str(a).begins_with("--fx-test="):
-			if world.fog:  # see the effect in daylight, not under the fog of war
-				world.revealed.fill(1)
-				world.reveal_version += 1
-			var ft := Timer.new()
-			ft.wait_time = 1.2
-			ft.autostart = true
-			ft.timeout.connect(func(): _combat_view.show_off(str(a).get_slice("=", 1), Vector3(20, 0, 15)))
-			add_child(ft)
-	if "--tower-lineup" in args:  # dev: every tower type side by side, close up
-		_build_tower_lineup()
-	if "--battle" in args:  # dev: every tower along a crowded path (used with --profile)
-		_build_battle()
-		world.wave_gap_ticks = 300
-	if "--maze" in args:  # dev: a full maze with towers, belts and waves under way
-		_build_maze_scene()
-	_profile = "--profile" in args
-	if _profile:
-		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # see the real frame rate
-	for arg in args:
-		if arg.begins_with("--quality="):  # dev: try a graphics quality without changing settings
-			GameSettings.quality = arg.trim_prefix("--quality=")
-	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
-		world.lives = 0
-	for arg in args:  # dev: --lives=4 starts with so many, to look at the village
-		if arg.begins_with("--lives="):
-			world.lives = int(arg.trim_prefix("--lives="))
-	if "--force-victory" in args:  # dev: win at once, to look at the victory screen
-		world.result = SimWorld.Result.WON
-	if "--veteran" in args:  # dev: every tower starts with 35 kills (level 3), to look at levels
-		world.step()
-		for t in world.towers:
-			t.kills = 35
-	for arg in args:  # dev: --open-category[=Defense] shows a row of the hotkey bar
-		if arg.begins_with("--open-category"):
-			_hud.open_category(arg.get_slice("=", 1) if "=" in arg else "Production")
-	if "--open-build" in args:
-		_hud.open_build_menu(true)
-	if "--tier1" in args:  # dev: the demo at tier 1, to see the Town Hall upgrade
-		world.tier = 1
-	for arg in args:  # dev: --demolish-at=x,y removes that building after 3.45 s (to see the collapse)
-		if arg.begins_with("--demolish-at="):
-			var xy := arg.trim_prefix("--demolish-at=").split(",")
-			var dc := Vector2i(int(xy[0]), int(xy[1]))
-			get_tree().create_timer(3.45).timeout.connect(func(): _demolish(dc))
-	for arg in args:  # dev: --shot=<file.png> saves a screenshot after 4 s and quits
-		if arg.begins_with("--shot="):
-			var path: String = arg.trim_prefix("--shot=")
-			var delay := 4.0
-			for da in args:
-				if da.begins_with("--shot-delay="):
-					delay = float(da.trim_prefix("--shot-delay="))
-			get_tree().create_timer(delay).timeout.connect(func():
-				get_viewport().get_texture().get_image().save_png(path)
-				get_tree().quit())
-	for arg in args:
-		if arg.begins_with("--select="):  # e.g. --select=13,23 shows the building on that tile
-			var xy := arg.trim_prefix("--select=").split(",")
-			_select(Vector2i(int(xy[0]), int(xy[1])))
+	_dev_aids(args)
 
 	_rig = CameraRig.new()
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
@@ -242,12 +123,11 @@ func _ready() -> void:
 		var weather := Weather.new()
 		add_child(weather)
 		weather.setup(_light, _rig)
-	for arg in args:  # dev: --look=x,y[,zoom] centres the camera on a tile, zoomed in
-		if arg.begins_with("--look="):
-			var lp := arg.trim_prefix("--look=").split(",")
-			_rig.position = Vector3(float(lp[0]) + 0.5, 0, float(lp[1]) + 0.5)
-			_rig.camera.size = float(lp[2]) if lp.size() > 2 else 7.0
-	if _overview:
+	var look := _flag("look").split(",", false)
+	if look.size() > 1:
+		_rig.position = Vector3(float(look[0]) + 0.5, 0, float(look[1]) + 0.5)
+		_rig.camera.size = float(look[2]) if look.size() > 2 else 7.0
+	if "--overview" in args:
 		_rig.camera.size = 36.0
 	if not loaded.is_empty():
 		var cam: Array = loaded.get("extra", {}).get("camera", [])
@@ -259,14 +139,109 @@ func _ready() -> void:
 	_audio.play_music("build")
 
 
+## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
+## --look=x,y[,zoom], --overview, --quality=low|medium|high, --profile, --weather=night|rain|…,
+## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4],
+## --lives=n, --force-defeat, --force-victory, --fast-waves, --tier1, --veteran,
+## --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
+## --demolish-at=x,y, --fx-test=storm|fire|frost|…
+func _dev_aids(args: PackedStringArray) -> void:
+	for scene: String in DevScenes.ALL:
+		if "--" + scene in args:
+			DevScenes.build(scene, world, self)
+	if "--fast-waves" in args:
+		world.wave_gap_ticks = 150  # a new wave every 5 seconds
+	_dev_buildings(args)
+	if _flag("fx-test") != "":  # that effect over and over (see CombatView)
+		if world.fog:  # in daylight, not under the fog of war
+			world.revealed.fill(1)
+			world.reveal_version += 1
+		var again := Timer.new()
+		again.wait_time = 1.2
+		again.autostart = true
+		again.timeout.connect(func(): _combat_view.show_off(_flag("fx-test"), Vector3(20, 0, 15)))
+		add_child(again)
+	if "--profile" in args:
+		_profile = true
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # see the real frame rate
+	if _flag("quality") != "":  # without changing the settings
+		GameSettings.quality = _flag("quality")
+	if _flag("lives") != "":
+		world.lives = int(_flag("lives"))
+	if "--force-defeat" in args:
+		world.lives = 0
+	if "--force-victory" in args:
+		world.result = SimWorld.Result.WON
+	if "--veteran" in args:  # every tower starts with 35 kills (level 3)
+		world.step()
+		for t in world.towers:
+			t.kills = 35
+	if "--tier1" in args:
+		world.tier = 1
+	if "--open-build" in args:
+		_hud.open_build_menu(true)
+	if "--open-category" in args or _flag("open-category") != "":
+		_hud.open_category(_flag("open-category") if _flag("open-category") != "" else "Production")
+	if _flag("demolish-at") != "":  # after 3.45 s, to see the collapse
+		var at := _flag("demolish-at").split(",")
+		get_tree().create_timer(3.45).timeout.connect(func(): _demolish(Vector2i(int(at[0]), int(at[1]))))
+	if _flag("shot") != "":  # a picture after a while, and quit
+		var delay := float(_flag("shot-delay")) if _flag("shot-delay") != "" else 4.0
+		get_tree().create_timer(delay).timeout.connect(func():
+			get_viewport().get_texture().get_image().save_png(_flag("shot"))
+			get_tree().quit())
+	if _flag("select") != "":
+		var at := _flag("select").split(",")
+		_select(Vector2i(int(at[0]), int(at[1])))
+
+
+## Walls, belts and anything else (KIND = a SimGrid.Cell name) at given places; storehouses come
+## full (--fill=wood: of one kind only).
+func _dev_buildings(args: PackedStringArray) -> void:
+	var walls := _flag("walls").split(";", false)
+	var belts := _flag("belts").split(";", false)
+	var others := _flag("place").split(";", false)
+	if walls.is_empty() and belts.is_empty() and others.is_empty():
+		return
+	world.instant_build = not "--slow-build" in args  # --slow-build: watch them go up
+	world.free_towers = true
+	world.tier = maxi(world.tier, 4)  # anything may be placed, whatever its tier
+	for spec in walls:
+		var p := spec.split(",")
+		world.queue_command({"type": "place_fence", "cell": Vector2i(int(p[0]), int(p[1]))})
+	for spec in belts:
+		var p := spec.split(",")
+		world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(int(p[0]), int(p[1])),
+			"dir": int(p[2]), "tower": "t%s" % p[3]})
+	for spec in others:
+		var p := spec.split(",")
+		world.queue_command({"type": "build", "kind": SimGrid.Cell[p[0]], "cell": Vector2i(int(p[1]), int(p[2])),
+			"dir": int(p[3]) if p.size() > 3 else 0})
+	world.step()
+	for b in world.buildings.values():
+		if b is SimStorehouse:
+			for item in SimStorehouse.ACCEPTS:
+				b.stored[item] = 20 if _flag("fill") in ["", BuildCatalog.ITEM_NAMES[item].to_lower()] else 0
+
+
+## What stands after --name= on the command line ("" if nothing does).
+func _flag(name: String) -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--%s=" % name):
+			return arg.get_slice("=", 1)
+	return ""
+
+
 func _connect_hud() -> void:
+	var panel := _hud.building_panel
 	_hud.build_chosen.connect(_choose_build)
 	_hud.demolish_toggled.connect(func(): _set_mode("none" if _mode == "demolish" else "demolish"))
-	_hud.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
+	panel.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
 		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
 		_audio.play("click"))
-	_hud.close_selected.connect(func(): _select(null))
-	_hud.demolish_selected.connect(func():
+	panel.close_selected.connect(func(): _select(null))
+	panel.demolish_selected.connect(func():
 		if _selected != null:
 			_demolish(_selected)
 			_select(null))
@@ -275,15 +250,15 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
-	_hud.item_take.connect(_take_item)
-	_hud.item_drag_start.connect(func(where: String, cell: Vector2i): _start_carry(where, cell))
-	_hud.item_slot_clicked.connect(func(cell: Vector2i):
+	panel.item_take.connect(_take_item)
+	panel.item_drag_start.connect(func(where: String, cell: Vector2i): _start_carry(where, cell))
+	panel.item_slot_clicked.connect(func(cell: Vector2i):
 		if _mode == "carry":
 			_drop_carry(cell))
 	_hud.inventory_grab.connect(_grab_from_inventory)
 	_hud.inventory_release.connect(_release_inventory_drag)
 	_hud.card_picked.connect(_pick_card)
-	_hud.tier_up_pressed.connect(func():
+	panel.tier_up_pressed.connect(func():
 		var hall := world.town_hall()
 		if world.waves_cleared < world.tier_wave_needed():
 			_hud.show_toast("Beat wave %d first." % world.tier_wave_needed())
@@ -294,13 +269,13 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
-	_hud.research_chosen.connect(func(stat: String):
+	panel.research_chosen.connect(func(stat: String):
 		if world.research.get(stat, 0) >= SimAcademy.MAX_LEVEL:
 			return
 		world.queue_command({"type": "research_target", "stat": stat})
 		_hud.show_toast("Researching %s – deliver the resources to the academy" % SimAcademy.STATS[stat].name, false)
 		_audio.play("click"))
-	_hud.upgrade_chosen.connect(func(cell: Vector2i, to: String):
+	panel.upgrade_chosen.connect(func(cell: Vector2i, to: String):
 		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
 			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
 			return
@@ -312,233 +287,6 @@ func _connect_hud() -> void:
 		_hud.show_toast("Upgraded to %s" % SimTowerTypes.TYPES[to].name, false)
 		_select(null)  # the panel closes once the upgrade is chosen
 		_audio.play("build"))
-
-
-## Test maze with two ready-made production chains (node -> mine -> belt -> factory -> belt -> tower).
-func _build_demo() -> void:
-	world.prep_ticks = 60  # short build time
-	world.free_towers = true  # the demo's towers are built immediately, before there are minerals
-	world.tier = 2  # the demo shows tier 2 buildings (armory, belt bridge)
-	for x in [11, 21, 33]:
-		var gap_top: bool = x == 21
-		for y in range(2, 28):
-			if (gap_top and y > 4) or (not gap_top and y < 25):
-				world.queue_command({"type": "place_fence", "cell": Vector2i(x, y)})
-	for fc in [Vector2i(26, 12), Vector2i(27, 12), Vector2i(28, 12), Vector2i(28, 13), Vector2i(28, 14)]:
-		world.queue_command({"type": "place_fence", "cell": fc})  # a wall corner, to see one
-	var C := SimGrid.Cell
-	for b in [
-		# Stone -> boulder factory -> splash tower.
-		[C.MINER, Vector2i(7, 22), 0], [C.BELT, Vector2i(8, 22), 0], [C.FACTORY, Vector2i(9, 22), 3],
-		[C.BELT, Vector2i(9, 21), 3],
-		# Wood -> arrow factory ...
-		[C.HARVESTER, Vector2i(7, 6), 0], [C.BELT, Vector2i(8, 6), 1], [C.BELT, Vector2i(8, 7), 1],
-		[C.FACTORY, Vector2i(8, 8), 1], [C.BELT, Vector2i(8, 9), 1],
-		# ... through a splitter to three arrow towers.
-		[C.SPLITTER, Vector2i(8, 10), 1], [C.TOWER, Vector2i(8, 11), 0], [C.BELT, Vector2i(9, 10), 0],
-		[C.TOWER, Vector2i(10, 10), 0], [C.TOWER, Vector2i(7, 10), 0],
-		# Two wood mines feeding one arrow factory.
-		[C.HARVESTER, Vector2i(13, 19), 1], [C.BELT, Vector2i(13, 20), 1], [C.BELT, Vector2i(13, 21), 1],
-		[C.BELT, Vector2i(13, 22), 1], [C.FACTORY, Vector2i(13, 23), 2],
-		[C.HARVESTER, Vector2i(17, 25), 2], [C.BELT, Vector2i(16, 25), 2],
-		[C.BELT, Vector2i(15, 25), 2], [C.BELT, Vector2i(14, 25), 3], [C.BELT, Vector2i(14, 24), 3],
-		[C.BELT, Vector2i(14, 23), 2], [C.BELT, Vector2i(12, 23), 1],
-		# A second line that crosses the first on a belt bridge at (13, 21).
-		[C.HARVESTER, Vector2i(12, 19), 1], [C.BELT, Vector2i(12, 20), 1], [C.BELT, Vector2i(12, 21), 0],
-		[C.BRIDGE, Vector2i(13, 21), 0], [C.BELT, Vector2i(14, 21), 0], [C.BELT, Vector2i(15, 21), 0],
-		[C.TOWER, Vector2i(16, 21), 0],
-	]:
-		world.queue_command({"type": "build", "kind": b[0], "cell": b[1], "dir": b[2]})
-	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(9, 20), "tower": "splash"})
-	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 24), "tower": "arrow"})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(9, 22), "recipe": "boulders"})
-	for fc in [Vector2i(8, 8), Vector2i(13, 23)]:
-		world.queue_command({"type": "set_recipe", "cell": fc, "recipe": "arrows"})
-	world.queue_command({"type": "build", "kind": C.TOWN_HALL, "cell": Vector2i(4, 15)})
-	world.queue_command({"type": "build", "kind": C.ACADEMY, "cell": Vector2i(16, 14), "dir": 0})
-	world.queue_command({"type": "build", "kind": C.ARMORY, "cell": Vector2i(16, 18), "dir": 0})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(16, 18), "recipe": "fire_arrows"})
-	# Late-game things: a Slow and a Storm Tower, an Item Forger, water from a pond.
-	world.tier = 5
-	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 20), "tower": "slow"})
-	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
-	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(25, 16), "recipe": "power"})
-	world.queue_command({"type": "build", "kind": C.SMELTER, "cell": Vector2i(26, 7), "dir": 0})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(26, 7), "recipe": "iron_bars"})
-	for wc in [Vector2i(30, 4), Vector2i(31, 4), Vector2i(30, 5), Vector2i(31, 5)]:
-		world.grid.set_cell(wc, C.WATER)
-	world.queue_command({"type": "build", "kind": C.PUMP, "cell": Vector2i(29, 4), "dir": 3})  # its wheel in the pond
-	for pc in [Vector2i(28, 4), Vector2i(27, 4), Vector2i(27, 5)]:
-		world.queue_command({"type": "build", "kind": C.PIPE, "cell": pc})
-	world.instant_build = true  # the demo starts finished; what the player builds takes time
-	world.step()
-	world.instant_build = false
-	for ic in [[Vector2i(8, 11), "storm"], [Vector2i(10, 10), "power"], [Vector2i(7, 10), "frostwave"], [Vector2i(16, 21), "meteor"], [Vector2i(10, 12), "plague"]]:
-		var tw := world.building_at(ic[0]) as SimTower
-		if tw != null:
-			tw.item = ic[1]
-			tw.recompute()
-	world.ground_items[Vector2i(23, 8)] = "crit"
-	world.ground_items[Vector2i(25, 9)] = "bounce"
-	world.ground_items[Vector2i(24, 10)] = "plague"
-	world.inventory.assign(["range", "multishot"])
-
-
-## Dev helper: every tower type in three rows on open ground, seen close up from the front.
-func _build_tower_lineup() -> void:
-	_battle_rules(1)
-	var types: Array = ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper",
-		"deadeye", "bombard", "slow", "frost", "tremor", "storm", "tempest", "thunder"]
-	const PER_ROW := 5
-	const GAP := 3
-	for y in range(2, world.grid.height - 3 * GAP):
-		for x0 in range(1, world.grid.width - PER_ROW * GAP):
-			var ok := true
-			for i in PER_ROW * GAP * 3 * GAP:  # nothing may stand between them
-				ok = ok and world.grid.get_cell(Vector2i(x0 + i % (PER_ROW * GAP), y + i / (PER_ROW * GAP))) == SimGrid.Cell.EMPTY
-			if not ok:
-				continue
-			for i in types.size():
-				var c := Vector2i(x0 + (i % PER_ROW) * GAP, y + (i / PER_ROW) * GAP)
-				world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": types[i]})
-				var label := Label3D.new()
-				label.text = SimTowerTypes.TYPES[types[i]].name
-				label.font_size = 64
-				label.outline_size = 16
-				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				label.no_depth_test = true
-				label.position = Vector3(c.x + 0.5, 0.15, c.y + 1.45)
-				add_child(label)
-			world.step()
-			var cam := Camera3D.new()
-			cam.fov = 40
-			add_child(cam)
-			var mid := Vector3(x0 + (PER_ROW - 1) * GAP / 2.0 + 0.5, 0.8, y + GAP + 0.5)
-			cam.position = mid + Vector3(0, 15.0, 11.0)  # steep, so the rows do not hide each other
-			cam.look_at(mid, Vector3.UP)
-			get_tree().create_timer(0.3).timeout.connect(func():  # after the camera rig took over
-				cam.make_current()
-				_hud.visible = false)
-			return
-
-
-## Dev helper: a battle on the real map, with towers on good spots along the path and monsters
-## from many waves on it.
-func _build_battle() -> void:
-	_battle_rules(25)
-	world.queue_command({"type": "next_wave_now"})
-	world.step()
-	var path := world.flow.path_from(world.spawn_cell)
-	var on_path := {}
-	for c in path:
-		on_path[c] = true
-	var spots := []
-	for i in range(5, path.size() - 5, 3):  # towers on both sides, close together
-		var placed := 0
-		for d in [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(0, 2), Vector2i(0, -2)]:
-			var c: Vector2i = path[i] + d
-			if placed < 2 and not on_path.has(c) and not spots.has(c) and world.can_build(c, SimGrid.Cell.TOWER):
-				spots.append(c)
-				placed += 1
-	for i in spots.size():
-		var type: String = TOWER_SHOWCASE[i % TOWER_SHOWCASE.size()]
-		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": spots[i], "tower": type})
-	for i in 30 * 16:  # let the battle develop; send waves often so the path is crowded
-		if i % 45 == 0 and world.wave_starts.size() < 10:
-			world.wave_starts.append(world.tick)  # overlapping waves (the button would wait)
-		world.step()
-	world.instant_build = false
-
-
-## Everything free, built at once and in full view, with tougher monsters so that the path
-## stays crowded.
-func _battle_rules(hp_factor: int) -> void:
-	world.instant_build = true
-	world.infinite_ammo = true
-	world.free_towers = true
-	world.tier = 5  # every tower look may be shown
-	if world.fog:  # the whole battlefield in view: no fog of war
-		world.revealed.fill(1)
-		world.reveal_version += 1
-	world.wave_gap_ticks = 200
-	var tough: Array[Dictionary] = []
-	for wv in world.waves:
-		var d: Dictionary = wv.duplicate()
-		d.hp = d.hp * hp_factor
-		tough.append(d)
-	world.waves = tough
-
-
-## Dev helper: a finished maze on the standard map (seed 1337), the way a good player builds
-## one: a sealed box before the pass, using the pond, whose walls make the monsters walk back
-## and forth. Towers stand in the walls, so each reaches the lanes on both sides; slowing and
-## splash towers sit at the U-turns. Ammo lines and a small base lie beside it.
-const MAZE_WALLS := [  # [from, to], both ends included
-	[Vector2i(6, 18), Vector2i(22, 18)], [Vector2i(6, 32), Vector2i(26, 32)], [Vector2i(6, 21), Vector2i(6, 32)],
-	[Vector2i(9, 19), Vector2i(9, 29)], [Vector2i(12, 21), Vector2i(12, 31)], [Vector2i(15, 19), Vector2i(15, 23)],
-	[Vector2i(20, 21), Vector2i(20, 31)], [Vector2i(23, 19), Vector2i(23, 29)],
-]
-const MAZE_TOWERS := {
-	Vector2i(9, 29): "slow", Vector2i(12, 21): "frost", Vector2i(20, 21): "tremor", Vector2i(23, 29): "rockfall",
-	Vector2i(9, 20): "arrow", Vector2i(9, 23): "volley", Vector2i(9, 26): "ranger", Vector2i(12, 24): "sniper",
-	Vector2i(12, 27): "arrow", Vector2i(12, 30): "splash", Vector2i(15, 21): "tempest", Vector2i(20, 24): "thunder",
-	Vector2i(20, 27): "bombard", Vector2i(20, 30): "deadeye", Vector2i(23, 20): "storm", Vector2i(23, 23): "arrow",
-	Vector2i(23, 26): "volley", Vector2i(6, 24): "arrow", Vector2i(6, 28): "trebuchet", Vector2i(6, 32): "splash",
-	Vector2i(8, 32): "arrow", Vector2i(11, 32): "arrow", Vector2i(14, 32): "volley", Vector2i(17, 32): "slow",
-	Vector2i(8, 18): "arrow", Vector2i(13, 18): "sniper", Vector2i(18, 18): "frost", Vector2i(22, 32): "splash",
-}
-
-
-func _build_maze_scene() -> void:
-	_battle_rules(9)
-	for c in MAZE_TOWERS:
-		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": MAZE_TOWERS[c]})
-	for run in MAZE_WALLS:
-		var step: Vector2i = (run[1] - run[0]).sign()
-		var c: Vector2i = run[0]
-		while true:
-			if not MAZE_TOWERS.has(c):
-				world.queue_command({"type": "place_fence", "cell": c})
-			if c == run[1]:
-				break
-			c += step
-	var C := SimGrid.Cell
-	for b in [
-		# Wood -> arrows -> along the bottom wall, a splitter at each tower.
-		[C.HARVESTER, 12, 35, 2], [C.BELT, 11, 35, 2], [C.FACTORY, 10, 35, 2], [C.BELT, 8, 35, 3], [C.BELT, 8, 34, 3],
-		[C.SPLITTER, 8, 33, 3], [C.BELT, 9, 33, 0], [C.BELT, 10, 33, 0], [C.SPLITTER, 11, 33, 0], [C.BELT, 12, 33, 0],
-		[C.BELT, 13, 33, 0], [C.SPLITTER, 14, 33, 0], [C.BELT, 15, 33, 0], [C.BELT, 16, 33, 0], [C.BELT, 17, 33, 3],
-		# Stone -> boulders -> the splash tower in the corner.
-		[C.MINER, 6, 40, 3], [C.BELT, 6, 39, 3], [C.BELT, 6, 38, 3], [C.FACTORY, 6, 37, 3], [C.BELT, 6, 35, 3],
-		[C.BELT, 6, 34, 3], [C.BELT, 6, 33, 3],
-		# Wood and stone to a storehouse, and the base round it.
-		[C.HARVESTER, 13, 36, 0], [C.BELT, 14, 36, 0], [C.BELT, 15, 36, 0], [C.BELT, 16, 36, 1], [C.BELT, 16, 37, 1],
-		[C.STOREHOUSE, 16, 38, 1], [C.MINER, 7, 41, 0], [C.BELT, 8, 41, 0], [C.BELT, 9, 41, 0], [C.BELT, 10, 41, 0],
-		[C.BELT, 11, 41, 0], [C.BELT, 12, 41, 0], [C.BELT, 13, 41, 0], [C.BELT, 14, 41, 0], [C.BELT, 15, 41, 0],
-		[C.BELT, 16, 41, 3], [C.BELT, 16, 40, 3], [C.BELT, 16, 39, 3],
-		[C.TOWN_HALL, 20, 37, 0], [C.ACADEMY, 10, 37, 0], [C.ARMORY, 20, 41, 0], [C.SMELTER, 11, 43, 0],
-	]:
-		world.queue_command({"type": "build", "kind": b[0], "cell": Vector2i(b[1], b[2]), "dir": b[3]})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(10, 35), "recipe": "arrows"})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(6, 37), "recipe": "boulders"})
-	world.queue_command({"type": "set_recipe", "cell": Vector2i(20, 41), "recipe": "fire_arrows"})
-	world.step()
-	world.instant_build = false
-	for i in 30 * 55:  # monsters all the way through the maze
-		if i % 130 == 0 and world.wave_starts.size() < 9:
-			world.wave_starts.append(world.tick)
-		world.step()
-
-
-## Developer aid: all ten monster types standing still in a row, for reviewing their looks.
-func _build_gallery() -> void:
-	world.prep_ticks = 1 << 30  # no waves
-	for i in world.waves.size():
-		var m := SimMonster.new(100000 + i, Vector2i(14 + i * 2 - (i / 5) * 10, 13 + (i / 5) * 4), 0, 100)
-		m.wave = i
-		m.hp = 60  # shows the HP bar
-		world.monsters.append(m)
 
 
 func _exit_tree() -> void:
@@ -800,7 +548,7 @@ func _release_inventory_drag(over_ui: bool) -> void:
 		_take_item(_carry.from, _carry.cell)  # dragged out of its slot into the inventory
 		_set_mode("none")
 		return
-	var slot_cell = _hud.tower_slot_under_mouse()  # let go over the open tower's empty item slot
+	var slot_cell = _hud.building_panel.slot_under_mouse()  # let go over the open tower's empty item slot
 	if slot_cell != null:
 		_drop_carry(slot_cell)
 		return

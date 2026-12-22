@@ -142,7 +142,8 @@ func _crown(balls: Array[Vector4], green: Color, tufts: int, size: float) -> voi
 		for k in points.size() + own:
 			var tuft := k >= points.size()
 			var u := points[k] if not tuft else _spread(k - points.size(), own, turn)
-			var p := Vector3(b.x, b.y, b.z) + u * b.w * (_rng.randf_range(0.88, 1.04) if tuft else 0.88)
+			# The inside is well within the leaves, or it would show between them on top.
+			var p := Vector3(b.x, b.y, b.z) + u * b.w * (_rng.randf_range(0.88, 1.04) if tuft else 0.8)
 			var free := 9.0  # how far out of the nearest other ball, in its radii
 			for o in balls:
 				if o != b:

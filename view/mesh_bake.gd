@@ -105,6 +105,15 @@ static func merged(list: Array) -> ArrayMesh:
 	return _merged[list]
 
 
+## The same mesh with coarser versions of itself, which are drawn where it is small in the
+## picture. Takes a few milliseconds. Not for leaves: their corners are placed by the shader.
+static func with_coarser(mesh: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0), [], {}, mesh.surface_get_material(0), "", mesh.surface_get_format(0))
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
+
+
 # ---------------------------------------------------------------------------- rounded shapes
 
 ## Points, normals and triangles of a shape by its measures: ["box", size, edge],

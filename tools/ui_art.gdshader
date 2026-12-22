@@ -97,7 +97,6 @@ void fragment() {
 	}
 	vec2 from = (p / size - vec2(0.5, 0.46)) * vec2(1.0, 1.15);
 	col += spot * vec3(1.0, 0.93, 0.82) * exp(-dot(from, from) * 9.0);
-	float in_face = d - rim - (rim > 0.0 ? 1.4 : 0.6);
 	if (raised > 0.0) {
 		float above = -plate(p - vec2(0.0, 1.2)) - rim - 1.4;
 		col += raised * 0.1 * (1.0 - smoothstep(0.0, 1.3, above)) * (1.0 - smoothstep(0.15, 0.6, y));

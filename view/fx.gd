@@ -99,7 +99,7 @@ func grain(kind: int, at: Vector3, velocity: Vector3, color: Color, life: float,
 ## Sparks thrown out from a point, most of them along `aim`.
 func sparks(at: Vector3, color: Color, count: int, speed: float, aim := Vector3.UP, cover := 0.35, size := 0.022, life := 0.4) -> void:
 	for i in count:
-		var v := (_any_way() + aim * 0.8) * speed * randf_range(0.35, 1.0)
+		var v := (any_way() + aim * 0.8) * speed * randf_range(0.35, 1.0)
 		grain(SPARK, at, v, color, life * randf_range(0.6, 1.2), Vector2(size, size * 0.5) * randf_range(0.7, 1.3), cover, 7.0, 1.2, 0.03)
 
 
@@ -116,7 +116,7 @@ func dust(at: Vector3, color: Color, count: int, reach: float, size := 0.3, cove
 ## Splinters of stone, wood or ice that hop up and fall down.
 func chips(at: Vector3, color: Color, count: int, speed: float, size := 0.06) -> void:
 	for i in count:
-		var v := (_any_way() * Vector3(0.8, 0.0, 0.8) + Vector3(0, randf_range(0.7, 1.3), 0)) * speed * randf_range(0.6, 1.1)
+		var v := (any_way() * Vector3(0.8, 0.0, 0.8) + Vector3(0, randf_range(0.7, 1.3), 0)) * speed * randf_range(0.6, 1.1)
 		var s := size * randf_range(0.6, 1.3)
 		var shade := randf_range(0.75, 1.2)
 		grain(CHIP, at, v, color * shade, randf_range(0.5, 0.8), Vector2(s, s * 0.4), 1.0, 11.0, 0.4, 0.0, 0.0, randf_range(-9.0, 9.0))
@@ -141,7 +141,8 @@ func star(at: Vector3, color: Color, size: float, life := 0.12) -> void:
 	grain(STAR, at, Vector3.ZERO, color * 4.0, life, Vector2(size, size * 0.8), 0.15)
 
 
-static func _any_way() -> Vector3:
+## A direction, any one.
+static func any_way() -> Vector3:
 	var y := randf_range(-1.0, 1.0)
 	return (Vector3.RIGHT * sqrt(1.0 - y * y)).rotated(Vector3.UP, randf() * TAU) + Vector3(0, y, 0)
 

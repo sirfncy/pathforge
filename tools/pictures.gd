@@ -88,7 +88,7 @@ func _run() -> void:
 	_build(TOWERS, LINES, WORKS)
 	for c: Vector2i in WORN:
 		(world.buildings[c] as SimTower).item = WORN[c]
-	_main._battle_rules(9)  # tough monsters, all the way through the maze
+	DevScenes.rules(_main.world, 9)  # tough monsters, all the way through the maze
 	for i in 55 * SimWorld.TICK_RATE:
 		if i % 130 == 0 and world.wave_starts.size() < 9:
 			world.wave_starts.append(world.tick)

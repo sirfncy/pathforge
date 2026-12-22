@@ -374,12 +374,12 @@ func play_events(events: Array[Dictionary]) -> void:
 				fx.dust(at, DUST, 5, 0.4, 0.22, 0.4)
 			"life_gained":  # the Resource Eater is full: a life
 				_shine(at + Vector3(0, 0.4, 0), Color(1.0, 0.25, 0.28), 1.2)
-				_float_text(at + Vector3(0, 1.2, 0), "+1 ♥", Color(1.0, 0.45, 0.45))
+				_float_text(at + Vector3(0, 1.2, 0), "+1", Color(1.0, 0.45, 0.45), "aim_strongest")
 			"equip":
 				_shine(at + Vector3(0, 1.6, 0), Charms.COLORS[e.item].srgb_to_linear(), 1.3)
 			"leak":
 				fx.ring(at, Color(1.0, 0.15, 0.1) * 1.4, 1.4, 0.5)
-				_float_text(at + Vector3(0, 0.8, 0), "−%d ♥" % e.lives, Color(1.0, 0.4, 0.34))
+				_float_text(at + Vector3(0, 0.8, 0), "−%d" % e.lives, Color(1.0, 0.4, 0.34), "aim_strongest")
 			"tier_up":
 				_rise(at, CRYSTAL, 5.0, 0.4)
 				_float_text(at + Vector3(0, 2.4, 0), "TIER %d" % e.tier, UiTheme.TEXT)
@@ -742,7 +742,7 @@ func _splat(at: Vector3, seed_id: int) -> void:
 
 
 ## Text that pops up, rises and fades out, e.g. when a monster leaks through.
-func _float_text(at: Vector3, text: String, color: Color) -> void:
+func _float_text(at: Vector3, text: String, color: Color, glyph := "") -> void:
 	var l := Label3D.new()
 	l.text = text
 	l.font = UiTheme.title_font()
@@ -761,6 +761,21 @@ func _float_text(at: Vector3, text: String, color: Color) -> void:
 	tw.tween_property(l, "position:y", at.y + 1.0, 1.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.9)
 	tw.tween_property(l, "outline_modulate:a", 0.0, 0.5).set_delay(0.9)
+	if glyph != "":  # a symbol after the text; together they are in the middle
+		const SIDE := 0.44
+		var s := Sprite3D.new()
+		s.texture = GlyphIcon.SHEET
+		s.region_enabled = true
+		s.region_rect = GlyphIcon.spot_of(glyph)
+		s.pixel_size = SIDE / GlyphIcon.CELL
+		s.billboard = l.billboard
+		s.no_depth_test = true
+		s.modulate = color
+		var wide := l.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * l.pixel_size + 0.06
+		s.offset.x = wide / 2.0 / s.pixel_size
+		l.offset.x = -SIDE / 2.0 / l.pixel_size
+		l.add_child(s)
+		tw.tween_property(s, "modulate:a", 0.0, 0.5).set_delay(0.9)
 	tw.chain().tween_callback(l.queue_free)
 
 

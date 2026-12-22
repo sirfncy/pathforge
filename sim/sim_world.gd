@@ -1438,9 +1438,9 @@ func reveal_around(c: Vector2i, r: int) -> void:
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var p := c + Vector2i(dx, dy)
-			if dx * dx + dy * dy <= r * r + 1 and grid.in_bounds(p):
+			if dx * dx + dy * dy <= r * r + 1 and grid.in_bounds(p) and revealed[p.y * grid.width + p.x] == 0:
 				revealed[p.y * grid.width + p.x] = 1
-	reveal_version += 1
+				reveal_version += 1
 
 
 ## Within FOG_REACH tiles of land that has been seen: you may build there, into the fog.

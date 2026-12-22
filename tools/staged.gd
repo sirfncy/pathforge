@@ -2,7 +2,7 @@ extends SceneTree
 ## What the staged pictures have in common (poster.gd, labyrinth.gd, pictures.gd): the game itself,
 ## in which walls, works and supply lines are laid out tile by tile. What could not be built is
 ## reported, and so is every tower that gets no ammunition.
-## Trying things out: --try=<file.jpg> keeps the pictures there, --only=<name> takes one of them.
+## Trying things out: --try=<file.jpg or .png> keeps the pictures there, --only=<name> takes one of them.
 
 const SITE := "res://site/img/"
 const CELL := SimGrid.Cell
@@ -64,7 +64,7 @@ func _build(towers: Dictionary, lines: Array, works: Array, corner := Vector2i.Z
 	var world: SimWorld = _main.world
 	world.monsters.clear()
 	world.auto_waves = false
-	_main._battle_rules(1)
+	DevScenes.rules(_main.world, 1)
 	world.lives = 1 << 30
 	var there := func(c: Vector2i) -> Vector2i: return corner + c
 	for line: Array in lines:
@@ -156,7 +156,11 @@ func _keep(img: Image, id: String, width: int, moment := 0) -> void:
 		save(img, id, width)
 		return
 	img.convert(Image.FORMAT_RGB8)
-	img.save_jpg(_arg("try").replace(".jpg", "_%s%d.jpg" % [id, moment]), 0.9)
+	var path := "%s_%s%d.%s" % [_arg("try").get_basename(), id, moment, _arg("try").get_extension()]
+	if path.ends_with(".png"):
+		img.save_png(path)
+	else:
+		img.save_jpg(path, 0.9)
 	print("LOOK ", id, " ", moment)
 
 

@@ -20,6 +20,8 @@ var tremor := 0.0  ## how much the ground trembles, 0..1
 var _start := Vector3.ZERO     ## the middle of the tile the monsters start on
 var _heat := 0.0
 var _asked := 0.0              ## how hot it should be, by what is on its way
+var _boss := false             ## a boss is on its way
+var _warned := false           ## and has been felt: only once
 var _ground: ShaderMaterial
 var _lamp: Callable            ## sets the strength of its lamp
 
@@ -33,7 +35,9 @@ func _init(start: Vector3, ground: ShaderMaterial, lamp: Callable) -> void:
 ## Something is on its way: seconds until it arrives (less than 0: ago). Called every frame.
 func stir(seconds: float, boss: bool) -> void:
 	if boss:
-		if _asked == 0.0 and _heat < 0.3 and tremor == 0.0 and seconds > 1.0:
+		_boss = true
+		if not _warned and seconds > 1.0:
+			_warned = true
 			tremor = 0.5
 			shaken.emit(0.4)
 		_asked = maxf(_asked, smoothstep(WARNING, 1.5, seconds) * smoothstep(-3.0, -0.5, seconds))
@@ -69,6 +73,8 @@ func draw(dt: float) -> void:
 	if dt <= 0.0:
 		_asked = 0.0
 		return
+	_warned = _warned and _boss
+	_boss = false
 	var was := _heat
 	_heat = move_toward(_heat, _asked, dt * (0.35 if _asked > _heat else 0.2))
 	tremor = move_toward(tremor, maxf(_asked - 0.3, 0.0) * 0.45, dt * 0.7)

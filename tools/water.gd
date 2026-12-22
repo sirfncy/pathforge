@@ -29,7 +29,7 @@ func _initialize() -> void:
 		if rng.randf() > 0.25 + 0.75 * along * along:  # most of them run with the wind
 			continue
 		_k.append(k)
-		_swell.append(Vector2(pow(size, -1.55) * rng.randf_range(0.6, 1.4), rng.randf() * TAU))
+		_swell.append(Vector2(pow(size, -1.4) * rng.randf_range(0.6, 1.4), rng.randf() * TAU))
 	_slope.resize(PIXELS * PIXELS)
 	_height.resize(PIXELS * PIXELS)
 	_bend.resize(PIXELS * PIXELS)

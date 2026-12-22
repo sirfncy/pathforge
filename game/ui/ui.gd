@@ -2,6 +2,8 @@ class_name Ui
 extends RefCounted
 ## The small pieces every panel is put together from (how they look: UiTheme).
 
+const STRIPES := preload("res://game/ui/shaders/stripes.gdshader")
+
 static var _caption_font: Font
 
 
@@ -88,11 +90,16 @@ static func glyph_button(glyph: String, side: Vector2, px: float, color := UiThe
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var g := GlyphIcon.new(glyph, px)
 	g.color = color
-	b.add_child(g)
+	in_middle(g, b)
+	return b
+
+
+## Lays a symbol in the middle of something.
+static func in_middle(g: GlyphIcon, on: Control) -> void:
+	on.add_child(g)
 	g.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	g.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	g.grow_vertical = Control.GROW_DIRECTION_BOTH
-	return b
 
 
 ## Lays something over the whole of a button.
@@ -112,3 +119,63 @@ static func window_head(words: String, close: Callable) -> HBoxContainer:
 	b.pressed.connect(close)
 	top.add_child(b)
 	return top
+
+
+## A tall bar with its text inside; soft stripes glide along what is done.
+## update(share 0..1, text).
+static func big_bar(fill := "fill") -> Dictionary:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(360, 32)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.step = 0.001
+	bar.add_theme_stylebox_override("fill", UiTheme.plate(fill, 0))
+	var stripes := ColorRect.new()
+	stripes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stripes.material = ShaderMaterial.new()
+	(stripes.material as ShaderMaterial).shader = STRIPES
+	stripes.position = Vector2(3, 3)
+	bar.add_child(stripes)
+	var label := centred(text("", Color.WHITE))
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	bar.add_child(label)
+	return {"root": bar, "update": func(share: float, words: String) -> void:
+		bar.value = share
+		stripes.size = Vector2(maxf(bar.size.x * share - 6.0, 0.0), bar.size.y - 6.0)
+		label.text = words}
+
+
+## A colour or a box is only set when it changes: setting it makes Godot lay out the text again.
+static func paint(l: Control, color: Color) -> void:
+	if not l.has_theme_color_override("font_color") or l.get_theme_color("font_color") != color:
+		l.add_theme_color_override("font_color", color)
+
+
+## A small tag for a tower trait: the symbol of the monster trait it beats, and its name.
+static func trait_chip(tr: String) -> PanelContainer:
+	var chip := panel("tag", 8, 2)
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.add_child(WavePanel.symbol(SimTraits.beaten_by(tr), SimTraits.TOWER[tr].name, true, 0.9))
+	return chip
+
+
+## A tower type's traits as a row of chips (empty when it has none).
+static func trait_row(type: String) -> HBoxContainer:
+	var chips := row(6)
+	for tr in SimTraits.tower_traits(type):
+		var chip := trait_chip(tr)
+		chip.tooltip_text = SimTraits.TOWER[tr].desc
+		chips.add_child(chip)
+	return chips
+
+
+## A small tag (LEVEL 2, TIER 1) beside a panel's title.
+static func badge(words: String) -> Control:
+	var p := panel("tag", 9, 2)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.add_child(centred(caption(words, 13)))
+	return p

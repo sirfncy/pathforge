@@ -335,15 +335,13 @@ func _by_road_end(at: Vector2, size: float) -> bool:
 
 
 var _fog: MeshInstance3D
-var _fog_img: Image
 var _fog_tex: ImageTexture
 var _fog_version := -1
 
 
 ## Fog of war over the map: a plane above the treetops, see of fog_of_war.gdshader.
 func _add_fog(g: SimGrid) -> void:
-	_fog_img = Image.create(g.width, g.height, false, Image.FORMAT_L8)
-	_fog_tex = ImageTexture.create_from_image(_fog_img)
+	_fog_tex = ImageTexture.create_from_image(Image.create(g.width, g.height, false, Image.FORMAT_L8))
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://view/shaders/fog_of_war.gdshader")
 	mat.set_shader_parameter("reveal", _fog_tex)
@@ -358,36 +356,51 @@ func _add_fog(g: SimGrid) -> void:
 
 
 func _update_fog() -> void:
-	if _fog_img == null or _fog_version == _world.reveal_version:
+	if _fog == null or _fog_version == _world.reveal_version:
 		return
 	_fog_version = _world.reveal_version
 	var w := _world.grid.width
 	var h := _world.grid.height
-	# Mist lies over the dark tiles and, with its soft edge, the three nearest ones round them.
-	# Past the edge of the map the nearest tile decides.
-	var misty := PackedByteArray()
-	misty.resize(w * h)
+	# The picture: how much of each tile and the eight round it has been seen, which makes the edge
+	# soft. The mesh: mist lies over the dark tiles and the three nearest ones round them. Both ask
+	# about a square round each tile, so first its rows are counted and then those are added up.
+	var near := PackedByteArray()  # seen tiles, one step to the left and right
+	var dark := PackedByteArray()  # is there a dark one within three steps to the left or right?
+	near.resize(w * h)
+	dark.resize(w * h)
 	for y in h:
+		var last := -4  # the dark tile before this one
 		for x in w:
-			var seen := 0
-			for ny in [maxi(y - 1, 0), y, mini(y + 1, h - 1)]:
-				for nx in [maxi(x - 1, 0), x, mini(x + 1, w - 1)]:
-					seen += _world.revealed[ny * w + nx]
-			_fog_img.set_pixel(x, y, Color.from_hsv(0, 0, seen / 9.0))
-			if _world.revealed[y * w + x] == 0:
-				for ny in range(maxi(y - 3, 0), mini(y + 4, h)):
-					for nx in range(maxi(x - 3, 0), mini(x + 4, w)):
-						misty[ny * w + nx] = 1
-	_fog_tex.update(_fog_img)
+			var i := y * w + x
+			near[i] = _world.revealed[i - mini(x, 1)] + _world.revealed[i] + _world.revealed[i + mini(w - 1 - x, 1)]
+			if _world.revealed[i] == 0:
+				for to in range(maxi(last + 4, x - 3), mini(x + 4, w)):
+					dark[y * w + to] = 1
+				last = x
+	var picture := PackedByteArray()
+	picture.resize(w * h)
 	var strips: Array[Rect2] = []
-	for y in range(-MARGIN, h + MARGIN):
-		var row := clampi(y, 0, h - 1) * w
-		var from := -MARGIN
-		for x in range(-MARGIN, w + MARGIN + 1):
-			if x == w + MARGIN or misty[row + clampi(x, 0, w - 1)] == 0:
-				if x > from:
-					strips.append(Rect2(from, y, x - from, 1))
-				from = x + 1
+	for y in h:
+		# Past the edge of the map the nearest tile decides.
+		var top := y if y > 0 else -MARGIN
+		var tall := (y + 1 if y < h - 1 else h + MARGIN) - top
+		var from := -1  # where the strip of mist began that we are in
+		for x in w:
+			var i := y * w + x
+			picture[i] = (near[i - w * mini(y, 1)] + near[i] + near[i + w * mini(h - 1 - y, 1)]) * 255 / 9
+			var misty := false
+			for row in range(maxi(y - 3, 0), mini(y + 4, h)):
+				if dark[row * w + x] == 1:
+					misty = true
+					break
+			if misty and from < 0:
+				from = x
+			elif not misty and from >= 0:
+				strips.append(Rect2(from if from > 0 else -MARGIN, top, x - (from if from > 0 else -MARGIN), tall))
+				from = -1
+		if from >= 0:
+			strips.append(Rect2(from if from > 0 else -MARGIN, top, w + MARGIN - (from if from > 0 else -MARGIN), tall))
+	_fog_tex.update(Image.create_from_data(w, h, false, Image.FORMAT_L8, picture))
 	_fog.mesh = _flat_mesh(strips)
 
 
@@ -620,78 +633,123 @@ func set_hover(c: Variant) -> void:
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
 
-## Sync the view with the simulation state. Called after ticks.
+## Sync the view with the simulation state. Called after ticks. Looks only at the buildings and
+## at tiles where something has changed: the whole map would take half a frame.
 func sync() -> void:
-	var g := _world.grid
 	var seen := _signature()
 	if seen == _seen:
 		return
 	_seen = seen
+	var changed := _changed_tiles()
+	for c: Vector2i in changed:
+		var cell := _world.grid.get_cell(c)
+		if cell == SimGrid.Cell.EMPTY and _cell_nodes.has(c):
+			_collapse(_cell_nodes[c])  # demolished: it caves in before it disappears
+			_cell_nodes.erase(c)
+			_rigs.erase(c)
+		if _decor.has(c):
+			_decor[c].visible = cell == SimGrid.Cell.EMPTY and not _path_cells.has(c)
+		if _ore_nodes.has(c):
+			_ore_nodes[c].visible = cell != SimGrid.Cell.MINER and cell != SimGrid.Cell.HARVESTER
+		_mark_ground(c)
+	if _ground_now.is_empty():  # the first time the land is there at once
+		_ground_now = _ground_goal.duplicate()
+		_ground_moving.clear()
+		_upload_ground()
+	for b: SimBuilding in _world.buildings.values():
+		if _show_building(b.cell, _world.grid.get_cell(b.cell), b):
+			changed[b.cell] = true
+	# A wall joins what stands beside it.
+	var walls := {}
+	for c: Vector2i in changed:
+		for y in range(c.y - 1, c.y + 2):
+			for x in range(c.x - 1, c.x + 2):
+				if _world.grid.get_cell(Vector2i(x, y)) == SimGrid.Cell.FENCE:
+					walls[Vector2i(x, y)] = true
+	for c: Vector2i in walls:
+		_show_building(c, SimGrid.Cell.FENCE, null)
+	_sync_bridges()
+
+
+var _cells_seen: PackedByteArray  ## what stood on every tile at the last sync
+
+
+## The tiles that are built on in another way than at the last sync, or that the monsters' path
+## has moved on to or away from.
+func _changed_tiles() -> Dictionary:
+	var changed := {}
+	var g := _world.grid
 	if _path_version != _world.path_version:
 		_path_version = _world.path_version
+		var before := _path_cells
 		_rebuild_path()
-	for y in g.height:
-		for x in g.width:
-			var c := Vector2i(x, y)
-			var cell := g.get_cell(c)
-			var b: SimBuilding = _world.buildings.get(c)
-			# Key: the building's id (new id = new building, even if the type is the same).
-			# Factories are rebuilt when the recipe changes, so the color follows.
-			var key: String = str(b.id) if b != null else ("fence" if cell == SimGrid.Cell.FENCE else str(cell))
-			if b is SimTower:
-				key += ":" + b.type  # an upgrade turns it into another tower: rebuild the model
-			if b is SimFactory:
-				key += ":%s:%d" % [b.recipe, b.dir]  # recipe colour and output side
-			if b is SimSplitter:
-				key += ":%d:%d" % [splitter_mask(b), int(_splitter_wooden(b))]  # redraw when belts are connected
-			if b is SimTownHall:
-				key += ":%d" % _world.tier  # the hall grows with its tier
-			if b is SimPipe:
-				key += ":%d:%s" % [_pipe_mask(c), _world.water.has(c)]  # joins its neighbours
-			if b != null and b.construction > 0:
-				key += ":building"
-			if cell == SimGrid.Cell.FENCE:
-				key += ":%d" % _fence_mask(c)
-			if b is SimBelt:
-				key += ":%d:%d:%s:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.has(c), b.tier, b.walled]
-			if b is SimStorehouse:
-				key += ":%d" % _store_mask(b)  # redraw when a kind of goods comes or goes
-			if _decor.has(c):
-				_decor[c].visible = cell == SimGrid.Cell.EMPTY and not _path_cells.has(c)
-			if _ore_nodes.has(c):
-				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER and cell != SimGrid.Cell.HARVESTER
-			var node: Node3D = _cell_nodes.get(c)
-			if node != null and node.get_meta("key") != key:
-				if cell == SimGrid.Cell.EMPTY:
-					_collapse(node)  # demolished: it caves in before it disappears
-				else:
-					node.queue_free()
-				_cell_nodes.erase(c)
-				_rigs.erase(c)
-				node = null
-			if node == null and cell != SimGrid.Cell.EMPTY:
-				node = _make_building(cell, c, b)
-				if b != null and cell in ROOTED_KINDS:
-					_add_tufts(node, _tiles(b), b.id % 4)
-				MeshBake.flatten(node)
-				if b != null and b.construction > 0:
-					node = _under_construction(node, b)
-				elif b != null:
-					machinery.add(node, b)
-				node.set_meta("key", key)
-				node.position = cell_to_world(c)
-				if b != null and not (b is SimTower) and not (b is SimPipe):
-					node.rotation.y = dir_yaw(b.dir)
-				add_child(node)
-				_cell_nodes[c] = node
-				if b == null or b.construction == 0:
-					var lamp := Lamps.of(cell, b)
-					if cell == SimGrid.Cell.FENCE and Stonework.has_bowl(_fence_mask(c)):
-						lamp = Lamps.BOWL
-					if not lamp.is_empty():
-						lamps.hang(node, lamp)
-	_sync_bridges()
-	_update_mask()
+		for c in before:
+			if not _path_cells.has(c):
+				changed[c] = true
+		for c in _path_cells:
+			if not before.has(c):
+				changed[c] = true
+	var first := _cells_seen.is_empty()
+	for i in g._cells.size():
+		if first or g._cells[i] != _cells_seen[i]:
+			changed[Vector2i(i % g.width, i / g.width)] = true
+	_cells_seen = g._cells.duplicate()
+	return changed
+
+
+## Make the model of what stands on a tile, unless the one that is there still fits.
+func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
+	var key := _look_of(c, cell, b)
+	var old: Node3D = _cell_nodes.get(c)
+	if old != null:
+		if old.get_meta("key") == key:
+			return false
+		old.queue_free()
+		_rigs.erase(c)
+	var node := _make_building(cell, c, b)
+	if b != null and cell in ROOTED_KINDS:
+		_add_tufts(node, _tiles(b), b.id % 4)
+	MeshBake.flatten(node)
+	if b != null and b.construction > 0:
+		node = _under_construction(node, b)
+	elif b != null:
+		machinery.add(node, b)
+	node.set_meta("key", key)
+	node.position = cell_to_world(c)
+	if b != null and not (b is SimTower) and not (b is SimPipe):
+		node.rotation.y = dir_yaw(b.dir)
+	add_child(node)
+	_cell_nodes[c] = node
+	if b == null or b.construction == 0:
+		var lamp := Lamps.of(cell, b)
+		if cell == SimGrid.Cell.FENCE and Stonework.has_bowl(_fence_mask(c)):
+			lamp = Lamps.BOWL
+		if not lamp.is_empty():
+			lamps.hang(node, lamp)
+	return true
+
+
+## Everything the model of a building depends on. The id: a new building gets a new model even if
+## it is of the same type.
+func _look_of(c: Vector2i, cell: int, b: SimBuilding) -> Array:
+	if b == null:
+		return [_fence_mask(c)]
+	var look := [b.id, cell, b.construction > 0]
+	if b is SimBelt:
+		look.append_array([b.dir, BeltShapes.shape_of(_world, b), _path_cells.has(c), b.tier, b.walled])
+	elif b is SimTower:
+		look.append(b.type)  # an upgrade turns it into another tower
+	elif b is SimPipe:
+		look.append_array([_pipe_mask(c), _world.water.has(c)])  # joins its neighbours
+	elif b is SimSplitter:
+		look.append_array([splitter_mask(b), _splitter_wooden(b)])  # shows the belts it is joined to
+	elif b is SimFactory:
+		look.append_array([b.recipe, b.dir])  # the recipe's colour, the side it gives from
+	elif b is SimStorehouse:
+		look.append(_store_mask(b))  # what it has in store
+	elif b is SimTownHall:
+		look.append(_world.tier)  # it grows
+	return look
 
 
 var _seen := 0  ## what the map was made of at the last sync
@@ -887,7 +945,7 @@ func _move_weapons(alpha: float, dt: float) -> void:
 
 ## Once per tick: what every tower points at (display only), its rank and if it is out of ammo.
 func _aim_towers() -> void:
-	_aims.clear()
+	var turn := _world.tick
 	for c in _rigs:
 		var t := _world.buildings.get(c) as SimTower
 		var rig: TowerRig = _rigs[c]
@@ -900,9 +958,17 @@ func _aim_towers() -> void:
 			rig.empty = empty
 			Models.overlay(rig.weapon, _tower_empty_mat if empty else null)
 		if not loaded or t.is_aura():
+			_aims.erase(c)
+			continue
+		# A third of them look for a target in each tick; the others keep theirs while it lives.
+		turn += 1
+		var target: SimMonster = _aims.get(c)
+		if turn % 3 != 0 and (target == null or target.hp > 0):
 			continue
 		var picked := _world._targets_in_range(SimWorld.cell_center(c), t.range_units, 1, t.aim, t.min_range)
-		if not picked.is_empty():
+		if picked.is_empty():
+			_aims.erase(c)
+		else:
 			_aims[c] = picked[0]
 
 
@@ -1223,7 +1289,7 @@ func _pipe_mask(c: Vector2i) -> int:
 
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
-	_path_cells.clear()
+	_path_cells = {}
 	for c in path:
 		_path_cells[c] = true
 	var mm := _path_mm.multimesh
@@ -1238,7 +1304,7 @@ func _rebuild_path() -> void:
 
 var _ground_now := PackedByteArray()   ## both masks after each other, as they look right now
 var _ground_goal := PackedByteArray()  ## ... and as they should become
-var _ground_moving: PackedInt32Array = []
+var _ground_moving := {}               ## the places in them where the two still differ
 
 
 func _ground_material(shader: Shader) -> ShaderMaterial:
@@ -1252,42 +1318,36 @@ func _ground_material(shader: Shader) -> ShaderMaterial:
 	return mat
 
 
-## What the ground should look like: path, mineral, stone and wood in the first mask; rock,
-## water, built on and iron in the second. The picture eases over to it (see _ease_ground).
-func _update_mask() -> void:
+## What the ground of a tile should look like: path, mineral, stone and wood in the first mask;
+## rock, water, built on and iron in the second. The picture eases over to it (see _ease_ground).
+func _mark_ground(c: Vector2i) -> void:
 	var g := _world.grid
 	var second := g.width * g.height * 4
-	_ground_goal.resize(second * 2)
-	_ground_goal.fill(0)
-	for y in g.height:
-		for x in g.width:
-			var c := Vector2i(x, y)
-			var i := (y * g.width + x) * 4
-			match g.get_resource(c):
-				SimGrid.Ore.MINERAL: _ground_goal[i + 1] = 255
-				SimGrid.Ore.STONE: _ground_goal[i + 2] = 255
-				SimGrid.Ore.WOOD: _ground_goal[i + 3] = 255
-				SimGrid.Ore.IRON: _ground_goal[second + i + 3] = 255
-				SimGrid.Ore.AETHER:  # marked as mineral and iron at once
-					_ground_goal[i + 1] = 255
-					_ground_goal[second + i + 3] = 255
-			match g.get_cell(c):
-				SimGrid.Cell.EMPTY: pass
-				SimGrid.Cell.ROCK: _ground_goal[second + i] = 255
-				SimGrid.Cell.WATER: _ground_goal[second + i + 1] = 255
-				SimGrid.Cell.FENCE, SimGrid.Cell.BELT, SimGrid.Cell.PIPE: _ground_goal[second + i + 2] = 130
-				_: _ground_goal[second + i + 2] = 255
-			if _path_cells.has(c):
-				_ground_goal[i] = 255
-	var first := _ground_now.is_empty()
-	if first:
-		_ground_now = _ground_goal.duplicate()
-	_ground_moving = []
-	for i in _ground_goal.size():
-		if _ground_goal[i] != _ground_now[i]:
-			_ground_moving.append(i)
-	if first:
-		_upload_ground()
+	if _ground_goal.is_empty():
+		_ground_goal.resize(second * 2)
+	var marks := [0, 0, 0, 0, 0, 0, 0, 0]
+	if _path_cells.has(c):
+		marks[0] = 255
+	match g.get_resource(c):
+		SimGrid.Ore.MINERAL: marks[1] = 255
+		SimGrid.Ore.STONE: marks[2] = 255
+		SimGrid.Ore.WOOD: marks[3] = 255
+		SimGrid.Ore.IRON: marks[7] = 255
+		SimGrid.Ore.AETHER:  # marked as mineral and iron at once
+			marks[1] = 255
+			marks[7] = 255
+	match g.get_cell(c):
+		SimGrid.Cell.EMPTY: pass
+		SimGrid.Cell.ROCK: marks[4] = 255
+		SimGrid.Cell.WATER: marks[5] = 255
+		SimGrid.Cell.FENCE, SimGrid.Cell.BELT, SimGrid.Cell.PIPE: marks[6] = 130
+		_: marks[6] = 255
+	var first := (c.y * g.width + c.x) * 4
+	for k in 8:
+		var i := first + k if k < 4 else second + first + k - 4
+		_ground_goal[i] = marks[k]
+		if not _ground_now.is_empty() and _ground_now[i] != marks[k]:
+			_ground_moving[i] = true
 
 
 ## Grass grows back and a new path wears in over about a second.
@@ -1295,14 +1355,12 @@ func _ease_ground(delta: float) -> void:
 	if _ground_moving.is_empty():
 		return
 	var step := maxi(int(delta * 300.0), 1)
-	var left: PackedInt32Array = []
-	for i in _ground_moving:
+	for i: int in _ground_moving.keys():
 		var to := _ground_goal[i]
 		var now := _ground_now[i]
 		_ground_now[i] = mini(now + step, to) if to > now else maxi(now - step, to)
-		if _ground_now[i] != to:
-			left.append(i)
-	_ground_moving = left
+		if _ground_now[i] == to:
+			_ground_moving.erase(i)
 	_upload_ground()
 
 

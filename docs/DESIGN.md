@@ -36,6 +36,9 @@ Mac first. Single player now, multiplayer later.
   Integer coordinates on the grid. Everything that changes the game state goes through the simulation.
 - `view/` – nodes that read `SimWorld` and draw. Must never change the simulation's state directly.
 - `game/` – the glue: `main.gd` owns `SimWorld`, drives it at a fixed tick and sends the player's commands in.
+  `dev_scenes.gd` has the ready-made bases and fights for looking and measuring (`--maze`, `--battle` …).
+- `game/ui/` – `hud.gd` is the screen as a whole, `building_panel.gd` the selected building's panel; both are
+  put together from the pieces in `ui.gd`, in the plates of `ui_theme.gd`.
 - `tests/` – headless tests of the simulation: `./tests/run.sh` (also fails on script errors).
 
 ## Decisions
@@ -201,7 +204,6 @@ Mac first. Single player now, multiplayer later.
   ramp up); a ground belt right after a bridge running the same way is drawn as a ramp down.
   A belt under a bridge never feeds up, so the two lines cross without mixing.
 - Demolishing a tile with a bridge removes only the bridge. Cost: 1 wood + 1 stone.
-- Temporary: main.gd NO_MONSTERS disables the waves in real games, for build testing.
 
 ### Even production numbers
 - Miner and Harvester: 90 per minute (level 2: 120). A belt carries about 60 a minute, so a
@@ -480,6 +482,14 @@ oak and bronze with grey text, and red is its only accent.
   costs the same. Holding a wall over the map used to cost 10 ms in every frame.
 - What you build in a pause is there at once: `SimWorld.apply_commands()` carries it out without
   a tick, and the game goes on exactly as if it had come with the next one (there is a test).
+- `GridView.sync()` looks only at the tiles that changed and rebuilds a model only if its look did
+  (`_look_of()`); the ground, the mist and the fences follow the same way. The slowest frames while
+  you build went from 28 ms to 17.
+- Rocks (`MeshBake.with_coarser()`) and monsters (`lod_bias`) are drawn with fewer triangles where they
+  are small in the picture. Trees are not: their shadows get thinner, and that shows.
+- A third of the towers look for a target in each tick, in the view only; the others keep theirs.
+- Symbols in the interface are pictures (`GlyphIcon`), never characters such as ▲ or ★: the fonts lack
+  them, and to look for a font that has them took up to 76 ms the first time.
 
 ### Tests and pictures without a window
 

@@ -340,7 +340,7 @@ func breathe(fx: Fx, f: float, since: float, ready: bool, clock: float) -> void:
 		"rockfall":
 			if ready and f > 0.35 and f < 1.0:  # the fuse burns
 				var at: Vector3 = _parts.fuse.global_position
-				fx.grain(Fx.SPARK, at, _any(0.9) + Vector3(0, 0.7, 0), HOT * 5.0, 0.22, Vector2(0.012, 0.006), 0.2, 4.0, 1.0, 0.03)
+				fx.grain(Fx.SPARK, at, Fx.any_way() * 0.9 + Vector3(0, 0.7, 0), HOT * 5.0, 0.22, Vector2(0.012, 0.006), 0.2, 4.0, 1.0, 0.03)
 			if since > 0.08 and since < 1.1:  # and smoke curls out of the mouth
 				_smoke(fx, muzzle(), 0.5)
 		"sniper", "deadeye":
@@ -356,7 +356,7 @@ func breathe(fx: Fx, f: float, since: float, ready: bool, clock: float) -> void:
 				_gather(fx, muzzle() + Vector3(0, 0.3 if type == "slow" else 0.0, 0), 0.75, COLD)
 		"tremor":
 			if f > 0.3 and f < 0.85 and randf() < 0.4:  # grit falls off the block
-				fx.chips(weapon.global_position + _any(0.2) + Vector3(0, 0.15, 0), Color(0.3, 0.29, 0.28), 1, 0.4, 0.025)
+				fx.chips(weapon.global_position + Fx.any_way() * 0.2 + Vector3(0, 0.15, 0), Color(0.3, 0.29, 0.28), 1, 0.4, 0.025)
 		"storm":
 			if f > 0.2 and f < 1.0:  # the wind begins to turn
 				var a := clock * 11.0 + randf()
@@ -368,17 +368,13 @@ func breathe(fx: Fx, f: float, since: float, ready: bool, clock: float) -> void:
 				_gather(fx, muzzle(), 0.45, PINK)
 		"thunder":
 			if f < 1.0 and randf() < 0.1 + 0.5 * f * f:  # current jumps about the ball
-				var from := muzzle() + _any(0.17)
-				fx.bolt(from, muzzle() + _any(0.34) - Vector3(0, 0.22, 0), VIOLET * 2.0, 0.035, 0.12, 0)
-
-
-static func _any(far: float) -> Vector3:
-	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * far
+				var from := muzzle() + Fx.any_way() * 0.17
+				fx.bolt(from, muzzle() + Fx.any_way() * 0.34 - Vector3(0, 0.22, 0), VIOLET * 2.0, 0.035, 0.12, 0)
 
 
 ## A mote of light is drawn in toward a point.
 static func _gather(fx: Fx, to: Vector3, far: float, color: Color) -> void:
-	var from := _any(far * randf_range(0.7, 1.1))
+	var from := Fx.any_way() * far * randf_range(0.7, 1.1)
 	var life := 0.32
 	fx.grain(Fx.SPARK, to + from, -from / life * 0.92, color * 2.2, life, Vector2(0.006, 0.016), 0.15, 0.0, 0.0, 0.05)
 
