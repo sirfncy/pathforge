@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-// Blood on the ground: an uneven pool with drops round it, darker where it is thin and dries.
+// Blood that sinks into the ground: a ragged, uneven stain with drops round it.
 
 global uniform float dark;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
@@ -11,10 +11,10 @@ void fragment() {
 	float r = length(p);
 	float big = textureLod(noise, p * 0.19 + seed * 0.37, 0.0).r;
 	float small = textureLod(noise, p * 0.62 + seed * 0.71, 0.0).r;
-	float depth = 0.66 - r + (big - 0.5) * 0.7 + (small - 0.5) * 0.16;
-	float pool = smoothstep(0.0, 0.07, depth);
-	float drops = smoothstep(0.66, 0.72, small) * smoothstep(1.0, 0.7, r);
-	float shine = smoothstep(0.52, 0.62, small) * smoothstep(0.1, 0.3, depth);
-	ALBEDO = (mix(vec3(0.05, 0.002, 0.003), vec3(0.115, 0.004, 0.006), smoothstep(0.0, 0.25, depth)) + shine * 0.035) * (1.0 - 0.6 * dark);
-	ALPHA = max(pool, drops) * 0.88;
+	float grit = textureLod(noise, p * 1.7 + seed * 0.13, 0.0).r;
+	float depth = 0.52 - r + (big - 0.5) * 0.9 + (small - 0.5) * 0.45 + (grit - 0.5) * 0.3;
+	float pool = smoothstep(-0.06, 0.22, depth) * mix(0.55, 1.0, smoothstep(0.35, 0.6, grit + depth * 0.5));
+	float drops = smoothstep(0.64, 0.7, small + (grit - 0.5) * 0.12) * smoothstep(1.0, 0.65, r);
+	ALBEDO = mix(vec3(0.075, 0.014, 0.008), vec3(0.06, 0.003, 0.003), smoothstep(0.0, 0.3, depth)) * (1.0 - 0.6 * dark);
+	ALPHA = max(pool, drops * 0.8) * 0.8;
 }

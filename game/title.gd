@@ -51,7 +51,7 @@ func _ready() -> void:
 	var col := Ui.column(14)
 	col.position = Vector2(90, 150)
 	add_child(col)
-	col.add_child(PathforgeLogo.new(0.9))
+	col.add_child(PathforgeLogo.new(142))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 36
 	col.add_child(gap)

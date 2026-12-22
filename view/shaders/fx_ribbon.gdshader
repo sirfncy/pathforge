@@ -94,15 +94,17 @@ void vertex() {
 }
 
 void fragment() {
-	float x = abs(along.y);
+	// At its very edges multisampling asks for points just outside the ribbon.
+	float x = min(abs(along.y), 1.0);
+	float t = clamp(along.x, 0.0, 1.0);
 	float left = 1.0 - state.x;
 	float shape;
 	vec3 light = tint.rgb;
 	if (state.y == TRAIL) {
 		float soft = (1.0 - x) * (1.0 - x);
 		float core = smoothstep(0.45, 0.0, x);
-		shape = (0.55 * soft + 0.7 * core * along.x) * along.x * sqrt(along.x) * left;
-		light *= 1.0 + core * along.x * along.x;
+		shape = (0.55 * soft + 0.7 * core * t) * t * sqrt(t) * left;
+		light *= 1.0 + core * t * t;
 	} else {
 		float core;
 		float halo;
@@ -110,7 +112,7 @@ void fragment() {
 			float flow = textureLod(noise, vec2(along.z * 0.16 - now * 1.7, state.w + along.y * 0.05), 0.0).r;
 			core = smoothstep(0.34, 0.12, x + 0.1 * (0.5 - flow));
 			halo = pow(1.0 - x, 2.0) * (0.35 + 1.1 * flow);
-			shape = min(core + halo, 1.0) * smoothstep(0.0, 0.03, along.x) * min(left * 2.5, 1.0);
+			shape = min(core + halo, 1.0) * smoothstep(0.0, 0.03, t) * min(left * 2.5, 1.0);
 		} else {
 			float flicker = 0.55 + 0.45 * hash(floor(state.z * 24.0) + state.w);
 			core = smoothstep(0.3, 0.1, x);

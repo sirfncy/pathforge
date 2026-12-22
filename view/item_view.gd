@@ -127,6 +127,19 @@ func _add(item: int, mesh: Mesh) -> void:
 	_mm[item] = mm
 
 
+## Do the goods come into a splitter from above on that side: does a raised belt end there?
+static func falls_into(world: SimWorld, sp: SimSplitter, side: int) -> bool:
+	var belt: SimBelt = world.bridges.get(sp.cell + SimBuilding.DIRS[side])
+	return belt != null and belt.front() == sp.cell
+
+
+## Does a raised belt end at a building with openings at its foot? There it has a chute.
+static func has_chute(world: SimWorld, belt: SimBelt) -> bool:
+	var into := world.building_at(belt.front())
+	return belt.elevated and into != null and not world.bridges.has(belt.front()) \
+		and not (into is SimBelt or into is SimSplitter or into is SimPipe)
+
+
 ## alpha = how far we've progressed toward the next tick (0..1), for smooth motion.
 func draw(alpha: float) -> void:
 	var per_item := {}
@@ -142,7 +155,10 @@ func draw(alpha: float) -> void:
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)
 			var heading := GridView.dir_yaw((side + 2) % 4 if t < 0.5 else side)
-			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), Vector3(b.cell.x + 0.5 + off.x, LIES, b.cell.y + 0.5 + off.y)))
+			var high := LIES
+			if t < 0.5 and falls_into(_world, b, side):  # down the slide into the hatch, and it is gone
+				high = lerpf(LIES + BeltShapes.BRIDGE_Y, 0.58, minf(t * 2.9, 1.0)) - maxf(t - 0.34, 0.0) * 3.0
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), Vector3(b.cell.x + 0.5 + off.x, high, b.cell.y + 0.5 + off.y)))
 			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# Follow the belt's visual path (straight or curved), rotated into world space.
@@ -154,6 +170,8 @@ func draw(alpha: float) -> void:
 			var world_off := Vector3(local.x, 0, local.y).rotated(Vector3.UP, yaw)
 			var heading := atan2(-tg.y, tg.x) + yaw  # yaw that turns local +X into the travel direction
 			var y := LIES + BeltShapes.lift(shape, prog) + (BeltShapes.BRIDGE_Y if b.elevated else 0.0)
+			if prog > 0.74 and has_chute(_world, b):  # it falls through the hatch
+				y -= (prog - 0.74) * 2.2
 			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
 			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), p))
 	for item in _mm:

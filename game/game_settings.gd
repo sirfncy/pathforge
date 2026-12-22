@@ -114,6 +114,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale
 	vp.fsr_sharpness = 1.4  # the default sharpens so hard that edges get a dark line round them
+	vp.mesh_lod_threshold = (2.0 if quality == "low" else 1.0) / scale  # a mesh may be off by one pixel, of those that are drawn
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
 	var scene := tree.current_scene

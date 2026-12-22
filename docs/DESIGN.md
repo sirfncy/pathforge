@@ -7,7 +7,7 @@ Mac first. Single player now, multiplayer later.
 ## Engine and style
 - Godot 4, GDScript, 3D.
 - Camera: orthographic, about 45° rotation and 55–60° tilt. No perspective.
-- Models: Blender, imported as .glb.
+- Models: built and sculpted by our own code, no imported ones (see "How it looks").
 - Glow: WorldEnvironment with glow, particles for effects.
 
 ## Game design
@@ -63,11 +63,9 @@ Mac first. Single player now, multiplayer later.
   (1 mineral + 1 metal -> 2 shells) and deal area damage. The recipe is changed by clicking the
   factory; inputs stay, finished products of the old kind disappear. Cannon towers cost
   15 minerals + 10 metal. Recipes in `sim/sim_recipes.gd`, tower types in `sim/sim_tower_types.gd`.
-- **Graphics (2026-11-26):** Warcraft 3-inspired, fantasy with goblin tech. Painted terrain in a shader
-  (`view/shaders/terrain.gdshader`), warm light, forest around the map, grid only while building.
-  Models from Kenney's Tower Defense Kit, Nature Kit and Castle Kit (CC0, license files in
-  `assets/kenney_*`). `view/models.gd` assembles towers and fences from the parts. Monsters from
-  Quaternius Ultimate Monsters (CC0, `assets/monsters`), one model per wave in `view/monster_view.gd`.
+- **Graphics (2026-11-26):** Warcraft 3-inspired, fantasy with goblin tech. Painted terrain in a shader,
+  warm light, forest around the map, grid only while building. The bought-in models of the first weeks
+  have all been replaced by our own (see "How it looks").
 - **UI and sound (2026-11-26):** WC3-inspired UI in `game/ui/` (resource bar,
   command panel with build menu, info panel where the factory shows in -> out like Satisfactory).
   Sound effects from Kenney's RPG Audio, Impact Sounds and Interface Sounds (CC0) in
@@ -90,7 +88,7 @@ Mac first. Single player now, multiplayer later.
   comes after 3 minutes, or 5 seconds after the player has built 10 fences, 20 belts or loaded
   a tower ("5, 4, 3, 2, 1 – They are coming!"). New games open with an intro panel.
 - **Title screen, saving (2026-11-27):** the game starts on a title screen (Play / Continue / Quit)
-  with a logo drawn in code and a backdrop rendered from the game (`tools/pictures.sh`, which also takes the web page's pictures). Games are saved
+  with the logo and a poster made of the game's own pieces (`tools/pictures.sh`, which also takes the web page's pictures). Games are saved
   with `sim/sim_save.gd` (menu, F5/F9); a loaded game continues exactly like the original.
 - **Look (2026-11-27):** Avenir Next for text and DIN Condensed for headings and numbers. Defeat
   floods the screen red before the end panel. Balance on the new map: strong bot wins with 8
@@ -132,7 +130,7 @@ Mac first. Single player now, multiplayer later.
   raises the settlement's tier (kept by the world, so rebuilding the hall does not lose it).
   Tier 2 costs 150 wood + 150 stone from the storehouses and unlocks mines on the mineral node
   and tower upgrades (before that the upgrade buttons are greyed out). Tier 2 is the maximum for
-  now. `sim/sim_town_hall.gd`. An FPS counter sits under the speed buttons in the top left.
+  now. `sim/sim_town_hall.gd`. An FPS counter sits in the top left.
 - **Towers, harvesters, build time, UI pass (2026-11-27):**
   - One **Tower** is built and then given a role for free: Arrow Tower or Splash Tower (tier 1);
     their upgrades still need tier 2. A plain tower does not fire.
@@ -150,8 +148,7 @@ Mac first. Single player now, multiplayer later.
 - **Straight paths, 15 waves, 10 lives, look (2026-11-27):** monsters walk whole tiles in 4
   directions (no diagonals). 15 waves (fast late waves were slowed after balancing), 10 lives.
   Balance bot: strong loses in the final wave 15, medium in wave 9, weak in wave 4. Warm sun
-  against a cool fill light, more saturation; the forest outside the map fades into black
-  (`view/shaders/edge_fade.gdshader`). Medium quality renders 3D at ~1080p internally.
+  against a cool fill light, more saturation; the forest outside the map fades into the dark. Medium quality renders 3D at ~1080p internally.
 - **Logistics fixes (2026-11-27):** factories hand products to any neighbour that takes them
   (front first), so a belt on any side works; belts pointing into a factory never get its
   products. Splitters take items from any side and hand them to the other three (so one dropped
@@ -178,11 +175,10 @@ Mac first. Single player now, multiplayer later.
   (Warlord, Overlord) that cost 5 and 10 lives if they get through. Bigger splash radii.
   Hotkeys 1–4 open the categories (Production, Logistics, Defense, Special). New belts only
   join a line's start if nothing feeds it, so parallel lines can be laid side by side.
-- **Feedback pass (2026-11-27):** monsters bleed (a fading blood pool) or crumble to ash
-  (spirits); while building, the monsters' path shows as faint red arrows; demolishing refunds
+- **Feedback pass (2026-11-27):** monsters bleed (a fading blood pool) and burn away when they die; while building, the monsters' path shows as faint red arrows; demolishing refunds
   the full cost (incl. upgrades) into the storehouses; belt panels show flow per minute and
   time standing still, mines their idle time; towers out of ammo get a pulsing "!" and, when off
-  screen, a red marker at the screen edge. The game's accent colour is red (logo, hover, text).
+  screen, a red marker at the screen edge. The game's only accent colour is red (the main button, what is picked, warnings).
 - **Slower belts, open map (2026-11-27):** belts move about one tile per second. The Armory
   needs Town Hall tier 2. Terrain has short rock clusters (a few longer ridges) and two streams
   that run from lakes out of the map and on into the forest. Walls and splash towers are brown
@@ -433,27 +429,63 @@ Mac first. Single player now, multiplayer later.
 - `tests/balance.gd` plays all 30 waves. "Medium" builds the counters the wave bar asks for,
   "Blind" is the same player ignoring them. `--no-traits` and `--lives=1000` help comparing.
 
-## Softer look, faster drawing (2026-12-22)
+## How it looks (2026-12-22)
 
-- `tools/soften_models.gd` rounds the edges of the 3D models the game uses and saves the shapes in
-  `assets/soft/`; `Models.make()` picks them up. Run it again after using a new model. Trees,
-  rocks, bushes, walls and ore are built in `view/models.gd` out of round shapes.
-- `view/mesh_bake.gd` joins the parts of a building into one mesh with the colours in its corners.
-  Everything baked shares one material, `view/shaders/soft.gdshader` (leaves sway in it).
-- The land is one shader, `ground.gdshader`: path, soil, gravel and lakes come from two small masks
-  that `GridView` paints from the grid and eases over when something is built.
-- Forest and rocks: `StaticBatch` draws a few kinds of `Models.scenery()` as instances per patch.
-- The maze test is `godot --path . -- --maze`: walls and towers in a real maze with wave 9 in it. Judge looks
-  and speed there (add `--quality=high`, `--look=x,y,zoom`, `--profile`). Same scene, old and new:
-  40 and 54 FPS at High, 62 and 86 at Medium; a battle at High 37 and 74 (M2 Pro, 3200×1800).
+Everything you see is made by code in this repository, out of round and worn shapes: old wood, stone,
+iron and bronze. The world is muted; what glows is what matters in the fight. The interface is dark
+oak and bronze with grey text, and red is its only accent.
+
+- **Light** – `view/lighting.gd` has all of it in one place: the sun over the day, the moon, the sky and
+  the mist. `view/lamps.gd` lets fires, windows and crystals light the ground at night (a small map that
+  the shaders read, so it costs nothing per lamp). Rain and golden evenings come from `game/weather.gd`.
+- **Land** – one shader, `ground.gdshader`: grass, trodden sand, gravel, leaves and lakes from two small
+  masks that `GridView` paints from the grid, and `assets/land.png` for what one sees close by
+  (`tools/land.gd` paints it). Trees and bushes are balls with tufts of leaves (`view/foliage.gd`), rocks
+  and ore are in `view/models.gd`. Crows, butterflies and fireflies: `view/wildlife.gd`.
+- **Rift and village** – where the monsters come from and what you defend, in `view/buildings.gd`.
+- **Monsters** – ten creatures of hide, bone, stone and embers, sculpted by `tools/beasts` (`bodies.gd`
+  describes them, `bake.gd` bakes them into `assets/monsters`). One mesh each; `beast.gdshaderinc` moves
+  the joints. Later rounds show older, darker ones.
+- **Towers** – `view/towers.gd` builds them, `view/tower_rig.gd` moves their weapons: they load while they
+  reload, are ready just before the shot, and jerk when it leaves. Shots, trails, smoke, sparks and
+  lightning are drawn by `view/fx.gd` in two draw calls.
+- **Buildings and belts** – `view/buildings.gd` and `view/belt_shapes.gd`, made with the parts in
+  `view/kit.gd`; what moves on them is in `view/machinery.gd`. Goods must always be seen to go somewhere:
+  a raised belt ends in a chute with a hatch, a splitter has a slide down into its lid, a wall lets a
+  belt through under a stone arch, and belts on the monsters' path are trodden full of sand.
+- **Items** – `view/charms.gd`: twelve things that say what they do by their shape.
+- **Interface** – `game/ui/ui_theme.gd`. The plates are baked by `tools/ui_art.gd`, the symbols by
+  `tools/glyphs.gd`, the logo and the app's icon by `tools/logo.gd` (all three with real light on metal).
+
+### Speed
+
+- `view/mesh_bake.gd` joins the parts of a building into one mesh with the colours in its corners, and
+  `StaticBatch` draws forest and rocks as instances per patch. The detail of a mesh follows the
+  resolution that is really drawn (`GameSettings`).
+- Judge looks and speed in a maze: `godot --path . -- --maze` (walls and towers in a real maze with wave 9
+  in it; add `--quality=high`, `--look=x,y,zoom`, `--profile`). At 3200×1800 on an M2 Pro: 80 FPS at High,
+  120 (what the screen can show) at Medium and Low.
 - The path search is a plain queue instead of a heap: the same answer 15 times faster, as every step
   costs the same. Holding a wall over the map used to cost 10 ms in every frame.
 - What you build in a pause is there at once: `SimWorld.apply_commands()` carries it out without
   a tick, and the game goes on exactly as if it had come with the next one (there is a test).
 
-## Builds to share (2026-12-22)
+### Tests and pictures without a window
+
+- `tools/unseen.py` runs Godot with its graphics but without a window, a Dock icon or sound:
+  `tools/unseen.py --path . --resolution 1600x900 -- --maze --shot=/tmp/maze.png`.
+- `tools/pictures.sh` makes the poster and the web page's pictures anew. They are staged with the game's
+  own rules (`tools/staged.gd`; `poster.gd`, `labyrinth.gd` and `pictures.gd` lay them out): every tower is
+  fed by a real belt, and a tower without ammunition is reported.
+
+## Builds and the web page (2026-12-22)
 
 - `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon) and
   `build/Pathforge-windows.zip`. It needs Godot's export templates. The builds are not notarized or
   signed by a known developer, so players get a warning the first time (see README.txt in the zip).
+- `tools/release.sh 0.2.0 "What is new."` builds both, publishes them as a release on GitHub and writes
+  the version and the sizes on the web page. `site/` is that page; every push that changes it puts it on
+  https://sirfncy.github.io/pathforge/.
+- `tools/test_windows.sh` plays the Windows build on one of GitHub's Windows machines. A PC with an
+  integrated graphics card starts at low quality.
 - The cheat list is hidden in builds; the codes themselves still work.

@@ -39,8 +39,10 @@ h2, h3, figcaption, .button {
 
 .hero {
 	position: relative;
+	display: grid;
+	align-content: center;
 	min-height: min(100svh, 62vw);
-	padding: clamp(28px, 6vh, 72px) 20px 40px;
+	padding: 40px 20px;
 	border-bottom: 3px solid #6d5232;
 	box-shadow: 0 1px 0 #000, 0 14px 40px #000a;
 	overflow: hidden;
@@ -57,14 +59,25 @@ h2, h3, figcaption, .button {
 
 .hero-text {
 	position: relative;
+	isolation: isolate;
 	display: grid;
 	justify-items: center;
+	justify-self: center;
 	text-align: center;
-	text-shadow: 0 1px 2px #000c, 0 0 18px #0009;
+	text-shadow: 0 1px 2px #000;
 }
 
-h1 img { width: clamp(270px, 38vw, 560px); }
-.lead { margin-top: 14px; font-size: clamp(18px, 1.5vw, 22px); }
+/* The picture darkens behind the words, and is itself again further out. */
+.hero-text::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: -30% -28%;
+	background: radial-gradient(closest-side, #0b0705d9 30%, #0b0705a6 55%, #0b070500);
+}
+
+h1 img { width: clamp(290px, 42vw, 640px); }
+.lead { margin-top: 14px; text-wrap: balance; font-size: clamp(18px, 1.6vw, 23px); }
 .version { margin-top: 12px; font-size: 15px; }
 
 .get {

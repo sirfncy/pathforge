@@ -77,6 +77,7 @@ func _ready() -> void:
 	add_child(_grid_view)
 	_grid_view.setup(world)
 	_grid_view.sync()
+	add_child(Wildlife.new(world.grid))
 
 	_monster_view = MonsterView.new()
 	add_child(_monster_view)
@@ -87,6 +88,7 @@ func _ready() -> void:
 	_combat_view.setup(world, _grid_view.lamps)
 	_combat_view.grid_view = _grid_view
 	_grid_view.fx = _combat_view.fx
+	_monster_view.fx = _combat_view.fx
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
@@ -374,12 +376,9 @@ func _build_demo() -> void:
 	world.inventory.assign(["range", "multishot"])
 
 
-## Dev helper: every tower type in two rows on open ground, seen close up from the front.
+## Dev helper: every tower type in three rows on open ground, seen close up from the front.
 func _build_tower_lineup() -> void:
-	world.instant_build = true
-	world.free_towers = true
-	world.infinite_ammo = true  # no "out of ammo" markers
-	world.tier = 5
+	_battle_rules(1)
 	var types: Array = ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper",
 		"deadeye", "bombard", "slow", "frost", "tremor", "storm", "tempest", "thunder"]
 	const PER_ROW := 5
@@ -387,10 +386,8 @@ func _build_tower_lineup() -> void:
 	for y in range(2, world.grid.height - 3 * GAP):
 		for x0 in range(1, world.grid.width - PER_ROW * GAP):
 			var ok := true
-			for r in 3:
-				for i in PER_ROW:
-					if not world.can_build(Vector2i(x0 + i * GAP, y + r * GAP), SimGrid.Cell.TOWER):
-						ok = false
+			for i in PER_ROW * GAP * 3 * GAP:  # nothing may stand between them
+				ok = ok and world.grid.get_cell(Vector2i(x0 + i % (PER_ROW * GAP), y + i / (PER_ROW * GAP))) == SimGrid.Cell.EMPTY
 			if not ok:
 				continue
 			for i in types.size():

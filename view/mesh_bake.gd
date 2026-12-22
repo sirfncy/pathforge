@@ -23,6 +23,7 @@ static func material() -> ShaderMaterial:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
 		_material.set_shader_parameter("noise", soft_noise())
+		_material.set_shader_parameter("close_by", preload("res://assets/land.png"))
 	return _material
 
 
@@ -180,6 +181,8 @@ static func _coloured(a: Array, look: Array, mesh: Mesh) -> ArrayMesh:
 	surf.fill(Vector2(look[1], look[2]))
 	extra.fill(Vector2(mesh.get_meta("leafy", 0.0), look[3]))
 	cols.fill(Color(clampf(c.r, 0.0, 1.0), clampf(c.g, 0.0, 1.0), clampf(c.b, 0.0, 1.0), 0.0))
+	if mesh.has_meta("rock"):
+		surf.fill(Vector2(look[1], mesh.get_meta("rock")))
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = v

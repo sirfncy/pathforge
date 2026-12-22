@@ -1,4 +1,4 @@
-// The land: meadow, the monsters' sandy path, trodden soil round the buildings, bare ground
+// The land: meadow, the monsters' sandy path and the rift they come out of, trodden soil round the buildings, bare ground
 // under rocks and ore, and the lakes. All shapes come from two small masks (see
 // ground.gdshaderinc). The grid shows near the mouse pointer while building.
 shader_type spatial;
@@ -12,15 +12,62 @@ uniform vec2 cursor = vec2(-100.0);
 uniform float grid_alpha = 0.0;
 
 varying vec2 p;
+varying flat vec2 slant;  // how far the look goes sideways for every tile down
 
 void vertex() {
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	slant = -INV_VIEW_MATRIX[2].xz / INV_VIEW_MATRIX[2].y;
+}
+
+// How far a point is from the edge of the rift, in tiles; less than 0 inside. It narrows below.
+float brink(vec2 q, float below) {
+	float t = q.x / 2.45;
+	float teeth = textureLod(noise, q * 0.31 + 0.17, 0.0).r - 0.5 + 0.35 * abs(fract(q.x * 1.3 + 0.2) - 0.5);
+	return abs(q.y + 0.2 * sin(q.x * 1.7)) - 1.05 * sqrt(max(1.0 - t * t, 0.0)) + max(abs(t) - 1.0, 0.0) * 4.0
+		+ teeth * 0.9 + below * 0.22;
+}
+
+// What is seen down in the rift: the look is followed down until it meets a wall or the fire on
+// the bottom. rgb = its light, a = 0 outside.
+vec4 depths(vec2 q) {
+	const float DEEP = 1.7;
+	float edge = brink(q, 0.0);
+	if (edge > 0.0) {
+		return vec4(0.0);
+	}
+	float free = 0.0;
+	float at = DEEP;
+	for (int i = 1; i <= 10; i++) {
+		float next = DEEP * float(i) / 10.0;
+		if (brink(q + slant * next, next) > 0.0) {
+			at = next;
+			break;
+		}
+		free = next;
+	}
+	for (int i = 0; i < 4 && free < DEEP; i++) {  // and closer in on where it met the wall
+		float next = (free + at) * 0.5;
+		if (brink(q + slant * next, next) > 0.0) {
+			at = next;
+		} else {
+			free = next;
+		}
+	}
+	vec2 s = q + slant * at;
+	float low = clamp(at / DEEP, 0.0, 1.0);
+	float grain = textureLod(noise, vec2(s.x + s.y, at * 1.6) * 0.5, 0.0).r;
+	vec3 wall = vec3(0.05, 0.04, 0.038) * (0.4 + 1.2 * grain) + vec3(1.0, 0.16, 0.025) * low * low * low * (0.5 + 0.9 * grain);
+	float flow = textureLod(noise, s * 0.3 + vec2(TIME * 0.012, -TIME * 0.02), 0.0).r;
+	float vein = textureLod(noise, s * 0.52 - TIME * 0.014, 0.0).r;
+	float heat = smoothstep(0.34, 0.75, flow * 0.6 + vein * 0.5);
+	vec3 fire = mix(vec3(0.32, 0.02, 0.004), vec3(1.9, 0.52, 0.09), heat * heat);
+	return vec4(mix(wall, fire, step(0.999, low)) * (0.92 + 0.08 * sin(TIME * 2.3)), 1.0);
 }
 
 void fragment() {
 	float mid = texture(noise, p * 0.13 + 0.21).r;
 	float fine = texture(noise, p * 0.57 + 0.71).r;
-	float grain = texture(noise, p * 2.3).r;
+	vec4 near = close_up(p, mid);
 	float ragged = (mid - 0.5) * 0.3 + (fine - 0.5) * 0.22;
 	vec2 q = wander(p);
 	vec4 m = soft_mask(mask, q);
@@ -28,33 +75,59 @@ void fragment() {
 	vec2 beyond = max(-p, p - map_size);  // tiles outside the map
 	float outside = max(beyond.x, beyond.y);
 
-	vec3 col = meadow(p, mix(fine, grain, 0.4));
-	vec3 soil = mix(vec3(0.17, 0.115, 0.065), vec3(0.33, 0.24, 0.14), fine) * (0.8 + 0.4 * grain);
+	// Dark and cool between the blades of grass, light and warm at their tips. Wherever one kind of
+	// ground meets the next, the blades reach in over it: `over` counts for the lower one.
+	vec3 col = meadow(p, fine) * mix(vec3(0.46, 0.52, 0.6), vec3(1.62, 1.52, 1.2), near.r);
+	float over = (0.5 - near.r) * 0.34;
+	vec3 soil = mix(vec3(0.17, 0.115, 0.065), vec3(0.33, 0.24, 0.14), fine) * mix(0.5, 1.5, mix(near.g, near.a, 0.4));
 
 	// Trodden earth under and round everything built.
-	col = mix(col, soil * 1.15, smoothstep(0.1, 0.4, t.b + ragged * 0.5) * 0.85);
+	col = mix(col, soil * 1.15, smoothstep(0.16, 0.34, t.b + ragged * 0.5 + over) * 0.92);
 
 	// Bare ground: grey gravel at rocks and stone, forest soil at trees, rust at iron, violet
 	// at aether (which is marked as mineral and iron at once).
-	vec3 gravel = mix(vec3(0.19, 0.18, 0.165), vec3(0.4, 0.385, 0.35), fine) * (0.75 + 0.5 * grain);
-	col = mix(col, gravel, smoothstep(0.16, 0.42, max(t.r * 0.8, m.b) + ragged * 0.6) * 0.9);
-	col = mix(col, mix(gravel, vec3(0.2, 0.33, 0.45), 0.45), smoothstep(0.16, 0.42, m.g + ragged * 0.6) * 0.9);
-	col = mix(col, soil, smoothstep(0.14, 0.4, m.a + ragged * 0.6));
+	vec3 gravel = mix(vec3(0.19, 0.18, 0.165), vec3(0.4, 0.385, 0.35), fine) * mix(0.3, 1.65, near.b);
+	col = mix(col, gravel, smoothstep(0.22, 0.34, max(t.r * 0.8, m.b) + ragged * 0.6 + over));
+	col = mix(col, mix(gravel, vec3(0.2, 0.33, 0.45) * mix(0.5, 1.5, near.b), 0.45), smoothstep(0.22, 0.34, m.g + ragged * 0.6 + over));
+	vec3 litter = mix(vec3(0.135, 0.09, 0.05), vec3(0.27, 0.185, 0.095), fine) * mix(0.35, 1.7, near.a);
+	col = mix(col, litter, smoothstep(0.18, 0.34, m.a + ragged * 0.6 + over));
 	vec3 ore = mix(vec3(0.42, 0.17, 0.08), vec3(0.24, 0.11, 0.33), smoothstep(0.05, 0.25, min(m.g, t.a)));
-	col = mix(col, mix(soil, ore, 0.45), smoothstep(0.14, 0.4, t.a + ragged * 0.6));
+	col = mix(col, mix(soil, ore * mix(0.5, 1.5, near.b), 0.5), smoothstep(0.2, 0.34, t.a + ragged * 0.6 + over));
 
-	// The path: pale sand, darker and full of soil toward the grass.
-	float road = m.r * (1.0 - smoothstep(-0.3, 0.3, outside)) + ragged * 0.42;
-	vec3 sand = mix(vec3(0.35, 0.275, 0.175), vec3(0.54, 0.445, 0.3), 0.25 + 0.5 * mid + 0.35 * (fine - 0.5)) * (0.9 + 0.2 * grain);
-	col = mix(col, soil, smoothstep(0.2, 0.33, road) * 0.8);
-	col = mix(col, sand, smoothstep(0.3, 0.46, road));
+	// The forest floor outside: darker, so the field you can build on stands out. Old leaves, and
+	// grass and moss between them.
+	vec2 home = from_village(p);
+	float green = 1.0 - smoothstep(3.4, 4.6, length(home * vec2(0.92, 1.0)) + (mid - 0.5) * 2.0);  // round the village
+	float wood = smoothstep(-0.1, 0.25, outside + (mid - 0.5) * 1.3 + over) * (1.0 - green);
+	vec3 rotten = mix(vec3(0.075, 0.062, 0.038), vec3(0.125, 0.1, 0.058), fine) * mix(0.35, 1.7, near.a);
+	col = mix(col, mix(rotten, col * 0.5, smoothstep(0.3, 0.75, mid + (near.r - 0.5) * 0.35)), wood);
+
+	// The path, full of soil toward the grass.
+	float burnt = scorched(p);
+	float road = m.r * (1.0 - smoothstep(-0.3, 0.3, outside));
+	if (green > 0.0 && home.x > -4.2) {  // it goes on to the green in the middle of the village
+		float lane = 1.0 - smoothstep(0.2, 0.95, abs(home.y + 0.25 * sin(home.x * 0.9 + 3.4)) + smoothstep(2.2, 3.4, home.x));
+		lane *= smoothstep(-4.2, -3.5, home.x);  // it grows out of the road inside the land
+		road = max(road, max(lane, 1.0 - smoothstep(0.7, 1.75, length(home * vec2(0.75, 1.0)))));
+	}
+	road += ragged * 0.42 + over;
+	col = mix(col, soil, smoothstep(0.2, 0.29, road) * 0.9);
+	col = mix(col, path_sand(near, mid, fine, m.r), smoothstep(0.32, 0.44, road + (near.g - 0.5) * 0.2));
 	col *= 1.0 - 0.13 * smoothstep(0.3, 0.42, road) * (1.0 - smoothstep(0.42, 0.62, road));
-	vec2 pc = p * 5.0;  // small round pebbles
-	vec2 id = floor(pc);
-	float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
-	vec2 at = fract(pc) - (vec2(fract(h * 13.7), fract(h * 71.3)) * 0.5 + 0.25);
-	float pebble = (1.0 - smoothstep(0.08, 0.17, length(at))) * step(0.84, h) * smoothstep(0.3, 0.45, road);
-	col = mix(col, mix(vec3(0.26, 0.23, 0.19), vec3(0.56, 0.52, 0.45), fract(h * 37.0)) * (1.1 - at.y * 2.5), pebble * 0.85);
+
+	// Round the rift nothing is left but ash, and the earth is cracked to the fire below.
+	vec4 hole = vec4(0.0);
+	float cracks = 0.0;
+	if (burnt > 0.0) {
+		vec2 q = from_rift(p);
+		hole = depths(q);
+		vec3 ash = mix(vec3(0.02, 0.018, 0.018), vec3(0.075, 0.066, 0.06), fine) * mix(0.5, 1.5, mix(near.b, near.g, 0.5));
+		col = mix(col, ash, smoothstep(0.1, 0.75, burnt + (near.r - 0.5) * 0.3) * mix(1.0, 0.55, smoothstep(0.3, 0.6, road)));
+		float brim = brink(q, 0.0);
+		col *= mix(0.35, 1.0, smoothstep(0.0, 0.3, brim));
+		float web = abs(textureLod(noise, p * 0.21 + 0.4, 0.0).r - 0.5) + abs(mid - 0.5) * 0.12;
+		cracks = (1.0 - smoothstep(0.0, 0.018, web)) * smoothstep(0.45, 0.95, burnt) * smoothstep(0.0, 0.25, brim) * (0.7 + 0.3 * sin(TIME * 1.1 + p.x * 2.0));
+	}
 
 	if (wet > 0.0) {  // rain: dark, soaked ground; puddles that mirror the sky on path and yard
 		col = soaked(col);
@@ -67,17 +140,25 @@ void fragment() {
 	}
 
 	// Lakes: a sandy shore that gets wet, sea-green shallows and a dark blue-green deep.
-	float w = t.g + ragged * 0.16;
-	col = mix(col, mix(vec3(0.28, 0.235, 0.15), vec3(0.47, 0.4, 0.27), fine) * mix(1.0, 0.55, smoothstep(0.3, 0.4, w)), smoothstep(0.17, 0.32, w));
+	// The shore winds in and out by a quarter of a tile, so that no stretch of it runs straight.
+	float bays = textureLod(noise, p * 0.074 + 0.63, 1.5).r - 0.5;
+	float w = t.g + bays * 0.42 + ragged * 0.16;
+	vec3 beach = mix(vec3(0.28, 0.235, 0.15), vec3(0.47, 0.4, 0.27), fine) * mix(0.6, 1.4, near.g);
+	col = mix(col, beach * mix(1.0, 0.55, smoothstep(0.3, 0.4, w)), smoothstep(0.19, 0.29, w + over));
 	float lake = smoothstep(0.39, 0.43, w);
 	if (lake > 0.0) {
 		float deep = smoothstep(0.4, 0.98, w);
 		vec2 drift = TIME * vec2(0.006, 0.0045);
 		float n1 = textureLod(noise, p * 0.115 + drift, 2.5).r;
 		float n2 = textureLod(noise, p * 0.137 - drift * 1.3 + 0.4, 2.5).r;
-		vec3 water = mix(vec3(0.115, 0.265, 0.255), vec3(0.016, 0.08, 0.112), smoothstep(0.0, 0.85, deep + (n1 - 0.5) * 0.25));
-		float web = 1.0 - abs(n1 - n2) * 4.0;  // where two drifting clouds meet: light playing on the water
-		water += vec3(0.075, 0.13, 0.13) * smoothstep(0.2, 1.0, web) * mix(0.5, 0.28, deep);
+		float n3 = textureLod(noise, p * 0.23 + n1 * 0.2 - drift * 2.0, 3.2).r;
+		float n4 = textureLod(noise, p * 0.27 - n2 * 0.2 + drift * 2.4 + 0.3, 3.2).r;
+		vec3 water = mix(vec3(0.12, 0.225, 0.2), vec3(0.015, 0.062, 0.088), smoothstep(0.0, 0.8, deep + (n1 - 0.5) * 0.3));
+		water *= 0.8 + 0.4 * n3;
+		// Where two drifting clouds meet: the net of light that plays on the bottom, clear in the
+		// shallows and faint further out.
+		float web = smoothstep(0.3, 1.0, 1.0 - abs(n3 - n4) * 6.0);
+		water += vec3(0.1, 0.15, 0.13) * web * mix(0.9, 0.2, smoothstep(0.0, 0.5, deep));
 		// Foam: a soft line along the shore, and a fainter one that rolls in.
 		float roll = fract(TIME * 0.07 + n1 * 0.6);
 		float foam = (1.0 - smoothstep(0.0, 0.055, abs(w - 0.435 - (n2 - 0.5) * 0.03))) * 0.75;
@@ -89,16 +170,21 @@ void fragment() {
 		col = mix(col, water, lake * mix(0.82, 1.0, deep));
 	}
 
-	// The forest floor outside: darker, so the field you can build on stands out.
-	float wood = smoothstep(-0.12, 0.3, outside + (mid - 0.5) * 0.9);
-	col = mix(col, mix(col, vec3(0.05, 0.07, 0.03), 0.25) * mix(0.5, 0.12, smoothstep(0.0, 6.0, outside)), wood);
-	col *= cloud_shade(p);
+	col *= cloud_shade(p) * mix(1.0, 0.5, smoothstep(0.0, 7.0, outside));
 
 	// Grid near the mouse pointer while building.
 	vec2 g = abs(fract(p + 0.5) - 0.5) / fwidth(p);
 	float line = 1.0 - min(min(g.x, g.y), 1.0);
 	float fade = grid_alpha * (1.0 - smoothstep(1.5, 5.5, distance(p, cursor))) * step(outside, 0.0);
-	ALBEDO = mix(col, vec3(0.95, 0.95, 0.75), line * fade * 0.55);
-	EMISSION = ALBEDO * lamplight(vec3(p.x, 0.0, p.y), vec3(0.0, 1.0, 0.0));
+	float gone = mist(vec3(p.x, 0.0, p.y));
+	ALBEDO = mix(col, vec3(0.95, 0.95, 0.75), line * fade * 0.55) * (1.0 - gone);
+	ALBEDO *= 1.0 - hole.a;
+	EMISSION = ALBEDO * lamplight(vec3(p.x, 0.0, p.y), vec3(0.0, 1.0, 0.0)) + mist_color() * gone;
+	EMISSION += (hole.rgb + vec3(1.0, 0.2, 0.03) * cracks) * (1.0 - gone);
+	// Water has most of its light from the whole sky: a shadow on it is faint, and the moon does
+	// not turn it bright blue.
+	float mirror = 0.65 * lake;
+	EMISSION += ALBEDO * mirror * mix(vec3(2.0, 1.8, 1.5), vec3(0.4, 0.46, 0.52), dark) * (1.0 - 0.35 * wet);
+	ALBEDO *= 1.0 - mirror;
 	ROUGHNESS = 1.0;
 }

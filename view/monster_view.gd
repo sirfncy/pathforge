@@ -4,6 +4,8 @@ extends Node3D
 ## the current tick, so motion looks smooth even though the simulation only runs at 30 Hz. Their
 ## feet follow the ground they really cover. Killed ones fall and burn away to ash.
 
+const HEAVY := ["golem", "tusker", "horned", "shellback"]
+const CLIMBED := 1.3  ## how far in on the land a monster is when it has got out of the rift
 ## The look of every wave (see SimWaves): the creature and its size. Display only, not simulation.
 const LOOKS := [
 	["crawler", 0.95],    # Crawler
@@ -46,6 +48,7 @@ var _killed := {}    # monster id -> true, from events; decides whether to play 
 var _bar: QuadMesh
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
+var fx: Fx
 
 
 class Body:
@@ -58,6 +61,7 @@ class Body:
 	var at := Vector2.INF
 	var aside := 0.0   ## a pack runs in no straight line: how far to its left it keeps, in tiles
 	var low := 0.72    ## its size while it passes under a belt bridge
+	var heavy := false ## its steps raise dust
 	var size := 1.0
 	var ghost := false
 	var hp := 1.0
@@ -103,6 +107,7 @@ func _make_body(m: SimMonster) -> Body:
 	body.beast = Beast.of(kind_of(m.wave))
 	body.scale = LOOKS[m.wave % LOOKS.size()][1]
 	body.walk = fmod(m.id * 2.4, TAU)  # not all in step
+	body.heavy = kind_of(m.wave) in HEAVY
 	body.node = Node3D.new()
 	body.model = body.beast.body()
 	body.model.scale = Vector3.ONE * body.scale
@@ -157,12 +162,22 @@ func draw(alpha: float, pace: float) -> void:
 		if vel.length_squared() > 0.0:  # the creatures face +Z
 			b.model.rotation.y = lerp_angle(b.model.rotation.y, atan2(vel.x, vel.y), 1.0 - exp(-14.0 * delta * pace))
 		var turn := b.model.rotation.y
-		b.node.position = Vector3(p.x + cos(turn) * b.aside, 0.0, p.y - sin(turn) * b.aside)
+		var climb := 0.0
+		if p.x < CLIMBED and floori(p.y) == _world.spawn_cell.y:  # still on its way up out of the rift
+			climb = -0.9 * (1.0 - smoothstep(0.45, CLIMBED, p.x))
+			if randf() < delta * pace * 9.0:
+				fx.sparks(Vector3(p.x - 0.1, 0.1, p.y), Color(1.0, 0.36, 0.08) * 3.0, 2, 1.1, Vector3.UP * 1.2, 0.3, 0.018, 0.7)
+		b.node.position = Vector3(p.x + cos(turn) * b.aside, climb, p.y - sin(turn) * b.aside)
 		# Those on foot step as far as they get; wings beat as long as time goes on.
 		var stride := delta * pace if b.beast.fly > 0.0 else (p.distance_to(b.at) if b.at != Vector2.INF else 0.0) / (b.scale * size)
 		b.at = p
 		if stride > 0.0:
+			var was := b.walk
 			b.walk = fmod(b.walk + stride / b.beast.step * TAU, TAU)
+			# A foot of a heavy one comes down, on the left and on the right in turn: dust.
+			if b.heavy and climb == 0.0 and (b.walk < was or (was < PI and b.walk >= PI)):
+				var side := 0.2 if b.walk < was else -0.2
+				fx.dust(b.node.position + Vector3(cos(turn) * side, 0.06, -sin(turn) * side), CombatView.DUST, 2, 0.09, 0.17, 0.26)
 			b.model.set_instance_shader_parameter("walk", b.walk)
 		if b.hurt > 0.0:
 			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)

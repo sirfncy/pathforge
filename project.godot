@@ -55,3 +55,7 @@ lamp_map={
 "type": "sampler2D",
 "value": ""
 }
+map_size={
+"type": "vec2",
+"value": Vector2(40, 30)
+}

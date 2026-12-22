@@ -204,13 +204,13 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top_bar()
 	_build_time_control()
+	_build_inventory()
 	_build_info_panel()
 	_build_command_card()
 	_build_hotbar()
 	_build_window_panel()
 	_build_tip()
 	_build_overlays()
-	_build_inventory()
 	_build_item_cards()
 	thumbs.ready_all.connect(_on_icons_ready)
 
@@ -284,6 +284,9 @@ func is_build_menu_open() -> bool:
 # ---------------------------------------------------------------- top bar
 
 ## The bar in the top right corner: goods in store, lives, kills and the menu.
+var _top_bar: PanelContainer
+
+
 func _build_top_bar() -> void:
 	var bar := Ui.panel("bar", 14, 5)
 	(bar.get_theme_stylebox("panel") as StyleBox).content_margin_right = 7
@@ -293,6 +296,7 @@ func _build_top_bar() -> void:
 	bar.offset_top = EDGE
 	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(bar)
+	_top_bar = bar
 	var row := Ui.row(14)
 	bar.add_child(row)
 	for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON, SimBuilding.Item.AETHER]:
@@ -337,15 +341,29 @@ func _build_top_bar() -> void:
 	_auto_toggle.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:  # just the switch, no button box
 		_auto_toggle.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	_auto_toggle.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # the 4× switch, scaled down smoothly
-	_auto_toggle.add_theme_icon_override("unchecked", _switch_icon(false))
-	_auto_toggle.add_theme_icon_override("checked", _switch_icon(true))
+	_auto_toggle.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_auto_toggle.add_theme_icon_override("unchecked", GlyphIcon.picture("switch_off", Vector2i(30, 18)))
+	_auto_toggle.add_theme_icon_override("checked", GlyphIcon.picture("switch_on", Vector2i(30, 18)))
 	_auto_toggle.tooltip_text = "Waves start by themselves"
 	_auto_toggle.toggled.connect(func(on: bool): _world.queue_command({"type": "auto_waves", "on": on}))
 	auto_col.add_child(_auto_toggle)
 	_wave_panel = WavePanel.new()
 	add_child(_wave_panel)
 	_wave_panel.setup(_world, _thumbs, tip, _trait_tip, start, auto_col)
+	for box: Control in [self, _top_bar, _wave_panel]:
+		box.resized.connect(_place_wave_panel)
+
+
+## The wave has the middle of the screen, but moves aside for the resources (and the clock goes
+## under it) where a large interface leaves no room for them all.
+func _place_wave_panel() -> void:
+	var half := _wave_panel.size.x / 2.0
+	var room := _top_bar.position.x - 6.0 - half - size.x / 2.0  # how far right of the middle it may lie
+	var aside := maxf(minf(room, 0.0), EDGE + half - size.x / 2.0)
+	_wave_panel.offset_left = aside
+	_wave_panel.offset_right = aside
+	if _clock != null:
+		_clock.position.y = 0.0 if size.x / 2.0 + aside - half > 90.0 else _wave_panel.size.y + EDGE
 
 
 ## The current quest and its steps, ticked off as they are done. Rebuilt only when it changes.
@@ -471,6 +489,7 @@ func _build_inventory() -> void:
 	_drag_icon = _icon_rect("", 60)
 	_drag_icon.size = Vector2(60, 60)
 	_drag_icon.visible = false
+	_drag_icon.z_index = 90  # it is carried over every panel
 	add_child(_drag_icon)
 
 
@@ -542,34 +561,26 @@ func _update_item_cards() -> void:
 		_cards_row.add_child(b)
 
 
-## FPS counter in the top-left corner.
+var _clock: Control  ## game time, FPS and seed, in the top left corner
+
+
 func _build_time_control() -> void:
-	_fps_label = Label.new()
-	_fps_label.position = Vector2(10, 28)
-	_fps_label.add_theme_font_size_override("font_size", 12)
-	_fps_label.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
-	_fps_label.add_theme_constant_override("outline_size", 4)
-	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_fps_label)
-	_time_label = Label.new()  # game time, above the FPS
-	_time_label.position = Vector2(10, 8)
-	_time_label.add_theme_font_size_override("font_size", 14)
-	_time_label.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.85))
-	_time_label.add_theme_constant_override("outline_size", 4)
-	_time_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_time_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_time_label.tooltip_text = "Game time"
-	add_child(_time_label)
-	var seed_l := Label.new()
-	seed_l.position = Vector2(10, 44)
-	seed_l.add_theme_font_size_override("font_size", 12)
-	seed_l.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.8))
-	seed_l.add_theme_constant_override("outline_size", 4)
-	seed_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	seed_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	seed_l.text = "Seed %d" % _world.map_seed if _world.map_seed != 0 else ""
-	add_child(seed_l)
+	_clock = Control.new()
+	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_clock)
+	var line := func(y: float, px: int, color: Color) -> Label:
+		var l := Label.new()
+		l.position = Vector2(10, y)
+		l.add_theme_font_size_override("font_size", px)
+		l.add_theme_color_override("font_color", color)
+		l.add_theme_constant_override("outline_size", 4)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_clock.add_child(l)
+		return l
+	_time_label = line.call(8.0, 14, Color(UiTheme.TEXT, 0.85))
+	_fps_label = line.call(28.0, 12, Color(UiTheme.TEXT_DIM, 0.8))
+	(line.call(44.0, 12, Color(UiTheme.TEXT_DIM, 0.8)) as Label).text = "Seed %d" % _world.map_seed if _world.map_seed != 0 else ""
 
 
 # ------------------------------------------------------------ info panel
@@ -584,6 +595,7 @@ func _build_info_panel() -> void:
 	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_info_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_info_panel.custom_minimum_size = BUILDING_PANEL_SIZE
+	_info_panel.visible = false
 	add_child(_info_panel)
 	_info_box = VBoxContainer.new()
 	_info_box.add_theme_constant_override("separation", 12)
@@ -606,34 +618,6 @@ func _icon_rect(key: String, size: float) -> TextureRect:
 	t.texture = _thumbs.get_icon(key) if key != "" else null
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
-
-
-## A small on/off switch drawn in code: a light grey track with a bronze border (so it reads on the dark bar),
-## the game's red when on, with a white knob.
-func _switch_icon(on: bool) -> ImageTexture:
-	const SS := 4  # drawn at 4× and shown at 24×13, so it stays sharp on high-density screens
-	var w := 24.0
-	var h := 13.0
-	var img := Image.create(int(w) * SS, int(h) * SS, false, Image.FORMAT_RGBA8)
-	var track := UiTheme.ACCENT if on else Color(0.3, 0.28, 0.26)
-	var border := UiTheme.BRONZE.lightened(0.25)
-	var r := h / 2.0
-	var knob_x := (w - r) if on else r
-	var aa := 1.0 / SS  # one real pixel of edge softening
-	for y in img.get_height():
-		for x in img.get_width():
-			var p := Vector2(x + 0.5, y + 0.5) / SS
-			var cx := clampf(p.x, r, w - r)
-			var d_track := p.distance_to(Vector2(cx, r)) - r          # rounded track
-			var d_knob := p.distance_to(Vector2(knob_x, r)) - (r - 2.5)  # knob, inset inside the border
-			var c := track.lerp(border, clampf((d_track + 1.0) / aa + 0.5, 0.0, 1.0))  # a 1 px bronze border
-			c.a = clampf(0.5 - d_track / aa, 0.0, 1.0)
-			c = c.lerp(Color(0.95, 0.95, 0.95, 1.0), clampf(0.5 - d_knob / aa, 0.0, 1.0))
-			img.set_pixel(x, y, c)
-	img.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(img)
-	tex.set_size_override(Vector2i(int(w), int(h)))
-	return tex
 
 
 ## What a monster trait does, and what beats it.
@@ -699,8 +683,9 @@ func _update_info(selected: Variant) -> void:
 			return
 		_info_panel.offset_top = _info_panel.offset_bottom  # grow anew from the bottom
 		_fill_info_building(selected)
-		if _info_box.get_child_count() == 1:  # only the name (a wall): a small panel
-			_info_panel.custom_minimum_size = Vector2(400, 0)
+		var line: bool = _world.grid.get_cell(selected) in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE]
+		if _info_box.get_child_count() == 1 or line:  # walls, belts and pipes: a small panel
+			_info_panel.custom_minimum_size = Vector2(440, 0)
 		else:
 			# Same size for every building: the content sits in the middle, under the header.
 			_info_panel.custom_minimum_size = BUILDING_PANEL_SIZE
@@ -1714,14 +1699,14 @@ func _bottom_panel(bottom: float) -> PanelContainer:
 func _slot_button(side: float, icon_id: String, key: String, name: String, glyph := "") -> Button:
 	var b := Ui.button(Vector2(side, side), "tile")
 	var v := Ui.column(0)
-	var pic: Control = GlyphIcon.new(glyph, 32) if glyph != "" else _icon_rect(icon_id, 48)
+	var pic: Control = GlyphIcon.new(glyph, 42) if glyph != "" else _icon_rect(icon_id, 48)
 	pic.set_meta("icon_id", icon_id)
-	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL if glyph == "" else Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
 	v.add_child(pic)
 	v.add_child(_name_line(name, 11))
 	Ui.fill(b, v, 6)
 	if key != "":
-		b.add_child(_hotkey_label(key))
+		b.add_child(_key_cap(key))
 	return b
 
 
@@ -1805,7 +1790,10 @@ func _fill_build_window() -> void:
 		c.queue_free()
 	_build_cards.clear()
 	for cat in BuildCatalog.CATEGORIES:
-		var head := Ui.row(12)
+		var head := Ui.row(10)
+		var glyph := GlyphIcon.new(cat.to_lower(), 22)
+		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(glyph)
 		head.add_child(Ui.heading(cat.to_upper(), 20))
 		head.add_child(Rule.new(true))
 		_build_list.add_child(head)
@@ -1816,12 +1804,13 @@ func _fill_build_window() -> void:
 		_build_list.add_child(shelf)
 
 
-## Small, discreet hotkey hint in a button's top-left corner.
-func _hotkey_label(key: String) -> Label:
-	var l := Ui.caption(key, 13)
-	l.position = Vector2(9, 5)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
+## The key that does the same as a button, in the corner of it.
+func _key_cap(key: String) -> Control:
+	var cap := Ui.panel("tag", 5, 0)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.position = Vector2(4, 4)
+	cap.add_child(Ui.centred(Ui.caption(key, 12)))
+	return cap
 
 
 ## Build menu card: picture, name, price and hotkey.
@@ -1841,7 +1830,7 @@ func _build_card(e: Dictionary) -> Button:
 	v.add_child(price)
 	Ui.fill(b, v, 8)
 	if e.key != KEY_NONE:
-		b.add_child(_hotkey_label(OS.get_keycode_string(e.key)))
+		b.add_child(_key_cap(OS.get_keycode_string(e.key)))
 	b.set_meta("price", price)
 	return b
 
@@ -1876,14 +1865,13 @@ func _build_overlays() -> void:
 			_chat.accept_event())
 	add_child(_chat)
 
-	# Dev: the cheat codes, in a small box at the left edge.
+	# Dev: the cheat codes, under the clock.
 	_cheat_box = Ui.text("CHEATS  (Enter)\n%s" % "\n".join(CHEATS), Color(UiTheme.TEXT_DIM, 0.75), 11)
 	_cheat_box.add_theme_constant_override("outline_size", 3)
 	_cheat_box.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_cheat_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	_cheat_box.offset_left = 10
+	_cheat_box.position = Vector2(10, 74)
 	_cheat_box.visible = OS.is_debug_build()  # not listed in the exported game
-	add_child(_cheat_box)
+	_clock.add_child(_cheat_box)
 
 	_wave_banner = WaveBanner.new()
 	add_child(_wave_banner)
@@ -2123,7 +2111,7 @@ func _update_end(delta: float) -> void:
 	var lost := _world.result == SimWorld.Result.LOST
 	if _end_tiles.get_child_count() == 0:
 		_end_title.text = "DEFEAT" if lost else "VICTORY"
-		_paint(_end_title, UiTheme.BAD if lost else UiTheme.GOOD)
+		_paint(_end_title, UiTheme.ACCENT if lost else UiTheme.GOOD)
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
 			else "The last of them lies still. The pass holds."
 		var waves := _world.waves_started()

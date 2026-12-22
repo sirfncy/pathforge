@@ -98,7 +98,7 @@ func hang(node: Node3D, spec: Array) -> void:
 	add_child(s)
 	if spec[4] > 0.0:
 		_flames[s] = [color, spec[4], randf() * TAU]
-	node.tree_exiting.connect(_take_down.bind(s))
+	node.tree_exiting.connect(func() -> void: _take_down(s))  # a node may have several
 
 
 func _take_down(s: Sprite2D) -> void:

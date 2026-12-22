@@ -17,10 +17,9 @@ void fragment() {
 	float seen = soft_mask(reveal, clamp(p, vec2(0.0), map_size)).r;
 	float clouds = textureLod(noise, p * 0.032 + TIME * vec2(0.005, 0.0035), 1.0).r;
 	float edge = smoothstep(0.1, 0.95, seen + (clouds - 0.5) * 4.0 * seen * (1.0 - seen));
-	// Swells of mist, faintly lit from above; out past the trees they sink into the dark.
+	// Swells of mist, faintly lit from above; out in the forest they sink into its own.
 	float swell = smoothstep(0.32, 0.75, textureLod(noise, p * 0.013 - TIME * vec2(0.0018, 0.0012), 1.0).r * 0.62 + clouds * 0.38);
-	vec2 beyond = max(-p, p - map_size);
-	swell *= (1.0 - smoothstep(3.0, 10.0, max(beyond.x, beyond.y))) * (1.0 - 0.55 * dark);
-	ALBEDO = mix(vec3(0.012, 0.02, 0.029), vec3(0.06, 0.085, 0.108), swell);
+	swell *= (1.0 - mist(vec3(p.x, 0.0, p.y))) * (1.0 - 0.55 * dark);
+	ALBEDO = mix(mist_color(), vec3(0.06, 0.085, 0.108), swell);
 	ALPHA = (1.0 - edge) * 0.965;
 }

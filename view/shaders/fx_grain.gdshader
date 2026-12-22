@@ -98,8 +98,9 @@ void fragment() {
 		float fire = state.w * clamp(1.5 * (1.0 - r) + billow - 0.3 - age * 3.2, 0.0, 1.0);
 		light += vec3(3.6, 1.05, 0.16) * fire + vec3(1.6, 1.7, 0.9) * fire * fire * fire;
 	} else if (kind == RING) {
-		float x = (1.0 - r) / max(band, 0.01);
-		float broken = 0.75 + 0.5 * textureLod(noise, p * 0.35 + state.z, 0.0).r;
+		float uneven = textureLod(noise, p * 0.35 + state.z, 0.0).r;  // no two sides run equally far
+		float x = (1.0 - r - 0.24 * uneven) / max(band, 0.01);
+		float broken = smoothstep(0.1, 0.75, uneven) * 1.3;
 		shape = step(r, 1.0) * smoothstep(0.0, 0.3, x) * exp(-x * 1.7) * 1.5 * broken * left * sqrt(left);
 	} else if (kind == POOL) {
 		float x = max(1.0 - r * r, 0.0);

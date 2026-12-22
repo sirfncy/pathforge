@@ -22,6 +22,7 @@ const FORGE_FIRE := {
 }
 
 static var _made := {}  ## name -> the first of its kind
+static var with_marks := true  ## arrows on the ground at the openings; not in posters
 
 
 static func clear_cache() -> void:
@@ -40,7 +41,7 @@ static func _copy(name: String, build: Callable) -> Node3D:
 		build.call(body, marks, root)
 		body.node(root)
 		var on_ground := marks.mesh()
-		if on_ground.get_surface_count() > 0:
+		if on_ground.get_surface_count() > 0 and with_marks:
 			Kit.show(on_ground, root).name = "marks"
 		_made[name] = root
 	return _made[name].duplicate()
@@ -951,35 +952,77 @@ static func _eater(k: Kit, marks: Kit, root: Node3D) -> void:
 
 # --- The two ends of the monsters' path ------------------------------------------------------------
 
-## A rift in the ground, ringed by splinters of black rock: the monsters climb out of it.
+const CHAR := [Color(0.23, 0.2, 0.19), 0.12, 0.9]
+
+## What stands round the rift that the monsters climb out of (the rift itself is drawn by
+## ground.gdshader): splinters of black rock, and claws that reach out of it. The origin is the
+## middle of the first tile of their path.
 static func rift() -> Node3D:
 	return _copy("rift", _rift)
 
 
 static func _rift(k: Kit, _marks: Kit, root: Node3D) -> void:
-	k.use([Color(0.85, 0.16, 0.05), 0.0, 1.0, 0.0, 0.6]).turned([[0.52, 0.012, 0.01], [0.42, 0.018, 0.12], [0.28, 0.022, 0.6], [0, 0.026, 1.0]], 0, Vector3.ZERO, Vector3.ZERO, 0.0)
-	for i in 17:
-		var a := TAU * i / 17.0 + k.rng.randf_range(-0.1, 0.1)
-		var way_out := absf(angle_difference(a, EAST)) < 0.75
-		var high := k.rng.randf_range(0.03, 0.06) if way_out else k.rng.randf_range(0.2, 0.55)
-		var foot := Kit.round_at(a, 0.5 + k.rng.randf_range(-0.03, 0.05), -0.05)
-		k.use([Color(0.3, 0.27, 0.28), 0.12, 0.9])
-		if way_out:
-			k.rock(foot + Vector3(0, 0.05, 0), Vector3(0.1, high, 0.1))
-		else:  # it broke up from below: every splinter leans outward
-			k.crystal(foot, foot + Kit.round_at(a, high * 0.5, high), k.rng.randf_range(0.08, 0.13))
-	_breath(root, "embers", Vector3(0, 0.1, 0), 0.22)
+	const MID := Vector3(-2.2, 0, 0)
+	for i in 40:
+		var a := TAU * i / 40.0 + k.rng.randf_range(-0.07, 0.07)
+		if absf(angle_difference(a, EAST)) < 0.42:
+			continue  # the way out
+		var out := Vector3(sin(a), 0, cos(a))
+		var foot := MID + Vector3(out.x * 2.55, 0, out.z * 1.32) * k.rng.randf_range(0.94, 1.1)
+		var far := clampf(-(out.x + out.z), -1.0, 1.0)  # +1 on the side away from the camera
+		k.use(CHAR, k.rng.randf_range(0.7, 1.15))
+		if i % 3 == 0:
+			k.rock(foot + Vector3(0, 0.1, 0), Vector3(0.42, 0.3, 0.38) * k.rng.randf_range(0.7, 1.2))
+		else:
+			var high := k.rng.randf_range(0.25, 0.42) + maxf(far, 0.0) * k.rng.randf_range(0.35, 0.95)
+			k.crystal(foot - Vector3(0, 0.08, 0), foot + out * high * 0.45 + Vector3(0, high, 0), 0.09 + high * 0.13)
+	# Claws, in pairs, that all but meet over the fire.
+	for i in 4:
+		var x: float = MID.x - 1.55 + i * 0.92
+		var size: float = [0.72, 1.0, 1.08, 0.86][i]
+		for s: float in [1.0, -1.0]:
+			var lean := k.rng.randf_range(-0.12, 0.12)
+			var bend: Array[Vector3] = []
+			for p: Vector3 in [Vector3(0.1, -0.3, 0.98), Vector3(0, 0.35, 1.34), Vector3(-0.1, 1.05, 1.3), Vector3(-0.12, 1.62, 0.88), Vector3(-0.02, 1.86, 0.36), Vector3(0.14, 1.8, 0.02)]:
+				bend.append(Vector3(x + (p.x + lean * p.y) * size, p.y * size, p.z * s * lerpf(size, 1.0, 0.5)))
+			k.use([Color(0.3, 0.255, 0.235), 0.08, 0.8], 0.8 + 0.1 * i)
+			k.tube(bend, [0.2 * size, 0.185 * size, 0.15 * size, 0.105 * size, 0.055 * size, 0.008], 9)
+			k.use(CHAR)
+			k.rock(bend[1] + Vector3(0, -0.32 * size, 0.06 * s), Vector3(0.42, 0.34, 0.4) * size)
+	# What is left of the trees that stood here.
+	for spot: Vector3 in [Vector3(-3.4, 0, -2.5), Vector3(-5.3, 0, -0.9), Vector3(-0.7, 0, -2.7), Vector3(-4.9, 0, 1.7), Vector3(-1.2, 0, 2.7)]:
+		_dead_tree(k, spot, k.rng.randf_range(0.85, 1.25))
+	for x: float in [-3.4, -2.2, -1.0]:
+		_breath(root, "embers", Vector3(x, 0.05, 0), 0.3)
+	_breath(root, "smoke", Vector3(-2.6, 0.3, 0), 0.5)
 
 
-## The gateposts at the edge of the land, behind which the village lies.
+static func _dead_tree(k: Kit, foot: Vector3, size: float) -> void:
+	k.use([Color(0.16, 0.135, 0.125), 0.1, 0.95])
+	var lean := Vector3(k.rng.randf_range(-0.25, 0.25), 0, k.rng.randf_range(-0.25, 0.25))
+	var top := foot + (Vector3(0, 1.5, 0) + lean * 1.6) * size
+	k.tube([foot - Vector3(0, 0.1, 0), foot + Vector3(0, 0.12, 0) * size, foot + (Vector3(0, 0.75, 0) + lean * 0.5) * size, top], [0.17 * size, 0.1 * size, 0.07 * size, 0.012], 7)
+	for i in 6:
+		var a := i * 2.4 + k.rng.randf()
+		var from := foot.lerp(top, 0.4 + 0.09 * i) + lean * 0.1
+		var out := Vector3(sin(a), 0.75, cos(a)) * size * k.rng.randf_range(0.34, 0.55)
+		k.tube([from, from + out * 0.55 + Vector3(0, -0.04, 0), from + out + Vector3(0, 0.1, 0)], [0.04 * size, 0.026 * size, 0.006], 5)
+
+
+## The gate at the edge of the land, and the palisade on both sides of it.
 static func gateway() -> Node3D:
 	return _copy("gateway", _gateway)
 
 
 static func _gateway(k: Kit, _marks: Kit, _root: Node3D) -> void:
-	for i in 3:
-		for j in 2:
-			k.use(Kit.PALE, 0.78).box(Vector3(0.27, 0.05, 0.27), Vector3(-0.3 + 0.29 * i, 0.008, -0.15 + 0.3 * j), Vector3(0, k.rng.randf_range(-0.09, 0.09), 0), 0.022)
+	for i in 13:  # worn stones in the sand between the posts
+		var row := i % 5
+		var p := Vector3(-0.14 if i < 5 else (0.06 if i < 10 else 0.24), -0.012, -0.36 + 0.18 * row + (0.09 if i >= 5 and i < 10 else 0.0))
+		if i >= 10:
+			p.z = -0.2 + 0.2 * (i - 10)
+		p += Vector3(k.rng.randf_range(-0.03, 0.03), 0, k.rng.randf_range(-0.025, 0.025))
+		if absf(p.z) < 0.34 or absf(p.x) > 0.1:
+			k.use(Kit.FIELD, k.rng.randf_range(0.95, 1.2)).rock(p, Vector3(k.rng.randf_range(0.085, 0.115), 0.034, k.rng.randf_range(0.075, 0.1)), Vector3(0, k.rng.randf() * TAU, 0))
 	for s: float in [1.0, -1.0]:
 		var foot := Vector3(0.05, 0, s * 0.42)
 		k.use(Kit.FIELD).turned([[0.15, 0], [0.14, 0.13], [0.1, 0.19], [0.092, 0.72], [0.13, 0.79], [0.13, 0.86], [0, 0.86]], 4, foot)
@@ -988,6 +1031,95 @@ static func _gateway(k: Kit, _marks: Kit, _root: Node3D) -> void:
 		k.banner(EAST, 0.125, 0.7, 0.13, 0.4, Kit.GREEN)
 		k.banner(WEST, 0.125, 0.7, 0.13, 0.4, Kit.GREEN)
 		k.at = Transform3D.IDENTITY
+		var before := Vector3.ZERO
+		for i in 19:
+			var t := i / 18.0
+			var p := Vector3(0.36 + 0.75 * t * t, 0, s * (0.62 + 3.5 * t))
+			var high := 0.62 + k.rng.randf_range(-0.05, 0.06)
+			k.use(Kit.OAK, k.rng.randf_range(0.85, 1.15)).turned([[0.088, -0.05], [0.082, high], [0.0, high + 0.17]], 0, p, Vector3(k.rng.randf_range(-0.05, 0.05), k.rng.randf() * TAU, k.rng.randf_range(-0.05, 0.05)), 0.01, 7)
+			if i == 18:
+				k.use(Kit.LUMP).rock(p + Vector3(0.05, 0.12, s * 0.22), Vector3(0.5, 0.52, 0.46))
+			if i % 6 == 0:
+				if i > 0:
+					k.use(Kit.DARK_OAK).beam(before + Vector3(0.09, 0.44, 0), p + Vector3(0.09, 0.44, 0), 0.05, 0.06)
+				before = p
+
+
+## The village that all this is about, beyond the gate: the origin is the same.
+static func village() -> Node3D:
+	return _copy("village", _village)
+
+
+static func _village(k: Kit, _marks: Kit, root: Node3D) -> void:
+	const THATCH := [Color(0.54, 0.455, 0.3), 0.1, 0.95]
+	# Houses round a green: place, turn, half its floor, height of the walls, walls, roof.
+	for h: Array in [
+			[Vector2(2.0, -1.85), 0.1, Vector2(0.72, 0.5), 0.5, Kit.PLASTER, THATCH],
+			[Vector2(4.2, -2.45), -0.08, Vector2(0.85, 0.55), 0.62, Kit.PLASTER, Kit.TILE],
+			[Vector2(2.1, 1.85), -0.12, Vector2(0.7, 0.48), 0.48, Kit.SAND, THATCH],
+			[Vector2(4.4, 2.2), 0.1, Vector2(0.62, 0.5), 0.5, Kit.PLASTER, Kit.SHINGLE],
+			[Vector2(6.9, 1.35), PI / 2 + 0.15, Vector2(0.7, 0.5), 0.52, Kit.PLASTER, THATCH]]:
+		var at: Vector2 = h[0]
+		k.at = Transform3D(Basis(Vector3.UP, h[1]), Vector3(at.x, 0, at.y))
+		_house(k, h[2], h[3], h[4], h[5])
+	k.at = Transform3D(Basis(Vector3.UP, -0.1), Vector3(6.5, 0, -1.7))
+	_chapel(k)
+	k.at = Transform3D(Basis(), Vector3(4.25, 0, 0.05))  # the well on the green
+	k.use(Kit.FIELD).turned([[0.23, 0], [0.22, 0.2], [0.17, 0.2], [0.16, 0.05], [0, 0.05]], 0)
+	for s: float in [1.0, -1.0]:
+		k.use(Kit.DARK_OAK).beam(Vector3(s * 0.19, 0.1, 0), Vector3(s * 0.19, 0.58, 0), 0.05)
+	k.rod(Vector3(-0.22, 0.42, 0), Vector3(0.22, 0.42, 0), 0.025)
+	k.gable(Vector2(-0.24, -0.16), Vector2(0.24, 0.16), 0.56, 0.17, Kit.SHINGLE, Kit.OAK, true, 0.05, 2)
+	k.at = Transform3D.IDENTITY
+	for p: Vector3 in [Vector3(3.15, 0, -1.35), Vector3(3.35, 0, -1.55), Vector3(5.35, 0, 1.75)]:
+		k.barrel(p, 0.1, 0.24)
+	k.crate(Vector3(5.3, 0, -2.0), 0.24, 0.3)
+	for p: Vector3 in [Vector3(1.0, 0, -2.9), Vector3(6.0, 0, 2.9), Vector3(3.2, 0, 2.9)]:  # hay
+		k.use(Kit.STRAW, 0.62).turned([[0.27, 0], [0.29, 0.16], [0.1, 0.5], [0, 0.55]], 0, p)
+		k.use(Kit.STRAW, 0.85).cone_roof(0.13, 0.33, 0.52, 6, p, 0.04, 0.11)
+		k.use(Kit.DARK_OAK).rod(p + Vector3(0, 0.5, 0), p + Vector3(0.02, 0.78, 0), 0.018)
+	for row: Array in [[Vector2(2.9, 1.2), Vector2(3.6, 1.35), 3], [Vector2(5.4, 0.95), Vector2(6.0, 0.75), 3], [Vector2(3.0, -1.0), Vector2(3.5, -1.15), 2]]:
+		for i: int in row[2]:  # fences along the road
+			var p: Vector2 = (row[0] as Vector2).lerp(row[1], i / float(row[2] - 1))
+			k.use(Kit.PALE_OAK, 0.8).box(Vector3(0.05, 0.3, 0.05), Vector3(p.x, 0.13, p.y), Vector3.ZERO, 0.01)
+		for y: float in [0.13, 0.23]:
+			k.beam(Vector3(row[0].x, y, row[0].y), Vector3(row[1].x, y, row[1].y), 0.025, 0.035)
+	_breath(root, "smoke", Vector3(4.62, 1.55, -2.6), 0.4)
+	_breath(root, "smoke", Vector3(2.4, 1.35, 1.7), 0.5)
+
+
+## A cottage; half = half its floor, its ridge along X, its door on the side of +Z.
+static func _house(k: Kit, half: Vector2, high: float, wall: Array, roof: Array) -> void:
+	k.use(Kit.FIELD).walls(-half - Vector2(0.03, 0.03), half + Vector2(0.03, 0.03), -0.05, 0.12, 0.0)
+	k.use(wall).walls(-half, half, 0.1, high, 0.01)
+	k.use(Kit.DARK_OAK).frame(-half * 0.99, half * 0.99, 0.12, high, 0.05)
+	k.gable(-half, half, high, half.y * 1.05, roof, Kit.OAK, true, 0.1, 5)
+	k.door(Vector3(-0.08, 0.02, half.y), SOUTH, 0.22, 0.36)
+	k.window(Vector3(half.x * 0.6, high * 0.58, half.y), SOUTH, 0.17, 0.15)
+	k.window(Vector3(-half.x * 0.66, high * 0.58, half.y), SOUTH, 0.17, 0.15)
+	k.window(Vector3(half.x, high * 0.58, 0.02), EAST, 0.2, 0.16)
+	k.window(Vector3(0, high * 0.58, -half.y), NORTH, 0.17, 0.15)
+	var was := k.at
+	k.at = was * Transform3D(Basis(), Vector3(half.x * 0.45, 0, -half.y * 0.35))
+	k.chimney(Vector3.ZERO, 0.095, high + half.y * 1.05 + 0.22)
+	k.at = was
+
+
+## Its tower stands toward the road, with a bell under a pointed roof.
+static func _chapel(k: Kit) -> void:
+	k.use(Kit.PALE).walls(Vector2(-0.45, -0.95), Vector2(0.45, 0.4), -0.05, 0.72, 0.03)
+	k.gable(Vector2(-0.45, -0.95), Vector2(0.45, 0.4), 0.72, 0.56, Kit.SLATE, Kit.OAK, false, 0.08, 5)
+	for z: float in [-0.6, -0.1]:
+		k.window(Vector3(0.45, 0.4, z), EAST, 0.13, 0.32)
+	k.use(Kit.PALE).walls(Vector2(-0.3, 0.3), Vector2(0.3, 0.88), -0.05, 1.5, 0.04)
+	k.door(Vector3(0, 0, 0.88), SOUTH, 0.24, 0.4)
+	k.window(Vector3(0, 0.8, 0.865), SOUTH, 0.12, 0.2)
+	k.use(Kit.DARK_OAK)
+	for x: float in [-0.21, 0.21]:
+		for z: float in [0.38, 0.8]:
+			k.beam(Vector3(x, 1.48, z), Vector3(x, 1.86, z), 0.055)
+	k.use(Kit.BRONZE).turned([[0.13, 1.56], [0.1, 1.62], [0.075, 1.74], [0, 1.78]], 0, Vector3(0, 0, 0.59))
+	k.hip(Vector2(-0.27, 0.32), Vector2(0.27, 0.86), 1.85, 0.72, Kit.SLATE, 0.09, 5)
 
 
 # --- The frame round what is selected --------------------------------------------------------------
@@ -1102,6 +1234,8 @@ static func _pipe(k: Kit, _marks: Kit, _root: Node3D, sides: int, wet: bool) -> 
 ## The house of a splitter, over the belts that meet under it. In the map's own directions:
 ## mask = two bits per side in the order of SimBuilding.DIRS, 1 = goods go out there, 2 = they
 ## come in, 3 = shut by the player.
+## mask: what every side does, two bits each (see GridView.splitter_mask); from bit 8 on, one bit
+## for each side where a raised belt ends.
 static func splitter(mask: int) -> Node3D:
 	return _copy("splitter%d" % mask, _splitter.bind(mask))
 
@@ -1127,11 +1261,17 @@ static func _splitter(k: Kit, _marks: Kit, _root: Node3D, mask: int) -> void:
 			for y: float in [0.07, 0.17, 0.27]:
 				k.beam(out * 0.42 - side * 0.38 + Vector3(0, y, 0), out * 0.42 + side * 0.38 + Vector3(0, y, 0), 0.03, 0.09, 0.012)
 	k.use(Kit.PALE_OAK, 0.9).deck(TOP - 0.02, 0.4, 7, true, 0.04)
-	k.use(Kit.IRON).turned([[0.09, TOP], [0.085, TOP + 0.03], [0.05, TOP + 0.045], [0, TOP + 0.045]])
+	var hatches := mask >> 8
+	if hatches == 0:
+		k.use(Kit.IRON).turned([[0.09, TOP], [0.085, TOP + 0.03], [0.05, TOP + 0.045], [0, TOP + 0.045]])
 	for d in 4:
 		var kind := (mask >> (d * 2)) & 3
 		var was := k.at
 		k.at = Transform3D(Basis(Vector3.UP, EAST - d * PI / 2.0), Vector3(0, TOP + 0.012, 0))
+		if hatches & (1 << d):
+			_hatch(k)
+		elif hatches != 0:
+			k.at = k.at.translated_local(Vector3(0, 0, 0.06))  # out of the hatch's way
 		match kind:
 			1:  # an arrow set into the lid
 				k.use(Kit.WAY_OUT)
@@ -1143,6 +1283,27 @@ static func _splitter(k: Kit, _marks: Kit, _root: Node3D, mask: int) -> void:
 				for s: float in [1.0, -1.0]:
 					k.beam(Vector3(s * 0.08, 0, 0.15), Vector3(-s * 0.08, 0, 0.31), 0.04, 0.022, 0.006)
 		k.at = was
+
+
+## A hatch in a splitter's lid, and the slide that brings the goods down to it from a raised belt
+## that ends at the edge of the tile on the side of +Z.
+static func _hatch(k: Kit) -> void:
+	const HALF := 0.17
+	k.use(Kit.HOLE).box(Vector3(HALF * 2.0, 0.012, 0.27), Vector3(0, 0.004, 0.11), Vector3.ZERO, 0.002)
+	k.use(Kit.DARK_OAK)
+	for s: float in [1.0, -1.0]:
+		k.beam(Vector3(s * (HALF + 0.02), 0.03, -0.045), Vector3(s * (HALF + 0.02), 0.03, 0.25), 0.05, 0.07, 0.012)
+	k.beam(Vector3(-HALF - 0.045, 0.034, -0.04), Vector3(HALF + 0.045, 0.034, -0.04), 0.05, 0.078, 0.012)
+	var up := Vector3(0, BeltShapes.BRIDGE_Y + BeltShapes.SURFACE_Y - 0.63, 0.53)
+	var down := Vector3(0, -0.02, 0.2)
+	k.use(Kit.PALE_OAK, 0.8)
+	for i in 5:  # its boards run together toward the hatch
+		var x := (i - 2) * 0.15
+		var lift := Vector3(0, 0.006 * (i % 2), 0)
+		k.beam(Vector3(x, up.y, up.z) + lift, Vector3(x * 0.52, down.y, down.z) + lift, 0.155, 0.03, 0.008)
+	k.use(Kit.OAK)
+	for s: float in [1.0, -1.0]:
+		k.beam(Vector3(s * 0.345, up.y + 0.05, up.z + 0.01), Vector3(s * (HALF + 0.01), down.y + 0.06, down.z), 0.045, 0.12, 0.012)
 
 
 ## The trestles of a raised belt; the belt lies along X at BeltShapes.BRIDGE_Y.
@@ -1165,30 +1326,66 @@ static func _bridge(k: Kit, _marks: Kit, _root: Node3D) -> void:
 		k.beam(Vector3(-0.38, 0.2, z * 1.07), Vector3(0.38, top - 0.12, z), 0.034)
 
 
-## The opening in a wall that runs along Z, over a belt along X: a round arch of field stones.
+## The end of a raised belt that feeds a building: a hatch in its last boards, and under it a
+## chute through the wall. The belt runs along +X.
+static func chute() -> Node3D:
+	return _copy("chute", _chute)
+
+
+static func _chute(k: Kit, _marks: Kit, _root: Node3D) -> void:
+	const TOP := BeltShapes.BRIDGE_Y + BeltShapes.SURFACE_Y
+	k.use(Kit.HOLE).box(Vector3(0.24, 0.012, 0.62), Vector3(0.34, TOP + 0.005, 0), Vector3.ZERO, 0.002)
+	k.use(Kit.DARK_OAK)
+	k.beam(Vector3(0.205, TOP + 0.008, -0.345), Vector3(0.205, TOP + 0.008, 0.345), 0.045, 0.03, 0.01)
+	for s: float in [1.0, -1.0]:
+		k.beam(Vector3(0.19, TOP + 0.035, s * 0.325), Vector3(0.5, TOP + 0.035, s * 0.325), 0.05, 0.085, 0.012)
+	k.beam(Vector3(0.485, TOP + 0.05, -0.4), Vector3(0.485, TOP + 0.05, 0.4), 0.06, 0.17, 0.014)
+	var from := Vector3(0.2, TOP - 0.19, 0)
+	var to := Vector3(0.74, TOP - 0.5, 0)
+	k.use(Kit.OAK, 0.85).beam(from, to, 0.58, 0.24, 0.014)
+	k.use(Kit.IRON)
+	for t: float in [0.22, 0.56]:
+		k.beam(from.lerp(to, t), from.lerp(to, t + 0.08), 0.6, 0.26, 0.008)
+
+
+## The opening in a wall that runs along Z, over a belt along X: a slender arch of cut stones, so
+## high that a belt can climb under it and the goods are seen passing. The iron points under its
+## crown are what keeps the monsters out.
 static func wall_hole() -> Node3D:
 	return _copy("wall_hole", _wall_hole)
 
 
 static func _wall_hole(k: Kit, _marks: Kit, _root: Node3D) -> void:
+	const FOOT := 0.8      # where the arch springs from its piers
+	const SPAN := 0.475    # half of the opening
+	const RISE := 0.36
+	const THICK := 0.2
 	for s: float in [1.0, -1.0]:
-		for i in 2:
-			k.use([Models.WALL_STONES[(i + (0 if s > 0.0 else 2)) % Models.WALL_STONES.size()], 0.06, 0.95])
-			k.box(Vector3(0.42 - i * 0.03, 0.2, 0.17), Vector3(0, 0.1 + i * 0.19, s * 0.465), Vector3(0, k.rng.randf_range(-0.05, 0.05), 0), 0.055)
-	for i in 9:  # the arch
-		var d := PI * (i + 0.5) / 9.0
-		k.use([Models.WALL_STONES[k.rng.randi() % Models.WALL_STONES.size()], 0.08, 0.95])
-		k.box(Vector3(0.42 * k.rng.randf_range(0.95, 1.06), 0.155 if i != 4 else 0.2, 0.165), Vector3(0, 0.36 + sin(d) * 0.4, cos(d) * 0.47), Vector3(PI / 2.0 - d, 0, 0), 0.05)
-	k.use(Kit.DARK_OAK)  # timber lines it
-	var arch := []
-	for i in 9:
-		var d := PI * i / 8.0
-		arch.append(Vector3(0, 0.36 + sin(d) * 0.32, cos(d) * 0.385))
-	for x: float in [-0.17, 0.17]:
-		var p := []
-		for q: Vector3 in [Vector3(0, 0, 0.385)] + arch + [Vector3(0, 0, -0.385)]:
-			p.append(q + Vector3(x, 0, 0))
-		k.tube(p, 0.028, 6)
+		var y := 0.0
+		for course: Array in [[0.24, 0.46, 0.32], [0.2, 0.36, 0.25], [0.18, 0.39, 0.27], [0.18, 0.36, 0.25]]:  # high, deep, wide
+			_cut_stone(k, Vector3(0, y + course[0] * 0.5, s * (SPAN + course[2] * 0.5)), Vector3(course[1], course[0] + 0.01, course[2]))
+			y += course[0]
+	const STONES := 11
+	for i in STONES:
+		var a := PI * (i + 0.5) / STONES
+		var key := 1.18 if i == STONES / 2 else 1.0  # the keystone
+		var way := Vector2(cos(a) * (RISE + THICK * 0.5), sin(a) * (SPAN + THICK * 0.5)).normalized()  # square to the arch
+		_cut_stone(k, Vector3(0, FOOT + sin(a) * (RISE + THICK * 0.5 * key), cos(a) * (SPAN + THICK * 0.5)),
+			Vector3(0.36 * key, 0.196, THICK * key), -atan2(way.y, way.x))
+	k.use(Kit.IRON)
+	for z: float in [-0.3, -0.15, 0.0, 0.15, 0.3]:
+		var top := FOOT + RISE * sqrt(1.0 - pow(z / SPAN, 2.0)) + 0.03
+		k.rod(Vector3(0, top, z), Vector3(0, 0.97, z), 0.017, 0.017, 6)
+		k.rod(Vector3(0, 0.97, z), Vector3(0, 0.9, z), 0.022, 0.0, 6)
+	k.beam(Vector3(0, 1.0, -0.4), Vector3(0, 1.0, 0.4), 0.022)
+
+
+## A stone hewn square, of the same rock as the walls. turn: about the X axis.
+static func _cut_stone(k: Kit, at: Vector3, size: Vector3, turn := 0.0) -> void:
+	k.use([Models.WALL_STONES[k.rng.randi() % (Models.WALL_STONES.size() - 1)], 0.05, 0.92, -2.0])
+	var odd := func(much: float) -> float: return k.rng.randf_range(-much, much)
+	k.box(size * Vector3(1.0 + odd.call(0.05), 1.0, 1.0), at + Vector3(odd.call(0.012), 0, 0),
+		Vector3(turn + odd.call(0.02), odd.call(0.03), odd.call(0.02)), 0.045)
 
 
 ## Scaffolding round a building that is going up: w by d tiles from the origin's, h high.

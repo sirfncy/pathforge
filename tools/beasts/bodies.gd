@@ -438,64 +438,69 @@ func horned() -> Dictionary:
 ## A black drake with a furnace in its belly.
 func drake() -> Dictionary:
 	var s := Sculptor.new()
-	var hide := Color(0.215, 0.195, 0.195)
-	var dark := Color(0.145, 0.13, 0.135)
-	var skin := Color(0.31, 0.18, 0.155)
-	s.ball(Vector3(0, 0.72, -0.08), Vector3(0.155, 0.155, 0.33), hide, {"heat": 0.4})
-	s.ball(Vector3(0, 0.76, 0.2), Vector3(0.185, 0.2, 0.21), hide, {"blend": 0.08, "heat": 0.6})
-	s.ball(Vector3(0, 0.66, 0.2), Vector3(0.12, 0.13, 0.2), OLD_BONE.darkened(0.35), {"blend": 0.02, "heat": 1.0})  # the belly
-	s.ball(Vector3(0, 0.63, -0.08), Vector3(0.1, 0.09, 0.26), OLD_BONE.darkened(0.35), {"blend": 0.02, "heat": 0.9})
-	var neck := s.joint(Vector3(0, 0.86, 0.3), 0, Vector3.RIGHT, 0.1, 0.0, {"soft": 0.12, "limp": 0.5})
-	var head := s.joint(Vector3(0, 1.17, 0.6), neck, Vector3.RIGHT, 0.12, 0.9, {"soft": 0.08, "limp": 0.4})
-	s.limb([Vector3(0, 0.82, 0.28), Vector3(0, 1.0, 0.46), Vector3(0, 1.16, 0.58)], [0.145, 0.108, 0.09], hide, {"joint": neck, "blend": 0.09, "heat": 0.35})
-	s.ball(Vector3(0, 1.2, 0.66), Vector3(0.108, 0.088, 0.125), hide, {"joint": head})
-	s.limb([Vector3(0, 1.19, 0.72), Vector3(0, 1.14, 0.96)], [0.078, 0.052], hide, {"joint": head, "blend": 0.04})
-	s.ball(Vector3(0, 1.165, 0.98), Vector3(0.05, 0.036, 0.045), dark, {"joint": head, "blend": 0.02})
-	s.limb([Vector3(0, 1.27, 0.66), Vector3(0, 1.225, 0.84), Vector3(0, 1.21, 0.97)], [0.04, 0.026, 0.02], dark, {"joint": head, "blend": 0.02})
-	s.ball(Vector3(0.024, 1.18, 1.015), Vector3(0.012, 0.012, 0.018), EMBER, {"joint": head, "pair": true, "carve": true, "heat": 1.3, "blend": 0.004})
-	var jaw := s.joint(Vector3(0, 1.13, 0.67), head, Vector3.RIGHT, 0.12, 0.3, {"soft": 0.02, "limp": 0.3})
-	s.limb([Vector3(0, 1.115, 0.68), Vector3(0, 1.03, 0.92)], [0.056, 0.032], dark, {"joint": jaw, "blend": 0.015})
-	s.limb([Vector3(0, 1.14, 0.7), Vector3(0, 1.08, 0.87)], [0.034, 0.024], EMBER, {"joint": jaw, "heat": 1.7, "blend": 0.004})
-	for i in 5:
-		s.horn(Vector3(0.056 - i * 0.005, 1.135 - i * 0.011, 0.76 + i * 0.05), Vector3(0.1, -1, 0), Vector3.ZERO, 0.065, 0.015, BONE, {"joint": head, "pair": true, "blend": 0.005, "steps": 1})
+	var hide := Color(0.2, 0.185, 0.19)
+	var dark := Color(0.13, 0.12, 0.128)
+	var skin := Color(0.235, 0.155, 0.14)
+	s.ball(Vector3(0, 0.72, -0.12), Vector3(0.135, 0.135, 0.34), hide, {"heat": 0.4})
+	s.ball(Vector3(0, 0.75, 0.18), Vector3(0.175, 0.18, 0.23), hide, {"blend": 0.08, "heat": 0.6})
+	s.ball(Vector3(0, 0.665, 0.17), Vector3(0.115, 0.115, 0.21), OLD_BONE.darkened(0.4), {"blend": 0.02, "heat": 1.0})  # the belly
+	s.ball(Vector3(0, 0.64, -0.12), Vector3(0.088, 0.08, 0.27), OLD_BONE.darkened(0.4), {"blend": 0.02, "heat": 0.9})
+	# A long neck stretched out in front of it, and a narrow head.
+	var neck := s.joint(Vector3(0, 0.82, 0.32), 0, Vector3.RIGHT, 0.09, 0.0, {"soft": 0.12, "limp": 0.5})
+	var head := s.joint(Vector3(0, 1.0, 0.86), neck, Vector3.RIGHT, 0.12, 0.9, {"soft": 0.08, "limp": 0.4})
+	s.limb([Vector3(0, 0.78, 0.28), Vector3(0, 0.9, 0.5), Vector3(0, 1.0, 0.68), Vector3(0, 1.02, 0.88)], [0.135, 0.096, 0.076, 0.07], hide, {"joint": neck, "blend": 0.09, "heat": 0.35})
+	s.limb([Vector3(0, 0.72, 0.36), Vector3(0, 0.84, 0.54), Vector3(0, 0.945, 0.72)], [0.09, 0.06, 0.045], OLD_BONE.darkened(0.4), {"joint": neck, "blend": 0.02, "heat": 0.9})
+	s.ball(Vector3(0, 1.03, 0.94), Vector3(0.086, 0.07, 0.11), hide, {"joint": head})
+	s.limb([Vector3(0, 1.025, 1.0), Vector3(0, 0.98, 1.24)], [0.062, 0.036], hide, {"joint": head, "blend": 0.04})
+	s.ball(Vector3(0, 0.995, 1.26), Vector3(0.036, 0.026, 0.036), dark, {"joint": head, "blend": 0.02})
+	s.limb([Vector3(0, 1.085, 0.94), Vector3(0, 1.05, 1.12), Vector3(0, 1.025, 1.24)], [0.032, 0.022, 0.015], dark, {"joint": head, "blend": 0.02})
+	var jaw := s.joint(Vector3(0, 0.98, 0.95), head, Vector3.RIGHT, 0.08, 0.3, {"soft": 0.02, "limp": 0.3})
+	s.limb([Vector3(0, 0.965, 0.95), Vector3(0, 0.915, 1.18)], [0.044, 0.022], dark, {"joint": jaw, "blend": 0.015})
+	s.limb([Vector3(0, 0.985, 0.98), Vector3(0, 0.945, 1.13)], [0.026, 0.016], EMBER, {"joint": jaw, "heat": 1.4, "blend": 0.004})
 	for i in 4:
-		s.horn(Vector3(0.036 - i * 0.004, 1.09 - i * 0.02, 0.78 + i * 0.045), Vector3(0.1, 1, 0), Vector3.ZERO, 0.045, 0.013, BONE, {"joint": jaw, "pair": true, "blend": 0.005, "steps": 1})
-	s.ball(Vector3(0.075, 1.255, 0.725), Vector3(0.046, 0.026, 0.08), dark, {"joint": head, "pair": true, "blend": 0.015, "tilt": Vector3(16, -10, 18)})
-	s.eye(Vector3(0.09, 1.22, 0.765), Vector3(1, 0.7, -1.6), 0.038, 0.017)
-	s.limb([Vector3(0.06, 1.26, 0.61), Vector3(0.13, 1.3, 0.45), Vector3(0.17, 1.31, 0.27), Vector3(0.16, 1.39, 0.1)], [0.05, 0.045, 0.032, 0.007], BONE, {"joint": head, "pair": true, "blend": 0.014, "rough": 0.45, "paint2": OLD_BONE})
-	s.horn(Vector3(0.1, 1.2, 0.6), Vector3(1, 0.1, -1.1), Vector3(-0.3, 0.4, -0.6), 0.24, 0.034, BONE, {"joint": head, "pair": true, "blend": 0.012, "steps": 3, "paint2": OLD_BONE})
-	s.horn(Vector3(0.095, 1.13, 0.63), Vector3(1, -0.25, -1), Vector3(-0.3, 0.4, -0.5), 0.15, 0.026, OLD_BONE, {"joint": head, "pair": true, "blend": 0.012, "steps": 3})
-	var tail := s.joint(Vector3(0, 0.71, -0.34), 0, Vector3.UP, 0.12, 0.0, {"soft": 0.12, "limp": 0.3})
-	var tip := s.joint(Vector3(0, 0.6, -0.85), tail, Vector3.UP, 0.28, -1.0, {"soft": 0.15, "limp": 0.4})
-	s.limb([Vector3(0, 0.71, -0.32), Vector3(0, 0.64, -0.6), Vector3(0, 0.6, -0.85)], [0.13, 0.082, 0.056], hide, {"joint": tail, "blend": 0.08})
-	s.limb([Vector3(0, 0.6, -0.85), Vector3(0, 0.6, -1.1), Vector3(0, 0.66, -1.32)], [0.056, 0.034, 0.018], hide, {"joint": tip, "blend": 0.02, "paint2": dark})
-	s.limb([Vector3(0, 0.65, -1.27), Vector3(0, 0.69, -1.37), Vector3(0, 0.76, -1.56)], [0.03, 0.085, 0.012], OLD_BONE, {"joint": tip, "blend": 0.02, "flat": Vector3(0, 1, 0.35), "thin": 0.3})
-	s.horn(Vector3(0.05, 0.69, -1.36), Vector3(1, 0, 0.5), Vector3(-0.6, 0, -1.2), 0.1, 0.026, OLD_BONE, {"joint": tip, "pair": true, "blend": 0.012, "steps": 2})
-	for i in 18:  # spikes from the head to the tail
-		var u := i / 17.0
+		s.horn(Vector3(0.043 - i * 0.004, 0.985 - i * 0.011, 1.04 + i * 0.055), Vector3(0.1, -1, 0), Vector3.ZERO, [0.036, 0.046, 0.036, 0.05][i], 0.01, BONE, {"joint": head, "pair": true, "blend": 0.004, "steps": 1})
+	for i in 2:
+		s.horn(Vector3(0.026, 0.945 - i * 0.018, 1.07 + i * 0.07), Vector3(0.1, 1, 0), Vector3.ZERO, 0.036, 0.009, BONE, {"joint": jaw, "pair": true, "blend": 0.004, "steps": 1})
+	s.ball(Vector3(0.062, 1.077, 1.0), Vector3(0.036, 0.02, 0.07), dark, {"joint": head, "pair": true, "blend": 0.015, "tilt": Vector3(16, -10, 18)})
+	s.eye(Vector3(0.074, 1.05, 1.035), Vector3(1, 0.7, -1.6), 0.032, 0.013)
+	s.limb([Vector3(0.05, 1.08, 0.9), Vector3(0.105, 1.125, 0.74), Vector3(0.14, 1.14, 0.55), Vector3(0.135, 1.21, 0.37)], [0.042, 0.036, 0.025, 0.006], BONE, {"joint": head, "pair": true, "blend": 0.014, "rough": 0.45, "paint2": OLD_BONE})
+	s.horn(Vector3(0.08, 1.03, 0.88), Vector3(0.8, 0.1, -1.2), Vector3(-0.3, 0.4, -0.6), 0.2, 0.027, BONE, {"joint": head, "pair": true, "blend": 0.012, "steps": 3, "paint2": OLD_BONE})
+	s.horn(Vector3(0.075, 0.975, 0.92), Vector3(0.8, -0.3, -1.1), Vector3(-0.3, 0.4, -0.5), 0.13, 0.02, OLD_BONE, {"joint": head, "pair": true, "blend": 0.012, "steps": 3})
+	var tail := s.joint(Vector3(0, 0.7, -0.4), 0, Vector3.UP, 0.12, 0.0, {"soft": 0.12, "limp": 0.3})
+	var tip := s.joint(Vector3(0, 0.62, -0.95), tail, Vector3.UP, 0.28, -1.0, {"soft": 0.15, "limp": 0.4})
+	s.limb([Vector3(0, 0.7, -0.38), Vector3(0, 0.645, -0.68), Vector3(0, 0.62, -0.95)], [0.115, 0.07, 0.048], hide, {"joint": tail, "blend": 0.08})
+	s.limb([Vector3(0, 0.62, -0.95), Vector3(0, 0.63, -1.25), Vector3(0, 0.69, -1.52)], [0.048, 0.028, 0.015], hide, {"joint": tip, "blend": 0.02, "paint2": dark})
+	s.limb([Vector3(0, 0.68, -1.46), Vector3(0, 0.72, -1.57), Vector3(0, 0.79, -1.78)], [0.026, 0.08, 0.01], OLD_BONE, {"joint": tip, "blend": 0.02, "flat": Vector3(0, 1, 0.35), "thin": 0.3})
+	s.horn(Vector3(0.045, 0.72, -1.56), Vector3(1, 0, 0.5), Vector3(-0.6, 0, -1.2), 0.1, 0.024, OLD_BONE, {"joint": tip, "pair": true, "blend": 0.012, "steps": 2})
+	for i in 20:  # spikes from the head to the tail
+		var u := i / 19.0
 		var p: Vector3
 		var on := 0
-		if u < 0.3:
-			p = Vector3(0, 1.24, 0.54).lerp(Vector3(0, 0.98, 0.24), u / 0.3)
+		if u < 0.32:
+			p = Vector3(0, 1.075, 0.8).lerp(Vector3(0, 0.94, 0.38), u / 0.32)
 			on = neck
 		elif u < 0.62:
-			p = Vector3(0, 0.955, 0.22).lerp(Vector3(0, 0.84, -0.36), (u - 0.3) / 0.32)
+			p = Vector3(0, 0.92, 0.32).lerp(Vector3(0, 0.825, -0.4), (u - 0.32) / 0.3)
 		else:
-			p = Vector3(0, 0.82, -0.38).lerp(Vector3(0, 0.63, -1.1), (u - 0.62) / 0.38)
-			on = tail if p.z > -0.85 else tip
-		s.horn(p, Vector3(0, 1, -0.7), Vector3(0, -0.3, -0.5), 0.2 - 0.14 * absf(u - 0.35), 0.036, dark, {"joint": on, "blend": 0.018, "steps": 2, "flat": Vector3.RIGHT, "thin": 0.6, "paint2": OLD_BONE})
-	var inner := s.joint(Vector3(0.12, 0.9, 0.14), 0, Vector3.BACK, 0.5, 0.0, {"pair": 0.0, "limp": -0.3})
-	var outer := s.joint(Vector3(0.52, 1.05, 0.12), inner, Vector3.BACK, 0.42, -0.9, {"pair": 0.0, "limp": -1.0})
-	var elbow := Vector3(0.52, 1.07, 0.18)
-	s.limb([Vector3(0.12, 0.88, 0.14), Vector3(0.32, 1.02, 0.07), elbow], [0.08, 0.05, 0.038], hide, {"joint": inner, "pair": true, "blend": 0.06})
-	var tips := [Vector3(1.3, 1.04, 0.06), Vector3(1.22, 0.96, -0.38), Vector3(0.88, 0.9, -0.64)]
+			p = Vector3(0, 0.8, -0.43).lerp(Vector3(0, 0.655, -1.25), (u - 0.62) / 0.38)
+			on = tail if p.z > -0.95 else tip
+		s.horn(p, Vector3(0, 1, -0.9), Vector3(0, -0.3, -0.5), 0.18 - 0.13 * absf(u - 0.38), 0.032, dark, {"joint": on, "blend": 0.018, "steps": 2, "flat": Vector3.RIGHT, "thin": 0.6, "paint2": OLD_BONE})
+	var inner := s.joint(Vector3(0.11, 0.88, 0.16), 0, Vector3.BACK, 0.5, 0.0, {"pair": 0.0, "limp": -0.3})
+	var outer := s.joint(Vector3(0.52, 1.05, 0.16), inner, Vector3.BACK, 0.42, -0.9, {"pair": 0.0, "limp": -1.0})
+	var elbow := Vector3(0.52, 1.07, 0.24)
+	s.limb([Vector3(0.11, 0.86, 0.16), Vector3(0.32, 1.01, 0.1), elbow], [0.075, 0.046, 0.034], hide, {"joint": inner, "pair": true, "blend": 0.06})
+	var tips := [Vector3(1.46, 1.03, 0.12), Vector3(1.47, 0.95, -0.34), Vector3(1.18, 0.9, -0.68), Vector3(0.76, 0.87, -0.8)]
 	for t: Vector3 in tips:
-		s.limb([elbow, elbow.lerp(t, 0.5) + Vector3(0, 0.05, 0.03), t], [0.034, 0.024, 0.01], hide, {"joint": outer, "pair": true, "blend": 0.015})
-	s.horn(elbow, Vector3(0.1, 0.8, 1), Vector3(0, -0.8, 0), 0.17, 0.028, BONE, {"joint": outer, "pair": true, "blend": 0.01, "steps": 3})
-	_wing(s, Vector3(0.12, 0.9, 0.12), elbow, tips, Vector3(0.1, 0.74, -0.34), skin, [inner, outer, elbow.x])
-	for hind in 2:  # its legs hang under it
-		var z := 0.22 - 0.46 * hind
-		var hip := s.joint(Vector3(0.12, 0.66, z), 0, Vector3.RIGHT, 0.1, hind * 1.0, {"pair": 0.4, "soft": 0.06, "limp": 0.6})
-		s.limb([Vector3(0.13, 0.67, z), Vector3(0.185, 0.52, z + 0.08), Vector3(0.175, 0.4, z - 0.05), Vector3(0.175, 0.34, z + 0.01)], [0.09, 0.05, 0.03, 0.034], hide, {"joint": hip, "pair": true, "blend": 0.05, "paint2": dark})
-		_claws(s, Vector3(0.175, 0.34, z + 0.03), 3, 0.04, 0.11, 0.019, hip, OLD_BONE)
-	return {"s": s, "death": Vector3(0.5, 0.1, 0.35), "cell": 0.0185, "gait": Vector4(0.05, 1, 0.02, 0.05), "step": 1.5, "height": 1.35, "fly": 0.3, "face": Vector3(0, 1.17, 0.62), "size": 0.72, "grain": Vector3(6, 6, 6), "relief": 0.011}
+		s.limb([elbow, elbow.lerp(t, 0.5) + Vector3(0, 0.05, 0.05), t], [0.031, 0.021, 0.008], hide, {"joint": outer, "pair": true, "blend": 0.015})
+	s.horn(elbow, Vector3(0.1, 0.8, 1), Vector3(0, -0.8, 0), 0.15, 0.024, BONE, {"joint": outer, "pair": true, "blend": 0.01, "steps": 3})
+	_wing(s, Vector3(0.11, 0.88, 0.16), elbow, tips, Vector3(0.09, 0.72, -0.42), skin, [inner, outer, elbow.x])
+	# In the air it holds its legs close: the front ones under its chest, the hind ones along its tail.
+	var arm := s.joint(Vector3(0.12, 0.66, 0.2), 0, Vector3.RIGHT, 0.06, 0.0, {"pair": 0.4, "soft": 0.06, "limp": 0.6})
+	s.limb([Vector3(0.11, 0.68, 0.22), Vector3(0.17, 0.55, 0.12), Vector3(0.14, 0.565, 0.3)], [0.075, 0.04, 0.026], hide, {"joint": arm, "pair": true, "blend": 0.05, "paint2": dark})
+	var thigh := s.joint(Vector3(0.1, 0.68, -0.28), 0, Vector3.RIGHT, 0.06, 1.0, {"pair": 0.4, "soft": 0.06, "limp": 0.6})
+	s.limb([Vector3(0.1, 0.68, -0.26), Vector3(0.17, 0.58, -0.36), Vector3(0.145, 0.56, -0.58), Vector3(0.14, 0.52, -0.68)], [0.085, 0.056, 0.032, 0.026], hide, {"joint": thigh, "pair": true, "blend": 0.05, "paint2": dark})
+	for i in 3:
+		var x := (i - 1) * 0.034
+		s.horn(Vector3(0.14 + x, 0.555, 0.31), Vector3(x * 4.0, -0.5, 1), Vector3(0, -1.2, -0.6), 0.1, 0.016, OLD_BONE, {"joint": arm, "pair": true, "blend": 0.01, "steps": 2})
+		s.horn(Vector3(0.14 + x, 0.515, -0.69), Vector3(x * 4.0, -0.6, -1), Vector3(0, -0.8, 0.8), 0.12, 0.018, OLD_BONE, {"joint": thigh, "pair": true, "blend": 0.01, "steps": 2})
+	return {"s": s, "death": Vector3(0.5, 0.1, 0.35), "cell": 0.0185, "gait": Vector4(0.05, 1, 0.02, 0.05), "step": 1.5, "height": 1.35, "fly": 0.3, "face": Vector3(0, 1.02, 0.86), "size": 0.72, "grain": Vector3(6, 6, 6), "relief": 0.011}

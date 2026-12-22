@@ -1,7 +1,8 @@
 // What the ground, the grass and everything standing on them have in common.
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;  // soft clouds, 0..1
-uniform vec2 map_size = vec2(40.0, 30.0);
+uniform sampler2D close_by : repeat_enable, filter_linear_mipmap;  // light and dark of what covers the ground: grass, sand, gravel, leaves (tools/land.gd)
+global uniform vec2 map_size;  // of the land, in tiles
 global uniform float dark;  // 0 = day, 1 = night (see view/lighting.gd)
 global uniform float wet;   // 0 = dry, 1 = pouring rain
 global uniform float lamps;  // how bright the lamps are: 0 = out
@@ -30,6 +31,12 @@ vec2 wander(vec2 p) {
 	return p + slow * 1.15;
 }
 
+// The ground from close by. Two pieces of the picture take turns in patches, so it never seems
+// to repeat.
+vec4 close_up(vec2 p, float clouds) {
+	return mix(texture(close_by, p / 6.0), texture(close_by, p / 6.0 + vec2(0.37, 0.61)), smoothstep(0.42, 0.58, clouds));
+}
+
 // Meadow: lush and dry patches in several sizes.
 vec3 meadow(vec2 p, float fine) {
 	float big = textureLod(noise, p * 0.017, 0.0).r;
@@ -37,6 +44,13 @@ vec3 meadow(vec2 p, float fine) {
 	vec3 col = mix(vec3(0.044, 0.096, 0.04), vec3(0.096, 0.163, 0.061), smoothstep(0.28, 0.72, big));
 	col = mix(col, vec3(0.162, 0.166, 0.086), smoothstep(0.5, 0.8, mid) * 0.5);
 	return col * (0.78 + 0.44 * fine);
+}
+
+// The monsters' path: pale sand, trodden hard and darker where they walk most (worn, 0..1).
+// near = close_up(), mid and fine = the noise at two sizes.
+vec3 path_sand(vec4 near, float mid, float fine, float worn) {
+	return mix(vec3(0.33, 0.262, 0.17), vec3(0.5, 0.415, 0.285), 0.25 + 0.5 * mid + 0.35 * (fine - 0.5)) * mix(0.5, 1.5, near.g)
+		* mix(1.04, 0.84, smoothstep(0.55, 0.95, worn + (fine - 0.5) * 0.4));
 }
 
 // Shadows of clouds drifting over the land: warm where the sun gets through, cool in between.
@@ -70,6 +84,36 @@ float rain_rings(vec2 p) {
 	vec2 at = fract(q) - 0.5 - (vec2(n, fract(n * 57.3)) - 0.5) * 0.45;
 	t = fract(t);
 	return (1.0 - smoothstep(0.015, 0.06, abs(length(at) - t * 0.28))) * (1.0 - t) * step(0.35, n);
+}
+
+// The monsters' road runs from a rift in the earth beyond the left edge of the land to a village
+// beyond the right one, both halfway down. A point as seen from the middle of either:
+vec2 from_rift(vec2 p) {
+	return p - vec2(-1.7, floor(map_size.y * 0.5) + 0.5);
+}
+
+vec2 from_village(vec2 p) {
+	return p - vec2(map_size.x + 3.6, floor(map_size.y * 0.5) + 0.5);
+}
+
+// How scorched the ground is, 0..1: black round the rift, the last of it a few tiles in on the land.
+float scorched(vec2 p) {
+	return 1.0 - smoothstep(2.6, 5.2, length(from_rift(p) * vec2(0.85, 1.0)) + (textureLod(noise, p * 0.12, 1.0).r - 0.5) * 4.0);
+}
+
+// Outside the land the forest sinks into mist, the ground first and the crowns last.
+// How much of a point is gone, 0..1; what is left to see there is mist_color().
+float mist(vec3 at) {
+	vec2 beyond = max(max(-at.xz, at.xz - map_size), vec2(0.0));
+	if (beyond.x + beyond.y < 1.0) {
+		return 0.0;
+	}
+	float drift = textureLod(noise, at.xz * 0.021 + TIME * vec2(0.0035, 0.002), 1.0).r - 0.5;
+	return smoothstep(1.0, 20.0, length(beyond) + drift * 9.0 - at.y * 1.1);
+}
+
+vec3 mist_color() {  // as in view/lighting.gd
+	return mix(vec3(0.021, 0.036, 0.042), vec3(0.007, 0.012, 0.022), dark);
 }
 
 // Slow gusts that travel over the map.

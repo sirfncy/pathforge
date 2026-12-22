@@ -1,8 +1,8 @@
-// Everything baked by view/mesh_bake.gd: buildings, trees, rocks and grass share this one
-// material. COLOR.rgb = colour (sRGB), COLOR.a = how clearly single stones show,
-// UV = roughness and metal, UV2.x = sway in the wind (-1: stones laid in a circle; 2..3: cloth, from
-// where it hangs to its hem), UV2.y = glow. Smooth things that glow are crystals, quite rough ones
-// are embers and molten metal.
+// Everything baked by view/mesh_bake.gd: buildings, walls and rocks share this one material.
+// COLOR.rgb = colour (sRGB), COLOR.a = how clearly single stones show, UV = roughness and metal
+// (-1: rock, -2: rock where moss grows), UV2.x = sway in the wind (-1: stones laid in a circle;
+// 2..3: cloth, from where it hangs to its hem), UV2.y = glow. Smooth things that glow are
+// crystals, quite rough ones are embers and molten metal.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -49,6 +49,14 @@ void fragment() {
 		float show = COLOR.a * (1.0 - smoothstep(0.55, 0.8, n.y)) * (1.0 - smoothstep(0.12, 0.4, fwidth(v)));
 		col *= 1.0 + show * ((h - 0.5) * 0.34 + f.y * 0.16 - mortar * 0.38);
 	}
+	if (UV.y < -0.5) {  // rock: grainy, cracked here and there
+		vec4 skin = texture(close_by, (wpos.xz - wpos.y * vec2(0.74, 0.55)) * 0.3);
+		col *= mix(0.62, 1.38, skin.g) * mix(0.68, 1.0, smoothstep(0.0, 0.022, abs(cloud - 0.46)));
+		if (UV.y < -1.5) {  // moss in cushions on top, and in the folds
+			float moss = smoothstep(0.62, 0.8, normalize(wnormal).y * 0.7 + (cloud - 0.5) * 1.6 + (skin.r - 0.5) * 0.6);
+			col = mix(col, vec3(0.052, 0.082, 0.03) * mix(0.35, 1.75, skin.r), moss);
+		}
+	}
 	col *= mix(mix(0.6, 0.85, leafy), 1.0, smoothstep(-0.05, 0.4, wpos.y));  // darker where it meets the ground
 	float damp = wet * smoothstep(-0.2, 0.8, normalize(wnormal).y) * (1.0 - 0.6 * leafy);  // rain on it
 	float glassy = step(UV.x, 0.15) * step(0.001, UV2.y);  // a crystal: deep where you look into it, light in its edges
@@ -62,7 +70,10 @@ void fragment() {
 	}
 	ALBEDO = col * cloud_shade(wpos.xz) * (1.0 - 0.28 * damp);
 	ROUGHNESS = mix(UV.x, 0.35, damp * 0.75);
-	METALLIC = UV.y;
+	METALLIC = max(UV.y, 0.0);
 	float glow = UV2.y * burn * (1.0 + 0.8 * dark) * (1.0 + glassy * (2.4 * edge * edge + 0.18 * sin(TIME * 1.6 + wpos.x * 2.0 + wpos.z)));
 	EMISSION = COLOR.rgb * glow + ALBEDO * lamplight(wpos, normalize(wnormal));
+	float gone = mist(wpos);
+	ALBEDO *= 1.0 - gone;
+	EMISSION = mix(EMISSION, mist_color(), gone);
 }

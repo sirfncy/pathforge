@@ -1,4 +1,4 @@
-"""Draws the logo concepts: one SVG each, and sheet.html to compare them."""
+"""Draws the logo concepts: one SVG each, and sheet.html to compare them. Number 4 was chosen; tools/logo.gd forges it."""
 import math, os
 D = os.path.dirname(os.path.abspath(__file__))
 R, S, E, G, K = "#D12620", "#DDE3EA", "#FF8A2B", "#FFC35A", "#15100E"
@@ -78,14 +78,3 @@ b{{font:400 122px/1 "DIN Condensed";letter-spacing:6px;padding-top:18px}}
 .row{{display:flex;align-items:center;gap:20px;padding:12px 24px;background:#1e1713}}
 .l{{background:#EDE8E0;border-radius:8px;padding:8px;line-height:0}} p{{margin:0;color:#b9aca0}} em{{display:block;font-style:normal;font-weight:600;color:{S}}}
 </style>{cards}''')
-
-# The chosen one, Labyrinten: the mark for the title screen and the app icon.
-ROOT = os.path.join(D, "..", "..")
-open(f"{ROOT}/assets/ui/logo_mark.svg", "w").write(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 6 176 188" width="528" height="564">{maze}</svg>\n')
-open(f"{ROOT}/icon.svg", "w").write(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
-    f'<defs><radialGradient id="g"><stop offset="0" stop-color="{E}" stop-opacity=".45"/><stop offset="1" stop-color="{E}" stop-opacity="0"/></radialGradient></defs>'
-    f'<rect x="111" y="111" width="802" height="802" rx="180" fill="#1B1512" stroke="#B8864A" stroke-width="22"/>'
-    f'<circle cx="512" cy="512" r="300" fill="url(#g)"/>'
-    f'<g transform="translate(512 512) scale(3.2) translate(-100 -100)">{maze}</g></svg>\n')

@@ -376,7 +376,7 @@ func play_events(events: Array[Dictionary]) -> void:
 				_shine(at + Vector3(0, 0.4, 0), Color(1.0, 0.25, 0.28), 1.2)
 				_float_text(at + Vector3(0, 1.2, 0), "+1 ♥", Color(1.0, 0.45, 0.45))
 			"equip":
-				_shine(at + Vector3(0, 1.6, 0), TowerItemView.color_of(e.item).srgb_to_linear(), 1.3)
+				_shine(at + Vector3(0, 1.6, 0), Charms.COLORS[e.item].srgb_to_linear(), 1.3)
 			"leak":
 				fx.flash(at, Color(1.0, 0.1, 0.08), 1.3, 0.3)
 				fx.ring(at, Color(1.0, 0.15, 0.1) * 1.4, 1.4, 0.5)

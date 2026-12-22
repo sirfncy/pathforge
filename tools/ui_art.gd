@@ -1,6 +1,6 @@
 extends SceneTree
 ## Bakes the plates of the interface (see UiTheme.PLATES) into assets/ui/plates.png:
-##   godot --path . --script tools/ui_art.gd      (needs a window; then --import)
+##   tools/unseen.py --path . --script tools/ui_art.gd      (then godot --import)
 
 func _initialize() -> void:
 	var viewport := SubViewport.new()

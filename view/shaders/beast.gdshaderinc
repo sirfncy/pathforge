@@ -121,11 +121,11 @@ void fragment() {
 
 	// Fire shows in cracks of the hide. From afar they stay lines a pixel wide, only fainter.
 	float cracked = clamp(UV2.x, 0.0, 1.0) * step(UV2.x, 1.6);
-	float vein = hide(rest * 0.6 + 0.3, w) - 0.5 + (fine - 0.5) * 0.05;
+	float vein = hide(rest * 0.75 + 0.3, w) - 0.5 + (fine - 0.5) * 0.13;
 	float thin = fwidth(vein) * 1.3;
-	float wide = 0.045 * cracked;
+	float wide = 0.05 * cracked * smoothstep(0.38, 0.62, patches);  // they open here and close there
 	float crack = smoothstep(max(wide, thin), 0.0, abs(vein)) * clamp(wide / max(thin, 0.0001), 0.0, 1.0);
-	col *= 1.0 - 0.7 * smoothstep(0.12 * cracked + thin, 0.0, abs(vein)) * cracked;  // charred along them
+	col *= 1.0 - 0.7 * smoothstep(0.1 * cracked + thin, 0.0, abs(vein)) * cracked;  // charred along them
 	// The older they are, the more it smoulders in the folds of their hide.
 	float ember = elder * smoothstep(0.52, 0.2, open) * (0.35 + 0.9 * patches) * smoothstep(0.05, 0.3, wpos.y) * (1.0 - 0.6 * cloth);
 

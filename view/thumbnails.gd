@@ -134,11 +134,18 @@ func _jobs(grid_view: GridView) -> Array:
 		["wave", _monster.bind("horned")],  # a wave to beat
 	])
 	for it in SimItems.ORDER:  # tower items
-		jobs.append(["titem_" + it, TowerItemView.make_charm.bind(it)])
+		jobs.append(["titem_" + it, _charm.bind(it)])
 	for t in SimTowerTypes.TYPES:
 		if BuildCatalog.by_id(t).is_empty():
 			jobs.append([t, Towers.make.bind(t)])  # icons for the upgrades
 	return jobs
+
+
+## A tower item, turned so that it faces the camera.
+func _charm(item: String) -> Node3D:
+	var root := Node3D.new()
+	Kit.show(Charms.mesh_of(item), root).rotation.y = 0.62
+	return root
 
 
 func _monster(kind: String) -> Node3D:

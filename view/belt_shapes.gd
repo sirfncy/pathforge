@@ -131,7 +131,7 @@ static func _sides(k: Kit, shape: int, frame: int) -> void:
 			WOOD:
 				k.use(Kit.OAK).rail(line.call(0.076), 0.068, 0.13, 0.02)
 			DUST:
-				k.use([Color(0.5, 0.43, 0.34), 0.04, 1.0]).rail(line.call(0.06), 0.075, 0.12, 0.03)
+				k.use(Kit.OAK, 0.95).rail(line.call(0.045), 0.068, 0.12, 0.02)
 			IRON:
 				k.use(Kit.IRON).rail(line.call(0.072), 0.07, 0.125, 0.02)
 				k.use(Kit.BRONZE).rail(line.call(0.138), 0.03, 0.014, 0.004)

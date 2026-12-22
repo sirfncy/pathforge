@@ -4,7 +4,7 @@ extends Node3D
 
 const GROUND_SHADER := preload("res://view/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://view/shaders/grass.gdshader")
-const MARGIN := 14  ## terrain outside the playfield, so it doesn't float in empty space
+const MARGIN := 24  ## forest round the land, in tiles; mist swallows it before it ends
 
 ## The prism's tip (local +Y) points toward +X, and it lies flat on the ground.
 const ARROW_FLAT := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
@@ -47,6 +47,7 @@ var _selected: Variant = null
 func setup(world: SimWorld) -> void:
 	_world = world
 	var g := world.grid
+	RenderingServer.global_shader_parameter_set("map_size", Vector2(g.width, g.height))
 
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -85,8 +86,10 @@ func setup(world: SimWorld) -> void:
 	var dark_wood := wood_surface.duplicate() as ShaderMaterial
 	dark_wood.set_shader_parameter("plank", Color(0.33, 0.26, 0.2))
 	dark_wood.set_shader_parameter("alt_plank", Color(0.33, 0.26, 0.2))
-	var dust_surface := _mat(Color(0.47, 0.4, 0.31), 0.0)
-	dust_surface.roughness = 1.0
+	var dust_surface := ShaderMaterial.new()
+	dust_surface.shader = preload("res://view/shaders/trodden.gdshader")
+	dust_surface.set_shader_parameter("noise", MeshBake.soft_noise())
+	dust_surface.set_shader_parameter("close_by", preload("res://assets/land.png"))
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B, BeltShapes.RAMP_UP, BeltShapes.RAMP_DOWN]:
 		_wood_belt_meshes[shape] = BeltShapes.build_mesh(shape, wood_surface, BeltShapes.WOOD)
 		_stone_belt_meshes[shape] = BeltShapes.build_mesh(shape, dark_wood, BeltShapes.STONE)
@@ -147,8 +150,9 @@ func setup(world: SimWorld) -> void:
 	_hover.visible = false
 	add_child(_hover)
 
-	_add_landmark(Buildings.rift(), world.spawn_cell, [Color(0.9, 0.09, 0.02), 2.2, 3.0, Vector2.ZERO, 0.5])
-	_add_landmark(Buildings.gateway(), world.exit_cell, [Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5])
+	_add_landmark(Buildings.rift(), world.spawn_cell, [[Color(1.0, 0.3, 0.03), 2.4, 4.6, Vector2(-2.0, 0), 0.5]])
+	_add_landmark(Buildings.gateway(), world.exit_cell, [[Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5]])
+	_add_landmark(Buildings.village(), world.exit_cell, [[Lamps.FIRE, 1.7, 3.0, Vector2(2.6, -0.6), 0.4], [Lamps.FIRE, 1.7, 3.2, Vector2(5.0, -0.5), 0.5], [Lamps.FIRE, 1.5, 2.6, Vector2(3.9, 1.1), 0.4]])
 
 	# The path the monsters take, shown while building: a faint line of arrows toward the exit.
 	var dot := _arrow_mesh.duplicate() as Mesh
@@ -233,8 +237,7 @@ func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
 	for i in 2:
 		var k := hash(Vector2i(h, i + 3))
-		var shade := 0.8 + ((k >> 4) & 3) * 0.07
-		var t := Models.pine(k, Color(Models.PINE_GREEN * shade, 1.0))
+		var t := Foliage.node_of("pine", k)
 		var ang := i * PI + (k & 63) / 40.0
 		t.position = Vector3(cos(ang) * 0.22, 0, sin(ang) * 0.22)
 		t.scale = Vector3.ONE * (0.75 + ((k >> 8) & 7) / 25.0)
@@ -247,64 +250,85 @@ func _wood_node(h: int) -> Node3D:
 	return root
 
 
-## Forest and rocks around the map, and small details (bushes, stones) on empty cells inside it.
+## Rocks, bushes and small things on the land, and the forest round it.
 func _add_scenery() -> void:
 	var g := _world.grid
-	var trees := ["tree0", "tree1", "pine0", "tree2", "tree3", "pine1", "tree4", "pine2", "tree5", "pine3", "pine4"]
-	# Everything outside the map (and the terrain rocks) never changes: draw it batched.
-	var batch := StaticBatch.new()
-	for y in range(-MARGIN, g.height + MARGIN):
-		for x in range(-MARGIN, g.width + MARGIN):
+	var batch := StaticBatch.new()  # for all that never changes
+	for y in g.height:
+		for x in g.width:
 			var c := Vector2i(x, y)
-			var at := cell_to_world(c)
+			if g.get_cell(c) == SimGrid.Cell.ROCK:
+				_batch_rock(batch, c)
 			var h := hash(Vector3i(x, y, 3))
-			var jitter := Vector3(((h & 255) / 255.0 - 0.5) * 0.7, 0, (((h >> 8) & 255) / 255.0 - 0.5) * 0.7)
-			var yaw := (h >> 4 & 255) / 40.0
-			# Every patch of the map has its own few kinds, so few draw calls show many copies.
-			var here := hash(StaticBatch.patch_of(at))
-			if g.in_bounds(c):
-				if g.get_cell(c) == SimGrid.Cell.ROCK:
-					_batch_rock(batch, c)
-				# Sparse small props, hidden when something is built on the cell.
-				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
-					continue
-				var d: Node3D
-				match (h >> 20) % 6:
-					0: d = Models.mushrooms(h >> 9)
-					1, 2: d = Models.pebbles(h >> 9)
-					_: d = Models.shrub(h >> 9)
-				d.position = at + jitter
-				d.rotation.y = yaw
-				d.scale = Vector3.ONE * (1.0 + (h >> 13 & 7) / 12.0)
-				MeshBake.flatten(d)
-				add_child(d)
-				_decor[c] = d
+			# Sparse small props, hidden when something is built on the cell.
+			if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
 				continue
-			# No trees where a stream leaves the map.
-			var edge := Vector2i(clampi(x, 0, g.width - 1), clampi(y, 0, g.height - 1))
-			if g.get_cell(edge) == SimGrid.Cell.WATER:
-				continue
-			# Outside: denser further out, with a clearing nearest the edge.
-			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
-			if dist > MARGIN - 5:
-				continue  # past here the edge fade is fully black: nothing would show but stray tops
-			# Further out they sink into the dark (their tops can rise above the edge fade).
-			var shade := clampf(1.0 - (dist - 2) / 7.0, 0.12, 1.0)
-			if (h >> 16) % 100 >= clampi((dist - 1) * 22, 0, 85):
-				if (h >> 24) % 100 < 18:
-					batch.add("shrub%d" % ((here + (h >> 20)) % 3), _xform(at + jitter, yaw, 1.1 + ((h >> 12) & 15) / 20.0), Color.WHITE * (0.4 + 0.5 * shade))
-				continue
-			if (h >> 24) % 100 < 10:
-				batch.add("crag%d" % ((here + (h >> 20) % 2) % Models.CRAGS), _xform(at + jitter, yaw, 1.1 + ((h >> 12) & 15) / 25.0), Color.WHITE * (0.35 + 0.5 * shade))
-				continue
-			# Lively oaks and pines in several greens: deep, yellowish, bluish.
-			var greens := [Color(0.9, 1.05, 0.95), Color(1.2, 1.1, 0.9), Color(0.72, 0.9, 1.15), Color(1.05, 0.98, 0.75)]
-			batch.add(trees[(here + (h >> 20) % 4 * 3) % trees.size()], _xform(at + jitter, yaw, 1.5 + ((h >> 12) & 15) / 25.0),
-				(greens[(h >> 28) & 3] as Color) * (0.12 + 0.88 * shade))
+			var d: Node3D
+			match (h >> 20) % 6:
+				0: d = Models.mushrooms(h >> 9)
+				1, 2: d = Models.pebbles(h >> 9)
+				_: d = Foliage.node_of("shrub", h >> 9)
+			d.position = cell_to_world(c) + Vector3(((h & 255) / 255.0 - 0.5) * 0.7, 0, (((h >> 8) & 255) / 255.0 - 0.5) * 0.7)
+			d.rotation.y = (h >> 4 & 255) / 40.0
+			d.scale = Vector3.ONE * (1.0 + (h >> 13 & 7) / 12.0)
+			MeshBake.flatten(d)
+			add_child(d)
+			_decor[c] = d
+	_add_forest(batch)
 	batch.build(self)
-	_add_edge_fade(g)
 	if _world.fog:
 		_add_fog(g)
+
+
+## A clearing with bushes along the edge of the land, then trees, and further out old ones that
+## stand wider apart.
+func _add_forest(batch: StaticBatch) -> void:
+	const TREES := ["tree0", "tree1", "pine0", "tree2", "tree3", "pine1", "tree4", "pine2", "tree5", "pine3", "pine4"]
+	const GREENS := [Color(0.94, 1.0, 0.94), Color(1.03, 1.0, 0.9), Color(0.86, 0.95, 0.97), Color(1.05, 0.95, 0.88)]
+	var g := _world.grid
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for zone: Array in [[0.6, 8.0, 1.5, 1.45, 2.05], [8.0, MARGIN - 3.0, 2.15, 2.1, 2.8]]:  # from, to, apart (tiles), smallest and largest
+		var apart: float = zone[2]
+		for j in range(floori(-zone[1] / apart), ceili((g.height + zone[1]) / apart)):
+			for i in range(floori(-zone[1] / apart), ceili((g.width + zone[1]) / apart)):
+				var at := (Vector2(i, j) + Vector2(rng.randf_range(0.1, 0.9), rng.randf_range(0.1, 0.9))) * apart
+				var size := rng.randf_range(zone[3], zone[4])
+				var luck := rng.randf()
+				var pick := rng.randi()
+				var out := (Vector2.ZERO.max(-at).max(at - Vector2(g.width, g.height))).length()
+				if out < zone[0] or out >= zone[1] or _by_stream(at) or _by_road_end(at, size):
+					continue
+				if at.x > g.width or at.y > g.height:
+					out -= 0.8  # between the land and the camera: they would stand in the way
+				# Every patch of the map has its own few kinds, so few draw calls show many copies.
+				var where := Vector3(at.x, 0, at.y)
+				var here := hash(StaticBatch.patch_of(where))
+				var deep := Color.WHITE * lerpf(1.0, 0.62, smoothstep(1.0, 9.0, out))
+				if luck > smoothstep(0.8, 3.2, out):
+					if luck < 0.4:
+						batch.add("shrub%d" % ((here + pick % 3) % 3), _xform(where, luck * 50.0, size * 0.9), deep)
+				elif pick % 100 < 7 and out < 9.0:
+					batch.add("crag%d" % ((here + pick % 2) % Models.CRAGS), _xform(where, luck * 50.0, size * 0.85), deep)
+				else:
+					batch.add(TREES[(here + pick % 4 * 3) % TREES.size()], _xform(where, luck * 50.0, size), deep * (GREENS[pick % 7 % 4] as Color))
+
+
+## Does a stream leave the land here? Nothing grows in it.
+func _by_stream(at: Vector2) -> bool:
+	var g := _world.grid
+	for d: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if g.get_cell(Vector2i((at + d).clamp(Vector2.ZERO, Vector2(g.width - 1, g.height - 1)))) == SimGrid.Cell.WATER:
+			return true
+	return false
+
+
+## Is this where the rift gapes or the village stands? Trees nearer to the camera would hide them.
+func _by_road_end(at: Vector2, size: float) -> bool:
+	var rift := at - Vector2(-1.7, _world.spawn_cell.y + 0.5)
+	var village := at - Vector2(_world.grid.width + 3.6, _world.exit_cell.y + 0.5)
+	return (rift * Vector2(0.85, 1.0)).length() < 3.0 + size * 0.5 \
+		or village.length() < 4.4 or (village - Vector2(1.6, 1.6)).length() < 3.6 + size * 0.8
 
 
 var _fog: MeshInstance3D
@@ -321,7 +345,6 @@ func _add_fog(g: SimGrid) -> void:
 	mat.shader = load("res://view/shaders/fog_of_war.gdshader")
 	mat.set_shader_parameter("reveal", _fog_tex)
 	mat.set_shader_parameter("noise", MeshBake.soft_noise())
-	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
 	mat.render_priority = 1
 	_fog = MeshInstance3D.new()
 	_fog.material_override = mat
@@ -377,36 +400,17 @@ static func _flat_mesh(rects: Array[Rect2]) -> ArrayMesh:
 	return st.commit()
 
 
-## Dark mist over the forest outside the map, so the world has no hard edge: a frame round the
-## land, nothing over it.
-func _add_edge_fade(g: SimGrid) -> void:
-	var pad := MARGIN + 12.0
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://view/shaders/edge_fade.gdshader")
-	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
-	mat.set_shader_parameter("fade_start", 0.5)
-	mat.set_shader_parameter("fade_end", MARGIN - 6.0)
-	mat.render_priority = 2
-	var mi := MeshInstance3D.new()
-	mi.mesh = _flat_mesh([Rect2(-pad, -pad, g.width + pad * 2.0, pad), Rect2(-pad, g.height, g.width + pad * 2.0, pad),
-		Rect2(-pad, 0, pad, g.height), Rect2(g.width, 0, pad, g.height)])
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position.y = 3.2  # above the treetops
-	add_child(mi)
-
-
 static func _xform(pos: Vector3, yaw: float, scale: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * scale), pos)
 
 
-## Portal at the entrance and exit: a stone pad with a glowing ring and rising sparks.
-## What stands at an end of the monsters' path, with its lamp.
-func _add_landmark(node: Node3D, c: Vector2i, lamp: Array) -> void:
+## What stands at an end of the monsters' path, with its lamps.
+func _add_landmark(node: Node3D, c: Vector2i, lights: Array) -> void:
 	node.position = cell_to_world(c)
 	add_child(node)
 	machinery.add(node, null)
-	lamps.hang(node, lamp)
+	for lamp: Array in lights:
+		lamps.hang(node, lamp)
 
 
 static func cell_to_world(c: Vector2i) -> Vector3:
@@ -654,17 +658,17 @@ func sync() -> void:
 			if b is SimTownHall:
 				key += ":%d" % _world.tier  # the hall grows with its tier
 			if b is SimPipe:
-				key += ":%d:%s:%d" % [_pipe_mask(c), _world.water.has(c), _path_cells.get(c, -1)]  # joins its neighbours
+				key += ":%d:%s" % [_pipe_mask(c), _world.water.has(c)]  # joins its neighbours
 			if b != null and b.construction > 0:
 				key += ":building"
 			if cell == SimGrid.Cell.FENCE:
 				key += ":%d" % _fence_mask(c)
 			if b is SimBelt:
-				key += ":%d:%d:%d:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.get(c, -1), b.tier, b.walled]
+				key += ":%d:%d:%s:%d:%s" % [b.dir, BeltShapes.shape_of(_world, b), _path_cells.has(c), b.tier, b.walled]
 			if b is SimStorehouse:
 				key += ":%d" % _store_mask(b)  # redraw when a kind of goods comes or goes
 			if _decor.has(c):
-				_decor[c].visible = cell == SimGrid.Cell.EMPTY
+				_decor[c].visible = cell == SimGrid.Cell.EMPTY and not _path_cells.has(c)
 			if _ore_nodes.has(c):
 				_ore_nodes[c].visible = cell != SimGrid.Cell.MINER and cell != SimGrid.Cell.HARVESTER
 			var node: Node3D = _cell_nodes.get(c)
@@ -731,64 +735,8 @@ var fx: Fx:  ## for the glitter and smoke of weapons and buildings (see CombatVi
 		fx = v
 		machinery.fx = v
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
-var _dusty_belt_meshes := {}  ## belt shape -> mesh with dirt-coloured rails (on the path)
+var _dusty_belt_meshes := {}  ## belt shape -> mesh trodden down in the sand (on the path)
 var _path_cells := {}    ## cells on the monsters' current path
-var _gravel_mesh: PlaneMesh
-var _pebble_mesh: BoxMesh
-
-
-## Where the monsters' path crosses a belt: a strip of light path dirt along the path, soft at
-## its edges and thin enough for the belt to show through, with a scatter of small stones.
-## path_dir: the path's direction here; belt_dir: the belt's (the node is turned by it).
-func _path_gravel(c: Vector2i, path_dir: int, belt_dir: int) -> Node3D:
-	if _gravel_mesh == null:
-		var fade := Gradient.new()  # across the strip: soft edges, solid middle
-		fade.set_color(0, Color(1, 1, 1, 0.0))
-		fade.set_color(1, Color(1, 1, 1, 0.0))
-		fade.add_point(0.25, Color(1, 1, 1, 0.62))
-		fade.add_point(0.75, Color(1, 1, 1, 0.62))
-		var tex := GradientTexture2D.new()
-		tex.gradient = fade
-		tex.width = 64
-		tex.height = 4
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex
-		m.albedo_color = Color(0.62, 0.54, 0.43)  # the path's dirt, as light as it looks on the ground
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 1.0
-		_gravel_mesh = PlaneMesh.new()
-		_gravel_mesh.size = Vector2(0.95, 1.0)  # x: across the path (faded), z: along it
-		_gravel_mesh.material = m
-		_pebble_mesh = BoxMesh.new()
-		_pebble_mesh.size = Vector3(0.05, 0.025, 0.04)
-		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color(0.5, 0.46, 0.4)
-		pm.roughness = 1.0
-		_pebble_mesh.material = pm
-	var root := Node3D.new()
-	root.rotation.y = dir_yaw(path_dir) + PI / 2.0 - dir_yaw(belt_dir)  # strip along the path
-	var strip := MeshInstance3D.new()
-	strip.mesh = _gravel_mesh
-	strip.position.y = 0.152
-	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(strip)
-	# Small stones, scattered the same way every time for this tile.
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _pebble_mesh
-	mm.instance_count = 9
-	for i in 9:
-		var k := hash(Vector3i(c.x, c.y, i))
-		var px := ((k & 255) / 255.0 - 0.5) * 0.55
-		var pz := (((k >> 8) & 255) / 255.0 - 0.5) * 0.9
-		var sc := 0.7 + ((k >> 16) & 15) / 15.0 * 0.7
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, ((k >> 20) & 63) / 10.0).scaled(Vector3.ONE * sc),
-			Vector3(px, 0.162, pz)))
-	var pebbles := MultiMeshInstance3D.new()
-	pebbles.multimesh = mm
-	pebbles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pebbles)
-	return root
 
 
 ## A demolished building shudders, sinks and leaves a cloud of dust and splinters.
@@ -826,7 +774,7 @@ func _sync_bridges() -> void:
 	for c in _bridge_nodes.keys():
 		var br: SimBelt = _world.bridges.get(c)
 		var node: Node3D = _bridge_nodes[c]
-		if br == null or node.get_meta("key") != "%d:%d:%d" % [br.id, 1 if br.construction > 0 else 0, br.tier]:
+		if br == null or node.get_meta("key") != _bridge_key(br):
 			if br == null:
 				_collapse(node)
 			else:
@@ -837,7 +785,7 @@ func _sync_bridges() -> void:
 			continue
 		var br: SimBelt = _world.bridges[c]
 		var node := _make_bridge(br)
-		node.set_meta("key", "%d:%d:%d" % [br.id, 1 if br.construction > 0 else 0, br.tier])
+		node.set_meta("key", _bridge_key(br))
 		node.position = cell_to_world(c)
 		node.rotation.y = dir_yaw(br.dir)
 		if br.construction > 0:
@@ -847,8 +795,15 @@ func _sync_bridges() -> void:
 		_bridge_nodes[c] = node
 
 
+## What a raised belt looks like depends on this.
+func _bridge_key(br: SimBelt) -> String:
+	return "%d:%s:%d:%s" % [br.id, br.construction > 0, br.tier, ItemView.has_chute(_world, br)]
+
+
 func _make_bridge(br: SimBelt) -> Node3D:
 	var root := Buildings.bridge()
+	if br != null and ItemView.has_chute(_world, br):
+		root.add_child(Buildings.chute())
 	var mi := MeshInstance3D.new()
 	var tier_n: int = br.tier if br != null else 1  # a bridge looks like the line it carries
 	mi.mesh = _wood_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 1 else (_stone_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 2 else _belt_meshes[BeltShapes.STRAIGHT])
@@ -1042,18 +997,14 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 			mi.mesh = _wood_belt_meshes[shape] if btier == 1 else (_stone_belt_meshes[shape] if btier == 2 else _belt_meshes[shape])
 			belt.add_child(mi)
 			if b != null and not preview and _path_cells.has(c):
-				mi.mesh = _dusty_belt_meshes.get(shape, mi.mesh)
-				belt.add_child(_path_gravel(c, _path_cells[c], b.dir))  # the monsters' path runs over it
+				mi.mesh = _dusty_belt_meshes.get(shape, mi.mesh)  # the monsters' path runs over it
 			if b != null and not preview:
 				_moving_belts[mi] = b
 			var tier_n: int = b.tier if b is SimBelt else (3 if preview and _preview_belt_tier == 3 else (2 if preview and _preview_belt_tier == 2 else 1))
 			mi.set_instance_shader_parameter("tier_stripe", BELT_TIER_STRIPES[tier_n - 1])
 			return belt
 		SimGrid.Cell.PIPE:
-			var pipe := Buildings.pipe(0b0101 if preview else _pipe_mask(c), not preview and _world.water.has(c))
-			if b != null and not preview and _path_cells.has(c):
-				pipe.add_child(_path_gravel(c, _path_cells[c], 0))  # the monsters' path runs over it
-			return pipe
+			return Buildings.pipe(0b0101 if preview else _pipe_mask(c), not preview and _world.water.has(c))
 		SimGrid.Cell.BRIDGE: return _make_bridge(null)
 		SimGrid.Cell.SPLITTER: return _make_splitter(b as SimSplitter)
 		SimGrid.Cell.MINER: return Buildings.miner(b.item if b is SimMiner else SimBuilding.Item.MINERAL)
@@ -1091,7 +1042,7 @@ func _add_tufts(node: Node3D, size: Vector2i, way: int) -> void:
 		var h := hash(Vector3i(way, k, 17))
 		var side := (h % 4 + k) % 4
 		var along := (((h >> 4) & 255) / 255.0 * 0.84 + 0.08) * (size.y if side < 2 else size.x) - 0.5
-		var tuft := Models.pebbles(h >> 9) if k == 0 else Models.shrub(h >> 9)
+		var tuft := Models.pebbles(h >> 9) if k == 0 else Foliage.node_of("shrub", h >> 9)
 		tuft.position = Vector3([-0.49, size.x - 0.51][side % 2], 0, along) if side < 2 else Vector3(along, 0, [-0.49, size.y - 0.51][side % 2])
 		tuft.scale = Vector3.ONE * (0.55 + ((h >> 12) & 7) / 18.0)
 		tuft.rotation.y = (h >> 16 & 255) / 40.0
@@ -1191,7 +1142,8 @@ func _make_splitter(sp: SimSplitter) -> Node3D:
 
 
 ## Which sides of a splitter are connected: 2 bits per side (index in DIRS),
-## 1 = output (something there takes items from it), 2 = input (something feeds it).
+## 1 = output (something there takes items from it), 2 = input (something feeds it). From bit 8 on,
+## one bit per side: a raised belt ends there, and its goods come in from above.
 func splitter_mask(sp: SimSplitter) -> int:
 	var mask := 0
 	for d in 4:
@@ -1204,6 +1156,8 @@ func splitter_mask(sp: SimSplitter) -> int:
 		elif n != null and sp.linked(_world, d):
 			kind = 1
 		mask |= kind << (d * 2)
+		if ItemView.falls_into(_world, sp, d):
+			mask |= 256 << d
 	return mask
 
 
@@ -1278,11 +1232,8 @@ func _pipe_mask(c: Vector2i) -> int:
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
 	_path_cells.clear()
-	for i in path.size():  # cell -> direction the path runs there
-		var to: Vector2i = path[mini(i + 1, path.size() - 1)] - path[i]
-		if to == Vector2i.ZERO and i > 0:
-			to = path[i] - path[i - 1]
-		_path_cells[path[i]] = maxi(SimBuilding.DIRS.find(to), 0)
+	for c in path:
+		_path_cells[c] = true
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
 	for i in path.size():
@@ -1304,7 +1255,7 @@ func _ground_material(shader: Shader) -> ShaderMaterial:
 	mat.set_shader_parameter("mask", _ground_tex[0])
 	mat.set_shader_parameter("terrain_mask", _ground_tex[1])
 	mat.set_shader_parameter("noise", MeshBake.soft_noise())
-	mat.set_shader_parameter("map_size", Vector2(_world.grid.width, _world.grid.height))
+	mat.set_shader_parameter("close_by", preload("res://assets/land.png"))
 	return mat
 
 
@@ -1374,38 +1325,44 @@ func _add_grass() -> void:
 	const PATCH := 8
 	const PER_TILE := 9
 	var g := _world.grid
-	var mesh := _grass_mesh()
-	mesh.surface_set_material(0, _ground_material(GRASS_SHADER))
+	var mat := _ground_material(GRASS_SHADER)
+	var meshes: Array[ArrayMesh] = [_grass_mesh(), _flower_mesh()]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var clumps := MeshBake.soft_noise().get_image()
+	const FLOWERS := [Color(0.8, 0.77, 0.66), Color(0.74, 0.56, 0.2), Color(0.5, 0.42, 0.68)]  # daisies, buttercups, bellflowers
 	for py in range(-PATCH / 2, g.height + PATCH / 2, PATCH):
 		for px in range(-PATCH / 2, g.width + PATCH / 2, PATCH):
-			var at := PackedVector2Array()
+			var at: Array[PackedVector2Array] = [[], []]  # grass, flowers
 			for i in PATCH * PATCH * PER_TILE:
 				var p := Vector2(px + rng.randf() * PATCH, py + rng.randf() * PATCH)
 				# Thick in some places, thin in others.
 				if clumps.get_pixelv(Vector2i((p * 0.09).posmod(1.0) * 255.0)).r * 1.5 - 0.25 > rng.randf():
-					at.append(p)
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = true
-			mm.mesh = mesh
-			mm.instance_count = at.size()
-			for i in at.size():
-				var size := rng.randf_range(0.65, 1.25)
-				mm.set_instance_transform(i, _xform(Vector3(at[i].x, 0, at[i].y), rng.randf() * TAU, size))
-				var flower: Color = [Color(0.95, 0.93, 0.85), Color(0.95, 0.75, 0.2), Color(0.75, 0.55, 0.9)][rng.randi() % 3]
-				flower.a = 1.0 if rng.randf() < 0.05 else 0.0
-				mm.set_instance_custom_data(i, flower)
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.add_to_group("fine_detail")  # hidden in low quality
-			add_child(mi)
+					at[0].append(p)
+					# Flowers stand together in drifts, each of one kind.
+					if smoothstep(0.69, 0.78, clumps.get_pixelv(Vector2i((p * 0.083 + Vector2(0.3, 0.7)).posmod(1.0) * 255.0)).r) > rng.randf():
+						at[1].append(p)
+			for k in 2:
+				if at[k].is_empty():
+					continue
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = true
+				mm.mesh = meshes[k]
+				mm.instance_count = at[k].size()
+				for i in at[k].size():
+					var p := at[k][i]
+					mm.set_instance_transform(i, _xform(Vector3(p.x, 0, p.y), rng.randf() * TAU, rng.randf_range(0.65, 1.25)))
+					mm.set_instance_custom_data(i, FLOWERS[int(clumps.get_pixelv(Vector2i((p * 0.013).posmod(1.0) * 255.0)).r * 11.0) % 3])
+				var mi := MultiMeshInstance3D.new()
+				mi.multimesh = mm
+				mi.material_override = mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.add_to_group("fine_detail")  # hidden in low quality
+				add_child(mi)
 
 
-## One tuft: a few bent blades and a flower head (see grass.gdshader for the colours).
+## One tuft: a few bent blades (see grass.gdshader for the colours).
 static func _grass_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1421,11 +1378,19 @@ static func _grass_mesh() -> ArrayMesh:
 				[knee - side * 0.8, 0.6], [knee + side * 0.8, 0.6], [tip, 1.0]]:
 			st.set_color(Color(v[1], 0, 0))
 			st.add_vertex(v[0])
-	for i in 5:  # the flower: a small round head
-		for v in [Vector3(0, 0.2, 0), Vector3(sin(i * TAU / 5.0), 0, cos(i * TAU / 5.0)) * 0.035 + Vector3(0, 0.185, 0),
-				Vector3(sin((i + 1) * TAU / 5.0), 0, cos((i + 1) * TAU / 5.0)) * 0.035 + Vector3(0, 0.185, 0)]:
-			st.set_color(Color(1, 1, 0))
-			st.add_vertex(v)
+	return st.commit()
+
+
+## Four small round heads that show over the grass.
+static func _flower_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for stem: Vector3 in [Vector3(0, 0.21, 0), Vector3(0.1, 0.16, 0.05), Vector3(-0.07, 0.18, 0.1), Vector3(-0.04, 0.14, -0.11)]:
+		for i in 5:
+			for v in [stem, stem + Vector3(sin(i * TAU / 5.0) * 0.027, -0.014, cos(i * TAU / 5.0) * 0.027),
+					stem + Vector3(sin((i + 1) * TAU / 5.0) * 0.027, -0.014, cos((i + 1) * TAU / 5.0) * 0.027)]:
+				st.set_color(Color(1.0 if v == stem else 0.8, 1, 0))
+				st.add_vertex(v)
 	return st.commit()
 
 

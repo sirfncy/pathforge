@@ -196,6 +196,8 @@ static func build() -> Theme:
 		for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			t.set_color(state, kind, Color.WHITE)
 		t.set_color("font_disabled_color", kind, Color(TEXT_DIM, 0.55))
+	t.set_icon("arrow", "OptionButton", GlyphIcon.picture("down", Vector2i(15, 15)))
+	t.set_constant("arrow_margin", "OptionButton", 12)
 	t.set_stylebox("panel", "PopupMenu", plate("bar", 8, 8))
 	t.set_stylebox("hover", "PopupMenu", plate("button_on", 6, 4))
 	t.set_constant("v_separation", "PopupMenu", 8)

@@ -22,7 +22,7 @@ const DAY := [
 	[300.0, Color(1.0, 0.87, 0.64), 2.55, 46.0, -26.0, Color(1.0, 1.0, 1.0), 0.65, 0.0],
 ]
 const SHADOW := 0.92  ## how dark the shadows are; the sky lights them up
-const MIST := Color(0.012, 0.02, 0.029)  ## where the world ends (linear, as in the shaders)
+const MIST := [Color(0.021, 0.036, 0.042), Color(0.007, 0.012, 0.022)]  ## where the world ends, by day and by night (linear, as in ground.gdshaderinc)
 
 var env := make_environment()
 var sun := DirectionalLight3D.new()
@@ -30,7 +30,6 @@ var sun := DirectionalLight3D.new()
 
 func _init() -> void:
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = MIST.linear_to_srgb()
 	env.ssao_enabled = true
 	env.ssao_radius = 1.0  # soft shade where things meet the ground, no dark lines round every stone
 	env.ssao_intensity = 1.3
@@ -108,6 +107,7 @@ func show_time(time: float, wet := 0.0) -> void:
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], x).lerp(Color(0.7, 0.72, 0.76) * (1.0 - dark * 0.6), wet * 0.6)
 	env.ambient_light_sky_contribution = 1.0 - maxf(dark * 0.8, wet * 0.6)
 	env.ambient_light_energy = lerpf(a[6], b[6], x)
+	env.background_color = (MIST[0] as Color).lerp(MIST[1], dark).linear_to_srgb()
 	env.glow_intensity = lerpf(0.5, 0.85, dark)
 	env.adjustment_saturation = lerpf(1.3, 1.2, dark) - 0.18 * wet
 	env.fog_enabled = wet > 0.0

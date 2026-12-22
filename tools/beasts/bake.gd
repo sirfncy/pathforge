@@ -1,6 +1,6 @@
 extends SceneTree
 ## Bakes the monsters (bodies.gd) into assets/monsters. Run it after changing one:
-##   godot --path . --script tools/beasts/bake.gd [-- hound golem …]      (in a window)
+##   tools/unseen.py --path . --script tools/beasts/bake.gd [-- hound golem …]
 
 const Sculptor := preload("res://tools/beasts/sculptor.gd")
 const Bodies := preload("res://tools/beasts/bodies.gd")
