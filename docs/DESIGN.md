@@ -435,7 +435,7 @@ Mac first. Single player now, multiplayer later.
 
 ## Builds to share (2026-12-22)
 
-- `tools/build.sh` makes `build/Mazebelt-mac.zip` (Intel and Apple Silicon) and
-  `build/Mazebelt-windows.zip`. It needs Godot's export templates. The builds are not notarized or
+- `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon) and
+  `build/Pathforge-windows.zip`. It needs Godot's export templates. The builds are not notarized or
   signed by a known developer, so players get a warning the first time (see README.txt in the zip).
 - The cheat list is hidden in builds; the codes themselves still work.

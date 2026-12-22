@@ -1,9 +1,9 @@
-MAZEBELT - early build
+PATHFORGE - early build
 
-Mac: double-click Mazebelt. The first time macOS says it cannot check the app:
+Mac: double-click Pathforge. The first time macOS says it cannot check the app:
 open System Settings > Privacy & Security, scroll down and click "Open Anyway".
 
-Windows: double-click Mazebelt.exe. If SmartScreen appears: More info > Run anyway.
+Windows: double-click Pathforge.exe. If SmartScreen appears: More info > Run anyway.
 
 Made with Godot Engine, https://godotengine.org/license
 Copyright (c) 2014-present Godot Engine contributors.

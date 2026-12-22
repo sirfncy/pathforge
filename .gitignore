@@ -2,7 +2,7 @@
 .godot/
 /android/
 
-# Local Mazebelt.app launcher (a renamed copy of Godot)
+# Local Pathforge.app launcher (a renamed copy of Godot)
 /.launcher/
 
 # Exported builds (tools/build.sh)

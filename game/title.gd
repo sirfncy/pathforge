@@ -52,7 +52,7 @@ func _ready() -> void:
 	col.position = Vector2(90, 150)
 	col.add_theme_constant_override("separation", 14)
 	add_child(col)
-	col.add_child(MazebeltLogo.new(0.9))
+	col.add_child(PathforgeLogo.new(0.9))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 36
 	col.add_child(gap)
@@ -77,7 +77,7 @@ func _ready() -> void:
 	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
 	var ver := Label.new()
-	ver.text = "Mazebelt – early build"
+	ver.text = "Pathforge – early build"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	ver.anchor_top = 1.0
