@@ -504,9 +504,10 @@ oak and bronze with grey text, and red is its only accent.
 - `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon) and
   `build/Pathforge-windows.zip`. It needs Godot's export templates. The builds are not notarized or
   signed by a known developer, so players get a warning the first time (see README.txt in the zip).
-- `tools/release.sh 0.2.0 "What is new."` builds both, publishes them as a release on GitHub and writes
-  the version and the sizes on the web page. `site/` is that page; every push that changes it puts it on
-  https://sirfncy.github.io/pathforge/.
+- `tools/release.sh 0.3.0 "What is new."` builds both, publishes them as a release on GitHub and writes
+  the version and the sizes on the web page. To try the builds first: `tools/release.sh 0.3.0 --build`,
+  then `BUILT=1 tools/release.sh 0.3.0 "What is new."` publishes the very same files.
+  `site/` is that page; every push that changes it puts it on https://sirfncy.github.io/pathforge/.
 - `tools/test_windows.sh` plays the Windows build on one of GitHub's Windows machines. A PC with an
   integrated graphics card starts at low quality.
 - The cheat list is hidden in builds; the codes themselves still work.
