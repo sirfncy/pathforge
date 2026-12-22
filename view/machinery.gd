@@ -93,7 +93,7 @@ func run(dt: float, camera: Camera3D) -> void:
 			for b: Array in m.breath:
 				if _clock >= b[3]:
 					b[3] = _clock + b[2] * randf_range(0.75, 1.3)
-					_give_off(b[0], m.root.global_transform * (b[1] as Vector3))
+					give_off(b[0], m.root.global_transform * (b[1] as Vector3))
 
 
 func _move(p: Part, dt: float, busy: bool, pace: float) -> void:
@@ -127,15 +127,30 @@ func _move(p: Part, dt: float, busy: bool, pace: float) -> void:
 				up = 0.1 * sin((t - FALL) / (1.0 - FALL) * PI)
 			p.node.rotation = p.rest - p.axis * up
 			if not p.blow.is_empty() and fx != null and fposmod(was, 1.0) < FALL and (t >= FALL or t < fposmod(was, 1.0)):
-				_give_off(p.blow[0], (p.node.get_parent() as Node3D).global_transform * (p.blow[1] as Vector3))
+				give_off(p.blow[0], (p.node.get_parent() as Node3D).global_transform * (p.blow[1] as Vector3))
 
 
-func _give_off(kind: String, at: Vector3) -> void:
+func give_off(kind: String, at: Vector3) -> void:
 	match kind:
 		"smoke":  # out of a chimney, drifting off with the wind
 			var grey := randf_range(0.2, 0.3)
 			fx.grain(Fx.PUFF, at + _any(0.03), Vector3(randf_range(0.1, 0.24), randf_range(0.42, 0.58), randf_range(-0.04, 0.1)),
 				Color(grey, grey * 0.97, grey * 0.94), randf_range(2.0, 2.8), Vector2(0.1, randf_range(0.36, 0.5)), 0.75, 0.0, 0.35, 0.0, 0.0, randf() * TAU)
+		"flames":  # out of a burning roof; they end as black smoke
+			fx.grain(Fx.PUFF, at + Vector3(randf_range(-0.2, 0.2), randf_range(-0.05, 0.08), randf_range(-0.12, 0.12)), Vector3(randf_range(0.0, 0.25), randf_range(0.9, 1.5), randf_range(-0.05, 0.1)),
+				Color(0.06, 0.055, 0.05), randf_range(0.9, 1.4), Vector2(0.15, 0.24), 0.6, -0.2, 0.7, 0.0, randf_range(0.45, 0.75), randf() * TAU)
+			if randf() < 0.35:
+				fx.grain(Fx.SPARK, at + _any(0.15), Vector3(randf_range(-0.1, 0.5), randf_range(0.9, 1.7), randf_range(-0.25, 0.25)), HOT * 4.0, randf_range(0.7, 1.5), Vector2(0.014, 0.005), 0.2, -0.2, 0.5, 0.02)
+			if randf() < 0.3:
+				fx.grain(Fx.GLOW, at, Vector3.ZERO, HOT * randf_range(0.12, 0.25), 0.2, Vector2(0.7, 0.9))
+		"black smoke":  # it rises high and drifts off
+			fx.grain(Fx.PUFF, at + _any(0.12), Vector3(randf_range(0.3, 0.55), randf_range(0.95, 1.25), randf_range(0.0, 0.2)),
+				Color(0.045, 0.042, 0.04) * randf_range(0.7, 1.6), randf_range(3.6, 5.0), Vector2(0.24, randf_range(0.9, 1.3)), 0.9, 0.0, 0.2, 0.0, 0.0, randf() * TAU)
+		"smoulder":  # out of ashes
+			fx.grain(Fx.PUFF, at + Vector3(randf_range(-0.45, 0.45), 0, randf_range(-0.3, 0.3)), Vector3(randf_range(0.12, 0.26), randf_range(0.3, 0.45), randf_range(-0.03, 0.12)),
+				Color(0.13, 0.125, 0.12) * randf_range(0.8, 1.3), randf_range(2.2, 3.2), Vector2(0.08, randf_range(0.3, 0.45)), 0.5, 0.0, 0.3, 0.0, 0.0, randf() * TAU)
+			if randf() < 0.25:
+				fx.grain(Fx.SPARK, at + Vector3(randf_range(-0.4, 0.4), -0.1, randf_range(-0.25, 0.25)), Vector3(randf_range(-0.05, 0.2), randf_range(0.3, 0.6), 0.0), HOT * 2.5, 1.2, Vector2(0.011, 0.004), 0.2, -0.1, 0.4, 0.02)
 		"grit":  # out of a shaft
 			fx.chips(at + _any(0.1), Color(0.3, 0.28, 0.25), 1, 1.1, 0.032)
 			fx.grain(Fx.PUFF, at + _any(0.12), Vector3(randf_range(-0.12, 0.12), 0.3, randf_range(-0.12, 0.12)), Color(0.27, 0.23, 0.18), 1.1, Vector2(0.08, 0.24), 0.3, 0.0, 1.0, 0.0, 0.0, randf() * TAU)

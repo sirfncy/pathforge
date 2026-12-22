@@ -2,7 +2,8 @@ class_name MonsterView
 extends Node3D
 ## Draws the monsters (see Beast) with their health bars. Interpolates between the previous and
 ## the current tick, so motion looks smooth even though the simulation only runs at 30 Hz. Their
-## feet follow the ground they really cover. Killed ones fall and burn away to ash.
+## feet follow the ground they really cover. Killed ones fall and burn away to ash; those that get
+## through run on into the village and strike a house for every life they cost.
 
 const HEAVY := ["golem", "tusker", "horned", "shellback"]
 const CLIMBED := 1.3  ## how far in on the land a monster is when it has got out of the rift
@@ -45,10 +46,23 @@ const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drai
 var _world: SimWorld
 var _bodies := {}    # monster id -> Body
 var _killed := {}    # monster id -> true, from events; decides whether to play the death
+var _through := {}   # monster id -> the houses it will strike, for one that got through
+var _raids: Array[Raid] = []
 var _bar: QuadMesh
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 var fx: Fx
+var village: Village
+
+
+## A monster that got through and is on its way through the village.
+class Raid:
+	var body: Body
+	var houses: Array[int]  ## where it strikes, one for each blow
+	var speed := 2.0        ## tiles a second
+	var from := Vector2.ZERO
+	var way := 0.0          ## the share of its way to the next house that is behind it
+	var rest := 0.0         ## seconds before it moves on
 
 
 class Body:
@@ -59,6 +73,7 @@ class Body:
 	var scale := 1.0
 	var walk := 0.0    ## where it is in its stride, in radians
 	var at := Vector2.INF
+	var going := Vector2.ZERO  ## how far it moved in the last tick
 	var aside := 0.0   ## a pack runs in no straight line: how far to its left it keeps, in tiles
 	var low := 0.72    ## its size while it passes under a belt bridge
 	var heavy := false ## its steps raise dust
@@ -137,6 +152,8 @@ func note_events(events: Array[Dictionary]) -> void:
 	for e in events:
 		if e.type == "kill":
 			_killed[e.id] = true
+		elif e.type == "leak" and village != null:
+			_through[e.id] = village.send(e.lives)
 
 
 ## alpha = how far we've progressed toward the next tick (0..1); pace = game speed, 0 when paused.
@@ -159,8 +176,9 @@ func draw(alpha: float, pace: float) -> void:
 			b.size = size
 			b.node.scale = Vector3.ONE * size
 		var vel := Vector2(m.pos - m.prev_pos)
-		if vel.length_squared() > 0.0:  # the creatures face +Z
-			b.model.rotation.y = lerp_angle(b.model.rotation.y, atan2(vel.x, vel.y), 1.0 - exp(-14.0 * delta * pace))
+		if vel.length_squared() > 0.0:
+			b.going = vel
+			_turn(b, vel, delta * pace)
 		var turn := b.model.rotation.y
 		var climb := 0.0
 		if p.x < CLIMBED and floori(p.y) == _world.spawn_cell.y:  # still on its way up out of the rift
@@ -168,17 +186,8 @@ func draw(alpha: float, pace: float) -> void:
 			if randf() < delta * pace * 9.0:
 				fx.sparks(Vector3(p.x - 0.1, 0.1, p.y), Color(1.0, 0.36, 0.08) * 3.0, 2, 1.1, Vector3.UP * 1.2, 0.3, 0.018, 0.7)
 		b.node.position = Vector3(p.x + cos(turn) * b.aside, climb, p.y - sin(turn) * b.aside)
-		# Those on foot step as far as they get; wings beat as long as time goes on.
-		var stride := delta * pace if b.beast.fly > 0.0 else (p.distance_to(b.at) if b.at != Vector2.INF else 0.0) / (b.scale * size)
+		_stride(b, p.distance_to(b.at) if b.at != Vector2.INF else 0.0, delta * pace, climb == 0.0)
 		b.at = p
-		if stride > 0.0:
-			var was := b.walk
-			b.walk = fmod(b.walk + stride / b.beast.step * TAU, TAU)
-			# A foot of a heavy one comes down, on the left and on the right in turn: dust.
-			if b.heavy and climb == 0.0 and (b.walk < was or (was < PI and b.walk >= PI)):
-				var side := 0.2 if b.walk < was else -0.2
-				fx.dust(b.node.position + Vector3(cos(turn) * side, 0.06, -sin(turn) * side), CombatView.DUST, 2, 0.09, 0.17, 0.26)
-			b.model.set_instance_shader_parameter("walk", b.walk)
 		if b.hurt > 0.0:
 			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)
 			b.model.set_instance_shader_parameter("hurt", b.hurt)
@@ -209,8 +218,80 @@ func draw(alpha: float, pace: float) -> void:
 		if _killed.has(id):
 			_killed.erase(id)
 			_play_death(b)
+		elif not (_through.get(id, []) as Array).is_empty():
+			_raid(b, _through[id])
+		else:  # there are lives to spare: the village stands
+			fx.flash(b.node.position + Vector3(0, 0.35, 0), Color(1.0, 0.1, 0.08), 1.3, 0.3)
+			b.node.queue_free()
+		_through.erase(id)
+	for houses: Array in _through.values():  # one that was never drawn strikes at once
+		for house: int in houses:
+			village.strike(house)
+	_through.clear()
+	_run_raids(delta * pace)
+
+
+## The creatures face +Z.
+func _turn(b: Body, way: Vector2, dt: float) -> void:
+	b.model.rotation.y = lerp_angle(b.model.rotation.y, atan2(way.x, way.y), 1.0 - exp(-14.0 * dt))
+
+
+## Those on foot step as far as they get (in tiles); wings beat as long as time goes on.
+func _stride(b: Body, far: float, dt: float, dusty: bool) -> void:
+	var stride := dt if b.beast.fly > 0.0 else far / (b.scale * b.size)
+	if stride <= 0.0:
+		return
+	var was := b.walk
+	b.walk = fmod(b.walk + stride / b.beast.step * TAU, TAU)
+	# A foot of a heavy one comes down, on the left and on the right in turn: dust.
+	if b.heavy and dusty and (b.walk < was or (was < PI and b.walk >= PI)):
+		var side := 0.2 if b.walk < was else -0.2
+		var turn := b.model.rotation.y
+		fx.dust(b.node.position + Vector3(cos(turn) * side, 0.06, -sin(turn) * side), CombatView.DUST, 2, 0.09, 0.17, 0.26)
+	b.model.set_instance_shader_parameter("walk", b.walk)
+
+
+## It got through the gate: now it runs amok.
+func _raid(b: Body, houses: Array[int]) -> void:
+	var r := Raid.new()
+	r.body = b
+	r.houses = houses
+	r.speed = clampf(b.going.length() * SimWorld.TICK_RATE / SimWorld.UNIT * 1.7, 1.5, 3.2)
+	r.from = Vector2(b.node.position.x, b.node.position.z)
+	b.bar.visible = false
+	b.model.transparency = 0.0
+	_raids.append(r)
+
+
+func _run_raids(dt: float) -> void:
+	for i in range(_raids.size() - 1, -1, -1):
+		var r := _raids[i]
+		var b := r.body
+		r.rest -= dt
+		if dt <= 0.0 or r.rest > 0.0:
+			continue
+		var at := village.on_way(r.from, r.houses[0], r.way)
+		if r.way < 1.0:
+			var ahead := village.on_way(r.from, r.houses[0], r.way + 0.02) - at
+			r.way += 0.02 * r.speed * dt / ahead.length()
+			b.node.position = Vector3(at.x, 0, at.y)
+			_turn(b, ahead, dt)
+			_stride(b, r.speed * dt, dt, true)
+			continue
+		var house: int = r.houses.pop_front()
+		village.strike(house)
+		if r.houses.is_empty():  # it goes up in the fire
+			_raids.remove_at(i)
+			var into := village.on_way(r.from, house, 1.1)
+			var tw := b.node.create_tween().set_parallel()
+			tw.tween_property(b.node, "position", Vector3(into.x, 0, into.y), 0.3)
+			tw.tween_property(b.model, "transparency", 1.0, 0.3)
+			tw.chain().tween_callback(b.node.queue_free)
 		else:
-			b.node.queue_free()  # leaked out through the exit
+			r.rest = 0.5
+			if r.houses[0] != house:
+				r.from = at
+				r.way = 0.0
 
 
 ## Is a bridge within about a tile and a half of this point (tile centre to point)?

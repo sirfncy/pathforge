@@ -152,7 +152,9 @@ func setup(world: SimWorld) -> void:
 
 	_add_landmark(Buildings.rift(), world.spawn_cell, [[Color(1.0, 0.3, 0.03), 2.4, 4.6, Vector2(-2.0, 0), 0.5]])
 	_add_landmark(Buildings.gateway(), world.exit_cell, [[Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5]])
-	_add_landmark(Buildings.village(), world.exit_cell, [[Lamps.FIRE, 1.7, 3.0, Vector2(2.6, -0.6), 0.4], [Lamps.FIRE, 1.7, 3.2, Vector2(5.0, -0.5), 0.5], [Lamps.FIRE, 1.5, 2.6, Vector2(3.9, 1.1), 0.4]])
+	village = Village.new()
+	add_child(village)
+	village.setup(world, lamps)
 
 	# The path the monsters take, shown while building: a faint line of arrows toward the exit.
 	var dot := _arrow_mesh.duplicate() as Mesh
@@ -729,11 +731,13 @@ func _signature() -> int:
 
 
 var lamps: Lamps
+var village: Village              ## what stands beyond the exit
 var machinery := Machinery.new()  ## the moving parts of the buildings and their smoke
 var fx: Fx:  ## for the glitter and smoke of weapons and buildings (see CombatView)
 	set(v):
 		fx = v
 		machinery.fx = v
+		village.fx = v
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
 var _dusty_belt_meshes := {}  ## belt shape -> mesh trodden down in the sand (on the path)
 var _path_cells := {}    ## cells on the monsters' current path

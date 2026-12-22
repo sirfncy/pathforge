@@ -442,7 +442,12 @@ oak and bronze with grey text, and red is its only accent.
   masks that `GridView` paints from the grid, and `assets/land.png` for what one sees close by
   (`tools/land.gd` paints it). Trees and bushes are balls with tufts of leaves (`view/foliage.gd`), rocks
   and ore are in `view/models.gd`. Crows, butterflies and fireflies: `view/wildlife.gd`.
-- **Rift and village** – where the monsters come from and what you defend, in `view/buildings.gd`.
+- **Rift** – where the monsters come from, in `view/buildings.gd`.
+- **Village** – what you defend, in `view/village.gd`. It shows the lives: ten of them are five houses that
+  first burn and then lie in ashes, and the chapel burns with the last one. A monster that gets through
+  runs on and strikes the next house (`MonsterView`), a boss goes from house to house, and a life won back
+  brings carpenters. When all is lost the camera goes there, and the end screen waits for the last blow.
+  `--lives=4` starts the game with so many.
 - **Monsters** – ten creatures of hide, bone, stone and embers, sculpted by `tools/beasts` (`bodies.gd`
   describes them, `bake.gd` bakes them into `assets/monsters`). One mesh each; `beast.gdshaderinc` moves
   the joints. Later rounds show older, darker ones.

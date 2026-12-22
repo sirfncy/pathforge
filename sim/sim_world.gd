@@ -1358,8 +1358,9 @@ func _move_monsters() -> void:
 		m.update_pos()
 		if done:
 			leaked += 1
-			lives = maxi(lives - waves[m.wave].get("lives", 1) if m.wave < waves.size() else lives - 1, 0)  # a boss costs more
-			events.append({"type": "leak", "pos": m.pos, "id": m.id})
+			var cost: int = waves[m.wave].get("lives", 1) if m.wave < waves.size() else 1  # a boss costs more
+			lives = maxi(lives - cost, 0)
+			events.append({"type": "leak", "pos": m.pos, "id": m.id, "lives": cost})
 		else:
 			survivors.append(m)
 	monsters = survivors

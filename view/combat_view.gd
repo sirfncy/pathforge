@@ -378,10 +378,8 @@ func play_events(events: Array[Dictionary]) -> void:
 			"equip":
 				_shine(at + Vector3(0, 1.6, 0), Charms.COLORS[e.item].srgb_to_linear(), 1.3)
 			"leak":
-				fx.flash(at, Color(1.0, 0.1, 0.08), 1.3, 0.3)
 				fx.ring(at, Color(1.0, 0.15, 0.1) * 1.4, 1.4, 0.5)
-				fx.sparks(at, Color(1.0, 0.15, 0.1) * 4.0, 18, 3.0)
-				_float_text(at + Vector3(0, 0.8, 0), "−1 ♥", Color(1.0, 0.4, 0.34))
+				_float_text(at + Vector3(0, 0.8, 0), "−%d ♥" % e.lives, Color(1.0, 0.4, 0.34))
 			"tier_up":
 				_rise(at, CRYSTAL, 5.0, 0.4)
 				_float_text(at + Vector3(0, 2.4, 0), "TIER %d" % e.tier, UiTheme.TEXT)

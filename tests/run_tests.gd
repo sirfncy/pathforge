@@ -16,6 +16,7 @@ func _init() -> void:
 	_test_cannot_fully_block()
 	_test_cannot_fence_spawn_exit_or_monster()
 	_test_monsters_leak()
+	_test_village_burns_with_the_lives()
 	_test_monsters_follow_maze()
 	_test_diagonal_cost()
 	_test_no_corner_cutting()
@@ -226,6 +227,29 @@ func _test_monsters_leak() -> void:
 	_check(w.spawned == 15, "all test monsters should have spawned")
 	_check(w.leaked == 15 and w.lives == 30 - 15, "all should leak and cost lives")
 	_check(w.result == SimWorld.Result.WON, "a round with lives left should count as won")
+
+
+func _test_village_burns_with_the_lives() -> void:
+	_check(Village.harm(SimWorld.START_LIVES).max() == 0, "with all lives left the village is whole")
+	_check(Village.harm(SimWorld.START_LIVES + 7).max() == 0, "lives to spare do not harm it")
+	_check(Village.harm(0) == [2, 2, 2, 2, 2, 1], "with no lives left every house is lost and the chapel burns")
+	for lives in range(SimWorld.START_LIVES, 0, -1):
+		var before := Village.harm(lives)
+		var after := Village.harm(lives - 1)
+		var changed := 0
+		for i in 5:
+			changed += after[i] - before[i]
+		_check(changed == 1, "every life lost should harm one house (%d lives)" % lives)
+	# A boss that costs five lives strikes the first two houses twice and the third once.
+	var w := _w(20, 10)
+	var village := Village.new()
+	village._world = w
+	w.lives = SimWorld.START_LIVES - 5
+	_check(village.send(5) == [0, 0, 1, 1, 2], "a boss should go from house to house")
+	w.lives -= 2  # two get through in the same tick
+	_check(village.send(1) == [2] and village.send(1) == [3], "each should have a blow of its own")
+	_check(village.send(1).is_empty() and village.under_attack(), "no more blows than lives lost")
+	village.free()
 
 
 func _test_monsters_follow_maze() -> void:

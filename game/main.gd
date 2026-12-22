@@ -27,6 +27,7 @@ var _audio: GameAudio
 var _hover_cell: Variant = null
 var _overview := false
 var _last_countdown_sec := 0
+var _fallen := false      ## the camera has gone to see the village fall
 var _light: Lighting
 
 # Player mode: "none", "build" or "demolish".
@@ -89,6 +90,7 @@ func _ready() -> void:
 	_combat_view.grid_view = _grid_view
 	_grid_view.fx = _combat_view.fx
 	_monster_view.fx = _combat_view.fx
+	_monster_view.village = _grid_view.village
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
@@ -100,6 +102,7 @@ func _ready() -> void:
 
 	_audio = GameAudio.new()
 	add_child(_audio)
+	_grid_view.village.struck.connect(func(): _audio.play("demolish"))
 
 	_thumbs = Thumbnails.new()
 	add_child(_thumbs)
@@ -191,6 +194,9 @@ func _ready() -> void:
 			GameSettings.quality = arg.trim_prefix("--quality=")
 	if "--force-defeat" in args:  # dev: lose immediately, to look at the defeat screen
 		world.lives = 0
+	for arg in args:  # dev: --lives=4 starts with so many, to look at the village
+		if arg.begins_with("--lives="):
+			world.lives = int(arg.trim_prefix("--lives="))
 	if "--force-victory" in args:  # dev: win at once, to look at the victory screen
 		world.result = SimWorld.Result.WON
 	if "--veteran" in args:  # dev: every tower starts with 35 kills (level 3), to look at levels
@@ -583,12 +589,18 @@ func _process(delta: float) -> void:
 	var t2 := Time.get_ticks_usec()
 	_prof_add("grid_sync", t2 - t1)
 	var alpha := clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0)
-	_monster_view.draw(alpha, pace)
+	# When it is over the monsters stop, but fire burns on, and the last one through gets there.
+	var live := pace if world.result == SimWorld.Result.PLAYING else 1.0
+	if world.result == SimWorld.Result.LOST and not _fallen:
+		_fallen = true
+		_rig.glide_to(_grid_view.village.middle(), 13.0, 1.5)
+	_monster_view.draw(alpha, live)
 	var t3 := Time.get_ticks_usec()
 	_prof_add("monsters", t3 - t2)
-	_combat_view.draw(alpha, pace)
+	_combat_view.draw(alpha, live)
 	var t4 := Time.get_ticks_usec()
 	_prof_add("combat", t4 - t3)
+	_grid_view.village.draw(delta * live)
 	_item_view.draw(alpha)
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)
@@ -615,6 +627,7 @@ func _process(delta: float) -> void:
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
+	_hud.last_stand = _grid_view.village.under_attack()
 	_hud.refresh({
 		"mode": _mode, "build_id": _build_id, "selected": _selected,
 		"carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,

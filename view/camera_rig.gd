@@ -36,6 +36,17 @@ func fit_depth() -> void:
 	camera.far = DISTANCE + reach + 3.0
 
 
+## Moves over to a place on the map, closer if it is far away, and stays there for good.
+func glide_to(place: Vector3, zoom: float, seconds: float) -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(self, "position", place, seconds)
+	tw.tween_method(func(size: float) -> void:
+		camera.size = size
+		fit_depth(), camera.size, minf(camera.size, zoom), seconds)
+
+
 const EDGE := 6  ## pixels from the window edge where the camera starts sliding
 
 var _drag_from: Variant = null  ## middle button's start point on the ground

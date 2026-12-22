@@ -2098,7 +2098,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_update_end(delta)
 
 
-## The end of the game: blood floods the screen on defeat; the panel fades in after a moment.
+var last_stand := false  ## the last monsters through the gate are still at it
+
+
+## The end of the game: on defeat blood creeps in from the edges while the village falls, then it
+## floods the screen. The panel fades in after a moment.
 func _update_end(delta: float) -> void:
 	if _world.result == SimWorld.Result.PLAYING:
 		_end_panel.visible = false
@@ -2131,8 +2135,10 @@ func _update_end(delta: float) -> void:
 		_end_stats.text = "%s   ·   Seed %d" % [SimWorld.DIFFICULTY_NAMES[_world.difficulty], _world.map_seed]
 	_blood.visible = lost
 	if lost:
-		(_blood.material as ShaderMaterial).set_shader_parameter("amount", clampf(_end_time / 2.5, 0.0, 1.0))
-	var pause := 1.2 if lost else 0.4
+		if last_stand:
+			_end_time = minf(_end_time, 0.8)
+		(_blood.material as ShaderMaterial).set_shader_parameter("amount", clampf(_end_time / 3.2, 0.0, 1.0))
+	var pause := 2.2 if lost else 0.4
 	_end_panel.visible = _end_time > pause
 	_end_panel.modulate.a = clampf((_end_time - pause) / 0.8, 0.0, 1.0)
 

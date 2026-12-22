@@ -468,8 +468,9 @@ func cone_roof(y: float, radius: float, high: float, rows: int, pos := Vector3.Z
 
 
 ## One slope of a house roof covered with rows of shingles: a, b = the ridge's ends, c, d = the
-## ends of the eaves below them.
-func slope_roof(a: Vector3, b: Vector3, c: Vector3, d: Vector3, rows: int, wide := 0.15) -> void:
+## ends of the eaves below them. hole: where they have burnt away – its middle and how far it
+## reaches along and down the slope, as shares of it; round it they are charred.
+func slope_roof(a: Vector3, b: Vector3, c: Vector3, d: Vector3, rows: int, wide := 0.15, hole := Vector4.ZERO) -> void:
 	var out := (d - c).cross(a - c).normalized()
 	if out.y < 0.0:
 		out = -out
@@ -488,8 +489,16 @@ func slope_roof(a: Vector3, b: Vector3, c: Vector3, d: Vector3, rows: int, wide 
 			var to := clampf((i + 1 - 0.5 * (r % 2)) / count, 0.0, 1.0)
 			if to - from > 0.001:
 				var gap := (to - from) * 0.02
-				_tile(arrays, shade, l1.lerp(r1, from + gap), l1.lerp(r1, to - gap), l0.lerp(r0, from + gap), l0.lerp(r0, to - gap), out)
+				var sound := 1.0
+				if hole != Vector4.ZERO:
+					var away := Vector2(((from + to) * 0.5 - hole.x) / hole.z, ((t0 + t1) * 0.5 - hole.y) / hole.w).length() + rng.randf_range(-0.12, 0.12)
+					if away < 1.0:
+						continue
+					sound = lerpf(0.12, 0.9, smoothstep(1.0, 2.1, away))
+				_tile(arrays, shade, l1.lerp(r1, from + gap), l1.lerp(r1, to - gap), l0.lerp(r0, from + gap), l0.lerp(r0, to - gap), out, sound)
 	_add(arrays, Transform3D.IDENTITY, shade)
+	if hole != Vector4.ZERO:
+		return
 	var v := PackedVector3Array()
 	for p: Vector3 in [a, b, d, c]:
 		v.append(p - out * 0.012)
@@ -501,11 +510,11 @@ func slope_roof(a: Vector3, b: Vector3, c: Vector3, d: Vector3, rows: int, wide 
 
 
 ## A shingle: its top edge lies under the row above, its rounded lower edge stands out a little.
-func _tile(arrays: Array, shade: PackedFloat32Array, tl: Vector3, tr: Vector3, bl: Vector3, br: Vector3, out: Vector3) -> void:
+func _tile(arrays: Array, shade: PackedFloat32Array, tl: Vector3, tr: Vector3, bl: Vector3, br: Vector3, out: Vector3, sound := 1.0) -> void:
 	var v: PackedVector3Array = arrays[0]
 	var n: PackedVector3Array = arrays[1]
 	var idx: PackedInt32Array = arrays[2]
-	var own := rng.randf_range(0.8, 1.18)
+	var own := rng.randf_range(0.8, 1.18) * sound
 	var down := (bl - tl).normalized() * tl.distance_to(bl) * rng.randf_range(0.02, 0.12)
 	var lift := out * 0.026
 	var first := v.size()
@@ -617,6 +626,29 @@ func walls(a: Vector2, b: Vector2, y0: float, y1: float, lean := 0.03) -> void:
 	at = was
 
 
+## What fire leaves of a wall from a to b: its top follows the heights, ragged and black.
+func stump(a: Vector3, b: Vector3, heights: Array[float], thick := 0.07) -> void:
+	var along := (b - a).normalized()
+	var face := along.cross(Vector3.UP)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var shade := PackedFloat32Array()
+	var count := heights.size()
+	for i in count:
+		var foot := a.lerp(b, i / float(count - 1))
+		var high: float = heights[i]
+		for p: Array in [[1.0, 0.0], [1.0, 0.55], [1.0, 0.94], [0.55, 1.0], [-0.55, 1.0], [-1.0, 0.94], [-1.0, 0.55], [-1.0, 0.0]]:
+			v.append(foot + face * p[0] * thick * 0.5 + Vector3(0, high * p[1], 0))
+			n.append((face * p[0] + Vector3.UP * (2.0 if absf(p[0]) < 0.6 else 0.0)).normalized())
+			shade.append(lerpf(1.0, 0.1, smoothstep(0.35, 0.95, p[1])))
+	for i in count - 1:
+		for j in 7:
+			var k := i * 8 + j
+			MeshBake.quad(idx, v, n, k, k + 8, k + 9, k + 1)
+	_add([v, n, idx], Transform3D.IDENTITY, shade)
+
+
 ## The timber frame of such walls: posts at the corners, a sill, a plate, and braces between.
 func frame(a: Vector2, b: Vector2, y0: float, y1: float, thick := 0.065) -> void:
 	var c := [Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(a.x, 0, b.y)]
@@ -632,7 +664,8 @@ func frame(a: Vector2, b: Vector2, y0: float, y1: float, thick := 0.065) -> void
 
 
 ## A gable roof over the floor from a to b: shingles, a ridge, barge boards and boarded gables.
-func gable(a: Vector2, b: Vector2, y: float, high: float, tiles: Array, boards: Array, along_x := true, over := 0.08, rows := 5) -> void:
+## hole: where fire has eaten through its slope toward +Z (+X if it runs along Z), see slope_roof().
+func gable(a: Vector2, b: Vector2, y: float, high: float, tiles: Array, boards: Array, along_x := true, over := 0.08, rows := 5, hole := Vector4.ZERO) -> void:
 	var was := at
 	var half := (b - a) * 0.5
 	at = was * Transform3D(Basis() if along_x else Basis(Vector3.UP, PI / 2.0), Vector3(a.x + half.x, y, a.y + half.y))
@@ -643,7 +676,7 @@ func gable(a: Vector2, b: Vector2, y: float, high: float, tiles: Array, boards: 
 	var low := -high * over / half.y
 	use(tiles)
 	for s: float in [1.0, -1.0]:
-		slope_roof(Vector3(-x, high, 0), Vector3(x, high, 0), Vector3(-x, low, s * z), Vector3(x, low, s * z), rows)
+		slope_roof(Vector3(-x, high, 0), Vector3(x, high, 0), Vector3(-x, low, s * z), Vector3(x, low, s * z), rows, 0.15, hole if s > 0.0 else Vector4.ZERO)
 	for s: float in [1.0, -1.0]:
 		use(boards)
 		var n := maxi(roundi(half.y * 2.0 / 0.14), 3)
