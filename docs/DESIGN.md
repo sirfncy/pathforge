@@ -440,9 +440,15 @@ oak and bronze with grey text, and red is its only accent.
   the shaders read, so it costs nothing per lamp). Rain and golden evenings come from `game/weather.gd`.
 - **Land** – one shader, `ground.gdshader`: grass, trodden sand, gravel, leaves and lakes from two small
   masks that `GridView` paints from the grid, and `assets/land.png` for what one sees close by
-  (`tools/land.gd` paints it). Trees and bushes are balls with tufts of leaves (`view/foliage.gd`), rocks
-  and ore are in `view/models.gd`. Crows, butterflies and fireflies: `view/wildlife.gd`.
-- **Rift** – where the monsters come from, in `view/buildings.gd`.
+  (`tools/land.gd` paints it). The waves on the lakes are `assets/water.png` (`tools/water.gd`): their
+  slopes, and the net of light they throw on the bottom. Trees and bushes are balls with tufts of leaves
+  (`view/foliage.gd`), rocks, ore, reeds and water lilies are in `view/models.gd`. Crows, butterflies and
+  fireflies: `view/wildlife.gd`.
+- **Walls** – `view/stonework.gd`: dry stone, two courses of fitted blocks and a flat stone on top, with
+  a pier where the wall turns or ends. They must read at once as something one cannot walk through.
+- **Rift** – where the monsters come from: `view/rift.gd`, its stones in `view/buildings.gd`. The next ones
+  are seen climbing up out of it before they count (`MonsterView`); before a boss the fire rises in it and
+  the ground trembles. The simulation knows nothing of this.
 - **Village** – what you defend, in `view/village.gd`. It shows the lives: ten of them are five houses that
   first burn and then lie in ashes, and the chapel burns with the last one. A monster that gets through
   runs on and strikes the next house (`MonsterView`), a boss goes from house to house, and a life won back

@@ -1,20 +1,19 @@
 class_name MeshBake
 extends RefCounted
-## Merges the still parts of a building into one mesh with one shared material, so that a
-## tower of thirty parts costs one draw call and equal buildings are drawn together. Colours,
-## roughness and glow are written into the vertices (see view/shaders/soft.gdshader); boxes,
-## cylinders and balls get rounded edges on the way. Moving parts keep their own nodes.
+## Merges the still parts of a building into one mesh, so that a tower of thirty parts costs one
+## draw call and equal buildings are drawn together. They all share one paint: colours, roughness
+## and glow are in the vertices (see Kit and view/shaders/soft.gdshader). Moving parts keep their
+## own nodes. Here are also the soft shapes that everything is made of.
 
 const SHADER := preload("res://view/shaders/soft.gdshader")
 static var _material: ShaderMaterial
-static var _parts := {}    ## [mesh, surface, look] -> [id, ArrayMesh]
-static var _merged := {}   ## [part, transform, part, transform, ...] -> ArrayMesh
+static var _merged := {}  ## [mesh, transform, mesh, transform, ...] -> ArrayMesh
+
+
 static func clear_cache() -> void:
 	_material = null
 	_noise = null
-	_parts.clear()
 	_merged.clear()
-	_by_id.clear()
 
 
 ## The one material of everything baked.
@@ -49,7 +48,7 @@ static func flatten(root: Node3D, moving := {}) -> void:
 	var todo: Array[Node3D] = [root]
 	while not todo.is_empty():
 		var rigid: Node3D = todo.pop_back()
-		var solid := []  # [part id, transform, part id, transform, ...]
+		var solid := []  # [mesh, transform, mesh, transform, ...]
 		var light := []  # the same for parts that cast no shadow
 		var own := rigid as MeshInstance3D
 		var whole := own != null and own.mesh != null and _take(own, Transform3D.IDENTITY, solid, light)
@@ -85,143 +84,32 @@ static func _collect(node: Node3D, xf: Transform3D, moving: Dictionary, todo: Ar
 			n.free()
 
 
-## Add a mesh's surfaces to the lists. False (and nothing added) if one of them cannot be baked.
+## Add a mesh to one of the lists. False if it is not in the shared paint: it is left as it is.
 static func _take(mi: MeshInstance3D, x: Transform3D, solid: Array, light: Array) -> bool:
-	var found := []
-	for s in mi.mesh.get_surface_count():
-		var p := part(mi.mesh, s, mi.get_active_material(s), x)
-		if p.is_empty():
-			return false
-		found.append_array(p)
-	(light if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else solid).append_array(found)
+	if mi.mesh.get_surface_count() != 1 or mi.get_active_material(0) != _material:
+		return false
+	(light if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else solid).append_array([mi.mesh, x])
 	return true
 
 
-## One mesh out of a list of [part id, transform, ...]; equal lists share the same mesh.
+## One mesh out of a list of [mesh, transform, ...]; equal lists share the same mesh.
 static func merged(list: Array) -> ArrayMesh:
 	if not _merged.has(list):
-		_merged[list.duplicate()] = join(list)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(0, list.size(), 2):
+			st.append_from(list[i], 0, list[i + 1])
+		var out := st.commit()
+		out.surface_set_material(0, material())
+		_merged[list.duplicate()] = out
 	return _merged[list]
-
-
-static var _by_id: Array[ArrayMesh] = []
-
-
-static func join(list: Array) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(0, list.size(), 2):
-		st.append_from(_by_id[list[i]], 0, list[i + 1])
-	var out := st.commit()
-	out.surface_set_material(0, material())
-	return out
-
-
-## The baked version of one surface: [part id, transform], or [] if its material is special
-## (see-through, animated, ...). Scaled boxes and rods are made at their real size.
-static func part(mesh: Mesh, surface: int, mat: Material, x: Transform3D) -> Array:
-	if mat == _material and _material != null:  # already baked: used as it is
-		var done := [mesh, surface]
-		if not _parts.has(done):
-			_parts[done] = _add(mesh as ArrayMesh)
-		return [_parts[done], x]
-	var look := _look(mat)
-	if look.is_empty():
-		return []
-	var form: Variant = mesh
-	var at := x
-	if mesh is PrimitiveMesh:
-		form = _primitive(mesh, x)
-		if form[0] != "other":
-			at = Transform3D(x.basis.orthonormalized(), x.origin)
-			if x.basis.determinant() < 0.0:
-				at.basis = at.basis * Basis.from_scale(Vector3(-1, 1, 1))
-	var key := [form, surface, look]
-	if not _parts.has(key):
-		var a: Array = mesh.surface_get_arrays(surface) if not form is Array or form[0] == "other" else shape(form)
-		_parts[key] = _add(_coloured(a, look, mesh))
-	return [_parts[key], at]
-
-
-static func _add(m: ArrayMesh) -> int:
-	_by_id.append(m)
-	return _by_id.size() - 1
-
-
-## What a material looks like, by value: [colour, roughness, metal, glow]; [] if it cannot be baked.
-static func _look(mat: Material) -> Array:
-	var m := mat as StandardMaterial3D
-	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.no_depth_test or m.next_pass != null \
-			or m.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED or m.normal_enabled or m.blend_mode != BaseMaterial3D.BLEND_MODE_MIX:
-		return []
-	var glow := 0.0
-	var col := m.albedo_color
-	if m.emission_enabled:
-		glow = m.emission_energy_multiplier
-		if glow >= 1.0:  # a lamp: the colour it shines in
-			col = m.emission
-	if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
-		var peak := maxf(maxf(col.r, col.g), maxf(col.b, 1.0))
-		col = Color(col.r / peak, col.g / peak, col.b / peak)
-		glow = maxf(glow, 0.45 * peak)
-	return [col, m.roughness, m.metallic, glow]
-
-
-# ------------------------------------------------------------------------ colours into vertices
-
-static func _coloured(a: Array, look: Array, mesh: Mesh) -> ArrayMesh:
-	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var c: Color = look[0]
-	var cols := PackedColorArray()
-	var surf := PackedVector2Array()
-	var extra := PackedVector2Array()
-	cols.resize(v.size())
-	surf.resize(v.size())
-	extra.resize(v.size())
-	surf.fill(Vector2(look[1], look[2]))
-	extra.fill(Vector2(mesh.get_meta("leafy", 0.0), look[3]))
-	cols.fill(Color(clampf(c.r, 0.0, 1.0), clampf(c.g, 0.0, 1.0), clampf(c.b, 0.0, 1.0), 0.0))
-	if mesh.has_meta("rock"):
-		surf.fill(Vector2(look[1], mesh.get_meta("rock")))
-	var out := []
-	out.resize(Mesh.ARRAY_MAX)
-	out[Mesh.ARRAY_VERTEX] = v
-	out[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
-	out[Mesh.ARRAY_COLOR] = cols
-	out[Mesh.ARRAY_TEX_UV] = surf
-	out[Mesh.ARRAY_TEX_UV2] = extra
-	out[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
-	return m
 
 
 # ---------------------------------------------------------------------------- rounded shapes
 
-## A primitive by its real measures, so that rounding is not stretched by the node's scale.
-static func _primitive(mesh: Mesh, x: Transform3D) -> Array:
-	var s := x.basis.get_scale().abs()
-	var even := absf(s.x - s.z) < 0.01 * maxf(s.x, 0.001)
-	if mesh is BoxMesh:
-		return ["box", ((mesh as BoxMesh).size * s).snappedf(0.0005), mesh.get_meta("edge", 0.035)]
-	if mesh is CylinderMesh and even:
-		var c := mesh as CylinderMesh
-		return ["rod", snappedf(c.top_radius * s.x, 0.0005), snappedf(c.bottom_radius * s.x, 0.0005), snappedf(c.height * s.y, 0.0005),
-			c.radial_segments if c.radial_segments < 24 else 0]
-	if mesh is SphereMesh:
-		var b := mesh as SphereMesh
-		return ["ball", (Vector3(b.radius, b.height * 0.5, b.radius) * s).snappedf(0.0005), b.radial_segments if b.radial_segments < 16 else 0, b.is_hemisphere,
-			b.get_meta("leafy", 0.0)]
-	if mesh is CapsuleMesh and even:
-		var p := mesh as CapsuleMesh
-		return ["capsule", snappedf(p.radius * s.x, 0.0005), snappedf(p.height * s.y, 0.0005)]
-	if mesh is TorusMesh and even:
-		var t := mesh as TorusMesh
-		return ["ring", snappedf((t.inner_radius + t.outer_radius) * 0.5 * s.x, 0.0005), snappedf((t.outer_radius - t.inner_radius) * 0.5 * s.x, 0.0005), snappedf(s.y / s.x, 0.01)]
-	return ["other", mesh]
-
-
-## Points, normals and triangles of a shape by its measures, as _primitive() gives them.
+## Points, normals and triangles of a shape by its measures: ["box", size, edge],
+## ["rod", top radius, bottom radius, height, sides or 0], ["ball", half size, sides or 0],
+## ["ring", radius, thickness, how flat].
 static func shape(p: Array) -> Array:
 	match p[0]:
 		"box":
@@ -229,9 +117,7 @@ static func shape(p: Array) -> Array:
 		"rod":
 			return _rod(p[1], p[2], p[3], p[4])
 		"ball":
-			return _ball(p[1], p[2], p[3])
-		"capsule":
-			return _capsule(p[1], p[2])
+			return _ball(p[1], p[2])
 	return _torus(p[1], p[2], p[3])
 
 
@@ -260,6 +146,11 @@ static func _rounded_box(size: Vector3, edge: float) -> Array:
 			var nn := Vector3.ZERO
 			nn[ax] = s[ax]
 			n.append(nn)
+	return _arrays(v, n, box_triangles(v, n))
+
+
+## The triangles of a box with rounded edges: three points per corner, one for each face there.
+static func box_triangles(v: PackedVector3Array, n: PackedVector3Array) -> PackedInt32Array:
 	var idx := PackedInt32Array()
 	for ax in 3:
 		var b1 := 1 << ((ax + 1) % 3)
@@ -273,7 +164,7 @@ static func _rounded_box(size: Vector3, edge: float) -> Array:
 			quad(idx, v, n, c1 * 3 + (ax + 1) % 3, c2 * 3 + (ax + 1) % 3, c2 * 3 + (ax + 2) % 3, c1 * 3 + (ax + 2) % 3)
 	for c in 8:
 		tri(idx, v, n, c * 3, c * 3 + 1, c * 3 + 2)
-	return _arrays(v, n, idx)
+	return idx
 
 
 ## Adds a triangle facing the way its normals point (Godot's front faces are clockwise).
@@ -337,14 +228,12 @@ static func _rod(top: float, bottom: float, height: float, segments: int) -> Arr
 	return _lathe(p, segments if segments > 0 else _segments(maxf(top, bottom)))
 
 
-static func _ball(half: Vector3, segments: int, dome: bool) -> Array:
+static func _ball(half: Vector3, segments: int) -> Array:
 	var seg := maxi(segments, 6) if segments > 0 else _segments(maxf(half.x, maxf(half.y, half.z)))
 	var rings := maxi(seg / 2, 4)
 	var p := []
 	for i in rings + 1:
 		var a := PI * i / rings - PI * 0.5
-		if dome:
-			a = PI * 0.5 * i / rings
 		p.append([cos(a) if i < rings else 0.0, sin(a), cos(a), sin(a)])
 	var arr := _lathe(p, seg)
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -355,19 +244,6 @@ static func _ball(half: Vector3, segments: int, dome: bool) -> Array:
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = n
 	return arr
-
-
-static func _capsule(radius: float, height: float) -> Array:
-	var mid := maxf(height * 0.5 - radius, 0.0)
-	var p := []
-	for i in 9:
-		var a := PI * i / 8.0 - PI * 0.5
-		if i == 4:
-			p.append([radius, -mid, 1.0, 0.0])
-			p.append([radius, mid, 1.0, 0.0])
-		else:
-			p.append([cos(a) * radius if i > 0 and i < 8 else 0.0, sin(a) * radius + (mid if i > 4 else -mid), cos(a), sin(a)])
-	return _lathe(p, _segments(radius))
 
 
 static func _torus(radius: float, thick: float, flat: float) -> Array:

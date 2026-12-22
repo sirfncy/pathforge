@@ -150,8 +150,8 @@ func setup(world: SimWorld) -> void:
 	_hover.visible = false
 	add_child(_hover)
 
-	_add_landmark(Buildings.rift(), world.spawn_cell, [[Color(1.0, 0.3, 0.03), 2.4, 4.6, Vector2(-2.0, 0), 0.5]])
-	_add_landmark(Buildings.gateway(), world.exit_cell, [[Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5]])
+	rift = Rift.new(cell_to_world(world.spawn_cell), _terrain_mat, _add_landmark(Buildings.rift(), world.spawn_cell, Rift.GLOW))
+	_add_landmark(Buildings.gateway(), world.exit_cell, [Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5])
 	village = Village.new()
 	add_child(village)
 	village.setup(world, lamps)
@@ -173,16 +173,6 @@ func setup(world: SimWorld) -> void:
 	add_child(_path_mm)
 
 
-func _mat(color: Color, glow: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	if glow > 0.0:
-		m.emission_enabled = true
-		m.emission = color
-		m.emission_energy_multiplier = glow
-	return m
-
-
 ## The nodes. Mineral: grey-blue rock lump with glowing cyan crystal shards.
 ## Metal: dark rock formation with glowing copper ore. The per-cell variation comes from a
 ## hash, not randomness, so the map looks the same every time.
@@ -199,8 +189,8 @@ func _add_ore_crystals() -> void:
 			match ore:
 				SimGrid.Ore.WOOD: n = _wood_node(h)
 				SimGrid.Ore.STONE: n = Models.rocks(h, Color(0.55, 0.54, 0.52))  # light, like the stone it gives
-				SimGrid.Ore.AETHER: n = _mineral_node(h, AETHER_SHARD)
-				SimGrid.Ore.IRON: n = Models.rocks(h, Color(0.38, 0.35, 0.34), Color(0.56, 0.27, 0.14))  # dark stone, rusty ore
+				SimGrid.Ore.AETHER: n = _mineral_node(h, Kit.AETHER)
+				SimGrid.Ore.IRON: n = Models.rocks(h, Color(0.36, 0.33, 0.32), true)
 				_: n = _mineral_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
@@ -214,24 +204,12 @@ func mineral_preview() -> Node3D:
 	return _mineral_node(7)
 
 
+static func _mineral_node(h: int, crystals := Kit.MINERAL) -> Node3D:
+	return Models.rocks(h, Color(0.33, 0.34, 0.38), false, crystals)
+
+
 func stone_preview(color := Color(0.62, 0.61, 0.59)) -> Node3D:
 	return Models.rocks(4, color)
-
-
-const AETHER_SHARD := Color(0.95, 0.28, 0.85)
-
-
-func _mineral_node(h: int, shard_color := Color(0.3, 0.8, 0.95)) -> Node3D:
-	var root := Models.rocks(h, Color(0.33, 0.34, 0.38), Color.TRANSPARENT, 3)
-	for i in 2:  # crystals growing out between the rocks, like the ones that ride the belts
-		var k := hash(Vector2i(h, i))
-		var ang := (k & 255) / 40.0
-		var cluster := MeshInstance3D.new()
-		cluster.mesh = Models.crystal_cluster_mesh(shard_color, 0.5 if i == 0 else 0.32, 0.35)
-		cluster.position = Vector3(cos(ang), 0, sin(ang)) * (0.06 if i == 0 else 0.3) + Vector3(0, 0.12 if i == 0 else 0.0, 0)
-		cluster.rotation.y = ((k >> 8) & 255) / 40.0
-		root.add_child(cluster)
-	return root
 
 
 ## Wood node: a small copse of dark pines with a stump and cut logs.
@@ -261,6 +239,8 @@ func _add_scenery() -> void:
 			var c := Vector2i(x, y)
 			if g.get_cell(c) == SimGrid.Cell.ROCK:
 				_batch_rock(batch, c)
+			elif g.get_cell(c) == SimGrid.Cell.WATER:
+				_batch_shore(batch, c)
 			var h := hash(Vector3i(x, y, 3))
 			# Sparse small props, hidden when something is built on the cell.
 			if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
@@ -280,6 +260,27 @@ func _add_scenery() -> void:
 	batch.build(self)
 	if _world.fog:
 		_add_fog(g)
+
+
+## Reeds stand along some stretches of a shore, and water lilies lie off others.
+func _batch_shore(batch: StaticBatch, c: Vector2i) -> void:
+	var land := Vector2.ZERO  # which way the shore is
+	for n: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		if _world.grid.in_bounds(c + n) and _world.grid.get_cell(c + n) != SimGrid.Cell.WATER:
+			land += Vector2(n)
+	if land == Vector2.ZERO:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(c.x, c.y, 29))
+	var stretch := 0.5 + 0.5 * sin(c.x * 0.9 + 1.3) * cos(c.y * 0.8 + 0.4)  # what grows here changes slowly along the shore
+	var mid := Vector2(c) + Vector2(0.5, 0.5)
+	if stretch > 0.55:
+		for i in 3:
+			var at := mid + land.normalized() * rng.randf_range(0.0, 0.22) + land.normalized().orthogonal() * (i - 1 + rng.randf_range(-0.3, 0.3)) * 0.36
+			batch.add("reeds%d" % (rng.randi() % 3), _xform(Vector3(at.x, 0, at.y), rng.randf() * TAU, rng.randf_range(0.8, 1.15)), Color.WHITE)
+	elif stretch < 0.42 and rng.randf() < 0.7:
+		var at := mid - land.normalized() * rng.randf_range(0.05, 0.4)
+		batch.add("lilies%d" % (rng.randi() % 3), _xform(Vector3(at.x, 0, at.y), rng.randf() * TAU, rng.randf_range(0.85, 1.2)), Color.WHITE)
 
 
 ## A clearing with bushes along the edge of the land, then trees, and further out old ones that
@@ -407,12 +408,11 @@ static func _xform(pos: Vector3, yaw: float, scale: float) -> Transform3D:
 
 
 ## What stands at an end of the monsters' path, with its lamps.
-func _add_landmark(node: Node3D, c: Vector2i, lights: Array) -> void:
+func _add_landmark(node: Node3D, c: Vector2i, lamp: Array) -> Callable:
 	node.position = cell_to_world(c)
 	add_child(node)
 	machinery.add(node, null)
-	for lamp: Array in lights:
-		lamps.hang(node, lamp)
+	return lamps.hang(node, lamp)
 
 
 static func cell_to_world(c: Vector2i) -> Vector3:
@@ -454,23 +454,10 @@ func _update_rank(c: Vector2i, t: SimTower) -> void:
 		old.free()
 	if lv <= 1:
 		return
-	if _rank_mesh == null:
-		_rank_mesh = BoxMesh.new()
-		_rank_mesh.size = Vector3(0.08, 0.03, 0.08)
-		_rank_mesh.material = _mat(Color(1.0, 0.8, 0.35), 1.2)
-	var rank := Node3D.new()
-	rank.name = "Rank"
-	var n := lv - 1
-	for i in n:
-		var pip := MeshInstance3D.new()
-		pip.mesh = _rank_mesh
-		pip.rotation.y = PI / 4.0  # a diamond
-		pip.position = Vector3((i - (n - 1) / 2.0) * 0.13, 0.06, 0.5)
-		rank.add_child(pip)
-	node.add_child(rank)
-
-
-var _rank_mesh: BoxMesh
+	Kit.show(Kit.kept("rank%d" % lv, func(k: Kit) -> void:  # a row of diamonds
+		k.use([Color(1.0, 0.8, 0.35), 0.0, 0.9, 0.0, 1.2])
+		for i in lv - 1:
+			k.box(Vector3(0.08, 0.03, 0.08), Vector3((i - (lv - 2) / 2.0) * 0.13, 0.06, 0.5), Vector3(0, PI / 4.0, 0), 0.01)), node, "Rank")
 
 
 func _update_selection() -> void:
@@ -699,7 +686,7 @@ func sync() -> void:
 				_cell_nodes[c] = node
 				if b == null or b.construction == 0:
 					var lamp := Lamps.of(cell, b)
-					if cell == SimGrid.Cell.FENCE and Models.has_bowl(_fence_mask(c)):
+					if cell == SimGrid.Cell.FENCE and Stonework.has_bowl(_fence_mask(c)):
 						lamp = Lamps.BOWL
 					if not lamp.is_empty():
 						lamps.hang(node, lamp)
@@ -731,7 +718,8 @@ func _signature() -> int:
 
 
 var lamps: Lamps
-var village: Village              ## what stands beyond the exit
+var village: Village
+var rift: Rift              ## what stands beyond the exit
 var machinery := Machinery.new()  ## the moving parts of the buildings and their smoke
 var fx: Fx:  ## for the glitter and smoke of weapons and buildings (see CombatView)
 	set(v):
@@ -918,7 +906,7 @@ func _aim_towers() -> void:
 			_aims[c] = picked[0]
 
 
-## Which way a wall goes on, as Models.fence() wants it: into walls and towers beside it, and
+## Which way a wall goes on, as Stonework.wall() wants it: into walls and towers beside it, and
 ## slantwise where no tile between links them already. Where a line ends at a rock, a shore or
 ## the forest it runs on into that, so what looks closed is closed.
 func _fence_mask(c: Vector2i) -> int:
@@ -981,8 +969,8 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 	match kind:
 		SimGrid.Cell.FENCE:
 			if preview:
-				return Models.fence(0b0011)  # a corner with its pillar
-			return Models.fence(_fence_mask(c), hash(Vector3i(c.x, c.y, 17)) % 4)
+				return Stonework.wall(0b0011)  # a corner with its pillar
+			return Stonework.wall(_fence_mask(c), hash(Vector3i(c.x, c.y, 17)) % 4)
 		SimGrid.Cell.TOWER:
 			var type: String = b.type if b is SimTower else "arrow"
 			var t := Towers.make(type)
@@ -1260,6 +1248,7 @@ func _ground_material(shader: Shader) -> ShaderMaterial:
 	mat.set_shader_parameter("terrain_mask", _ground_tex[1])
 	mat.set_shader_parameter("noise", MeshBake.soft_noise())
 	mat.set_shader_parameter("close_by", preload("res://assets/land.png"))
+	mat.set_shader_parameter("waves", preload("res://assets/water.png"))
 	return mat
 
 

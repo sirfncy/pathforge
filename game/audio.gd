@@ -63,7 +63,8 @@ func _load_all() -> void:
 				break
 
 
-func play(name: String) -> void:
+## pitch = 1 as recorded; lower is deeper and slower.
+func play(name: String, pitch := 1.0) -> void:
 	if muted or not _sounds.has(name):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -75,7 +76,7 @@ func play(name: String) -> void:
 	_next = (_next + 1) % _players.size()
 	p.stream = list[randi() % list.size()]
 	p.volume_db = VOLUME.get(name, -6.0)
-	p.pitch_scale = randf_range(0.93, 1.07)
+	p.pitch_scale = randf_range(0.93, 1.07) * pitch
 	p.play()
 
 

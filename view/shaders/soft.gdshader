@@ -68,6 +68,9 @@ void fragment() {
 		burn = mix(0.12, 1.3, smoothstep(0.36, 0.62, skin + 0.12 * (fine - 0.5)));
 		col *= burn;
 	}
+	if (!FRONT_FACING && leafy > 0.5) {
+		NORMAL = -NORMAL;  // a blade of grass is as light from both sides
+	}
 	ALBEDO = col * cloud_shade(wpos.xz) * (1.0 - 0.28 * damp);
 	ROUGHNESS = mix(UV.x, 0.35, damp * 0.75);
 	METALLIC = max(UV.y, 0.0);

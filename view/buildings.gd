@@ -1305,7 +1305,7 @@ static func _wall_hole(k: Kit, _marks: Kit, _root: Node3D) -> void:
 
 ## A stone hewn square, of the same rock as the walls. turn: about the X axis.
 static func _cut_stone(k: Kit, at: Vector3, size: Vector3, turn := 0.0) -> void:
-	k.use([Models.WALL_STONES[k.rng.randi() % (Models.WALL_STONES.size() - 1)], 0.05, 0.92, -2.0])
+	k.use([Stonework.STONES[k.rng.randi() % (Stonework.STONES.size() - 1)], 0.05, 0.92, -2.0])
 	var odd := func(much: float) -> float: return k.rng.randf_range(-much, much)
 	k.box(size * Vector3(1.0 + odd.call(0.05), 1.0, 1.0), at + Vector3(odd.call(0.012), 0, 0),
 		Vector3(turn + odd.call(0.02), odd.call(0.03), odd.call(0.02)), 0.045)

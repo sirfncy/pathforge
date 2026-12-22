@@ -91,6 +91,8 @@ func _ready() -> void:
 	_grid_view.fx = _combat_view.fx
 	_monster_view.fx = _combat_view.fx
 	_monster_view.village = _grid_view.village
+	_monster_view.rift = _grid_view.rift
+	_grid_view.rift.fx = _combat_view.fx
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
@@ -103,6 +105,7 @@ func _ready() -> void:
 	_audio = GameAudio.new()
 	add_child(_audio)
 	_grid_view.village.struck.connect(func(): _audio.play("demolish"))
+	_grid_view.rift.shaken.connect(func(strength: float): _audio.play("explosion" if strength > 0.5 else "demolish", 0.45))
 
 	_thumbs = Thumbnails.new()
 	add_child(_thumbs)
@@ -601,6 +604,8 @@ func _process(delta: float) -> void:
 	var t4 := Time.get_ticks_usec()
 	_prof_add("combat", t4 - t3)
 	_grid_view.village.draw(delta * live)
+	_grid_view.rift.draw(delta * pace)
+	_rig.tremble(_grid_view.rift.tremor * pace, GridView.cell_to_world(world.spawn_cell))
 	_item_view.draw(alpha)
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)

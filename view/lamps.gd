@@ -86,7 +86,8 @@ static func of(cell: int, b: SimBuilding) -> Array:
 
 
 ## Hang a lamp in a building that already stands in its place. It goes when the building goes.
-func hang(node: Node3D, spec: Array) -> void:
+## What comes back turns a flickering one up and down: call it with a share of its strength.
+func hang(node: Node3D, spec: Array) -> Callable:
 	var at := node.transform * Vector3(spec[3].x, 0, spec[3].y)
 	var s := Sprite2D.new()
 	s.texture = _spot
@@ -99,6 +100,9 @@ func hang(node: Node3D, spec: Array) -> void:
 	if spec[4] > 0.0:
 		_flames[s] = [color, spec[4], randf() * TAU]
 	node.tree_exiting.connect(func() -> void: _take_down(s))  # a node may have several
+	return func(share: float) -> void:
+		if _flames.has(s):
+			_flames[s][0] = color * share
 
 
 func _take_down(s: Sprite2D) -> void:

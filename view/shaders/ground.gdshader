@@ -2,17 +2,19 @@
 // under rocks and ore, and the lakes. All shapes come from two small masks (see
 // ground.gdshaderinc). The grid shows near the mouse pointer while building.
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
 
 #include "ground.gdshaderinc"
 
 uniform sampler2D mask : filter_linear, repeat_disable; // r = path, g = mineral, b = stone, a = wood
+uniform float rift_heat = 0.0;  // 1 = something huge is on its way up (see view/rift.gd)
 uniform sampler2D terrain_mask : filter_linear, repeat_disable; // r = rock, g = water, b = built on, a = iron
+uniform sampler2D waves : repeat_enable, filter_linear_mipmap;  // how water slopes, its height and the light on its bottom
 uniform vec2 cursor = vec2(-100.0);
 uniform float grid_alpha = 0.0;
 
 varying vec2 p;
 varying flat vec2 slant;  // how far the look goes sideways for every tile down
+varying vec3 glitter;  // on water: its slope, and how much of the sun it mirrors
 
 void vertex() {
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -30,7 +32,7 @@ float brink(vec2 q, float below) {
 // What is seen down in the rift: the look is followed down until it meets a wall or the fire on
 // the bottom. rgb = its light, a = 0 outside.
 vec4 depths(vec2 q) {
-	const float DEEP = 1.7;
+	float DEEP = 1.7 - 0.8 * rift_heat;  // the fire rises
 	float edge = brink(q, 0.0);
 	if (edge > 0.0) {
 		return vec4(0.0);
@@ -61,7 +63,7 @@ vec4 depths(vec2 q) {
 	float vein = textureLod(noise, s * 0.52 - TIME * 0.014, 0.0).r;
 	float heat = smoothstep(0.34, 0.75, flow * 0.6 + vein * 0.5);
 	vec3 fire = mix(vec3(0.32, 0.02, 0.004), vec3(1.9, 0.52, 0.09), heat * heat);
-	return vec4(mix(wall, fire, step(0.999, low)) * (0.92 + 0.08 * sin(TIME * 2.3)), 1.0);
+	return vec4(mix(wall, fire, step(0.999, low)) * (0.92 + 0.08 * sin(TIME * 2.3)) * (1.0 + 0.3 * rift_heat), 1.0);
 }
 
 void fragment() {
@@ -91,7 +93,7 @@ void fragment() {
 	col = mix(col, mix(gravel, vec3(0.2, 0.33, 0.45) * mix(0.5, 1.5, near.b), 0.45), smoothstep(0.22, 0.34, m.g + ragged * 0.6 + over));
 	vec3 litter = mix(vec3(0.135, 0.09, 0.05), vec3(0.27, 0.185, 0.095), fine) * mix(0.35, 1.7, near.a);
 	col = mix(col, litter, smoothstep(0.18, 0.34, m.a + ragged * 0.6 + over));
-	vec3 ore = mix(vec3(0.42, 0.17, 0.08), vec3(0.24, 0.11, 0.33), smoothstep(0.05, 0.25, min(m.g, t.a)));
+	vec3 ore = mix(vec3(0.27, 0.145, 0.085), vec3(0.2, 0.125, 0.27), smoothstep(0.05, 0.25, min(m.g, t.a)));
 	col = mix(col, mix(soil, ore * mix(0.5, 1.5, near.b), 0.5), smoothstep(0.2, 0.34, t.a + ragged * 0.6 + over));
 
 	// The forest floor outside: darker, so the field you can build on stands out. Old leaves, and
@@ -126,7 +128,8 @@ void fragment() {
 		float brim = brink(q, 0.0);
 		col *= mix(0.35, 1.0, smoothstep(0.0, 0.3, brim));
 		float web = abs(textureLod(noise, p * 0.21 + 0.4, 0.0).r - 0.5) + abs(mid - 0.5) * 0.12;
-		cracks = (1.0 - smoothstep(0.0, 0.018, web)) * smoothstep(0.45, 0.95, burnt) * smoothstep(0.0, 0.25, brim) * (0.7 + 0.3 * sin(TIME * 1.1 + p.x * 2.0));
+		cracks = (1.0 - smoothstep(0.0, 0.018 + 0.02 * rift_heat, web)) * smoothstep(0.45, 0.95, burnt) * smoothstep(0.0, 0.25, brim) * (0.7 + 0.3 * sin(TIME * 1.1 + p.x * 2.0));
+		cracks = cracks * (1.0 + 1.6 * rift_heat) + 0.14 * rift_heat * exp(-max(brim, 0.0) * 1.7) * (0.5 + near.b);  // its glow on the brink
 	}
 
 	if (wet > 0.0) {  // rain: dark, soaked ground; puddles that mirror the sky on path and yard
@@ -146,28 +149,33 @@ void fragment() {
 	vec3 beach = mix(vec3(0.28, 0.235, 0.15), vec3(0.47, 0.4, 0.27), fine) * mix(0.6, 1.4, near.g);
 	col = mix(col, beach * mix(1.0, 0.55, smoothstep(0.3, 0.4, w)), smoothstep(0.19, 0.29, w + over));
 	float lake = smoothstep(0.39, 0.43, w);
+	glitter = vec3(0.0);
 	if (lake > 0.0) {
-		float deep = smoothstep(0.4, 0.98, w);
-		vec2 drift = TIME * vec2(0.006, 0.0045);
-		float n1 = textureLod(noise, p * 0.115 + drift, 2.5).r;
-		float n2 = textureLod(noise, p * 0.137 - drift * 1.3 + 0.4, 2.5).r;
-		float n3 = textureLod(noise, p * 0.23 + n1 * 0.2 - drift * 2.0, 3.2).r;
-		float n4 = textureLod(noise, p * 0.27 - n2 * 0.2 + drift * 2.4 + 0.3, 3.2).r;
-		vec3 water = mix(vec3(0.12, 0.225, 0.2), vec3(0.015, 0.062, 0.088), smoothstep(0.0, 0.8, deep + (n1 - 0.5) * 0.3));
-		water *= 0.8 + 0.4 * n3;
-		// Where two drifting clouds meet: the net of light that plays on the bottom, clear in the
-		// shallows and faint further out.
-		float web = smoothstep(0.3, 1.0, 1.0 - abs(n3 - n4) * 6.0);
-		water += vec3(0.1, 0.15, 0.13) * web * mix(0.9, 0.2, smoothstep(0.0, 0.5, deep));
+		// Two sets of waves drift over each other (see tools/water.gd).
+		const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+		float fineness = log2(max(length(dFdx(p)), length(dFdy(p))) * 180.0);
+		vec4 one = textureLod(waves, p * 0.35 + TIME * vec2(0.014, 0.008), fineness);
+		vec4 two = textureLod(waves, TURN * p * 0.23 + TIME * vec2(0.005, -0.011), fineness - 0.6);
+		vec2 slope = one.rg - 0.5 + (two.rg - 0.5) * TURN;
+		// The bottom shows, with the light the waves gather on it; water takes the red away first.
+		float bank = textureLod(noise, p * 0.115, 2.0).r;
+		float depth = max(w - 0.4, 0.0) * mix(1.1, 2.3, bank);
+		vec3 clear = exp(-depth * vec3(6.5, 3.6, 3.4));
+		vec3 water = beach * mix(1.15, 0.45 + min(one.a, two.a) * 4.5, smoothstep(0.02, 0.2, depth)) * clear;
+		water += vec3(0.014, 0.041, 0.053) * (1.0 - clear);
+		// The side of a wave that leans away mirrors the sky, the other lets one look down.
+		float sky = clamp(0.12 + 0.45 * dot(slope, normalize(slant)), 0.0, 0.5) * smoothstep(0.03, 0.4, depth);
+		water = mix(water, mix(vec3(0.15, 0.215, 0.24), vec3(0.05, 0.08, 0.13), dark), sky);
+		glitter = vec3(slope, smoothstep(0.05, 0.5, depth) * (1.0 - wet));
 		// Foam: a soft line along the shore, and a fainter one that rolls in.
-		float roll = fract(TIME * 0.07 + n1 * 0.6);
-		float foam = (1.0 - smoothstep(0.0, 0.055, abs(w - 0.435 - (n2 - 0.5) * 0.03))) * 0.75;
-		foam += (1.0 - smoothstep(0.0, 0.03, abs(w - mix(0.66, 0.44, roll)))) * sin(roll * PI) * 0.4;
-		water = mix(water, vec3(0.58, 0.66, 0.63), foam * smoothstep(0.25, 0.6, n1 + fine * 0.3));
+		float roll = fract(TIME * 0.06 + bank * 0.9);
+		float foam = (1.0 - smoothstep(0.0, 0.045, abs(w - 0.43 - (two.b - 0.5) * 0.05))) * 0.7;
+		foam += (1.0 - smoothstep(0.0, 0.035, abs(w - mix(0.62, 0.44, roll)))) * sin(roll * PI) * 0.4;
+		water = mix(water, vec3(0.5, 0.57, 0.54), foam * smoothstep(0.35, 0.75, one.b + (fine - 0.5) * 0.5));
 		if (wet > 0.0) {
 			water = mix(water, vec3(0.1, 0.17, 0.2), 0.4 * wet) + 0.17 * wet * rain_rings(p);
 		}
-		col = mix(col, water, lake * mix(0.82, 1.0, deep));
+		col = mix(col, water, lake);
 	}
 
 	col *= cloud_shade(p) * mix(1.0, 0.5, smoothstep(0.0, 7.0, outside));
@@ -187,4 +195,14 @@ void fragment() {
 	EMISSION += ALBEDO * mirror * mix(vec3(2.0, 1.8, 1.5), vec3(0.4, 0.46, 0.52), dark) * (1.0 - 0.35 * wet);
 	ALBEDO *= 1.0 - mirror;
 	ROUGHNESS = 1.0;
+}
+
+// Soft light; and where a wave leans just right, a spark of the sun.
+void light() {
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	if (glitter.z > 0.0) {
+		vec3 half_way = (INV_VIEW_MATRIX * vec4(normalize(LIGHT + VIEW), 0.0)).xyz;
+		vec2 off = glitter.xy * 1.5 + half_way.xz / half_way.y;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * glitter.z * 0.8 * smoothstep(0.993, 1.0, 1.0 - dot(off, off));
+	}
 }

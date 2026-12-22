@@ -676,7 +676,7 @@ func _frost_wave(from: Vector3, to: Vector3, seconds: float) -> void:
 ## Meteor Core: a burning rock streaks down out of the sky onto the spot.
 func _meteor_fall(at: Vector3, seconds: float) -> void:
 	var rock := MeshInstance3D.new()
-	rock.mesh = Models.boulder_mesh(4)
+	rock.mesh = Kit.kept("meteor", func(k: Kit) -> void: k.rock(Vector3.ZERO, Vector3.ONE, Vector3.ZERO, 4))
 	rock.material_override = ItemView.glow(Color(0.5, 0.12, 0.03), 1.2)
 	rock.scale = Vector3.ONE * 0.34
 	var start := at + Vector3(-3.0, 12.0, -2.0)

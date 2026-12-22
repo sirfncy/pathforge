@@ -47,6 +47,14 @@ func glide_to(place: Vector3, zoom: float, seconds: float) -> void:
 		fit_depth(), camera.size, minf(camera.size, zoom), seconds)
 
 
+## The ground trembles, 0..1, most of all near a place on the map.
+func tremble(strength: float, place: Vector3) -> void:
+	strength *= 0.0035 * camera.size / (1.0 + position.distance_to(place) * 0.05)
+	var t := Time.get_ticks_msec() * 0.001
+	camera.h_offset = strength * (sin(t * 41.0) + 0.6 * sin(t * 67.0 + 1.0))
+	camera.v_offset = strength * (sin(t * 47.0 + 2.0) + 0.6 * sin(t * 59.0))
+
+
 const EDGE := 6  ## pixels from the window edge where the camera starts sliding
 
 var _drag_from: Variant = null  ## middle button's start point on the ground

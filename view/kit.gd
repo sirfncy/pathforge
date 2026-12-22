@@ -52,7 +52,9 @@ const LIT := [Color(1.0, 0.6, 0.24), 0.0, 0.9, 0.0, 0.7]    ## a window with a f
 const MOLTEN := [Color(1.0, 0.36, 0.08), 0.0, 1.0, 0.0, 0.9]  ## what glows and is quite rough burns: see soft.gdshader
 const EMBERS := [Color(1.0, 0.3, 0.06), 0.0, 1.0, 0.0, 0.6]
 const COAL := [Color(0.11, 0.09, 0.085), 0.3, 1.0]
-const LEAVES := [Color(0.27, 0.41, 0.16), 0.2, 1.0]
+const LEAVES := [Color(0.27, 0.39, 0.18), 0.2, 1.0]
+const GRASS := [Color(0.42, 0.46, 0.25), 0.12, 1.0]
+const REED := [Color(0.42, 0.45, 0.26), 0.12, 1.0]
 const HOLE := [Color(0.035, 0.03, 0.028), 0.0, 1.0]
 const WAY_IN := [Color(0.42, 0.62, 0.74), 0.0, 0.9, 0.0, 0.5]   ## the marks where goods go in ...
 const WAY_OUT := [Color(0.95, 0.62, 0.26), 0.0, 0.9, 0.0, 0.6]  ## ... and out
@@ -161,7 +163,24 @@ func rod(a: Vector3, b: Vector3, ra: float, rb := -1.0, around := 0) -> void:
 
 
 func ball(pos: Vector3, half: Vector3, turn := Vector3.ZERO, around := 0) -> void:
-	_add(_shape(["ball", half.snappedf(0.001), around, false]), Transform3D(Basis.from_euler(turn), pos))
+	_add(_shape(["ball", half.snappedf(0.001), around]), Transform3D(Basis.from_euler(turn), pos))
+
+
+## A flat round leaf with a slit in it, on the water.
+func disc(pos: Vector3, r: float, slit: float, wide: float) -> void:
+	var v := PackedVector3Array([pos])
+	var n := PackedVector3Array([Vector3.UP])
+	var idx := PackedInt32Array()
+	var shade := PackedFloat32Array([0.72])
+	const ROUND := 14
+	for i in ROUND + 1:
+		var a := slit + wide * 0.5 + (TAU - wide) * i / ROUND
+		v.append(pos + round_at(a, r * rng.randf_range(0.95, 1.03), 0.004))
+		n.append(round_at(a, 0.12, 1.0).normalized())
+		shade.append(1.12)
+		if i > 0:
+			MeshBake.tri(idx, v, n, 0, i, i + 1)
+	_add([v, n, idx], Transform3D.IDENTITY, shade)
 
 
 ## A band lying round the middle at a height.
@@ -170,10 +189,35 @@ func hoop(y: float, radius: float, thick: float, flat := 0.7, turn := Vector3.ZE
 
 
 ## A stone as it was picked up from the field.
-func rock(pos: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:
-	var a := Models.boulder_mesh(rng.randi() % 5, 3).surface_get_arrays(0)
-	_add([a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_INDEX]],
-		Transform3D(Basis.from_euler(turn) * Basis.from_scale(size) * Basis(Vector3.UP, rng.randf() * TAU), pos))
+func rock(pos: Vector3, size: Vector3, turn := Vector3.ZERO, detail := 3) -> void:
+	var a := Models.boulder(rng.randi() % 8, detail)
+	_add(a, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size) * Basis(Vector3.UP, rng.randf() * TAU), pos), a[3])
+
+
+## Any block by its eight corners (x first, then y, then z), its edges rounded.
+func block(corners: PackedVector3Array, edge: float) -> void:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for c in 8:
+		for ax in 3:  # one point for each of the three faces that meet here, a little in from their edges
+			var p := corners[c]
+			for other: int in [(ax + 1) % 3, (ax + 2) % 3]:
+				var along := corners[c ^ (1 << other)] - corners[c]
+				p += along.normalized() * minf(edge, along.length() * 0.34)
+			v.append(p)
+			n.append(Vector3.ZERO)
+	for ax in 3:
+		var b := 1 << ((ax + 1) % 3)
+		var d := 1 << ((ax + 2) % 3)
+		for side in 2:
+			var c := (1 << ax) * side
+			var face := [c * 3 + ax, (c | b) * 3 + ax, (c | b | d) * 3 + ax, (c | d) * 3 + ax]
+			var out := (v[face[2]] - v[face[0]]).cross(v[face[3]] - v[face[1]]).normalized()
+			if out.dot(corners[c] - corners[c ^ (1 << ax)]) < 0.0:
+				out = -out
+			for i: int in face:
+				n[i] = out
+	_add([v, n, MeshBake.box_triangles(v, n)], Transform3D.IDENTITY)
 
 
 ## A body turned round the Y axis: corners = [half width, height] from the foot up, with a third
@@ -572,12 +616,62 @@ func gate(dir: float, dist: float, wide := 0.3, high := 0.3, frame := 0.035) -> 
 	_stones = paint[4]
 
 
-## A few round tufts of leaves.
+## A few round tufts of leaves: dark inside, with single leaves all over.
 func leaves(pos: Vector3, size: float, count := 4) -> void:
 	for i in count:
 		var r := size * rng.randf_range(0.55, 0.9)
-		var away := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 0.9), rng.randf_range(-1, 1)) * size * 0.7
-		_add(_shape(["ball", (Vector3(r, r * 0.85, r)).snappedf(0.01), 8, false]), Transform3D(Basis(), pos + away), PackedFloat32Array(), 0.35)
+		var mid := pos + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 0.9), rng.randf_range(-1, 1)) * size * 0.7
+		var ball := _shape(["ball", (Vector3(r, r * 0.85, r) * 0.86).snappedf(0.01), 8])
+		var dark := PackedFloat32Array()
+		dark.resize((ball[0] as PackedVector3Array).size())
+		dark.fill(0.55)
+		_add(ball, Transform3D(Basis(), mid), dark, 0.35)
+		const LEAVES_ON_IT := 22
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var idx := PackedInt32Array()
+		var shade := PackedFloat32Array()
+		for k in LEAVES_ON_IT:
+			var y := 1.0 - 1.5 * (k + 0.5) / LEAVES_ON_IT
+			var a := k * 2.39996 + i
+			var out := Vector3(cos(a), 0, sin(a)) * sqrt(1.0 - y * y) + Vector3(0, y, 0)
+			var way := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 0.3), rng.randf_range(-1, 1)).slide(out).normalized() + out * 0.45).normalized()
+			var side := way.cross(out).normalized()
+			var long := r * rng.randf_range(0.5, 0.75)
+			var foot := mid + out * Vector3(r, r * 0.85, r) * 0.84
+			for p: Vector2 in [Vector2(0, 0), Vector2(0.45, 0.28), Vector2(1, 0), Vector2(0.45, -0.28)]:
+				v.append(foot + (way * p.x + side * p.y) * long)
+				n.append((out + Vector3(0, 0.35, 0)).normalized())
+				shade.append((0.75 + 0.5 * p.x) * lerpf(0.8, 1.2, y * 0.5 + 0.5))
+			MeshBake.quad(idx, v, n, k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 3)
+		_add([v, n, idx], Transform3D.IDENTITY, shade, 0.4)
+
+
+## A tuft of blades that bend outward and sway: grass, or reeds if they are tall.
+func grass(pos: Vector3, high: float, blades: int, wide := 0.02, spread := 0.45) -> void:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var shade := PackedFloat32Array()
+	var sway := PackedFloat32Array()
+	for i in blades:
+		var a := i * 2.4 + rng.randf_range(-0.5, 0.5)
+		var out := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(out.z, 0, -out.x) * wide
+		var foot := pos + out * high * 0.18 * rng.randf()
+		var h := high * rng.randf_range(0.6, 1.1)
+		var bend := out * h * spread * rng.randf_range(0.5, 1.1)
+		var own := rng.randf_range(0.8, 1.2)
+		for p: Array in [[foot - side, 0.0], [foot + side, 0.0], [foot + side * 0.75 + bend * 0.3 + Vector3(0, h * 0.6, 0), 0.5],
+				[foot - side * 0.75 + bend * 0.3 + Vector3(0, h * 0.6, 0), 0.5], [foot + bend + Vector3(0, h, 0), 1.0]]:
+			v.append(p[0])
+			n.append((Vector3.UP + out * 0.4).normalized())
+			shade.append(own * lerpf(0.5, 1.25, p[1]))
+			sway.append(maxf(p[1] * minf(high * 2.5, 1.0), 0.021))
+		var k := i * 5
+		MeshBake.quad(idx, v, n, k, k + 1, k + 2, k + 3)
+		MeshBake.tri(idx, v, n, k + 3, k + 2, k + 4)
+	_add([v, n, idx], Transform3D.IDENTITY, shade, 0.0, PackedColorArray(), sway)
 
 
 # --- Fittings ------------------------------------------------------------------------------------
