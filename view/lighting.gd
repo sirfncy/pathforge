@@ -10,15 +10,15 @@ const DAY_LENGTH := 300.0
 const DAY := [
 	[0.0, Color(1.0, 0.87, 0.64), 2.55, 46.0, -26.0, Color(1.0, 1.0, 1.0), 0.65, 0.0],
 	[150.0, Color(1.0, 0.87, 0.64), 2.55, 46.0, -26.0, Color(1.0, 1.0, 1.0), 0.65, 0.0],
-	[186.0, Color(1.0, 0.66, 0.36), 2.4, 31.0, -33.0, Color(0.78, 0.7, 1.0), 0.6, 0.25],
-	[204.0, Color(1.0, 0.6, 0.32), 2.2, 28.0, -34.0, Color(0.7, 0.62, 1.0), 0.58, 0.45],
-	[222.0, Color(1.0, 0.42, 0.3), 0.0, 21.0, -36.0, Color(0.42, 0.42, 0.82), 0.62, 0.85],
-	[222.0, Color(0.6, 0.73, 1.0), 0.0, 38.0, 48.0, Color(0.42, 0.42, 0.82), 0.62, 0.85],
+	[186.0, Color(1.0, 0.78, 0.46), 2.45, 31.0, -33.0, Color(0.8, 0.83, 0.98), 0.6, 0.25],
+	[204.0, Color(1.0, 0.7, 0.38), 2.25, 28.0, -34.0, Color(0.68, 0.74, 0.96), 0.56, 0.45],
+	[222.0, Color(1.0, 0.56, 0.34), 0.0, 21.0, -36.0, Color(0.38, 0.45, 0.78), 0.62, 0.85],
+	[222.0, Color(0.6, 0.73, 1.0), 0.0, 38.0, 48.0, Color(0.38, 0.45, 0.78), 0.62, 0.85],
 	[236.0, Color(0.6, 0.73, 1.0), 0.95, 48.0, 44.0, Color(0.27, 0.36, 0.68), 0.46, 1.0],
 	[272.0, Color(0.6, 0.73, 1.0), 0.95, 48.0, 44.0, Color(0.27, 0.36, 0.68), 0.46, 1.0],
-	[283.0, Color(0.6, 0.73, 1.0), 0.0, 40.0, 40.0, Color(0.5, 0.5, 0.85), 0.64, 0.75],
-	[283.0, Color(1.0, 0.6, 0.46), 0.0, 24.0, -10.0, Color(0.5, 0.5, 0.85), 0.64, 0.75],
-	[291.0, Color(1.0, 0.72, 0.52), 1.9, 33.0, -16.0, Color(0.85, 0.82, 1.0), 0.64, 0.2],
+	[283.0, Color(0.6, 0.73, 1.0), 0.0, 40.0, 40.0, Color(0.46, 0.53, 0.8), 0.64, 0.75],
+	[283.0, Color(1.0, 0.72, 0.5), 0.0, 24.0, -10.0, Color(0.46, 0.53, 0.8), 0.64, 0.75],
+	[291.0, Color(1.0, 0.82, 0.58), 1.95, 33.0, -16.0, Color(0.86, 0.9, 1.0), 0.62, 0.2],
 	[300.0, Color(1.0, 0.87, 0.64), 2.55, 46.0, -26.0, Color(1.0, 1.0, 1.0), 0.65, 0.0],
 ]
 const SHADOW := 0.92  ## how dark the shadows are; the sky lights them up
@@ -100,16 +100,16 @@ func show_time(time: float, wet := 0.0) -> void:
 	var x := smoothstep(a[0], b[0], time)
 	var dark: float = lerpf(a[7], b[7], x)
 	# Rain: an overcast sky takes over from the sun, and nothing throws a sharp shadow.
-	sun.light_color = (a[1] as Color).lerp(b[1], x).lerp(Color(0.74, 0.84, 1.0), wet * 0.75)
+	sun.light_color = (a[1] as Color).lerp(b[1], x).lerp(Color(0.88, 0.92, 1.0), wet * 0.75)
 	sun.light_energy = lerpf(a[2], b[2], x) * lerpf(1.0, 0.42, wet)
 	sun.visible = sun.light_energy > 0.01
 	sun.rotation_degrees = Vector3(-lerpf(a[3], b[3], x), lerpf(a[4], b[4], x), 0)
 	sun.shadow_opacity = lerpf(SHADOW, 0.45, wet)
-	env.ambient_light_color = (a[5] as Color).lerp(b[5], x).lerp(Color(0.62, 0.7, 0.8) * (1.0 - dark * 0.6), wet * 0.6)
+	env.ambient_light_color = (a[5] as Color).lerp(b[5], x).lerp(Color(0.7, 0.72, 0.76) * (1.0 - dark * 0.6), wet * 0.6)
 	env.ambient_light_sky_contribution = 1.0 - maxf(dark * 0.8, wet * 0.6)
 	env.ambient_light_energy = lerpf(a[6], b[6], x)
 	env.glow_intensity = lerpf(0.5, 0.85, dark)
-	env.adjustment_saturation = lerpf(1.3, 1.2, dark)
+	env.adjustment_saturation = lerpf(1.3, 1.2, dark) - 0.18 * wet
 	env.fog_enabled = wet > 0.0
 	env.fog_density = wet * 0.0035
 	Lamps.power = smoothstep(0.02, 1.0, maxf(dark, wet * 0.5)) * 0.6

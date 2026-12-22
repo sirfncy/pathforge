@@ -26,7 +26,7 @@ var _killed := {}    # monster id -> true, from events; decides whether to play 
 static var _scenes := {}  # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
 var _bar: QuadMesh
-const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays yellow this long before it drains away
+const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 
@@ -41,7 +41,7 @@ class Body:
 	var size := 1.0
 	var ghost := false
 	var hp := 1.0
-	var lag := 1.0     ## the yellow part of the bar ends here
+	var lag := 1.0     ## the pale part of the bar ends here
 	var hit := -10.0   ## when it was last hurt
 
 
@@ -124,8 +124,8 @@ func _make_body(wave: int, speed: int) -> Body:
 	body.bar.position.y = top
 	body.bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.bar.extra_cull_margin = 1.0
-	# Tough monsters (few but heavy waves) have a steel knob on their health bar, bosses a big
-	# bar with a gold one, so the player sees at a glance which ones need a lot of damage.
+	# Tough monsters (few but heavy waves) have a health bar in a bronze rim, bosses a big one,
+	# so the player sees at a glance which ones need a lot of damage.
 	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
 	body.bar.set_instance_shader_parameter("rank", 2.0 if boss else (1.0 if wd.get("count", 99) <= 10 else 0.0))
 	root.add_child(body.bar)
@@ -187,7 +187,7 @@ func draw(alpha: float, pace: float) -> void:
 		if b.ghost != ghost:
 			b.ghost = ghost
 			_set_ghost(b.model, 0.65 if ghost else 0.0)
-		# Damage shows yellow for a moment, then the yellow part drains down to the health.
+		# Damage shows pale for a moment, then the pale part drains down to the health.
 		var hp := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		b.bar.visible = hp < 1.0 and show_bars
 		if hp == b.hp and b.lag == hp:
