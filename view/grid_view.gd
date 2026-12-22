@@ -570,7 +570,8 @@ func set_hover(c: Variant) -> void:
 		_show_min_ring(cell_to_world(_selected) if sel is SimTower else Vector3.ZERO, sel.min_range if sel is SimTower else 0)
 		return
 	_terrain_mat.set_shader_parameter("cursor", Vector2(c.x + 0.5, c.y + 0.5))
-	_hover.visible = _building or _world.grid.get_cell(c) != SimGrid.Cell.EMPTY
+	# Not building: only what can be clicked is marked, not the water and the rocks.
+	_hover.visible = _building or not (_world.grid.get_cell(c) == SimGrid.Cell.EMPTY or _world.grid.is_terrain(c))
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	_hover.scale = Vector3.ONE
 	if _building:  # large buildings: the marker covers their whole footprint

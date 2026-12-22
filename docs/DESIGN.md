@@ -90,7 +90,7 @@ Mac first. Single player now, multiplayer later.
   comes after 3 minutes, or 5 seconds after the player has built 10 fences, 20 belts or loaded
   a tower ("5, 4, 3, 2, 1 – They are coming!"). New games open with an intro panel.
 - **Title screen, saving (2026-11-27):** the game starts on a title screen (Play / Continue / Quit)
-  with a logo drawn in code and a backdrop rendered from the game (`--key-art`). Games are saved
+  with a logo drawn in code and a backdrop rendered from the game (`tools/pictures.sh`, which also takes the web page's pictures). Games are saved
   with `sim/sim_save.gd` (menu, F5/F9); a loaded game continues exactly like the original.
 - **Look (2026-11-27):** Avenir Next for text and DIN Condensed for headings and numbers. Defeat
   floods the screen red before the end panel. Balance on the new map: strong bot wins with 8

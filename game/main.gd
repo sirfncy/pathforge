@@ -27,8 +27,6 @@ var _audio: GameAudio
 var _hover_cell: Variant = null
 var _overview := false
 var _last_countdown_sec := 0
-var _key_art := false
-var _key_art_frames := 0
 var _light: Lighting
 
 # Player mode: "none", "build" or "demolish".
@@ -120,9 +118,6 @@ func _ready() -> void:
 		world.wave_gap_ticks = 150  # a new wave every 5 seconds
 	if "--monster-gallery" in args:
 		_build_gallery()
-	if "--key-art" in args:  # dev: photograph the maze for the title screen
-		_build_maze_scene()
-		_key_art = true
 	for arg in args:  # dev: --walls=x,y;x,y;... places walls (e.g. to look at how they join)
 		if arg.begins_with("--walls="):
 			world.instant_build = true
@@ -232,7 +227,7 @@ func _ready() -> void:
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
 	_hud.camera = _rig.camera
-	if not _key_art and (not "--shot" in str(args) or "--weather" in str(args)):  # dynamic weather: short nights, some rain
+	if not "--shot" in str(args) or "--weather" in str(args):  # dynamic weather: short nights, some rain
 		var weather := Weather.new()
 		add_child(weather)
 		weather.setup(_light, _rig)
@@ -530,29 +525,6 @@ func _build_maze_scene() -> void:
 		world.step()
 
 
-## The title picture: the maze at dusk from low behind its last turn, with all lamps lit. It
-## stands to the right, since the menu covers the left. Run without --headless.
-func _setup_key_art_camera() -> void:
-	_hud.visible = false
-	_monster_view.show_bars = false
-	var cam := Camera3D.new()
-	cam.fov = 38
-	cam.far = 250
-	add_child(cam)
-	cam.position = Vector3(31, 8.5, 12)
-	cam.look_at(Vector3(18.5, 0, 28))
-	cam.make_current()
-	_light.show_time(212.0)
-
-
-func _save_key_art() -> void:
-	var img := get_viewport().get_texture().get_image()
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui"))
-	img.save_png(ProjectSettings.globalize_path("res://assets/ui/title_backdrop.png"))
-	print("Saved key art to res://assets/ui/title_backdrop.png")
-	get_tree().quit()
-
-
 ## Developer aid: all ten monster types standing still in a row, for reviewing their looks.
 func _build_gallery() -> void:
 	world.prep_ticks = 1 << 30  # no waves
@@ -578,12 +550,6 @@ func _setup_environment() -> void:
 
 
 func _process(delta: float) -> void:
-	if _key_art:
-		_key_art_frames += 1
-		if _key_art_frames == 2:
-			_setup_key_art_camera()
-		elif _key_art_frames == 90:  # let shaders, particles and animations settle
-			_save_key_art()
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
 	var pace := 0.0
 	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and world.result == SimWorld.Result.PLAYING:

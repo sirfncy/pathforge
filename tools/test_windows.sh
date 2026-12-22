@@ -9,6 +9,7 @@ gh workflow run windows.yml --ref main
 sleep 8
 run=$(gh run list --workflow windows.yml --limit 1 --json databaseId --jq '.[0].databaseId')
 gh run watch "$run" --interval 15 > /dev/null || true
+gh release delete test-build --cleanup-tag --yes  # it was only for the test
 rm -rf build/windows-test
 gh run download "$run" --name windows --dir build/windows-test
 ls build/windows-test

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathforge – download for Mac and Windows</title>
+<meta name="description" content="Pathforge is a tower defence with a factory behind it. Download it for Mac and Windows.">
+<meta name="theme-color" content="#17110c">
+<link rel="canonical" href="https://sirfncy.github.io/pathforge/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pathforge">
+<meta property="og:description" content="A tower defence with a factory behind it. For Mac and Windows.">
+<meta property="og:url" content="https://sirfncy.github.io/pathforge/">
+<meta property="og:image" content="https://sirfncy.github.io/pathforge/img/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+<script>
+// The visitor's own system comes first (an iPad calls itself a Mac, but has a touch screen).
+document.documentElement.className = /Win/.test(navigator.platform) ? "windows"
+	: /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2 ? "mac" : "";
+</script>
+</head>
+<body>
+
+<header class="hero">
+	<picture>
+		<source media="(max-aspect-ratio: 4/5)" srcset="img/tall.webp" width="900" height="1440">
+		<img src="img/title.webp" srcset="img/title-small.webp 1280w, img/title.webp 2560w" sizes="100vw"
+			width="2560" height="1440" fetchpriority="high"
+			alt="A walled maze at dusk. Belts run from a small village to the towers, which fire at a crowd of monsters.">
+	</picture>
+	<div class="hero-text">
+		<h1><img src="img/logo.webp" width="900" height="228" alt="Pathforge"></h1>
+		<p class="lead">A tower defence with a factory behind it.</p>
+		<div class="get">
+			<a class="button" id="get-mac" href="https://github.com/sirfncy/pathforge/releases/latest/download/Pathforge-mac.zip">
+				Download for Mac <small>macOS 11 or later, <span data-size="mac">68 MB</span></small></a>
+			<a class="button" id="get-windows" href="https://github.com/sirfncy/pathforge/releases/latest/download/Pathforge-windows.zip">
+				Download for Windows <small>Windows 10 or later, <span data-size="windows">45 MB</span></small></a>
+		</div>
+		<p class="version">Version <span data-version>0.1.0</span>, an early build</p>
+	</div>
+</header>
+
+<main>
+	<section class="pictures" aria-label="Pictures from the game">
+		<figure class="wide">
+			<div class="frame"><img src="img/maze.webp" width="1600" height="900" loading="lazy"
+				alt="The game as it is played: monsters on their way through a maze of stone walls and towers, with the wave, the resources and the building menu round the edges."></div>
+			<figcaption>Your walls are the maze</figcaption>
+		</figure>
+		<figure>
+			<div class="frame"><img src="img/works.webp" width="1600" height="900" loading="lazy"
+				alt="Stone and wood on belts, on their way from the mines to the factories and on to the towers as ammunition."></div>
+			<figcaption>Belts feed the towers</figcaption>
+		</figure>
+		<figure>
+			<div class="frame"><img src="img/night.webp" width="1600" height="900" loading="lazy"
+				alt="The maze at night, lit by lamps and by the frost and lightning towers."></div>
+			<figcaption>Thirty waves, day and night</figcaption>
+		</figure>
+	</section>
+
+	<section aria-labelledby="start">
+		<h2 id="start">First start</h2>
+		<p class="why">The game is not yet signed by Apple or Microsoft, so your computer asks once.</p>
+		<div class="starts">
+			<div class="panel" id="mac">
+				<h3>Mac</h3>
+				<ol>
+					<li>Open the zip and start Pathforge. macOS stops it.</li>
+					<li>Open System Settings, then Privacy &amp; Security.</li>
+					<li>Scroll down and click Open Anyway.</li>
+				</ol>
+			</div>
+			<div class="panel" id="windows">
+				<h3>Windows</h3>
+				<ol>
+					<li>Unpack the zip and start Pathforge.exe.</li>
+					<li>If a blue window appears, click More info.</li>
+					<li>Click Run anyway.</li>
+				</ol>
+			</div>
+		</div>
+	</section>
+</main>
+
+<footer>
+	<p><a href="https://github.com/sirfncy/pathforge">Source code</a> <a href="https://github.com/sirfncy/pathforge/releases">All versions</a></p>
+	<p>Made with Godot. Monsters by Quaternius, sounds by Kenney, music by RandomMind.</p>
+</footer>
+
+<script>
+// Once the download has begun, show how to get past the first start.
+for (const system of ["mac", "windows"])
+	document.getElementById("get-" + system).addEventListener("click", () => setTimeout(() =>
+		document.getElementById(system).scrollIntoView({
+			block: "center",
+			behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+		}), 900));
+</script>
+</body>
+</html>
