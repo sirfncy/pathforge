@@ -36,9 +36,10 @@ func _ready() -> void:
 
 
 func _load_all() -> void:
-	var dir := DirAccess.open(SFX_DIR)
-	if dir != null:
-		for f in dir.get_files():
+	# ResourceLoader, not DirAccess: an exported game only has the imported files.
+	var files := ResourceLoader.list_directory(SFX_DIR)
+	if not files.is_empty():
+		for f in files:
 			if not (f.ends_with(".ogg") or f.ends_with(".wav") or f.ends_with(".mp3")):
 				continue
 			var base := f.get_basename()

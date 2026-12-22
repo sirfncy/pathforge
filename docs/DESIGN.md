@@ -432,3 +432,10 @@ Mac first. Single player now, multiplayer later.
 - Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
 - `tests/balance.gd` plays all 30 waves. "Medium" builds the counters the wave bar asks for,
   "Blind" is the same player ignoring them. `--no-traits` and `--lives=1000` help comparing.
+
+## Builds to share (2026-12-22)
+
+- `tools/build.sh` makes `build/Mazebelt-mac.zip` (Intel and Apple Silicon) and
+  `build/Mazebelt-windows.zip`. It needs Godot's export templates. The builds are not notarized or
+  signed by a known developer, so players get a warning the first time (see README.txt in the zip).
+- The cheat list is hidden in builds; the codes themselves still work.

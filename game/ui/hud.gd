@@ -3023,6 +3023,7 @@ func _build_overlays() -> void:
 	_cheat_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)  # for now, mid-left
 	_cheat_box.offset_left = 10
 	_cheat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cheat_box.visible = OS.is_debug_build()  # not listed in the exported game
 	add_child(_cheat_box)
 
 	_wave_banner = Label.new()

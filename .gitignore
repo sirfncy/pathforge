@@ -4,3 +4,6 @@
 
 # Local Mazebelt.app launcher (a renamed copy of Godot)
 /.launcher/
+
+# Exported builds (tools/build.sh)
+/build/
