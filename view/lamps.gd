@@ -9,9 +9,9 @@ const PIXELS := 8   ## per tile
 const MARGIN := 6   ## tiles of forest around the land that the map covers too (as in the shader)
 
 const FIRE := Color(1.0, 0.56, 0.1)
-const ICE := Color(0.24, 0.78, 1.0)
-const STORM := Color(1.0, 0.3, 0.9)
-const RUNES := Color(0.2, 0.5, 1.0)
+const ICE := Color(0.4, 0.74, 0.92)     # magic tints the night, it does not paint it
+const STORM := Color(0.74, 0.44, 0.84)
+const RUNES := Color(0.4, 0.58, 0.9)
 
 ## The lamp of every tower: [colour, strength, reach, place, flicker].
 const TOWERS := {
@@ -22,12 +22,12 @@ const TOWERS := {
 	"bombard": [FIRE, 1.6, 2.6, Vector2(-0.6, -0.6), 0.6],
 	"trebuchet": [FIRE, 1.8, 3.0, Vector2(-0.6, 0.6), 0.6],
 	"rockfall": [FIRE, 1.8, 3.0, Vector2(0.0, 0.75), 0.6],
-	"slow": [ICE, 1.6, 3.0, Vector2.ZERO, 0.0],
-	"frost": [ICE, 1.8, 3.6, Vector2.ZERO, 0.0],
-	"tremor": [ICE, 1.7, 3.2, Vector2.ZERO, 0.0],
-	"storm": [STORM, 1.6, 3.4, Vector2.ZERO, 0.2],
-	"tempest": [STORM, 1.8, 4.0, Vector2.ZERO, 0.2],
-	"thunder": [STORM, 1.8, 4.0, Vector2.ZERO, 0.5],
+	"slow": [ICE, 1.2, 3.0, Vector2.ZERO, 0.0],
+	"frost": [ICE, 1.35, 3.6, Vector2.ZERO, 0.0],
+	"tremor": [ICE, 1.25, 3.2, Vector2.ZERO, 0.0],
+	"storm": [STORM, 1.15, 3.4, Vector2.ZERO, 0.2],
+	"tempest": [STORM, 1.25, 4.0, Vector2.ZERO, 0.2],
+	"thunder": [STORM, 1.25, 4.0, Vector2.ZERO, 0.5],
 }
 ## The same for the other buildings, in the building's own frame: their lanterns and fires.
 const BUILDINGS := {

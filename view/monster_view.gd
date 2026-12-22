@@ -1,48 +1,69 @@
 class_name MonsterView
 extends Node3D
-## Draws the monsters as animated models (Quaternius Ultimate Monsters, CC0) with HP bars.
-## Interpolates between the previous and current tick so motion looks smooth even though
-## the simulation only runs at 30 Hz. Killed monsters play their death animation before disappearing.
+## Draws the monsters (see Beast) with their health bars. Interpolates between the previous and
+## the current tick, so motion looks smooth even though the simulation only runs at 30 Hz. Their
+## feet follow the ground they really cover. Killed ones fall and burn away to ash.
 
-## Appearance per wave: model, height in cells and walk animation. Display only, not simulation.
+## The look of every wave (see SimWaves): the creature and its size. Display only, not simulation.
 const LOOKS := [
-	{"model": "GreenBlob", "height": 0.75, "walk": "Walk"},             # Crawler
-	{"model": "Mushnub", "height": 0.85, "walk": "Walk"},              # Runner
-	{"model": "GreenSpikyBlob", "height": 1.0, "walk": "Walk"},        # Shell
-	{"model": "Armabee", "height": 1.0, "walk": "Fast_Flying", "fly": 0.4},  # Swarm
-	{"model": "Dino", "height": 1.25, "walk": "Walk"},                  # Beast
-	{"model": "Orc", "height": 1.2, "walk": "Run"},                   # Hunter
-	{"model": "Yeti", "height": 1.55, "walk": "Walk"},                 # Colossus
-	{"model": "Ghost", "height": 1.2, "walk": "Fast_Flying", "fly": 0.35},    # Wraith
-	{"model": "Demon", "height": 1.75, "walk": "Walk"},                # Titan
-	{"model": "Dragon_Evolved", "height": 1.8, "walk": "Fast_Flying", "fly": 0.5},  # Overlord
+	["crawler", 0.95],    # Crawler
+	["hound", 0.85],      # Runner
+	["shellback", 0.95],  # Shell
+	["bat", 1.05],        # Swarm
+	["tusker", 1.0],      # Beast
+	["stalker", 0.9],     # Hunter
+	["golem", 1.05],      # Colossus
+	["wraith", 0.95],     # Wraith
+	["horned", 1.0],      # Titan
+	["drake", 1.6],       # Warlord
+	["hound", 1.0],       # Ravager
+	["tusker", 1.2],      # Behemoth
+	["wraith", 1.0],      # Phantom
+	["golem", 1.0],       # Juggernaut
+	["crawler", 1.2],     # Dread
+	["stalker", 1.0],     # Ghoul
+	["horned", 1.0],      # Brute
+	["bat", 1.35],        # Shade
+	["shellback", 1.05],  # Ravenous
+	["drake", 1.8],       # Overlord
+	["stalker", 1.05],    # Marauder
+	["shellback", 1.3],   # Gorger
+	["wraith", 1.05],     # Revenant
+	["golem", 1.1],       # Ironhide
+	["bat", 1.45],        # Banshee
+	["hound", 1.1],       # Hellhound
+	["crawler", 1.6],     # Abomination
+	["stalker", 1.1],     # Nightstalker
+	["horned", 1.1],      # Doombringer
+	["drake", 2.0],       # Archfiend
 ]
-const DEATH_SECONDS := 1.4
-const SKIN_SHADER := preload("res://view/shaders/monster.gdshader")
+const DEATH_SECONDS := 1.5
+const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
 
 var _world: SimWorld
 var _bodies := {}    # monster id -> Body
-var _killed := {}    # monster id -> true, from events; decides whether to play the death animation
-static var _scenes := {}  # model name -> PackedScene
-var _heights := {}   # model name -> the model's height in its own units
+var _killed := {}    # monster id -> true, from events; decides whether to play the death
 var _bar: QuadMesh
-const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 
 
 class Body:
 	var node: Node3D
-	var model: Node3D
+	var beast: Beast
+	var model: MeshInstance3D
 	var bar: MeshInstance3D
-	var anim: AnimationPlayer
-	var stride := 1.0  ## how fast its legs go at normal game speed
+	var scale := 1.0
+	var walk := 0.0    ## where it is in its stride, in radians
+	var at := Vector2.INF
+	var aside := 0.0   ## a pack runs in no straight line: how far to its left it keeps, in tiles
 	var low := 0.72    ## its size while it passes under a belt bridge
 	var size := 1.0
 	var ghost := false
 	var hp := 1.0
 	var lag := 1.0     ## the pale part of the bar ends here
 	var hit := -10.0   ## when it was last hurt
+	var hurt := 0.0    ## it still flinches from a heavy blow, 0..1
 
 
 func setup(world: SimWorld) -> void:
@@ -55,68 +76,42 @@ func setup(world: SimWorld) -> void:
 	_bar.material = mat
 
 
-## The look of a wave's monsters; every boss is the same dragon, towering over the rest.
-static func look_of(wave: int, boss: bool) -> Dictionary:
-	if not boss:
-		return LOOKS[wave % LOOKS.size()]
-	var look: Dictionary = LOOKS[9].duplicate()
-	look.height = 2.6
-	return look
+## The creature of a wave (the thirty begin again when the game goes on).
+static func kind_of(wave: int) -> String:
+	return LOOKS[wave % LOOKS.size()][0]
 
 
 ## The icon with the portrait of a wave's monsters (see Thumbnails).
-static func portrait_of(wave: int, boss: bool) -> String:
-	return "monster_" + look_of(wave, boss).model
+static func portrait_of(wave: int) -> String:
+	return "monster_" + kind_of(wave)
 
 
-static func scene(model: String) -> PackedScene:
-	if not _scenes.has(model):
-		var packed: PackedScene = load("res://assets/monsters/%s.gltf" % model)
-		_paint(packed)
-		_scenes[model] = packed
-	return _scenes[model]
+## How high over the ground the middle of a wave's creature is: there the shots strike.
+static func middle_of(wave: int) -> float:
+	var beast := Beast.of(kind_of(wave))
+	return beast.fly + beast.height * LOOKS[wave % LOOKS.size()][1] * 0.5
 
 
-## Gives a model our own skin shader, with the same picture on it. Once per model: the meshes
-## are shared.
-static func _paint(packed: PackedScene) -> void:
-	var inst := packed.instantiate()
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var mesh := (mi as MeshInstance3D).mesh
-		for i in mesh.get_surface_count():
-			var mat := mesh.surface_get_material(i) as StandardMaterial3D
-			if mat != null:
-				var skin := ShaderMaterial.new()
-				skin.shader = SKIN_SHADER
-				skin.set_shader_parameter("skin", mat.albedo_texture)
-				mesh.surface_set_material(i, skin)
-	inst.free()
+## … and how high the air over its head.
+static func top_of(wave: int) -> float:
+	var beast := Beast.of(kind_of(wave))
+	return beast.fly + beast.height * LOOKS[wave % LOOKS.size()][1] + 0.15
 
 
-## The model's height in standing pose (measured once per model).
-func _model_height(model: String, inst: Node3D) -> float:
-	if not _heights.has(model):
-		var top := 0.0
-		for mi in inst.find_children("*", "MeshInstance3D", true, false):
-			var b := (mi as MeshInstance3D).get_aabb()
-			top = maxf(top, b.position.y + b.size.y)
-		_heights[model] = maxf(top, 0.01)
-	return _heights[model]
-
-
-func _make_body(wave: int, speed: int) -> Body:
-	var boss: bool = wave < _world.waves.size() and _world.waves[wave].get("boss", false)
-	var look := look_of(wave, boss)
-	var root := Node3D.new()
-	var model: Node3D = scene(look.model).instantiate()
-	var h := _model_height(look.model, model)
-	model.scale = Vector3.ONE * (look.height / h)
-	model.position.y = look.get("fly", 0.0)
-	root.add_child(model)
+func _make_body(m: SimMonster) -> Body:
 	var body := Body.new()
-	body.node = root
-	body.model = model
-	var top: float = look.height + look.get("fly", 0.0) + 0.15
+	body.beast = Beast.of(kind_of(m.wave))
+	body.scale = LOOKS[m.wave % LOOKS.size()][1]
+	body.walk = fmod(m.id * 2.4, TAU)  # not all in step
+	body.node = Node3D.new()
+	body.model = body.beast.body()
+	body.model.scale = Vector3.ONE * body.scale
+	body.model.position.y = body.beast.fly
+	body.model.set_instance_shader_parameter("elder", minf(m.wave / 10 * 0.5, 1.0))
+	body.node.add_child(body.model)
+	var room := clampf(0.45 - body.beast.mesh.get_aabb().size.x * body.scale * 0.5, 0.0, 0.15)
+	body.aside = (0.4 + 0.6 * fposmod(m.id * 0.618, 1.0)) * (room if m.id % 2 == 0 else -room)
+	var top := top_of(m.wave)
 	# Small enough to pass under a belt bridge without bumping its head (and its health bar).
 	body.low = minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1))
 	body.bar = MeshInstance3D.new()
@@ -126,22 +121,10 @@ func _make_body(wave: int, speed: int) -> Body:
 	body.bar.extra_cull_margin = 1.0
 	# Tough monsters (few but heavy waves) have a health bar in a bronze rim, bosses a big one,
 	# so the player sees at a glance which ones need a lot of damage.
-	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
-	body.bar.set_instance_shader_parameter("rank", 2.0 if boss else (1.0 if wd.get("count", 99) <= 10 else 0.0))
-	root.add_child(body.bar)
-	body.anim = _anim_player(model)
-	if body.anim != null and body.anim.has_animation(look.walk):
-		body.anim.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
-		body.anim.play(look.walk)
-		# Fast monsters take faster steps; 60 units/tick ≈ normal pace.
-		body.stride = clampf(speed / 60.0, 0.6, 2.0)
-		body.anim.speed_scale = body.stride * _pace
+	var wd: Dictionary = _world.waves[m.wave] if m.wave < _world.waves.size() else {}
+	body.bar.set_instance_shader_parameter("rank", 2.0 if wd.get("boss", false) else (1.0 if wd.get("count", 99) <= 10 else 0.0))
+	body.node.add_child(body.bar)
 	return body
-
-
-func _anim_player(model: Node) -> AnimationPlayer:
-	var list := model.find_children("*", "AnimationPlayer", true, false)
-	return list[0] if not list.is_empty() else null
 
 
 ## Called with the events from each tick.
@@ -151,28 +134,19 @@ func note_events(events: Array[Dictionary]) -> void:
 			_killed[e.id] = true
 
 
-var _pace := 1.0
-
-
 ## alpha = how far we've progressed toward the next tick (0..1); pace = game speed, 0 when paused.
 func draw(alpha: float, pace: float) -> void:
 	var delta := get_process_delta_time()
 	var now := Time.get_ticks_msec() / 1000.0
-	if pace != _pace:
-		_pace = pace
-		for b: Body in _bodies.values():
-			if b.anim != null:
-				b.anim.speed_scale = b.stride * pace
 	var alive := {}
 	for m in _world.monsters:
 		alive[m.id] = true
 		var b: Body = _bodies.get(m.id)
 		if b == null:
-			b = _make_body(m.wave, m.speed)
+			b = _make_body(m)
 			add_child(b.node)
 			_bodies[m.id] = b
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
-		b.node.position = Vector3(p.x, 0.0, p.y)
 		# Near a belt bridge they shrink until they fit under it, starting a good way before
 		# it so they are small in time, and grow back once they are past it.
 		var size := move_toward(b.size, b.low if _near_bridge(p) else 1.0, delta * 4.0)
@@ -180,13 +154,24 @@ func draw(alpha: float, pace: float) -> void:
 			b.size = size
 			b.node.scale = Vector3.ONE * size
 		var vel := Vector2(m.pos - m.prev_pos)
-		if vel.length_squared() > 0.0:  # the models face +Z
+		if vel.length_squared() > 0.0:  # the creatures face +Z
 			b.model.rotation.y = lerp_angle(b.model.rotation.y, atan2(vel.x, vel.y), 1.0 - exp(-14.0 * delta * pace))
+		var turn := b.model.rotation.y
+		b.node.position = Vector3(p.x + cos(turn) * b.aside, 0.0, p.y - sin(turn) * b.aside)
+		# Those on foot step as far as they get; wings beat as long as time goes on.
+		var stride := delta * pace if b.beast.fly > 0.0 else (p.distance_to(b.at) if b.at != Vector2.INF else 0.0) / (b.scale * size)
+		b.at = p
+		if stride > 0.0:
+			b.walk = fmod(b.walk + stride / b.beast.step * TAU, TAU)
+			b.model.set_instance_shader_parameter("walk", b.walk)
+		if b.hurt > 0.0:
+			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)
+			b.model.set_instance_shader_parameter("hurt", b.hurt)
 		# Stealth: see-through while no Detect tower has it in range.
 		var ghost: bool = not m.visible()
 		if b.ghost != ghost:
 			b.ghost = ghost
-			_set_ghost(b.model, 0.65 if ghost else 0.0)
+			b.model.transparency = 0.65 if ghost else 0.0
 		# Damage shows pale for a moment, then the pale part drains down to the health.
 		var hp := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		b.bar.visible = hp < 1.0 and show_bars
@@ -194,6 +179,7 @@ func draw(alpha: float, pace: float) -> void:
 			continue
 		if hp < b.hp:
 			b.hit = now
+			b.hurt = maxf(b.hurt, clampf((b.hp - hp) * 6.0, 0.0, 1.0))
 		b.hp = hp
 		if now - b.hit > DAMAGE_SHOW_SECONDS:
 			b.lag = move_toward(b.lag, hp, delta * 5.0)
@@ -225,19 +211,14 @@ func _near_bridge(p: Vector2) -> bool:
 	return false
 
 
+## It falls over and burns away from within.
 func _play_death(b: Body) -> void:
 	b.bar.visible = false
-	if b.anim != null and b.anim.has_animation("Death"):
-		b.anim.speed_scale = 1.0
-		b.anim.play("Death")
-	var tw := b.node.create_tween()  # lies still for a moment, then sinks into the ground
-	tw.tween_interval(DEATH_SECONDS - 0.35)
-	tw.tween_property(b.node, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
-	tw.tween_callback(b.node.queue_free)
-
-
-func _set_ghost(n: Node, amount: float) -> void:
-	if n is GeometryInstance3D:
-		(n as GeometryInstance3D).transparency = amount
-	for c in n.get_children():
-		_set_ghost(c, amount)
+	b.model.material_override = b.beast.skin(Beast.DYING)
+	b.model.transparency = 0.0
+	b.model.set_instance_shader_parameter("hurt", 0.0)
+	var tw := b.node.create_tween().set_parallel()
+	tw.tween_method(func(t: float) -> void: b.model.set_instance_shader_parameter("fall", t), 0.0, 1.0, DEATH_SECONDS)
+	if b.beast.fly > 0.0:
+		tw.tween_property(b.model, "position:y", 0.0, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.chain().tween_callback(b.node.queue_free)

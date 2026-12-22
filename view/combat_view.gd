@@ -31,9 +31,7 @@ const SHOTS := {
 	"trebuchet": {"model": "boulder", "size": 0.21, "arch": 1.9, "tail": 1.8, "width": 0.2, "muzzle": "dust", "lands": "stone"},
 	"rockfall": {"model": "ball", "size": 1.0, "arch": 0.7, "tail": 1.2, "width": 0.11, "muzzle": "fire", "lands": "fire"},
 }
-const HIT_HEIGHT := 0.55  ## where shots meet the monsters
-## Monsters that leave ash instead of blood.
-const SPECTRAL := ["Wraith", "Phantom", "Shade"]
+const HIT_HEIGHT := 0.55  ## where shots end whose monster is gone
 
 
 class Shot:
@@ -42,6 +40,7 @@ class Shot:
 	var light: Color       ## of its trail and its blow
 	var glows := false     ## it sheds light: crystal, magic, aether, electric
 	var from: Vector3      ## where it leaves the weapon
+	var high := HIT_HEIGHT ## how high up it strikes
 	var start: Vector2     ## where the simulation has it start
 	var at: Vector3
 	var way := Vector3.FORWARD
@@ -131,6 +130,8 @@ func _launch(p: SimProjectile, n: int) -> Shot:
 func _fly(s: Shot, p: SimProjectile, target: SimMonster, alpha: float) -> void:
 	var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
 	var goal := Vector2(p.aim(target.pos)) / SimWorld.UNIT if target != null else v
+	if target != null:
+		s.high = MonsterView.middle_of(target.wave)
 	var gone := v.distance_to(s.start)
 	var far := gone + v.distance_to(goal)
 	var t := gone / maxf(far, 0.001)
@@ -138,9 +139,9 @@ func _fly(s: Shot, p: SimProjectile, target: SimMonster, alpha: float) -> void:
 	# The simulation shoots from the middle of the tower: the way from there to the weapon's
 	# muzzle fades out in flight.
 	var ground := v + (Vector2(s.from.x, s.from.z) - s.start) * (1.0 - t)
-	s.at = Vector3(ground.x, lerpf(s.from.y, HIT_HEIGHT, t) + arch * 4.0 * t * (1.0 - t), ground.y)
+	s.at = Vector3(ground.x, lerpf(s.from.y, s.high, t) + arch * 4.0 * t * (1.0 - t), ground.y)
 	var end := s.from + (s.at - s.from) / t if t > 0.02 else Vector3(goal.x, 0.0, goal.y)
-	end.y = HIT_HEIGHT
+	end.y = s.high
 	var ahead := end - s.from + Vector3(0, arch * 4.0 * (1.0 - 2.0 * t), 0)
 	if ahead.length_squared() > 0.0001:
 		s.way = ahead.normalized()
@@ -322,13 +323,14 @@ func play_events(events: Array[Dictionary]) -> void:
 				if grid_view != null:
 					grid_view.tower_fired(Vector2i(int(p.x), int(p.y)))
 			"kill":
-				var wave: String = _world.waves[e.wave].name if e.has("wave") and e.wave < _world.waves.size() else ""
-				_die(at, e.id, wave in SPECTRAL)
+				at.y = MonsterView.middle_of(e.wave)
+				_die(at, e.id, MonsterView.kind_of(e.wave))
 			"splash":
 				_land(_shots.get(e.get("shot", -1)), at, e.radius / float(SimWorld.UNIT))
 			"hit":
-				at.y = HIT_HEIGHT
-				_land(_shots.get(e.get("shot", -1)), at, 0.0)
+				var shot: Shot = _shots.get(e.get("shot", -1))
+				at.y = shot.high if shot != null else HIT_HEIGHT
+				_land(shot, at, 0.0)
 				if e.get("electric", false):  # current jumps off the monster
 					for i in 3:
 						fx.bolt(at, at + Vector3(randf_range(-0.7, 0.7), randf_range(-0.3, 0.5), randf_range(-0.7, 0.7)), ELECTRIC * 2.0, 0.05, 0.2, 0)
@@ -352,6 +354,9 @@ func play_events(events: Array[Dictionary]) -> void:
 				else:
 					_pulse(at, reach, String(e.get("tower", "slow")) == "frost")
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
+				for m in _world.monsters:
+					if m.id == e.id:
+						at.y = MonsterView.top_of(m.wave)
 				_stun_stars(at)
 			"frostwave":
 				var fto := Vector2(e.to) / SimWorld.UNIT
@@ -408,9 +413,15 @@ func _rise(at: Vector3, color: Color, height: float, width: float) -> void:
 	fx.sparks(ground + Vector3(0, height * 0.4, 0), color * 3.0, 34, 3.2, Vector3.UP, 0.25, 0.024, 0.8)
 
 
-## Blood and a pool of it on the ground; spirits fall apart into ash instead.
-func _die(at: Vector3, id: int, spirit: bool) -> void:
-	if spirit:
+## Blood and a pool of it on the ground; spirits leave ash instead, and stone breaks.
+func _die(at: Vector3, id: int, kind: String) -> void:
+	if kind == "golem":
+		fx.chips(at, ROCK, 16, 2.8, 0.085)
+		fx.dust(at - Vector3(0, 0.3, 0), DUST, 7, 0.75, 0.28, 0.5)
+		fx.sparks(at, FIRE * 4.0, 16, 2.6, Vector3.UP * 0.8)
+		fx.flash(at, FIRE * 0.7, 0.9, 0.3)
+		return
+	if kind == "wraith":
 		for i in 9:
 			fx.grain(Fx.PUFF, at + Vector3(randf_range(-0.2, 0.2), randf_range(-0.1, 0.4), randf_range(-0.2, 0.2)), Vector3(randf_range(-0.5, 0.5), randf_range(0.3, 1.1), randf_range(-0.5, 0.5)),
 				Color(0.3, 0.27, 0.36), randf_range(0.7, 1.2), Vector2(0.16, 0.45), 0.6, -0.3, 1.5)
@@ -482,7 +493,7 @@ func _tremor(at: Vector3, reach: float) -> void:
 ## Stars circling over a stunned monster's head while it stands still (one second).
 func _stun_stars(at: Vector3) -> void:
 	var ring := Node3D.new()
-	ring.position = at + Vector3(0, 0.6, 0)
+	ring.position = at
 	add_child(ring)
 	if not _meshes.has("star"):
 		var sm := SphereMesh.new()
@@ -498,8 +509,8 @@ func _stun_stars(at: Vector3) -> void:
 		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		star.position = Vector3(cos(i * TAU / 4.0), 0, sin(i * TAU / 4.0)) * 0.24
 		ring.add_child(star)
-	fx.star(at + Vector3(0, 0.4, 0), GOLD, 0.7, 0.18)
-	_float_text(at + Vector3(0, 0.9, 0), "STUN!", Color(1.0, 0.88, 0.5))
+	fx.star(at - Vector3(0, 0.2, 0), GOLD, 0.7, 0.18)
+	_float_text(at + Vector3(0, 0.3, 0), "STUN!", Color(1.0, 0.88, 0.5))
 	var tw := create_tween().set_parallel()
 	tw.tween_property(ring, "rotation:y", TAU * 2.0, 1.0)
 	tw.tween_property(ring, "scale", Vector3.ZERO, 0.2).set_delay(0.85)
@@ -513,7 +524,13 @@ func _zap_points(points: Array) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for i in points.size():
 		var q := Vector2(points[i]) / SimWorld.UNIT
-		out.append(Vector3(q.x, 2.6 if i == 0 else HIT_HEIGHT, q.y))
+		var high := 2.6 if i == 0 else HIT_HEIGHT
+		if i > 0:
+			for m in _world.monsters:
+				if (m.pos - Vector2i(points[i])).length_squared() < 90000:  # within 0.3 tiles
+					high = MonsterView.middle_of(m.wave)
+					break
+		out.append(Vector3(q.x, high, q.y))
 	if grid_view != null and not out.is_empty():
 		var top = grid_view.muzzle_point(Vector2i(int(out[0].x), int(out[0].z)))
 		if top != null:
@@ -761,8 +778,9 @@ func show_off(kind: String, at: Vector3) -> void:
 		"thunder": _thunder(pts)
 		"stone": _crater(at, 1.7, 1.0)
 		"fire": _explosion(at, 2.6)
-		"kill": _die(at + Vector3(0, 0.35, 0), randi() % 97, false)
-		"spirit": _die(at + Vector3(0, 0.35, 0), 0, true)
+		"kill": _die(at + Vector3(0, 0.35, 0), randi() % 97, "hound")
+		"spirit": _die(at + Vector3(0, 0.35, 0), 0, "wraith")
+		"rubble": _die(at + Vector3(0, 0.6, 0), 0, "golem")
 		"level": _rise(at, GOLD, 2.6, 0.2)
 		"upgrade": _rise(at, CRYSTAL, 6.0, 0.55)
 		"frostwave": _frost_wave(at, at + Vector3(4, 0, 0), 1.0)

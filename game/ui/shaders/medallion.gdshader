@@ -24,7 +24,8 @@ void fragment() {
 	vec4 pic = texture(TEXTURE, 0.5 + p * 0.44 / inner);
 	vec3 c = backdrop.rgb * (1.25 - 0.5 * p.y - 0.65 * r * r);
 	float grey = dot(pic.rgb, vec3(0.4, 0.45, 0.15));
-	grey = mix(grey, smoothstep(0.05, 0.85, grey), 0.7) * 0.92;  // more contrast: it has only one tone
+	grey = pow(grey, 0.72);  // most monsters are dark …
+	grey = mix(grey, smoothstep(0.08, 0.9, grey), 0.7) * 0.92;  // … and more contrast: it has only one tone
 	c = mix(c, tone.rgb * grey, pic.a);
 	c *= mix(1.0, 0.45, smoothstep(inner - 0.3, inner, r) * (0.55 - 0.45 * p.y));
 	// The frame: light from above, a dark line inside it.

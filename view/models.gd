@@ -15,6 +15,7 @@ static func clear_cache() -> void:
 	Buildings.clear_cache()
 	Kit.clear_cache()
 	MeshBake.clear_cache()
+	Beast.clear_cache()
 
 
 const BARK := Color(0.36, 0.23, 0.13)

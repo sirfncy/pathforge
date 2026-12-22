@@ -15,6 +15,6 @@ void fragment() {
 	float pool = smoothstep(0.0, 0.07, depth);
 	float drops = smoothstep(0.66, 0.72, small) * smoothstep(1.0, 0.7, r);
 	float shine = smoothstep(0.52, 0.62, small) * smoothstep(0.1, 0.3, depth);
-	ALBEDO = (mix(vec3(0.07, 0.002, 0.003), vec3(0.16, 0.004, 0.006), smoothstep(0.0, 0.25, depth)) + shine * 0.035) * (1.0 - 0.6 * dark);
+	ALBEDO = (mix(vec3(0.05, 0.002, 0.003), vec3(0.115, 0.004, 0.006), smoothstep(0.0, 0.25, depth)) + shine * 0.035) * (1.0 - 0.6 * dark);
 	ALPHA = max(pool, drops) * 0.88;
 }

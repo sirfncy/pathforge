@@ -41,12 +41,12 @@ func generate(grid_view: GridView) -> void:
 			nodes.append(node)
 			_lanes[i].stage.add_child(node)
 			if key.begins_with("monster_"):
-				_frame_portrait(_lanes[i].camera, node, PORTRAIT[key.trim_prefix("monster_")])
+				_frame_portrait(_lanes[i].camera, node, Beast.of(key.trim_prefix("monster_")))
 			else:
 				_frame(_lanes[i].camera, node)
-			# Brighter light all round, and more for towers (dark stone reads poorly on the dark UI).
-			var tower_icon: bool = SimTowerTypes.TYPES.has(key) or BuildCatalog.by_id(key).get("kind", -1) == SimGrid.Cell.TOWER
-			_lanes[i].sun.light_energy = 2.4 * ICON_LIGHT.get(key, 1.0) * (1.25 if tower_icon else 1.0)
+			# Brighter light all round, and more for towers and monsters (dark ones read poorly on the dark UI).
+			var dark: bool = key.begins_with("monster_") or SimTowerTypes.TYPES.has(key) or BuildCatalog.by_id(key).get("kind", -1) == SimGrid.Cell.TOWER
+			_lanes[i].sun.light_energy = 2.4 * ICON_LIGHT.get(key, 1.0) * (1.25 if dark else 1.0)
 		# The first photo shows how large each one is; then the camera moves in until it fills the picture.
 		await RenderingServer.frame_post_draw
 		for i in now.size():
@@ -115,8 +115,8 @@ func _jobs(grid_view: GridView) -> Array:
 		["item_iron", grid_view.stone_preview.bind(Color(0.66, 0.4, 0.28))],  # a light rust, so it reads on the dark UI
 		["item_aether", item.bind(SimBuilding.Item.AETHER, 0.0)],
 	]
-	for look in MonsterView.LOOKS:
-		jobs.append(["monster_" + look.model, _monster.bind(look.model)])
+	for kind in Beast.KINDS:
+		jobs.append(["monster_" + kind, _monster.bind(kind)])
 	for e in BuildCatalog.ENTRIES:
 		jobs.append([e.id, grid_view.make_preview.bind(e.id, 1, true)])
 	jobs.append_array([
@@ -131,7 +131,7 @@ func _jobs(grid_view: GridView) -> Array:
 		["item_aether_bolt", item.bind(SimBuilding.Item.AETHER_BOLT, 0.0)],
 		["item_aether_glass", item.bind(SimBuilding.Item.AETHER_GLASS, 0.0)],
 		["item_aether_energy", item.bind(SimBuilding.Item.AETHER_ENERGY, 0.0)],
-		["wave", _monster.bind("Orc")],  # a wave to beat
+		["wave", _monster.bind("horned")],  # a wave to beat
 	])
 	for it in SimItems.ORDER:  # tower items
 		jobs.append(["titem_" + it, TowerItemView.make_charm.bind(it)])
@@ -141,8 +141,10 @@ func _jobs(grid_view: GridView) -> Array:
 	return jobs
 
 
-func _monster(model: String) -> Node3D:
-	return MonsterView.scene(model).instantiate()
+func _monster(kind: String) -> Node3D:
+	var root := Node3D.new()
+	root.add_child(Beast.of(kind).body())
+	return root
 
 
 ## Iron bars: a little pyramid of them.
@@ -168,20 +170,11 @@ static func _frame(camera: Camera3D, node: Node3D) -> void:
 	camera.look_at(center, Vector3.UP)
 
 
-## Portraits: where the face is (its height, as a share of the monster's) and how much of the
-## monster's height the picture covers.
-const PORTRAIT := {"GreenBlob": [0.5, 1.4], "Mushnub": [0.5, 1.1], "GreenSpikyBlob": [0.55, 1.3], "Armabee": [0.6, 1.0],
-	"Dino": [0.67, 0.62], "Orc": [0.68, 0.6], "Yeti": [0.72, 0.56], "Ghost": [0.68, 0.72], "Demon": [0.68, 0.62], "Dragon_Evolved": [0.72, 0.66]}
-
-
 ## A monster from the front, a little from the side, on its face.
-static func _frame_portrait(camera: Camera3D, node: Node3D, face: Array) -> void:
-	var box := _bounds(node)
-	var center := box.get_center()
-	center.y = box.position.y + box.size.y * float(face[0])
-	camera.size = box.size.y * float(face[1])
-	camera.position = center + Vector3(0.45, 0.3, 1.0).normalized() * 10.0
-	camera.look_at(center, Vector3.UP)
+static func _frame_portrait(camera: Camera3D, node: Node3D, beast: Beast) -> void:
+	camera.size = beast.face_size
+	camera.position = beast.face + beast.face_from.normalized() * 10.0
+	camera.look_at(beast.face, Vector3.UP)
 
 
 static func _bounds(node: Node3D) -> AABB:

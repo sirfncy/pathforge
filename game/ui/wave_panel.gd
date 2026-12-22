@@ -151,7 +151,7 @@ func _build(running: bool, over: bool) -> void:
 
 
 func _picture(wave: int) -> Texture2D:
-	return _thumbs.get_icon(MonsterView.portrait_of(wave, _world.waves[wave].get("boss", false)))
+	return _thumbs.get_icon(MonsterView.portrait_of(wave))
 
 
 ## How much of the wave under way is left, 0…1: its monsters, or a boss's health.
