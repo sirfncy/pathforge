@@ -9,7 +9,7 @@ var value := 1.0:
 	set(v):
 		value = clampf(v, 0.0, 1.0)
 		set_process(true)
-var color := UiTheme.GOLD
+var color := UiTheme.BRONZE
 var _shown := 1.0
 var _pale := 1.0
 var _box := StyleBoxFlat.new()

@@ -4,8 +4,6 @@ extends PanelContainer
 ## also shows the next one; between waves the button that calls it. A monster's traits are small
 ## symbols (with their names while you can prepare). Red, the game's accent, is the only colour.
 
-signal start_pressed
-
 const MARK := Color(0.86, 0.84, 0.8)  ## symbols
 
 var _world: SimWorld
@@ -36,28 +34,20 @@ func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callab
 	_tip = tip
 	_trait_tip = trait_tip
 	_start = start
-	var sb := UiTheme.panel_box()
-	sb.content_margin_left = 16
-	sb.content_margin_right = 12
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	add_theme_stylebox_override("panel", sb)
+	add_theme_stylebox_override("panel", UiTheme.plate("bar", 16, 6))
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	offset_top = 6
+	offset_top = GameHud.EDGE
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var row := _row(12)
+	var row := Ui.row(12)
 	add_child(row)
 
 	# WAVE 9/30
-	var count := VBoxContainer.new()
-	count.alignment = BoxContainer.ALIGNMENT_CENTER
-	count.add_theme_constant_override("separation", -5)
-	count.add_child(caption("WAVE"))
-	var figures := _row(1)
-	figures.alignment = BoxContainer.ALIGNMENT_CENTER
-	_number = label(28, UiTheme.TEXT)
+	var count := Ui.column(-5)
+	count.add_child(Ui.centred(Ui.caption("WAVE")))
+	var figures := Ui.row(1, true)
+	_number = Ui.heading("", 28)
 	figures.add_child(_number)
-	_of = label(16, UiTheme.TEXT_DIM)
+	_of = Ui.heading("", 16, UiTheme.TEXT_DIM)
 	_of.size_flags_vertical = Control.SIZE_SHRINK_END
 	figures.add_child(_of)
 	count.add_child(figures)
@@ -69,43 +59,38 @@ func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callab
 	_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tip.call(_portrait, func(box: VBoxContainer): _wave_tip(box, _wave))
 	row.add_child(_portrait)
-	var who := VBoxContainer.new()
-	who.alignment = BoxContainer.ALIGNMENT_CENTER
+	var who := Ui.column(1)
 	who.custom_minimum_size.x = 156
-	who.add_theme_constant_override("separation", 1)
-	var title := _row(7)
-	_name = label(21, UiTheme.TEXT)
+	var title := Ui.row(7)
+	_name = Ui.heading("", 21)
 	title.add_child(_name)
-	_marks = _row(4)
+	_marks = Ui.row(4)
 	title.add_child(_marks)
 	who.add_child(title)
-	_named = _row(10)
+	_named = Ui.row(10)
 	who.add_child(_named)
-	_fight = _row(8)
+	_fight = Ui.row(8)
 	_meter = Meter.new(122)
 	_meter.color = Color(0.76, 0.17, 0.13)
 	_fight.add_child(_meter)
-	_left = label(15, UiTheme.TEXT)
+	_left = Ui.heading("", 15)
 	_fight.add_child(_left)
 	who.add_child(_fight)
 	row.add_child(who)
 	row.add_child(_line())
 
 	# The next wave, or the button that calls it.
-	_next = _row(8)
+	_next = Ui.row(8)
 	_next_portrait = Medallion.new(34)
 	_next_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tip.call(_next_portrait, func(box: VBoxContainer): _wave_tip(box, _wave + 1))
 	_next.add_child(_next_portrait)
-	var after := VBoxContainer.new()
-	after.alignment = BoxContainer.ALIGNMENT_CENTER
-	after.add_theme_constant_override("separation", 0)
-	after.add_child(caption("NEXT"))
-	_next_marks = _row(4)
+	var after := Ui.column(0)
+	after.add_child(Ui.centred(Ui.caption("NEXT")))
+	_next_marks = Ui.row(4)
 	after.add_child(_next_marks)
 	_next.add_child(after)
 	row.add_child(_next)
-	_start.pressed.connect(func(): start_pressed.emit())
 	row.add_child(_start)
 	row.add_child(auto)
 
@@ -210,17 +195,13 @@ static func mark(tr: String, named: bool, big := 1.0) -> HBoxContainer:
 
 ## A symbol from GlyphIcon with a word beside it, in the quiet tone of the panels.
 static func symbol(kind: String, text: String, named: bool, big: float) -> HBoxContainer:
-	var m := _row(int(4 * big))
+	var m := Ui.row(int(4 * big))
 	var g := GlyphIcon.new(kind, 17 * big)
 	g.color = MARK
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	m.add_child(g)
 	if named:
-		var l := Label.new()
-		l.text = text
-		l.add_theme_font_size_override("font_size", int(13 * big))
-		l.add_theme_color_override("font_color", MARK)
-		m.add_child(l)
+		m.add_child(Ui.text(text, MARK, int(13 * big)))
 	return m
 
 
@@ -229,49 +210,15 @@ func _wave_tip(box: VBoxContainer, wave: int) -> void:
 	if wave >= _world.waves.size():
 		return
 	var wv: Dictionary = _world.waves[wave]
-	var head := label(20, UiTheme.TEXT)
-	head.text = plural(wv)
-	box.add_child(head)
-	var facts := Label.new()
-	facts.text = "%s HP" % wv.hp if wv.count == 1 else "%d × %s HP" % [wv.count, wv.hp]
-	box.add_child(facts)
+	box.add_child(Ui.heading(plural(wv), 22))
+	box.add_child(Ui.text("%s HP" % wv.hp if wv.count == 1 else "%d × %s HP" % [wv.count, wv.hp], UiTheme.TEXT))
 	for tr in SimTraits.MONSTER_ORDER:
 		if wv.get("traits", []).has(tr):
-			var l := Label.new()
-			l.text = "%s: %s" % [SimTraits.MONSTER[tr].name, SimTraits.MONSTER[tr].desc]
-			l.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
-			box.add_child(l)
+			box.add_child(Ui.text("%s: %s" % [SimTraits.MONSTER[tr].name, SimTraits.MONSTER[tr].desc]))
 
 
 static func plural(wv: Dictionary) -> String:
 	return wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
-
-
-static func _row(gap: int) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", gap)
-	return r
-
-
-static func label(px: int, col: Color) -> Label:
-	var l := Label.new()
-	l.add_theme_font_override("font", UiTheme.title_font())
-	l.add_theme_font_size_override("font_size", px)
-	l.add_theme_color_override("font_color", col)
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return l
-
-
-## A small heading in capitals.
-static func caption(text: String) -> Label:
-	var l := label(12, UiTheme.BRONZE.lightened(0.35))
-	var wide := FontVariation.new()
-	wide.base_font = UiTheme.title_font()
-	wide.spacing_glyph = 1
-	l.add_theme_font_override("font", wide)
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return l
 
 
 static func _line() -> ColorRect:

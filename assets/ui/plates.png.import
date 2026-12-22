@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b8bwjcfxsa8mv"
+path="res://.godot/imported/plates.png-fae6b2ce036684bf59c1a8faafb7d231.image"
+
+[deps]
+
+source_file="res://assets/ui/plates.png"
+dest_files=["res://.godot/imported/plates.png-fae6b2ce036684bf59c1a8faafb7d231.image"]
+
+[params]
+

@@ -18,18 +18,13 @@ func _init() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", -4)
-	_number = WavePanel.caption("")
-	_number.add_theme_font_size_override("font_size", 24)
+	_number = Ui.centred(Ui.caption("", 24))
 	add_child(_number)
-	_name = WavePanel.label(66, Color.WHITE)
-	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name = Ui.centred(Ui.heading("", 66, Color.WHITE))
 	_name.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	_name.add_theme_constant_override("shadow_offset_y", 3)
-	_name.add_theme_constant_override("shadow_offset_x", 0)
 	add_child(_name)
-	_traits = HBoxContainer.new()
-	_traits.alignment = BoxContainer.ALIGNMENT_CENTER
-	_traits.add_theme_constant_override("separation", 22)
+	_traits = Ui.row(22, true)
 	add_child(_traits)
 	visible = false
 

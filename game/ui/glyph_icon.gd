@@ -42,6 +42,11 @@ func _draw() -> void:
 			"aim_nearest": _crosshair(o, s, c, w_add)
 			"take": _take(o, s, c, w_add)
 			"check": _check(o, s, c, w_add)
+			"todo": _todo(o, s, c, w_add)
+			"close": _close(o, s, c, w_add)
+			"plus": _plus(o, s, c, w_add)
+			"dice": _dice(o, s, c, w_add)
+			"down": _down(o, s, c, w_add)
 			"stat_damage": _sword(o, s, c, w_add)
 			"stat_speed": _bolt(o, s, c, w_add)
 			"stat_range": _rings(o, s, c, w_add)
@@ -199,10 +204,39 @@ func _take(o: Vector2, s: float, c: Color, w: float) -> void:
 	draw_polyline(PackedVector2Array([_p(o, s, 0.3, 0.38), _p(o, s, 0.5, 0.16), _p(o, s, 0.7, 0.38)]), c, s * 0.1 + w, true)
 
 
-## Done: a tick in a rounded box.
+## Done: a tick.
 func _check(o: Vector2, s: float, c: Color, w: float) -> void:
-	draw_rect(Rect2(_p(o, s, 0.08, 0.08), Vector2(0.84, 0.84) * s), c, false, s * 0.08 + w)
-	draw_polyline(PackedVector2Array([_p(o, s, 0.26, 0.52), _p(o, s, 0.43, 0.7), _p(o, s, 0.76, 0.3)]), c, s * 0.12 + w, true)
+	draw_polyline(PackedVector2Array([_p(o, s, 0.1, 0.54), _p(o, s, 0.38, 0.82), _p(o, s, 0.9, 0.2)]), c, s * 0.16 + w, true)
+
+
+## Still to be done: a small ring.
+func _todo(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_arc(_p(o, s, 0.5, 0.5), s * 0.32, 0, TAU, 24, c, s * 0.12 + w, true)
+
+
+func _close(o: Vector2, s: float, c: Color, w: float) -> void:
+	for y: float in [0.12, 0.88]:
+		draw_line(_p(o, s, 0.12, y), _p(o, s, 0.88, 1.0 - y), c, s * 0.15 + w, true)
+
+
+func _plus(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_line(_p(o, s, 0.5, 0.1), _p(o, s, 0.5, 0.9), c, s * 0.14 + w, true)
+	draw_line(_p(o, s, 0.1, 0.5), _p(o, s, 0.9, 0.5), c, s * 0.14 + w, true)
+
+
+## A die showing five.
+func _dice(o: Vector2, s: float, c: Color, w: float) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = c
+	box.set_corner_radius_all(int(s * 0.2))
+	draw_style_box(box, Rect2(_p(o, s, 0.08, 0.08) - Vector2(w, w) / 2.0, Vector2(0.84, 0.84) * s + Vector2(w, w)))
+	if w == 0.0:
+		for at in [Vector2(0.5, 0.5), Vector2(0.29, 0.29), Vector2(0.71, 0.29), Vector2(0.29, 0.71), Vector2(0.71, 0.71)]:
+			draw_circle(_p(o, s, at.x, at.y), s * 0.085, Color(0.1, 0.08, 0.07), true, -1.0, true)
+
+
+func _down(o: Vector2, s: float, c: Color, w: float) -> void:
+	draw_polyline(PackedVector2Array([_p(o, s, 0.14, 0.34), _p(o, s, 0.5, 0.7), _p(o, s, 0.86, 0.34)]), c, s * 0.13 + w, true)
 
 
 ## Damage: a sword, point up.

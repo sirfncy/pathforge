@@ -7,7 +7,7 @@ extends Node
 
 signal ready_all
 
-const SIZE := 128
+const SIZE := 256
 const LANES := 8  ## photos taken in the same frame
 
 static var _icons := {}   # key -> Texture2D
@@ -43,23 +43,39 @@ func generate(grid_view: GridView) -> void:
 			if key.begins_with("monster_"):
 				_frame_portrait(_lanes[i].camera, node, PORTRAIT[key.trim_prefix("monster_")])
 			else:
-				_frame(_lanes[i].camera, node, ICON_ZOOM.get(key, 1.0))
+				_frame(_lanes[i].camera, node)
 			# Brighter light all round, and more for towers (dark stone reads poorly on the dark UI).
 			var tower_icon: bool = SimTowerTypes.TYPES.has(key) or BuildCatalog.by_id(key).get("kind", -1) == SimGrid.Cell.TOWER
 			_lanes[i].sun.light_energy = 2.4 * ICON_LIGHT.get(key, 1.0) * (1.25 if tower_icon else 1.0)
+		# The first photo shows how large each one is; then the camera moves in until it fills the picture.
 		await RenderingServer.frame_post_draw
 		for i in now.size():
-			var img := (_lanes[i].viewport as SubViewport).get_texture().get_image()
 			if not now[i][0].begins_with("monster_"):
-				img = _centred(img)
-			if now[i][0].begins_with("titem_"):
-				img = _lol_frame(img, TowerItemView.color_of(now[i][0].trim_prefix("titem_")))
+				_fill_picture(_lanes[i].camera, _photo(_lanes[i]).get_used_rect())
+		await RenderingServer.frame_post_draw
+		for i in now.size():
+			var img := _photo(_lanes[i])
+			img.generate_mipmaps()  # shown at many sizes, most of them small
 			_icons[now[i][0]] = ImageTexture.create_from_image(img)
 			nodes[i].free()
 	for lane in _lanes:
 		lane.viewport.queue_free()
 	_lanes.clear()
 	ready_all.emit()
+
+
+static func _photo(lane: Dictionary) -> Image:
+	return (lane.viewport as SubViewport).get_texture().get_image()
+
+
+## Moves an icon's camera so that what it sees (`used`, in pixels) fills the picture.
+static func _fill_picture(camera: Camera3D, used: Rect2i) -> void:
+	if used.size.x <= 0 or used.size.y <= 0:
+		return
+	var per_pixel := camera.size / SIZE
+	var off := (Vector2(used.get_center()) - Vector2(SIZE, SIZE) / 2.0) * per_pixel
+	camera.position += camera.basis.x * off.x - camera.basis.y * off.y
+	camera.size = maxf(used.size.x, used.size.y) * per_pixel * 1.06
 
 
 func _make_lane(env: Environment) -> Dictionary:
@@ -137,63 +153,16 @@ func _ingots() -> Node3D:
 	return ingots
 
 
-## Place the camera at an angle from above so the model fills the image.
-## Icons that read too small (or off centre) get zoomed in a little.
-const ICON_ZOOM := {"item_stone": 0.72, "item_mineral": 0.72, "item_iron": 0.72, "wave": 0.6, "harvester": 0.92, "armory": 0.85, "town_hall": 0.9, "splitter": 0.72, "storehouse": 0.78, "miner": 0.78}
 ## Dark icons get more light so they read on the dark UI.
 const ICON_LIGHT := {"item_iron": 1.2, "item_iron_bar": 1.6, "item_steel": 1.2, "item_boulder": 1.2, "factory": 1.3, "academy": 1.3}
 
 
-## Tower item icons in the style of a MOBA item shop: the item over a deep radial glow in
-## its own colour, a dark vignette, a bevelled gold frame and a soft inner highlight.
-static func _lol_frame(item: Image, tint: Color) -> Image:
-	var n := item.get_width()
-	var out := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var c := Vector2(n, n) / 2.0
-	for y in n:
-		for x in n:
-			var d := (Vector2(x, y) - c).length() / (n * 0.5)
-			var bg := tint.darkened(0.55).lerp(Color(0.03, 0.02, 0.03), clampf(d * 0.9, 0.0, 1.0))
-			bg = bg.lerp(tint.lightened(0.2), clampf(0.45 - d, 0.0, 0.45))  # the glow behind it
-			out.set_pixel(x, y, Color(bg, 1.0))
-	# The item, scaled down a little so the frame never covers it.
-	var small := item.duplicate() as Image
-	small.resize(int(n * 0.86), int(n * 0.86), Image.INTERPOLATE_LANCZOS)
-	var off := Vector2i((n - small.get_width()) / 2, (n - small.get_height()) / 2)
-	out.blend_rect(small, Rect2i(Vector2i.ZERO, small.get_size()), off)
-	# Bevelled gold frame: bright top-left, dark bottom-right, a thin dark line inside.
-	var gold := Color(0.85, 0.66, 0.3)
-	for y in n:
-		for x in n:
-			var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
-			if e <= 4:
-				var lit := 1.25 if (x < n - y) else 0.7
-				var g := Color(gold.r * lit, gold.g * lit, gold.b * lit)
-				if e == 0 or e == 4:
-					g = g.darkened(0.55)
-				out.set_pixel(x, y, g)
-			elif e == 5:
-				out.set_pixel(x, y, Color(0, 0, 0, 1))
-	return out
-
-
-## Moves the drawn part of an icon to the middle of the image (the camera looks down at an
-## angle, so models otherwise sit low or high in their square).
-static func _centred(img: Image) -> Image:
-	var used := img.get_used_rect()
-	if used.size.x <= 0 or used.size.y <= 0:
-		return img
-	var out := Image.create(img.get_width(), img.get_height(), false, img.get_format())
-	var at := (Vector2i(img.get_width(), img.get_height()) - used.size) / 2
-	out.blit_rect(img, used, at)
-	return out
-
-
-static func _frame(camera: Camera3D, node: Node3D, zoom: float) -> void:
+## Looks at a model from above at an angle, near enough to see all of it.
+static func _frame(camera: Camera3D, node: Node3D) -> void:
 	var box := _bounds(node)
 	var center := box.get_center()
 	var radius := box.size.length() * 0.5
-	camera.size = radius * 2.1 * zoom
+	camera.size = radius * 2.1
 	var dir := Vector3(1.0, 0.9, 1.2).normalized()
 	camera.position = center + dir * 10.0
 	camera.look_at(center, Vector3.UP)

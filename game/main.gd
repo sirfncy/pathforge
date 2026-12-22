@@ -2,8 +2,7 @@ extends Node3D
 ## Owns the simulation, steps it at a fixed tick rate and sends the player's
 ## actions in as commands. The view and the UI then read the state.
 
-const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging (enough for 3x speed)
-const SPEEDS := [1, 2, 3]
+const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging
 ## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
 ## Towers placed along the path in the staged battle, so every look shows up.
 const TOWER_SHOWCASE := ["sniper", "deadeye", "bombard", "ranger", "frost", "tremor", "tempest", "thunder",
@@ -38,7 +37,6 @@ var _build_id := ""
 var _build_dir: int = 0
 var _selected: Variant = null
 var _paused := false
-var _speed_index := 0
 var _dragging := false
 var _drag_last: Variant = null   ## last tile in a drag
 var _drag_reverse := -1  ## belt drag from an input: direction into it, else -1
@@ -258,14 +256,6 @@ func _ready() -> void:
 func _connect_hud() -> void:
 	_hud.build_chosen.connect(_choose_build)
 	_hud.demolish_toggled.connect(func(): _set_mode("none" if _mode == "demolish" else "demolish"))
-	_hud.rotate_pressed.connect(func(): _rotate(1))
-	_hud.cancel_pressed.connect(_cancel)
-	_hud.pause_toggled.connect(_toggle_pause)
-	_hud.speed_cycled.connect(func(): _cycle_speed(1))
-	_hud.speed_selected.connect(func(sp: int):
-		_speed_index = SPEEDS.find(sp)
-		_hud.show_toast("Speed %d×" % sp, false))
-	_hud.mute_toggled.connect(func(): _audio.toggle_mute())
 	_hud.recipe_chosen.connect(func(cell: Vector2i, recipe: String):
 		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
 		_audio.play("click"))
@@ -298,15 +288,6 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
-	_hud.miner_upgrade.connect(func(cell: Vector2i):
-		var m := world.building_at(cell) as SimMiner
-		if m == null or m.level >= 2:
-			return
-		if not world.can_pay(m.upgrade_cost()):
-			_hud.show_toast("Not enough resources in your storehouses.")
-			return
-		world.queue_command({"type": "upgrade_miner", "cell": cell})
-		_audio.play("build"))
 	_hud.research_chosen.connect(func(stat: String):
 		if world.research.get(stat, 0) >= SimAcademy.MAX_LEVEL:
 			return
@@ -325,9 +306,6 @@ func _connect_hud() -> void:
 		_hud.show_toast("Upgraded to %s" % SimTowerTypes.TYPES[to].name, false)
 		_select(null)  # the panel closes once the upgrade is chosen
 		_audio.play("build"))
-	_hud.begin_pressed.connect(func():
-		_paused = false
-		_audio.play("click"))
 
 
 ## Test maze with two ready-made production chains (node -> mine -> belt -> factory -> belt -> tower).
@@ -606,11 +584,10 @@ func _process(delta: float) -> void:
 			_setup_key_art_camera()
 		elif _key_art_frames == 90:  # let shaders, particles and animations settle
 			_save_key_art()
-	var speed: int = SPEEDS[_speed_index]
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
 	var pace := 0.0
-	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and not _hud.is_intro_open() and world.result == SimWorld.Result.PLAYING:
-		pace = speed
+	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and world.result == SimWorld.Result.PLAYING:
+		pace = 1.0
 	_accum += delta * pace
 	var ticks := 0
 	var t0 := Time.get_ticks_usec()
@@ -676,9 +653,8 @@ func _process(delta: float) -> void:
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
 	_hud.refresh({
-		"paused": _paused, "speed": speed, "muted": _audio.muted, "mode": _mode, "carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,
-		"build_id": _build_id, "dir": _build_dir, "selected": _selected,
-		"hover_text": _hover_info(),
+		"mode": _mode, "build_id": _build_id, "selected": _selected,
+		"carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,
 	}, delta)
 	_prof_add("hud", Time.get_ticks_usec() - t7)
 	if _profile:
@@ -703,33 +679,6 @@ func _process(delta: float) -> void:
 func _prof_add(part: String, usec: int) -> void:
 	if _profile:
 		_prof[part] = _prof.get(part, 0) + usec
-
-
-## Short text about the tile under the mouse, when nothing is selected.
-func _hover_info() -> String:
-	if _hover_cell == null or not world.grid.in_bounds(_hover_cell):
-		return ""
-	var c: Vector2i = _hover_cell
-	var id := BuildCatalog.id_for(world, c)
-	if id != "":
-		return "%s – click for details." % BuildCatalog.info(id).name
-	match world.grid.get_cell(c):
-		SimGrid.Cell.ROCK, SimGrid.Cell.WATER: return ""
-	if world.ground_items.has(c):
-		var gi: String = world.ground_items[c]
-		return "%s – %s. Click to pick it up." % [SimItems.item_name(gi), SimItems.ITEMS[gi].effect]
-	match world.grid.get_resource(c):
-		SimGrid.Ore.AETHER:
-			return "Aether – mining it requires Town Hall Tier 4." if world.tier < 4 \
-				else "Aether – mine it for aether ammo, aether items and Tier 5."
-		SimGrid.Ore.IRON:
-			return "Iron – mining it requires Town Hall Tier 3." if world.tier < 3 else "Iron – smelt it into bars and steel."
-		SimGrid.Ore.MINERAL:
-			return "Minerals – the only node on the map. Store them to upgrade towers." if world.tier >= 2 \
-				else "Minerals – mining them requires Town Hall Tier 2."
-		SimGrid.Ore.WOOD: return "Wood – build a harvester here (wood → arrows)."
-		SimGrid.Ore.STONE: return "Stone – build a mine here (stone → boulders)."
-	return ""
 
 
 # ------------------------------------------------------------------ modes
@@ -925,11 +874,6 @@ func _drop_carry(c: Vector2i) -> void:
 func _toggle_pause() -> void:
 	_paused = not _paused
 	_hud.show_toast("Paused" if _paused else "Resumed", false)
-
-
-func _cycle_speed(step: int) -> void:
-	_speed_index = posmod(_speed_index + step, SPEEDS.size())
-	_hud.show_toast("Speed %d×" % SPEEDS[_speed_index], false)
 
 
 # ------------------------------------------------------------------ building
