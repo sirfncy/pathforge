@@ -11,10 +11,9 @@ config_version=5
 [application]
 
 config/name="Mazebelt"
-; Saves stay where they were before the game was renamed from Pathforge.
+run/main_scene="res://game/title.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Pathforge"
-run/main_scene="res://game/title.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"
 
