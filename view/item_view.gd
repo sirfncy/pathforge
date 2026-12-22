@@ -11,12 +11,12 @@ func setup(world: SimWorld) -> void:
 	var mineral := Models.crystal_cluster_mesh(Color(0.3, 0.9, 1.0), 0.25, 1.6)  # a crystal cluster, easy to see on a belt
 	var arrow := _arrow_mesh(_glow(Color(0.72, 0.56, 0.36), 0.1), _glow(Color(0.7, 0.72, 0.75), 0.1))
 	var wood := log_bundle_mesh(_glow(Color(0.66, 0.44, 0.24), 0.0), _glow(Color(1.0, 0.86, 0.6), 0.25))  # light bark, bright cut ends: they show on the brown wooden belts
-	var stone := _rock_mesh(_glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: angular chunks
-	var boulder := SphereMesh.new()
+	var stone := _rock_mesh(0, Vector3(0.15, 0.1, 0.12), _glow(Color(0.55, 0.55, 0.53), 0.0))  # raw stone: a broken lump
+	var boulder := SphereMesh.new()  # a boulder: worked round
 	boulder.radius = 0.15
 	boulder.height = 0.28
-	boulder.radial_segments = 7
-	boulder.rings = 4
+	boulder.radial_segments = 14
+	boulder.rings = 7
 	boulder.material = _glow(Color(0.45, 0.43, 0.4), 0.0)
 	_add(SimBuilding.Item.MINERAL, mineral)
 	_add(SimBuilding.Item.ARROW, arrow)
@@ -35,11 +35,7 @@ func setup(world: SimWorld) -> void:
 	var aeb := boulder.duplicate() as SphereMesh
 	aeb.material = _glow(AETHER, 5.0)
 	_add(SimBuilding.Item.AETHER_BOULDER, aeb)
-	var ore := boulder.duplicate() as SphereMesh  # iron ore: a rusty lump
-	ore.radial_segments = 5
-	ore.rings = 3
-	ore.material = _glow(IRON_ORE, 0.0)
-	_add(SimBuilding.Item.IRON, ore)
+	_add(SimBuilding.Item.IRON, _rock_mesh(3, Vector3(0.14, 0.12, 0.14), _glow(IRON_ORE, 0.0)))  # iron ore: a rusty lump
 	_add(SimBuilding.Item.IRON_BAR, ingot_mesh(IRON_BAR))
 	_add(SimBuilding.Item.STEEL, steel_mesh())
 	_add(SimBuilding.Item.AETHER_BOLT, aether_bolt_mesh())
@@ -187,22 +183,6 @@ static func ingot_mesh(color: Color) -> PrismMesh:
 	return m
 
 
-## Aether: a pink-violet crystal, a stretched four-sided spike standing up.
-static func aether_mesh() -> SphereMesh:
-	var m := SphereMesh.new()
-	m.radius = 0.1
-	m.height = 0.34
-	m.radial_segments = 4
-	m.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = AETHER
-	mat.emission_enabled = true
-	mat.emission = AETHER
-	mat.emission_energy_multiplier = 2.5
-	m.material = mat
-	return m
-
-
 ## Harvested wood: a bundle of three logs (two below, one on top) lying along Y, with pale
 ## cut ends. On a belt the item is turned so that local -X points up.
 static func log_bundle_mesh(bark: Material, cut: Material) -> ArrayMesh:
@@ -265,34 +245,10 @@ func _arrow_mesh(shaft_mat: Material, tip_mat: Material) -> ArrayMesh:
 	return mesh
 
 
-## Raw stone: a lumpy, faceted chunk – a low-poly ball pushed in and out at every corner,
-## squashed and with a flat underside, so it lies on the belt like a broken rock.
-func _rock_mesh(mat: Material) -> ArrayMesh:
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.13
-	sphere.height = 0.26
-	sphere.radial_segments = 7
-	sphere.rings = 4
-	var arrays := sphere.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for i in verts.size():
-		var v := verts[i]
-		# The same corner (seam duplicates too) always moves the same way.
-		var k := hash(Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0)))
-		var f := 0.72 + (k & 255) / 255.0 * 0.5
-		v = Vector3(v.x * f * 1.15, v.y * f * 0.62, v.z * f * 0.9)
-		v.y = maxf(v.y, -0.05)  # flat underside
-		verts[i] = v + Vector3(0, -0.04, 0)  # rests on the belt surface
-	arrays[Mesh.ARRAY_VERTEX] = verts
+## A lump of stone or ore, lying on the belt.
+func _rock_mesh(kind: int, size: Vector3, mat: Material) -> ArrayMesh:
 	var st := SurfaceTool.new()
-	var src := ArrayMesh.new()
-	arrays[Mesh.ARRAY_NORMAL] = null
-	arrays[Mesh.ARRAY_TANGENT] = null
-	src.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	st.create_from(src, 0)
-	st.deindex()
-	st.set_smooth_group(-1)  # faceted
-	st.generate_normals()
+	st.append_from(Models.boulder_mesh(kind), 0, Transform3D(Basis.from_scale(size), Vector3(0, size.y * 0.8 - 0.08, 0)))
 	st.set_material(mat)
 	return st.commit()
 
@@ -365,6 +321,8 @@ func draw(alpha: float) -> void:
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]
 		var list: Array = per_item[item]
-		mm.instance_count = list.size()
+		if list.size() > mm.instance_count:  # room to grow: a new buffer now and then, not every frame
+			mm.instance_count = list.size() * 3 / 2 + 8
+		mm.visible_instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i])

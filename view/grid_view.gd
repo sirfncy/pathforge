@@ -2,7 +2,8 @@ class_name GridView
 extends Node3D
 ## Draws the grid and what stands on it. Only reads from SimWorld.
 
-const TERRAIN_SHADER := preload("res://view/shaders/terrain.gdshader")
+const GROUND_SHADER := preload("res://view/shaders/ground.gdshader")
+const GRASS_SHADER := preload("res://view/shaders/grass.gdshader")
 const MARGIN := 14  ## terrain outside the playfield, so it doesn't float in empty space
 
 ## The prism's tip (local +Y) points toward +X, and it lies flat on the ground.
@@ -12,11 +13,6 @@ const WEAPON_YAW_OFFSET := 0.0
 
 var _world: SimWorld
 var _cell_nodes := {}  # Vector2i -> MeshInstance3D
-var _fence_mesh: BoxMesh
-var _log_mesh: CylinderMesh
-var _post_mesh: CylinderMesh
-var _tower_base_mesh: CylinderMesh
-var _tower_top_mesh: CylinderMesh
 var _range_ring: MeshInstance3D
 var _min_ring: MeshInstance3D
 var _build_kind: int = SimGrid.Cell.FENCE
@@ -26,16 +22,9 @@ var demolish_mode := false   ## set by main: the building under the mouse turns 
 var _red_node: Node3D        ## building currently tinted red for demolishing
 var _red_mat: ShaderMaterial
 var _hole_mat: StandardMaterial3D
-var _cannon_top_mesh: SphereMesh
-var _cannon_base_mesh: CylinderMesh
 var _build_dir: int = 0
-var _ghost_arrow: MeshInstance3D
 var _arrow_mesh: PrismMesh
-var _belt_mesh: BoxMesh
-var _rail_mesh: BoxMesh
 var _belt_meshes := {}  ## BeltShapes shape -> ArrayMesh
-var _water: MeshInstance3D
-var _drill_mesh: CylinderMesh
 var _gear_mesh: TorusMesh
 var _chimney_mesh: CylinderMesh
 var _furnace_mesh: QuadMesh
@@ -43,10 +32,6 @@ var _furnace_mats := {}
 var _smoke_mesh: SphereMesh
 var _smoke_process: ParticleProcessMaterial
 var _spinners: Array[Node3D] = []
-var _miner_mesh: BoxMesh
-var _miner_top_mesh: CylinderMesh
-var _factory_mesh: BoxMesh
-var _factory_top_mesh: BoxMesh
 var _tower_empty_mat: StandardMaterial3D
 var _tower_tops := {}  # Vector2i -> the weapon's Node3D, for aiming and empty ammo
 var _ore_nodes := {}  # Vector2i -> Node3D, hidden when a mine stands on the node
@@ -56,14 +41,13 @@ var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
 var _path_version := -1
 var _terrain_mat: ShaderMaterial
-var _mask_img: Image
-var _mask_tex: ImageTexture
-var _terrain_img: Image          ## natural terrain: r = rock, g = water
-var _terrain_tex: ImageTexture
+var _ground_tex: Array[ImageTexture] = []  ## the two masks of ground.gdshader, one pixel per tile
 var _building := false  ## has the player chosen something to build? Controls the grid and path dots.
 var _ghost: Node3D        ## semi-transparent model of what is about to be built
 var _ghost_key := ""
 var _ghost_bad_mat: StandardMaterial3D
+var _place_asked := []    ## the last question about a place to build: tile, kind, direction ...
+var _place_ok := false    ## ... and its answer
 var _selection: Node3D    ## ring around the selected building
 var _selected: Variant = null
 
@@ -77,54 +61,13 @@ func setup(world: SimWorld) -> void:
 	plane.size = Vector2(g.width + MARGIN * 2, g.height + MARGIN * 2)
 	ground.mesh = plane
 	ground.position = Vector3(g.width / 2.0, 0, g.height / 2.0)
-	_mask_img = Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)
-	_mask_tex = ImageTexture.create_from_image(_mask_img)
-	_terrain_img = Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)
-	_terrain_tex = ImageTexture.create_from_image(_terrain_img)
-	_terrain_mat = ShaderMaterial.new()
-	_terrain_mat.shader = TERRAIN_SHADER
-	_terrain_mat.set_shader_parameter("mask", _mask_tex)
-	_terrain_mat.set_shader_parameter("terrain_mask", _terrain_tex)
-	_terrain_mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 2:
+		_ground_tex.append(ImageTexture.create_from_image(Image.create(g.width, g.height, false, Image.FORMAT_RGBA8)))
+	_terrain_mat = _ground_material(GROUND_SHADER)
 	ground.material_override = _terrain_mat
 	add_child(ground)
-
-	_fence_mesh = BoxMesh.new()
-	_fence_mesh.size = Vector3(0.9, 0.5, 0.9)
-	_fence_mesh.material = _mat(Color(0.45, 0.3, 0.17), 0.0)
-	_post_mesh = CylinderMesh.new()
-	_post_mesh.top_radius = 0.0
-	_post_mesh.bottom_radius = 0.15
-	_post_mesh.height = 0.28
-	_post_mesh.material = _mat(Color(0.55, 0.38, 0.2), 0.0)
-	_log_mesh = CylinderMesh.new()
-	_log_mesh.top_radius = 0.13
-	_log_mesh.bottom_radius = 0.15
-	_log_mesh.height = 0.75
-	_log_mesh.material = _mat(Color(0.45, 0.3, 0.17), 0.0)
-
-	_tower_base_mesh = CylinderMesh.new()
-	_tower_base_mesh.top_radius = 0.3
-	_tower_base_mesh.bottom_radius = 0.42
-	_tower_base_mesh.height = 0.7
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.58, 0.55, 0.5)
-	bmat.roughness = 0.95
-	_tower_base_mesh.material = bmat
-	_tower_top_mesh = CylinderMesh.new()  # pointed roof in "team color"
-	_tower_top_mesh.top_radius = 0.0
-	_tower_top_mesh.bottom_radius = 0.4
-	_tower_top_mesh.height = 0.45
-	_tower_top_mesh.material = _mat(Color(0.2, 0.35, 0.85), 0.25)
-	_cannon_base_mesh = CylinderMesh.new()
-	_cannon_base_mesh.top_radius = 0.38
-	_cannon_base_mesh.bottom_radius = 0.46
-	_cannon_base_mesh.height = 0.5
-	_cannon_base_mesh.material = _mat(Color(0.5, 0.47, 0.42), 0.0)
-	_cannon_top_mesh = SphereMesh.new()
-	_cannon_top_mesh.radius = 0.28
-	_cannon_top_mesh.height = 0.4
-	_cannon_top_mesh.material = _mat(Color(0.18, 0.17, 0.17), 0.0)
+	_add_grass()
 
 	_tower_empty_mat = StandardMaterial3D.new()  # overlay on the weapon when ammo runs out
 	_tower_empty_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -139,13 +82,8 @@ func setup(world: SimWorld) -> void:
 	amat.albedo_color = Color(0.95, 0.8, 0.45)
 	_arrow_mesh.material = amat
 
-	_belt_mesh = BoxMesh.new()
-	_belt_mesh.size = Vector3(0.98, 0.08, 0.7)
-	_add_water(g)
-
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://view/shaders/belt.gdshader")
-	surface.set_shader_parameter("speed", SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT))
 	var base := _mat(Color(0.05, 0.05, 0.05), 0.0)
 	base.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var rail := _mat(Color(0.32, 0.3, 0.28), 0.0)
@@ -190,29 +128,8 @@ func setup(world: SimWorld) -> void:
 	for shape in [BeltShapes.STRAIGHT, BeltShapes.CURVE_A, BeltShapes.CURVE_B]:
 		_dusty_belt_meshes[shape] = BeltShapes.build_mesh(shape, dust_surface, dust_base, dust_rail)
 
-	_rail_mesh = BoxMesh.new()
-	_rail_mesh.size = Vector3(1.0, 0.1, 0.08)
-	_rail_mesh.material = _mat(Color(0.5, 0.35, 0.18), 0.0)
-	_belt_mesh.material = _mat(Color(0.2, 0.15, 0.11), 0.0)
+	_belt_mats = [surface, wood_surface, dark_wood]
 
-	_miner_mesh = BoxMesh.new()
-	_miner_mesh.size = Vector3(0.85, 0.45, 0.85)
-	_miner_mesh.material = _mat(Color(0.5, 0.36, 0.22), 0.0)
-	_miner_top_mesh = CylinderMesh.new()
-	_miner_top_mesh.top_radius = 0.18
-	_miner_top_mesh.bottom_radius = 0.28
-	_miner_top_mesh.height = 0.3
-	_miner_top_mesh.material = _mat(Color(0.75, 0.55, 0.25), 0.3)
-
-	_drill_mesh = CylinderMesh.new()
-	_drill_mesh.top_radius = 0.16
-	_drill_mesh.bottom_radius = 0.02
-	_drill_mesh.height = 0.45
-	_drill_mesh.radial_segments = 6
-	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
-	steel.metallic = 0.7
-	steel.roughness = 0.4
-	_drill_mesh.material = steel
 	_gear_mesh = TorusMesh.new()
 	_gear_mesh.inner_radius = 0.12
 	_gear_mesh.outer_radius = 0.2
@@ -260,18 +177,6 @@ func setup(world: SimWorld) -> void:
 	fade_tex.gradient = fade
 	_smoke_process.color_ramp = fade_tex
 
-	_factory_mesh = BoxMesh.new()
-	_factory_mesh.size = Vector3(0.92, 0.7, 0.92)
-	_factory_mesh.material = _mat(Color(0.55, 0.3, 0.22), 0.0)
-	_factory_top_mesh = BoxMesh.new()
-	_factory_top_mesh.size = Vector3(0.5, 0.12, 0.5)
-	_factory_top_mesh.material = _mat(Color(0.85, 0.55, 0.25), 0.6)
-
-	_ghost_arrow = MeshInstance3D.new()
-	_ghost_arrow.mesh = _arrow_mesh
-	_ghost_arrow.material_override = _mat(Color(1.0, 0.82, 0.3), 2.2)
-	_ghost_arrow.visible = false
-	add_child(_ghost_arrow)
 
 	_add_ore_crystals()
 	_add_scenery()
@@ -365,12 +270,13 @@ func _add_ore_crystals() -> void:
 			var n: Node3D
 			match ore:
 				SimGrid.Ore.WOOD: n = _wood_node(h)
-				SimGrid.Ore.STONE: n = _stone_node(h)
+				SimGrid.Ore.STONE: n = Models.rocks(h, Color(0.55, 0.54, 0.52))  # light, like the stone it gives
 				SimGrid.Ore.AETHER: n = _mineral_node(h, AETHER_SHARD)
-				SimGrid.Ore.IRON: n = _iron_node(h)
+				SimGrid.Ore.IRON: n = Models.rocks(h, Color(0.38, 0.35, 0.34), Color(0.56, 0.27, 0.14))  # dark stone, rusty ore
 				_: n = _mineral_node(h)
 			n.position = cell_to_world(c)
 			n.rotation.y = (h >> 4 & 255) / 40.0
+			MeshBake.flatten(n)
 			_ore_nodes[c] = n
 			add_child(n)
 
@@ -380,43 +286,33 @@ func mineral_preview() -> Node3D:
 	return _mineral_node(7)
 
 
-func stone_preview() -> Node3D:
-	return _stone_node(4)
+func stone_preview(color := Color(0.62, 0.61, 0.59)) -> Node3D:
+	return Models.rocks(4, color)
 
 
-const AETHER_SHARD := Color(1.0, 0.4, 0.9)
+const AETHER_SHARD := Color(0.95, 0.28, 0.85)
 
 
 func _mineral_node(h: int, shard_color := Color(0.3, 0.8, 0.95)) -> Node3D:
-	var root := Node3D.new()
-	var base := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
-	Models.tint(base, Color(0.45, 0.47, 0.52))
-	base.scale = Vector3.ONE * (0.75 if h & 1 else 0.95)
-	root.add_child(base)
-	# 3–5 crystal shards sticking up, tilted in different directions.
-	var count := 3 + (h >> 8) % 3
-	for i in count:
+	var root := Models.rocks(h, Color(0.33, 0.34, 0.38), Color.TRANSPARENT, 3)
+	for i in 2:  # crystals growing out between the rocks, like the ones that ride the belts
 		var k := hash(Vector2i(h, i))
-		var shard := Models.make("td/detail-crystal")
-		Models.tint(shard, shard_color, 0.35)
-		var ang := i * TAU / count + (k & 63) / 40.0
-		var r := 0.12 + ((k >> 6) & 15) / 80.0
-		shard.position = Vector3(cos(ang) * r, 0.12 + ((k >> 10) & 7) / 60.0, sin(ang) * r)
-		shard.rotation = Vector3(((k >> 13) & 31) / 60.0 - 0.25, ang, ((k >> 18) & 31) / 60.0 - 0.25)
-		shard.scale = Vector3.ONE * (0.75 + ((k >> 23) & 15) / 30.0)
-		root.add_child(shard)
+		var ang := (k & 255) / 40.0
+		var cluster := MeshInstance3D.new()
+		cluster.mesh = Models.crystal_cluster_mesh(shard_color, 0.5 if i == 0 else 0.32, 0.35)
+		cluster.position = Vector3(cos(ang), 0, sin(ang)) * (0.06 if i == 0 else 0.3) + Vector3(0, 0.12 if i == 0 else 0.0, 0)
+		cluster.rotation.y = ((k >> 8) & 255) / 40.0
+		root.add_child(cluster)
 	return root
 
 
 ## Wood node: a small copse of dark pines with a stump and cut logs.
 func _wood_node(h: int) -> Node3D:
 	var root := Node3D.new()
-	var trees := ["nature/tree_pineRoundA", "nature/tree_pineRoundC", "nature/tree_pineDefaultA", "nature/tree_pineTallA_detailed"]
 	for i in 2:
 		var k := hash(Vector2i(h, i + 3))
-		var t := Models.make(trees[k % trees.size()])
-		var shade := 0.75 + ((k >> 4) & 3) * 0.06
-		Models.tint(t, Color(0.24 * shade, 0.46 * shade, 0.2 * shade), 0.0, true)  # deep green pines
+		var shade := 0.8 + ((k >> 4) & 3) * 0.07
+		var t := Models.pine(k, Color(Models.PINE_GREEN * shade, 1.0))
 		var ang := i * PI + (k & 63) / 40.0
 		t.position = Vector3(cos(ang) * 0.22, 0, sin(ang) * 0.22)
 		t.scale = Vector3.ONE * (0.75 + ((k >> 8) & 7) / 25.0)
@@ -430,91 +326,36 @@ func _wood_node(h: int) -> Node3D:
 	return root
 
 
-## Iron node: grey boulders with rusty ore bulging out of them and lumps lying around.
-func _iron_node(h: int) -> Node3D:
-	var root := Node3D.new()
-	var rock := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
-	Models.tint(rock, Color(0.62, 0.58, 0.56))  # grey iron-stone
-	rock.scale = Vector3.ONE * (0.75 if h & 1 else 1.0)
-	root.add_child(rock)
-	var rust := _mat(Color(0.46, 0.27, 0.19), 0.0)  # a muted rust red-brown
-	rust.roughness = 0.8
-	for i in 6:  # rusty lumps of ore around the boulders
-		var k := hash(Vector2i(h, i + 11))
-		var a := TAU * i / 6.0 + (k & 31) / 20.0
-		var lump := MeshInstance3D.new()
-		var lm := SphereMesh.new()
-		lm.radius = 0.06 + (k >> 5 & 3) * 0.015
-		lm.height = lm.radius * 1.4
-		lm.radial_segments = 5
-		lm.rings = 3
-		lump.mesh = lm
-		lump.material_override = rust
-		lump.position = Vector3(cos(a) * 0.38, 0.04, sin(a) * 0.38)
-		lump.rotation = Vector3(k & 7, (k >> 3) & 7, 0)
-		root.add_child(lump)
-	for i in 5:  # rusty ore bulging out of the boulders themselves
-		var k := hash(Vector2i(h, i + 41))
-		var a := TAU * i / 5.0 + 0.6
-		var knob := MeshInstance3D.new()
-		var km := SphereMesh.new()
-		km.radius = 0.07
-		km.height = 0.08
-		km.radial_segments = 6
-		km.rings = 2
-		knob.mesh = km
-		knob.material_override = rust
-		knob.position = Vector3(cos(a) * 0.2, 0.3 + (k & 3) * 0.04, sin(a) * 0.2)
-		root.add_child(knob)
-	return root
-
-
-## Stone node: grey boulders.
-func _stone_node(h: int) -> Node3D:
-	var root := Node3D.new()
-	var rock := Models.make("castle/rocks-large" if h & 1 else "castle/rocks-small")
-	Models.tint(rock, Color(0.76, 0.75, 0.72))  # light, like the stone it gives
-	rock.scale = Vector3.ONE * (0.8 if h & 1 else 1.05)
-	root.add_child(rock)
-	var chunk := Models.make("nature/stone_largeA")
-	Models.tint(chunk, Color(0.55, 0.55, 0.53))
-	chunk.position = Vector3(-0.15, 0, 0.18)
-	chunk.scale = Vector3.ONE * 0.55
-	root.add_child(chunk)
-	return root
-
-
-## Forest and rocks around the map, and small details (grass, flowers) on empty cells inside the map.
+## Forest and rocks around the map, and small details (bushes, stones) on empty cells inside it.
 func _add_scenery() -> void:
 	var g := _world.grid
-	var trees := ["nature/tree_oak", "nature/tree_oak_dark", "nature/tree_detailed", "nature/tree_default",
-		"nature/tree_default_dark", "nature/tree_fat", "nature/tree_pineRoundA", "nature/tree_pineRoundC",
-		"nature/tree_pineTallA_detailed", "nature/tree_pineTallB_detailed", "nature/tree_detailed_dark"]
-	var rocks := ["nature/rock_tallA", "nature/rock_tallC", "nature/stone_tallB", "nature/rock_largeA",
-		"nature/stump_old", "nature/log_stack", "nature/plant_bushDetailed"]
-	var small := ["nature/grass_large", "nature/plant_bush", "nature/plant_bushSmall", "nature/rock_smallA",
-		"nature/grass_large", "nature/mushroom_redGroup"]
+	var trees := ["tree0", "tree1", "pine0", "tree2", "tree3", "pine1", "tree4", "pine2", "tree5", "pine3", "pine4"]
 	# Everything outside the map (and the terrain rocks) never changes: draw it batched.
 	var batch := StaticBatch.new()
-	for y in g.height:
-		for x in g.width:
-			var rc := Vector2i(x, y)
-			if g.get_cell(rc) == SimGrid.Cell.ROCK:
-				_batch_rock(batch, rc)
 	for y in range(-MARGIN, g.height + MARGIN):
 		for x in range(-MARGIN, g.width + MARGIN):
 			var c := Vector2i(x, y)
+			var at := cell_to_world(c)
 			var h := hash(Vector3i(x, y, 3))
 			var jitter := Vector3(((h & 255) / 255.0 - 0.5) * 0.7, 0, (((h >> 8) & 255) / 255.0 - 0.5) * 0.7)
+			var yaw := (h >> 4 & 255) / 40.0
+			# Every patch of the map has its own few kinds, so few draw calls show many copies.
+			var here := hash(StaticBatch.patch_of(at))
 			if g.in_bounds(c):
-				# Inside the map: sparse small props, hidden when something is built on the cell.
+				if g.get_cell(c) == SimGrid.Cell.ROCK:
+					_batch_rock(batch, c)
+				# Sparse small props, hidden when something is built on the cell.
 				if g.get_resource(c) != SimGrid.Ore.NONE or (h >> 16) % 100 > 4:
 					continue
-				var d := Models.make(small[(h >> 20) % small.size()])
-				Models.tint(d, Color(0.3, 0.5, 0.2), 0.0, true)  # fresh green plants, natural stems
-				d.position = cell_to_world(c) + jitter
-				d.rotation.y = (h >> 4 & 255) / 40.0
-				d.scale = Vector3.ONE * 1.2
+				var d: Node3D
+				match (h >> 20) % 6:
+					0: d = Models.make("nature/mushroom_redGroup")
+					1, 2: d = Models.pebbles(h >> 9)
+					_: d = Models.shrub(h >> 9)
+				d.position = at + jitter
+				d.rotation.y = yaw
+				d.scale = Vector3.ONE * (1.0 + (h >> 13 & 7) / 12.0)
+				MeshBake.flatten(d)
 				add_child(d)
 				_decor[c] = d
 				continue
@@ -526,26 +367,19 @@ func _add_scenery() -> void:
 			var dist := maxi(maxi(-x, x - g.width + 1), maxi(-y, y - g.height + 1))
 			if dist > MARGIN - 5:
 				continue  # past here the edge fade is fully black: nothing would show but stray tops
-			var chance := clampi((dist - 1) * 22, 0, 85)
-			if (h >> 16) % 100 >= chance:
+			# Further out they sink into the dark (their tops can rise above the edge fade).
+			var shade := clampf(1.0 - (dist - 2) / 7.0, 0.12, 1.0)
+			if (h >> 16) % 100 >= clampi((dist - 1) * 22, 0, 85):
 				if (h >> 24) % 100 < 18:
-					batch.add(small[(h >> 20) % small.size()], _xform(cell_to_world(c) + jitter, 0.0, 1.4),
-						Color(0.45, 0.6, 0.35) * clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0))
+					batch.add("shrub%d" % ((here + (h >> 20)) % 3), _xform(at + jitter, yaw, 1.1 + ((h >> 12) & 15) / 20.0), Color.WHITE * (0.4 + 0.5 * shade))
 				continue
-			var is_rock := (h >> 24) % 100 < 12
-			var list: Array = rocks if is_rock else trees
-			var tint: Variant = Color(0.42, 0.41, 0.39)  # rocks and stumps: muted grey-brown
-			if not is_rock:
-				# Kenney's trees are light mint green; tint them toward the darker, painted terrain.
-				# Dark, grey, almost dead trees.
-				# Lively, saturated pines and oaks, a little varied per tree.
-				# Trees further out sink into the dark (their tops can rise above the edge fade).
-				# Several greens (deep, yellowish, bluish), darker further out.
-				var greens := [Color(0.3, 0.6, 0.2), Color(0.42, 0.64, 0.2), Color(0.24, 0.5, 0.26), Color(0.36, 0.56, 0.16)]
-				var shade := clampf(snappedf(1.0 - (dist - 2) / 7.0, 0.25), 0.1, 1.0)
-				tint = (greens[(h >> 28) & 3] as Color) * shade
-			batch.add(list[(h >> 20) % list.size()], _xform(cell_to_world(c) + jitter, (h >> 4 & 255) / 40.0,
-				(1.3 if is_rock else 1.5) + ((h >> 12) & 15) / 25.0), tint)
+			if (h >> 24) % 100 < 10:
+				batch.add("crag%d" % ((here + (h >> 20) % 2) % Models.CRAGS), _xform(at + jitter, yaw, 1.1 + ((h >> 12) & 15) / 25.0), Color.WHITE * (0.35 + 0.5 * shade))
+				continue
+			# Lively oaks and pines in several greens: deep, yellowish, bluish.
+			var greens := [Color(0.9, 1.05, 0.95), Color(1.2, 1.1, 0.9), Color(0.72, 0.9, 1.15), Color(1.05, 0.98, 0.75)]
+			batch.add(trees[(here + (h >> 20) % 4 * 3) % trees.size()], _xform(at + jitter, yaw, 1.5 + ((h >> 12) & 15) / 25.0),
+				(greens[(h >> 28) & 3] as Color) * (0.12 + 0.88 * shade))
 	batch.build(self)
 	_add_edge_fade(g)
 	if _world.fog:
@@ -731,7 +565,9 @@ func _update_selection() -> void:
 		_selection.visible = true
 		# Large buildings: the ring covers their whole footprint.
 		var b := _world.building_at(c)
-		var cells: Array[Vector2i] = b.footprint() if b != null else [c] as Array[Vector2i]
+		var cells: Array[Vector2i] = [c]
+		if b != null:
+			cells = b.footprint()
 		var lo: Vector2i = cells[0]
 		var hi: Vector2i = cells[0]
 		for f in cells:
@@ -790,10 +626,6 @@ static func dir_yaw(dir: int) -> float:
 	return -dir * PI / 2.0  # 0 = +X (east), 1 = +Z (south), ...
 
 
-static func is_directional(kind: int) -> bool:
-	return kind in [SimGrid.Cell.BELT, SimGrid.Cell.FACTORY, SimGrid.Cell.SPLITTER, SimGrid.Cell.STOREHOUSE]  # mines work on every side
-
-
 ## In demolish mode the whole building under the mouse turns red.
 func _update_demolish_highlight(c: Variant) -> void:
 	var target: Node3D = null
@@ -820,7 +652,6 @@ func set_hover(c: Variant) -> void:
 	_update_demolish_highlight(c)
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
-		_ghost_arrow.visible = false
 		_update_ghost(null, true)
 		# Still show the range of a selected tower.
 		var sel: SimBuilding = _world.buildings.get(_selected) if _selected != null else null
@@ -874,13 +705,15 @@ func set_hover(c: Variant) -> void:
 	_show_min_ring(cell_to_world(rc), min_u)
 	# Water is open ground for this check: building there shows the ghost, red where it cannot go.
 	var empty: bool = _world.grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]
-	_ghost_arrow.visible = false  # the buildings show their own input and output markers
-	_ghost_arrow.position = cell_to_world(c) + Vector3(0, 0.5, 0)  # above the ghost, easy to read
-	_ghost_arrow.basis = Basis(Vector3.UP, dir_yaw(_build_dir)) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 2.0)
 	if _build_kind == SimGrid.Cell.BRIDGE:  # on open ground, a belt or a pipe: the world decides
 		empty = true
-	var ok := not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
-		and not (_build_kind == SimGrid.Cell.BELT and _world.belt_faces_belt(c, _build_dir)))
+	# The check looks at the monsters' way over the whole map: not again in every frame.
+	var asked := [c, _build_kind, _build_dir, _build_tower, _world.tick / 6, _seen]
+	if asked != _place_asked:
+		_place_asked = asked
+		_place_ok = not empty or (_world.can_build(c, _build_kind, _build_dir) and _world.can_afford(_build_kind, _build_tower) \
+			and not (_build_kind == SimGrid.Cell.BELT and _world.belt_faces_belt(c, _build_dir)))
+	var ok := _place_ok
 	_update_ghost(c, ok)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
 
@@ -888,6 +721,10 @@ func set_hover(c: Variant) -> void:
 ## Sync the view with the simulation state. Called after ticks.
 func sync() -> void:
 	var g := _world.grid
+	var seen := _signature()
+	if seen == _seen:
+		return
+	_seen = seen
 	if _path_version != _world.path_version:
 		_path_version = _world.path_version
 		_rebuild_path()
@@ -934,8 +771,8 @@ func sync() -> void:
 				var anim_from := _anim.size()
 				var spin_from := _spinners.size()
 				node = _make_building(cell, c, b)
-				if b != null and cell in FOUNDATION_KINDS + [SimGrid.Cell.STOREHOUSE, SimGrid.Cell.TOWN_HALL, SimGrid.Cell.ACADEMY]:
-					_add_tufts(node, b)  # grass tufts round its foot: it sits in the meadow
+				if b != null and cell in ROOTED_KINDS:
+					_add_tufts(node, b)
 				if b != null and not (b is SimTower):  # its moving parts rest while it is idle
 					for ai in range(anim_from, _anim.size()):
 						_anim[ai].append(b)
@@ -943,8 +780,7 @@ func sync() -> void:
 						_spinner_owner[_spinners[si]] = b
 					for pt in node.find_children("*", "GPUParticles3D", true, false):
 						_particle_owner[pt] = b
-				if b != null and cell in FOUNDATION_KINDS:
-					node.add_child(_foundation(-2 if (b is SimFactory and not (b is SimArmory) and not (b is SimSmelter) and b.footprint().size() == 2) else b.footprint().size()))
+				_merge_parts(node, _tower_tops.get(c), anim_from, spin_from)
 				if b != null and b.construction > 0:
 					node = _under_construction(node, b)
 				node.set_meta("key", key)
@@ -954,6 +790,43 @@ func sync() -> void:
 				add_child(node)
 				_cell_nodes[c] = node
 	_sync_bridges()
+	_update_mask()
+
+
+var _seen := 0  ## what the map was made of at the last sync
+
+
+## Everything the look of the buildings depends on, in one number: most ticks change nothing.
+func _signature() -> int:
+	var n := hash([_world.grid._cells, _world.path_version, _world.tier, _world.bridges.size()])
+	for b: SimBuilding in _world.buildings.values():
+		n = n * 31 + b.id * 8 + b.dir * 2 + int(b.construction > 0)
+		if b is SimBelt:
+			n = n * 31 + b.tier * 2 + int(b.walled)
+		elif b is SimTower:
+			n = n * 31 + b.type.hash()
+		elif b is SimFactory:
+			n = n * 31 + b.recipe.hash()
+		elif b is SimPipe:
+			n = n * 31 + int(_world.water.has(b.cell))
+		elif b is SimStorehouse:
+			n = n * 31 + _store_mask(b)
+	for br: SimBelt in _world.bridges.values():
+		n = n * 31 + br.id * 32 + br.tier * 8 + br.dir * 2 + int(br.construction > 0)
+	return n
+
+
+## Turns a finished building into as few meshes as possible (see MeshBake). The parts that
+## move were registered from anim_from and spin_from on.
+func _merge_parts(node: Node3D, weapon: Variant, anim_from: int, spin_from: int) -> void:
+	var moving := {}
+	if weapon != null:
+		moving[weapon] = true
+	for i in range(anim_from, _anim.size()):
+		moving[_anim[i][0]] = true
+	for i in range(spin_from, _spinners.size()):
+		moving[_spinners[i]] = true
+	MeshBake.flatten(node, moving)
 
 
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
@@ -1042,8 +915,11 @@ func _spawn_fx(fx: CPUParticles3D, at: Vector3, delay: float) -> void:
 	fx.position = at
 	fx.emitting = false
 	add_child(fx)
-	get_tree().create_timer(delay).timeout.connect(func(): fx.emitting = true)
-	get_tree().create_timer(delay + fx.lifetime + 0.5).timeout.connect(fx.queue_free)
+	var tw := fx.create_tween()  # ends with the effect, also when the game restarts meanwhile
+	tw.tween_interval(delay)
+	tw.tween_callback(fx.set_emitting.bind(true))
+	tw.tween_interval(fx.lifetime + 0.5)
+	tw.tween_callback(fx.queue_free)
 
 
 var _debris_mesh: BoxMesh
@@ -1266,7 +1142,7 @@ func _spin(node: Node3D, axis: Vector3, speed: float, flicker := false, mode := 
 	_anim.append([node, axis, speed, m, randf() * TAU, node.position if m == "bob" else node.rotation])
 
 
-## A few grass tufts and pebbles round a building's footprint, so it grows out of the ground.
+## A few little bushes and pebbles round a building's footprint, so it grows out of the ground.
 func _add_tufts(node: Node3D, b: SimBuilding) -> void:
 	var n := b.footprint().size()
 	var centre := Vector3(1.0, 0, 0.5) if n == 6 else (Vector3(0.5, 0, 0.5) if n >= 4 else (Vector3(0.5, 0, 0) if (b is SimFactory and not (b is SimArmory) and not (b is SimSmelter) and b.footprint().size() == 2) else Vector3.ZERO))
@@ -1279,10 +1155,9 @@ func _add_tufts(node: Node3D, b: SimBuilding) -> void:
 		var along := ((h >> 4) & 255) / 255.0 * 2.0 - 1.0
 		var p := centre + Vector3(half.x * (1 if side == 0 else -1) if side < 2 else half.x * along, 0,
 			half.y * (1 if side == 2 else -1) if side >= 2 else half.y * along)
-		var tuft := Models.make("nature/grass_large" if k % 3 != 2 else "nature/plant_bushSmall")
-		Models.tint(tuft, Color(0.3, 0.5, 0.18), 0.0, true)
-		tuft.position = p * 0.98
-		tuft.scale = Vector3.ONE * (0.8 + ((h >> 12) & 7) / 14.0)
+		var tuft := Models.pebbles(h >> 9) if k < 2 else Models.shrub(h >> 9)
+		tuft.position = p * 0.96
+		tuft.scale = Vector3.ONE * (0.55 + ((h >> 12) & 7) / 18.0)
 		tuft.rotation.y = (h >> 16 & 255) / 40.0
 		node.add_child(tuft)
 
@@ -1311,15 +1186,21 @@ func _working(b: SimBuilding) -> bool:
 	return true
 
 
-func _animate_parts() -> void:
+## dt: game time since the last frame. Only fires flicker on in a pause.
+func _animate_parts(dt: float) -> void:
 	if Engine.get_process_frames() % 15 == 0:  # smoke and chips follow the work, a few times a second
 		for pt in _particle_owner.keys():
 			if not is_instance_valid(pt):
 				_particle_owner.erase(pt)
 			else:
 				(pt as GPUParticles3D).emitting = _working(_particle_owner[pt])
+	for i in range(_spinners.size() - 1, -1, -1):
+		if not is_instance_valid(_spinners[i]):
+			_spinner_owner.erase(_spinners[i])
+			_spinners.remove_at(i)
+		elif _working(_spinner_owner.get(_spinners[i])):
+			_spinners[i].rotate_y(6.0 * dt)
 	var t := Time.get_ticks_msec() / 1000.0
-	var dt := get_process_delta_time()
 	for i in range(_anim.size() - 1, -1, -1):
 		var a: Array = _anim[i]
 		if not is_instance_valid(a[0]):
@@ -1331,15 +1212,23 @@ func _animate_parts() -> void:
 		match a[3]:
 			"spin": n.rotate_object_local(a[1].normalized(), a[2] * dt)
 			"flicker": n.scale = Vector3.ONE * (0.92 + 0.1 * sin(t * 9.0 + a[4]) + 0.05 * sin(t * 23.0 + a[4]))
-			"bob": n.position = a[5] + a[1] * (0.5 + 0.5 * sin(t * TAU * a[2] + a[4]))
-			"swing": n.rotation = a[5] + a[1] * sin(t * TAU * a[2] + a[4])
+			"bob": n.position = a[5] + a[1] * (0.5 + 0.5 * sin(_clock * TAU * a[2] + a[4]))
+			"swing": n.rotation = a[5] + a[1] * sin(_clock * TAU * a[2] + a[4])
+
+
+var _clock := 0.0      ## seconds of game time: stands still in a pause, runs faster at 2x and 3x
+var _drawn_tick := -1
+var _aims := {}        ## tower cell -> the monster its weapon points at
 
 
 ## Updated every frame: things that change without the building being replaced.
-func draw() -> void:
+## alpha = how far it is to the next tick (0..1); pace = game speed, 0 when paused.
+func draw(alpha: float, pace: float) -> void:
+	var delta := get_process_delta_time()
+	_clock += delta * pace
+	_ease_ground(delta)
 	_update_selection()
-	_scroll_belts()
-	_update_warnings()
+	_scroll_belts(alpha)
 	for model in _constructing.keys():
 		var b: SimBuilding = _constructing[model]
 		if not is_instance_valid(model) or b.construction <= 0:
@@ -1347,38 +1236,48 @@ func draw() -> void:
 			continue
 		var p := 1.0 - b.construction / float(maxi(b.construction_total, 1))
 		model.scale = Vector3(1.0, maxf(p, 0.04), 1.0)
-	for i in range(_spinners.size() - 1, -1, -1):
-		if not is_instance_valid(_spinners[i]):
-			_spinners.remove_at(i)
-		elif _working(_spinner_owner.get(_spinners[i])):
-			_spinners[i].rotate_y(0.12)
-	_animate_parts()
+	_animate_parts(delta * pace)
 	_update_fog()
+	if _world.tick != _drawn_tick:
+		_drawn_tick = _world.tick
+		_aim_towers()
+		_update_warnings()
+	for l: Label3D in _warn_labels.values():
+		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
 	for c in _tower_tops.keys():
 		var t: SimTower = _world.buildings.get(c)
 		var weapon: Node3D = _tower_tops[c]
 		if t == null or not is_instance_valid(weapon):
 			_tower_tops.erase(c)
 			continue
-		var empty := not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0
+		var target: SimMonster = _aims.get(c)
+		if target != null:
+			# A smooth, frame-rate independent turn toward the target.
+			var dir := Vector2(target.prev_pos).lerp(Vector2(target.pos), alpha) - Vector2(SimWorld.cell_center(c))
+			weapon.rotation.y = lerp_angle(weapon.rotation.y, atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET, 1.0 - exp(-7.0 * delta * pace))
+		_animate_weapon(weapon, t)
+
+
+## Once per tick: what every tower points at (display only), its rank and if it is out of ammo.
+func _aim_towers() -> void:
+	_aims.clear()
+	for c in _tower_tops:
+		var t: SimTower = _world.buildings.get(c)
+		var weapon: Node3D = _tower_tops[c]
+		if t == null or not is_instance_valid(weapon):
+			continue
 		_update_rank(c, t)
+		var loaded := t.has_ammo() or _world.infinite_ammo
+		var empty := not loaded and t.construction <= 0
 		if weapon.get_meta("empty", false) != empty:
 			weapon.set_meta("empty", empty)
 			Models.overlay(weapon, _tower_empty_mat if empty else null)
-		# The weapon turns toward the monster closest to the exit within range (display only).
-		var origin := SimWorld.cell_center(c)
-		var best: SimMonster = null
-		var best_rem := 0
-		var picked := _world._targets_in_range(origin, t.range_units, 1, t.aim, t.min_range)  # the tower's own priority
+		# Without ammo the weapon stays still; crystals and orbs spin by themselves.
+		if not loaded or t.chain > 0 or t.pulse or t.is_aura():
+			continue
+		var picked := _world._targets_in_range(SimWorld.cell_center(c), t.range_units, 1, t.aim, t.min_range)
 		if not picked.is_empty():
-			best = picked[0]
-		var turns: bool = t.chain == 0 and not t.pulse and not t.is_aura()  # crystals and orbs spin by themselves
-		if turns and best != null and (t.has_ammo() or _world.infinite_ammo):  # no ammo: the weapon stays still
-			var dir := Vector2(best.pos - origin)
-			var target_yaw := atan2(dir.x, dir.y) + WEAPON_YAW_OFFSET
-			# A smooth, frame-rate independent turn toward the target.
-			weapon.rotation.y = lerp_angle(weapon.rotation.y, target_yaw, 1.0 - exp(-7.0 * get_process_delta_time()))
-		_animate_weapon(weapon, t)
+			_aims[c] = picked[0]
 
 
 ## The weapon on top shows its next shot loaded (a boulder in the catapult's bucket, an arrow
@@ -1432,10 +1331,10 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 		var lp: Vector3 = weapon.get_meta("load_pos")
 		load.position = lp + Vector3(0, -0.4 * (1.0 - k), 0)
 		load.scale = Vector3.ONE * float(weapon.get_meta("load_scale")) * lerpf(0.5, 1.0, k)
-	for side_bolt in ["arrow_l", "arrow_r"]:  # Splitshot's two extra bolts
-		var sbn := weapon.find_child(side_bolt, true, false) as Node3D
-		if sbn != null:
-			sbn.visible = load.visible
+	if not weapon.has_meta("bolts"):  # Splitshot's two extra bolts
+		weapon.set_meta("bolts", weapon.find_children("arrow_?", "Node3D", true, false))
+	for bolt: Node3D in weapon.get_meta("bolts"):
+		bolt.visible = load.visible
 	if t.type == "bombard":
 		# The bow snaps forward when it fires, then is wound back while new bolts are laid on.
 		var fr := 1.0 - t.cooldown / float(maxi(t.cooldown_ticks, 1))
@@ -1453,23 +1352,37 @@ func _animate_weapon(weapon: Node3D, t: SimTower) -> void:
 const LOAD_POS := Vector3(0, 0.55, -0.36)
 
 
-## Which neighbours are walls too: bit d set for DIRS[d] (east, south, west, north).
+## Which way a wall goes on, as Models.fence() wants it: into walls and towers beside it, and
+## slantwise where no tile between links them already. Where a line ends at a rock, a shore or
+## the forest it runs on into that, so what looks closed is closed.
 func _fence_mask(c: Vector2i) -> int:
 	var g := _world.grid
 	var mask := 0
 	for d in 4:
-		var n := c + SimBuilding.DIRS[d]
-		if g.in_bounds(n) and (g.get_cell(n) == SimGrid.Cell.FENCE \
-				or (g.get_cell(n) == SimGrid.Cell.WALL_HOLE and _world.building_at(n) is SimBelt and (_world.building_at(n) as SimBelt).dir % 2 != d % 2)):
-			mask |= 1 << d  # a Wall hole joins walls that meet its wall (across its belt)
-	# Diagonal neighbours (bits 4..7) join with a slanted wall, unless a wall on one of the
-	# two tiles between them already links them.
+		var n: Vector2i = c + SimBuilding.DIRS[d]
+		match g.get_cell(n):
+			SimGrid.Cell.FENCE:
+				mask |= 1 << d
+			SimGrid.Cell.TOWER:
+				mask |= 0b100000001 << d
+			SimGrid.Cell.WALL_HOLE:  # joins walls that meet its wall (across its belt)
+				if _world.building_at(n) is SimBelt and (_world.building_at(n) as SimBelt).dir % 2 != d % 2:
+					mask |= 1 << d
 	for k in 4:
-		var a := k
-		var b := (k + 1) % 4
-		var n: Vector2i = c + SimBuilding.DIRS[a] + SimBuilding.DIRS[b]
-		if g.in_bounds(n) and g.get_cell(n) == SimGrid.Cell.FENCE and not (mask & (1 << a)) and not (mask & (1 << b)):
-			mask |= 1 << (4 + k)
+		if mask & (1 << k) or mask & (1 << (k + 1) % 4):
+			continue
+		match g.get_cell(c + SimBuilding.DIRS[k] + SimBuilding.DIRS[(k + 1) % 4]):
+			SimGrid.Cell.FENCE:
+				mask |= 0b10000 << k
+			SimGrid.Cell.TOWER:
+				mask |= 0b1000000010000 << k
+	for d in 4:  # a straight line that ends here: straight on first, then to the sides
+		if mask & 255 == 1 << d:
+			for turn in [2, 1, 3]:
+				var to: int = (d + turn) % 4
+				var n: Vector2i = c + SimBuilding.DIRS[to]
+				if not g.in_bounds(n) or g.is_terrain(n):
+					return mask | 0b100000001 << to
 	return mask
 
 
@@ -1486,7 +1399,10 @@ func make_preview(id: String, dir: int = 0, for_icon := false) -> Node3D:
 			fake = SimTower.new(0, Vector2i.ZERO, 0, e.tower)
 		SimGrid.Cell.FACTORY:
 			fake = SimFactory.new(0, Vector2i.ZERO, dir)
+	var anim_from := _anim.size()
+	var spin_from := _spinners.size()
 	var n := _make_building(e.kind, Vector2i(-1000, -1000), fake, true)
+	_merge_parts(n, null, anim_from, spin_from)
 	_preview_for_icon = false
 	if e.kind != SimGrid.Cell.TOWER and e.kind != SimGrid.Cell.TOWN_HALL:  # the hall never turns
 		n.rotation.y = dir_yaw(dir)
@@ -1498,9 +1414,11 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ROCK:
 			return Node3D.new()  # drawn by the static batch (see _add_scenery)
 		SimGrid.Cell.WATER:
-			return Node3D.new()  # drawn by the single lake plane (see _add_water)
+			return Node3D.new()  # drawn by the ground shader
 		SimGrid.Cell.FENCE:
-			return Models.fence(0b0011 if preview else _fence_mask(c))  # preview: a corner with its pillar
+			if preview:
+				return Models.fence(0b0011)  # a corner with its pillar
+			return Models.fence(_fence_mask(c), hash(Vector3i(c.x, c.y, 17)) % 4)
 		SimGrid.Cell.TOWER:
 			var t := Models.tower(b.type if b is SimTower else "arrow")
 			if not preview:
@@ -1587,77 +1505,12 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 	return Node3D.new()
 
 
-## One water plane over the whole map; the shader finds the lakes in the terrain mask.
-func _add_water(g: SimGrid) -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(g.width, g.height)
-	plane.subdivide_width = 0
-	plane.subdivide_depth = 0
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://view/shaders/water.gdshader")
-	mat.set_shader_parameter("mask", _terrain_tex)
-	mat.set_shader_parameter("map_size", Vector2(g.width, g.height))
-	mat.set_shader_parameter("ripple_a", _noise_texture(11, 0.035, true))
-	mat.set_shader_parameter("ripple_b", _noise_texture(29, 0.06, true))
-	mat.set_shader_parameter("noise", _noise_texture(47, 0.02, false))
-	plane.material = mat
-	_water = MeshInstance3D.new()
-	_water.mesh = plane
-	_water.position = Vector3(g.width / 2.0, 0.04, g.height / 2.0)
-	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_water)
-	# Where water touches the map's edge (a stream), let it run on into the forest: a narrow
-	# strip of the same water outward. The shader stretches the mask's edge, so it lines up.
-	for x in g.width:
-		for y in [0, g.height - 1]:
-			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
-				_water_strip(Vector2(x + 0.5, -RIVER_OUT / 2.0 if y == 0 else g.height + RIVER_OUT / 2.0), Vector2(1.0, RIVER_OUT), mat)
-	for y in g.height:
-		for x in [0, g.width - 1]:
-			if g.get_cell(Vector2i(x, y)) == SimGrid.Cell.WATER:
-				_water_strip(Vector2(-RIVER_OUT / 2.0 if x == 0 else g.width + RIVER_OUT / 2.0, y + 0.5), Vector2(RIVER_OUT, 1.0), mat)
-
-
-const RIVER_OUT := float(MARGIN)  ## how far streams run on beyond the map edge: they end under the black edge fade
-
-
-func _water_strip(centre: Vector2, size: Vector2, mat: Material) -> void:
-	var p := PlaneMesh.new()
-	p.size = size
-	p.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = p
-	mi.position = Vector3(centre.x, 0.04, centre.y)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-
-
-func _noise_texture(seed_value: int, freq: float, normal: bool) -> NoiseTexture2D:
-	var n := FastNoiseLite.new()
-	n.seed = seed_value
-	n.frequency = freq
-	n.fractal_octaves = 4
-	var t := NoiseTexture2D.new()
-	t.width = 256
-	t.height = 256
-	t.seamless = true
-	t.noise = n
-	t.generate_mipmaps = true
-	if normal:
-		t.as_normal_map = true
-		t.bump_strength = 6.0
-	return t
-
-
-## Natural rock: a weathered boulder or crag, varied per cell from a hash.
-## Terrain rock on a cell, added to the static batch (rocks never change during a game).
+## Terrain rock on a cell, added to the static batch (rocks never change during a game): big
+## crags that run together into ridges, clearly not something to mine.
 func _batch_rock(batch: StaticBatch, c: Vector2i) -> void:
-	var models := ["nature/rock_tallA", "nature/rock_tallC", "nature/stone_tallA", "nature/stone_tallC",
-		"castle/rocks-large", "nature/stone_tallB"]
 	var h := hash(Vector3i(c.x, c.y, 91))
-	var shade := 0.42 + ((h >> 8) & 7) * 0.025
-	batch.add(models[h % models.size()], _xform(cell_to_world(c), ((h >> 16) & 255) / 40.0,
-		1.4 + ((h >> 12) & 7) / 12.0), Color(shade, shade * 0.98, shade * 0.95))  # big crags: clearly not a node
+	batch.add("crag%d" % (h % Models.CRAGS), _xform(cell_to_world(c), ((h >> 16) & 255) / 40.0,
+		1.12 + ((h >> 12) & 7) / 22.0), Color.WHITE * (0.88 + ((h >> 8) & 7) * 0.035))
 
 
 ## Storehouse: a timber shed with stacked logs and stone.
@@ -1723,10 +1576,10 @@ func _make_storehouse(sh: SimStorehouse = null, arrows := true) -> Node3D:
 			I.STONE, I.IRON:
 				for r in 4:
 					for c in cols:
-						var st := Models.stack(pile, "castle/rocks-small", 0.0, 0.42)
-						st.position += Vector3((c - (cols - 1) / 2.0) * 0.15, 0, -0.33 + r * 0.22)
-						st.rotation.y = (r * 3 + c) * 1.1
-						Models.tint(st, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.66, 0.66, 0.63))
+						var st := Models.rocks(r * 3 + c, ItemView.IRON_ORE if kinds[k] == I.IRON else Color(0.56, 0.55, 0.53), Color.TRANSPARENT, 3)
+						st.position = Vector3((c - (cols - 1) / 2.0) * 0.15, 0, -0.33 + r * 0.22)
+						st.scale = Vector3.ONE * 0.42
+						pile.add_child(st)
 			I.MINERAL:
 				for r in 3:
 					var cr := MeshInstance3D.new()
@@ -1766,7 +1619,7 @@ func _port_arrow(parent: Node3D, side: Vector2, inward: bool, z_off := 0.0, x_of
 
 ## Goblin mine: wooden scaffold over the node with a spinning drill.
 func _make_miner() -> Node3D:
-	var root := _make_simple([], -1.0)  # no direction arrow: mines output to every side
+	var root := Node3D.new()
 	# An open timber derrick: four legs leaning in to a head frame, so the drill shows.
 	var leg_mat := _mat(Color(0.45, 0.3, 0.17), 0.0)
 	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
@@ -1799,10 +1652,10 @@ func _make_miner() -> Node3D:
 	root.add_child(hole)
 	for k in 7:
 		var a := TAU * k / 7.0 + 0.3
-		var chunk := Models.stack(root, "castle/rocks-small", 0.0, 0.32 + (k % 3) * 0.06)
-		chunk.position += Vector3(cos(a) * 0.46, 0, sin(a) * 0.46)
-		chunk.rotation.y = k * 1.3
-		Models.tint(chunk, Color(0.55, 0.53, 0.5))
+		var chunk := Models.rocks(k, Color(0.45, 0.43, 0.41), Color.TRANSPARENT, 3)
+		chunk.position = Vector3(cos(a) * 0.46, 0, sin(a) * 0.46)
+		chunk.scale = Vector3.ONE * (0.42 + (k % 3) * 0.07)
+		root.add_child(chunk)
 	# A big drill bit boring down into the node, on a shaft from a geared head up top.
 	var steel := _mat(Color(0.55, 0.57, 0.6), 0.0)
 	steel.metallic = 0.75
@@ -2115,34 +1968,30 @@ var _wood_belt_meshes := {}  ## tier-1 (wooden) belt meshes per shape
 var _stone_belt_meshes := {}  ## tier-2 (stone and wood) belt meshes per shape
 const BELT_TIER_STRIPES := [Color(0.45, 0.33, 0.2), Color(0.55, 0.55, 0.52), Color(0.5, 0.47, 0.5)]  ## wood, stone, a barely-there aether mauve
 var _preview_belt_tier := 1  ## set while drawing the icon / ghost of a tier-2 or tier-3 belt
-var _moving_belts := {}  # belt surface MeshInstance3D -> SimBelt / SimSplitter it shows
-var _global_scroll := 0.0  # shared scroll of all moving belts (cells)
-var _last_tick := -1
-var _last_tick_time := 0.0
 
 
-## Belts scroll only while the game runs and their item is moving; a belt whose item is
-## stuck at its end (nothing takes it) stands still.
-func _scroll_belts() -> void:
-	var now := Time.get_ticks_msec() / 1000.0
-	if _world.tick != _last_tick:
-		_last_tick = _world.tick
-		_last_tick_time = now
-	var running := now - _last_tick_time < 0.12  # ticks are arriving: not paused or over
-	var step := get_process_delta_time() * SimBelt.SPEED * SimWorld.TICK_RATE / float(SimWorld.UNIT)
-	if running:
-		_global_scroll = fmod(_global_scroll + step, 100.0)
+var _moving_belts := {}   ## belt mesh -> its SimBelt or SimSplitter
+var _belt_mats: Array[ShaderMaterial] = []
+
+
+## The belts' surfaces follow the goods on them: one scroll for all, a rate per belt tier. A
+## blocked belt holds still where it is.
+func _scroll_belts(alpha: float) -> void:
+	var scroll := fmod((_world.tick + alpha) * SimBelt.SPEED / float(SimWorld.UNIT), 100.0)
+	for mat in _belt_mats:
+		mat.set_shader_parameter("scroll", scroll)
 	for mi in _moving_belts.keys():
 		if not is_instance_valid(mi):
 			_moving_belts.erase(mi)
 			continue
 		var b = _moving_belts[mi]
+		var rate: float = b.speed() / float(SimBelt.SPEED) if b is SimBelt else 1.0
 		var stuck: bool = b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT
-		if not stuck:
-			# All belts of a tier share one scroll, so the stripes line up across pieces;
-			# faster tiers scroll faster.
-			var f: float = b.speed() / float(SimBelt.SPEED) if b is SimBelt else 1.0
-			(mi as MeshInstance3D).set_instance_shader_parameter("scroll", _global_scroll * f)
+		var state := -1.0 if stuck else rate
+		if mi.get_meta("belt", 0.0) != state:
+			mi.set_meta("belt", state)
+			mi.set_instance_shader_parameter("rate", 0.0 if stuck else rate)
+			mi.set_instance_shader_parameter("hold", scroll * rate if stuck else 0.0)
 
 
 ## A building under construction: dark scaffolding with the building rising inside it.
@@ -2170,6 +2019,7 @@ func _under_construction(model: Node3D, b: SimBuilding) -> Node3D:
 	elif b is SimPipe:  # a pipe is low: a small, low trestle of scaffolding
 		scaffold.scale = Vector3(0.7, 0.35, 0.7)
 	Models.tint(scaffold, Color(0.32, 0.26, 0.2))
+	MeshBake.flatten(scaffold)
 	# The scaffolding stands in world space, so undo the building's own rotation for it.
 	if not (b is SimTower):
 		scaffold.rotation.y = -dir_yaw(b.dir)
@@ -2517,7 +2367,7 @@ func _make_harvester() -> Node3D:
 
 ## Goblin factory: stone house with a smoking chimney and a furnace door glowing in the recipe's color.
 func _make_factory(recipe: String) -> Node3D:
-	var root := _make_simple([], -1.0)
+	var root := Node3D.new()
 	var house := Models.stack(root, "castle/tower-square-base", 0.0)
 	house.scale = Vector3(0.85, 0.72, 0.85)
 	Models.naturalize(house, Models.STONE)
@@ -2624,8 +2474,6 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 		_warn_labels[c] = l
 	l.position = cell_to_world(c) + Vector3(0, height, 0)
 	l.visible = on
-	if on:
-		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
 
 
 ## Pulsing "!" over towers without ammo and factories without a recipe; stale ones go away.
@@ -2645,34 +2493,9 @@ func _update_warnings() -> void:
 	for c in want:
 		_empty_warning(c, true, want[c])
 
-## Buildings that stand on a stone foundation.
-const FOUNDATION_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE,
+## Buildings with bushes and pebbles round their foot.
+const ROOTED_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.TOWN_HALL,
 	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.EATER]
-var _foundation_mat: StandardMaterial3D
-
-
-## A low stone slab under a building; tiles = 2 for the wide ones (second tile is local +Z).
-func _foundation(tiles: int) -> MeshInstance3D:
-	if _foundation_mat == null:
-		_foundation_mat = _mat(Color(0.36, 0.35, 0.33), 0.0)
-		_foundation_mat.roughness = 0.95
-	var m := BoxMesh.new()
-	var mi := MeshInstance3D.new()
-	if tiles == -2:  # the two-tile Ammo Factory: its cell and the tile in front (+X)
-		m.size = Vector3(1.98, 0.07, 0.98)
-		mi.position = Vector3(0.5, 0.035, 0)
-	elif tiles == 4:  # 2×2 (the Item Forger): its cell, local +Z and the two tiles in front (+X)
-		m.size = Vector3(1.98, 0.07, 1.98)
-		mi.position = Vector3(0.5, 0.035, 0.5)
-	elif tiles == 6:  # 3×2 (the Smelter): three deep along +X, two wide along +Z
-		m.size = Vector3(2.98, 0.07, 1.98)
-		mi.position = Vector3(1.0, 0.035, 0.5)
-	else:
-		m.size = Vector3(0.98, 0.07, 0.98 + (tiles - 1))
-		mi.position = Vector3(0, 0.035, (tiles - 1) * 0.5)
-	mi.mesh = m
-	mi.material_override = _foundation_mat
-	return mi
 
 
 func _hole() -> StandardMaterial3D:
@@ -3269,163 +3092,6 @@ func _tunnel(root: Node3D, x: float, z: float, end: float, frame_mat: Material) 
 	stub.mesh = _railless_belt(true)
 	stub.transform = Transform3D(Basis.from_scale(Vector3(0.3, 1, 1)), Vector3(x + end * 0.12, 0, z))
 	root.add_child(stub)
-
-
-## Ammo Factory (2×2): a goblin workshop. One line runs straight through it along its first
-## row: the belt disappears into a dark, timber-framed hole at the back and the ammo comes
-## out of another at the front. A forge glows in the recipe's colour, a chimney smokes, a
-## big gear turns on the side wall and a hammer pounds on the anvil on the roof deck.
-## Local frame: the cell is (0, 0); front is +X, the second column is +Z.
-func _make_ammo_factory(recipe: String) -> Node3D:
-	var root := Node3D.new()
-	_ensure_port_mats()
-	_port_arrow(root, Vector2(-1, 0), true)              # the single intake
-	_port_arrow(root, Vector2(1, 0), false, 0.0, 1.0)    # the output
-	var mid := Vector3(0.5, 0, 0.5)
-	var timber := _mat(Color(0.42, 0.28, 0.16), 0.0)
-	var dark_timber := _mat(Color(0.3, 0.2, 0.12), 0.0)
-	var iron := _mat(Color(0.25, 0.24, 0.26), 0.0)
-	iron.metallic = 0.6
-	# The hall: a stone ground floor and a timber upper floor under a terracotta roof.
-	var hall := Models.stack(root, "castle/tower-square-base", 0.0)
-	hall.scale = Vector3(1.75, 0.62, 1.75)
-	hall.position = mid
-	Models.naturalize(hall, Color(0.72, 0.66, 0.56), 0.0, 0.7)
-	var upper := MeshInstance3D.new()
-	var um := BoxMesh.new()
-	um.size = Vector3(1.6, 0.42, 1.6)
-	upper.mesh = um
-	upper.material_override = _mat(Color(0.85, 0.78, 0.62), 0.0)  # plaster between the beams
-	upper.position = mid + Vector3(0, 0.83, 0)
-	root.add_child(upper)
-	for x in [-0.78, -0.26, 0.26, 0.78]:  # half-timbering on both long faces
-		for z in [-0.81, 0.81]:
-			var beam := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.07, 0.44, 0.03)
-			beam.mesh = bm
-			beam.material_override = timber
-			beam.position = mid + Vector3(x, 0.83, z)
-			root.add_child(beam)
-			var side_beam := MeshInstance3D.new()
-			side_beam.mesh = bm
-			side_beam.material_override = timber
-			side_beam.position = mid + Vector3(z, 0.83, x)
-			side_beam.rotation.y = PI / 2.0
-			root.add_child(side_beam)
-	var roof := Models.stack(root, "castle/tower-square-top-roof", 1.04)
-	roof.scale = Vector3(1.8, 0.5, 1.8)
-	roof.position = mid + Vector3(0, 1.04, 0)
-	Models.naturalize(roof, Color(0.52, 0.27, 0.18), 0.4, 0.5)
-	# The tunnels: dark holes framed in timber, low on the back and front of the first row.
-	for end in [-1.0, 1.0]:
-		var x: float = 0.5 + end * 0.86
-		var hole := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.06, 0.3, 0.5)
-		hole.mesh = hm
-		hole.material_override = _hole()
-		hole.position = Vector3(x, 0.17, 0)
-		root.add_child(hole)
-		for zz in [-0.29, 0.29]:  # door posts
-			var post := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.1, 0.4, 0.08)
-			post.mesh = pm
-			post.material_override = dark_timber
-			post.position = Vector3(x + end * 0.02, 0.2, zz)
-			root.add_child(post)
-		var lintel := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.12, 0.08, 0.68)
-		lintel.mesh = lm
-		lintel.material_override = dark_timber
-		lintel.position = Vector3(x + end * 0.02, 0.42, 0)
-		root.add_child(lintel)
-		var stub := MeshInstance3D.new()  # a bit of belt running into the hole
-		stub.mesh = _railless_belt(true)
-		stub.transform = Transform3D(Basis.from_scale(Vector3(0.3, 1, 1)), Vector3(x + end * 0.12, 0, 0))
-		root.add_child(stub)
-	# The forge: glowing doors on the second row, in the recipe's colour.
-	for k in 2:
-		var glow := MeshInstance3D.new()
-		glow.mesh = _furnace_mesh
-		glow.material_override = _furnace_mats.get(recipe, _furnace_mats.arrows)
-		glow.position = Vector3(1.37, 0.24, 0.55 + k * 0.4)
-		glow.rotation.y = PI / 2.0
-		glow.scale = Vector3(0.7, 0.9, 1)
-		root.add_child(glow)
-		_spin(glow, Vector3.ZERO, 0.0, true)
-	# Chimney with smoke.
-	var chimney := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.34, 1.2, 0.34)
-	chimney.mesh = cm
-	chimney.material_override = _mat(Color(0.55, 0.4, 0.33), 0.0)
-	chimney.position = Vector3(0.0, 1.7, 0.95)
-	root.add_child(chimney)
-	var cap_ring := MeshInstance3D.new()
-	var crm := BoxMesh.new()
-	crm.size = Vector3(0.42, 0.08, 0.42)
-	cap_ring.mesh = crm
-	cap_ring.material_override = _mat(Color(0.3, 0.26, 0.24), 0.0)
-	cap_ring.position = Vector3(0.0, 2.3, 0.95)
-	root.add_child(cap_ring)
-	var smoke := GPUParticles3D.new()
-	smoke.amount = 30
-	smoke.lifetime = 3.2
-	smoke.draw_pass_1 = _smoke_mesh
-	smoke.process_material = _smoke_process
-	smoke.scale = Vector3.ONE * 1.6
-	smoke.position = Vector3(0.0, 2.4, 0.95)
-	root.add_child(smoke)
-	_factory_works(root, Vector3(-0.47, 0.42, 0.25), Vector3(1.47, 0.0, 0.95))
-	# A big gear turning on the side wall.
-	var gear := MeshInstance3D.new()
-	gear.mesh = _gear_mesh
-	gear.position = Vector3(0.75, 0.45, 1.39)
-	gear.rotation.x = PI / 2.0
-	gear.scale = Vector3.ONE * 1.6
-	root.add_child(gear)
-	_spin(gear, Vector3.UP, 2.0)
-	_barrel(root, Vector3(1.25, 0, 1.25))
-	_barrel(root, Vector3(1.05, 0, 1.32), 0.85)
-	_crate(root, Vector3(-0.32, 0, 1.25), 0.14, 0.3)
-	_lantern(root, Vector3(1.4, 0.55, 0.42))
-	# An anvil on a roof deck at the front, and a hammer pounding it.
-	var deck := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(0.5, 0.06, 0.5)
-	deck.mesh = dm
-	deck.material_override = timber
-	deck.position = Vector3(1.2, 1.08, 0.5)
-	root.add_child(deck)
-	var anvil := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.2, 0.12, 0.12)
-	anvil.mesh = am
-	anvil.material_override = iron
-	anvil.position = Vector3(1.2, 1.17, 0.5)
-	root.add_child(anvil)
-	var arm := Node3D.new()
-	arm.position = Vector3(1.0, 1.42, 0.5)
-	root.add_child(arm)
-	var handle := MeshInstance3D.new()
-	var hbm := BoxMesh.new()
-	hbm.size = Vector3(0.3, 0.04, 0.04)
-	handle.mesh = hbm
-	handle.material_override = timber
-	handle.position = Vector3(0.15, 0, 0)
-	arm.add_child(handle)
-	var head := MeshInstance3D.new()
-	var hhm := BoxMesh.new()
-	hhm.size = Vector3(0.1, 0.12, 0.16)
-	head.mesh = hhm
-	head.material_override = iron
-	head.position = Vector3(0.3, -0.04, 0)
-	arm.add_child(head)
-	_spin(arm, Vector3(0, 0, 0.45), 1.6, false, "swing")
-	return root
 
 
 const PLUS_RED := Color(0.27, 0.2, 0.46)  ## Arcane Ammo Factory roofs: a deep arcane violet
@@ -4251,54 +3917,6 @@ func _make_academy() -> Node3D:
 	return root
 
 
-## Builds a node from [mesh, height] pairs plus a direction arrow at height arrow_y.
-func _make_simple(parts: Array, arrow_y: float) -> Node3D:
-	var root := Node3D.new()
-	for p in parts:
-		var m := MeshInstance3D.new()
-		m.mesh = p[0]
-		m.position.y = p[1]
-		root.add_child(m)
-	if arrow_y < 0.0:
-		return root
-	var arrow := MeshInstance3D.new()
-	arrow.mesh = _arrow_mesh
-	arrow.position = Vector3(0.1 if arrow_y < 0.2 else 0.0, arrow_y, 0)
-	arrow.basis = ARROW_FLAT
-	root.add_child(arrow)
-	return root
-
-
-## Palisade of three pointed logs.
-func _make_fence() -> Node3D:
-	var root := Node3D.new()
-	for i in 3:
-		var x := (i - 1) * 0.31
-		var log := MeshInstance3D.new()
-		log.mesh = _log_mesh
-		log.position = Vector3(x, 0.375, 0)
-		root.add_child(log)
-		var tip := MeshInstance3D.new()
-		tip.mesh = _post_mesh
-		tip.position = Vector3(x, 0.89, 0)
-		root.add_child(tip)
-	return root
-
-
-func _make_tower(type: String) -> Node3D:
-	var cannon := type == "splash"
-	var root := Node3D.new()
-	var base := MeshInstance3D.new()
-	base.mesh = _cannon_base_mesh if cannon else _tower_base_mesh
-	base.position.y = 0.25 if cannon else 0.35
-	root.add_child(base)
-	var top := MeshInstance3D.new()
-	top.mesh = _cannon_top_mesh if cannon else _tower_top_mesh
-	top.position.y = 0.65 if cannon else 0.92
-	root.add_child(top)
-	return root
-
-
 func _rebuild_path() -> void:
 	var path := _world.flow.path_from(_world.spawn_cell)
 	_path_cells.clear()
@@ -4307,7 +3925,6 @@ func _rebuild_path() -> void:
 		if to == Vector2i.ZERO and i > 0:
 			to = path[i] - path[i - 1]
 		_path_cells[path[i]] = maxi(SimBuilding.DIRS.find(to), 0)
-	_update_mask(path)
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
 	for i in path.size():
@@ -4318,29 +3935,140 @@ func _rebuild_path() -> void:
 			cell_to_world(path[i]) + Vector3(0, 0.06, 0)))
 
 
-## The terrain mask: path in the red channel, mineral in green, stone in blue, wood in alpha.
-func _update_mask(path: Array[Vector2i]) -> void:
+var _ground_now := PackedByteArray()   ## both masks after each other, as they look right now
+var _ground_goal := PackedByteArray()  ## ... and as they should become
+var _ground_moving: PackedInt32Array = []
+
+
+func _ground_material(shader: Shader) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("mask", _ground_tex[0])
+	mat.set_shader_parameter("terrain_mask", _ground_tex[1])
+	mat.set_shader_parameter("noise", MeshBake.soft_noise())
+	mat.set_shader_parameter("map_size", Vector2(_world.grid.width, _world.grid.height))
+	return mat
+
+
+## What the ground should look like: path, mineral, stone and wood in the first mask; rock,
+## water, built on and iron in the second. The picture eases over to it (see _ease_ground).
+func _update_mask() -> void:
 	var g := _world.grid
-	_mask_img.fill(Color(0, 0, 0, 0))
+	var second := g.width * g.height * 4
+	_ground_goal.resize(second * 2)
+	_ground_goal.fill(0)
 	for y in g.height:
 		for x in g.width:
-			var ore := g.get_resource(Vector2i(x, y))
-			if ore == SimGrid.Ore.MINERAL:
-				_mask_img.set_pixel(x, y, Color(0, 1, 0, 0))
-			elif ore == SimGrid.Ore.STONE:
-				_mask_img.set_pixel(x, y, Color(0, 0, 1, 0))
-			elif ore == SimGrid.Ore.WOOD:
-				_mask_img.set_pixel(x, y, Color(0, 0, 0, 1))
-			# Natural terrain has its own mask so rock and water never blend into each other.
-			var cell := g.get_cell(Vector2i(x, y))
-			_terrain_img.set_pixel(x, y, Color(1.0 if cell == SimGrid.Cell.ROCK else 0.0,
-				1.0 if cell == SimGrid.Cell.WATER else 0.0, 0, 1))
-	for c in path:
-		var px := _mask_img.get_pixelv(c)
-		px.r = 1.0
-		_mask_img.set_pixelv(c, px)
-	_mask_tex.update(_mask_img)
-	_terrain_tex.update(_terrain_img)
+			var c := Vector2i(x, y)
+			var i := (y * g.width + x) * 4
+			match g.get_resource(c):
+				SimGrid.Ore.MINERAL: _ground_goal[i + 1] = 255
+				SimGrid.Ore.STONE: _ground_goal[i + 2] = 255
+				SimGrid.Ore.WOOD: _ground_goal[i + 3] = 255
+				SimGrid.Ore.IRON: _ground_goal[second + i + 3] = 255
+				SimGrid.Ore.AETHER:  # marked as mineral and iron at once
+					_ground_goal[i + 1] = 255
+					_ground_goal[second + i + 3] = 255
+			match g.get_cell(c):
+				SimGrid.Cell.EMPTY: pass
+				SimGrid.Cell.ROCK: _ground_goal[second + i] = 255
+				SimGrid.Cell.WATER: _ground_goal[second + i + 1] = 255
+				SimGrid.Cell.FENCE, SimGrid.Cell.BELT, SimGrid.Cell.PIPE: _ground_goal[second + i + 2] = 130
+				_: _ground_goal[second + i + 2] = 255
+			if _path_cells.has(c):
+				_ground_goal[i] = 255
+	var first := _ground_now.is_empty()
+	if first:
+		_ground_now = _ground_goal.duplicate()
+	_ground_moving = []
+	for i in _ground_goal.size():
+		if _ground_goal[i] != _ground_now[i]:
+			_ground_moving.append(i)
+	if first:
+		_upload_ground()
+
+
+## Grass grows back and a new path wears in over about a second.
+func _ease_ground(delta: float) -> void:
+	if _ground_moving.is_empty():
+		return
+	var step := maxi(int(delta * 300.0), 1)
+	var left: PackedInt32Array = []
+	for i in _ground_moving:
+		var to := _ground_goal[i]
+		var now := _ground_now[i]
+		_ground_now[i] = mini(now + step, to) if to > now else maxi(now - step, to)
+		if _ground_now[i] != to:
+			left.append(i)
+	_ground_moving = left
+	_upload_ground()
+
+
+func _upload_ground() -> void:
+	var g := _world.grid
+	var half := _ground_now.size() / 2
+	for i in 2:
+		_ground_tex[i].update(Image.create_from_data(g.width, g.height, false, Image.FORMAT_RGBA8, _ground_now.slice(half * i, half * (i + 1))))
+
+
+## Tufts of grass and small flowers all over the meadow, in patches of the map.
+func _add_grass() -> void:
+	const PATCH := 8
+	const PER_TILE := 9
+	var g := _world.grid
+	var mesh := _grass_mesh()
+	mesh.surface_set_material(0, _ground_material(GRASS_SHADER))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var clumps := MeshBake.soft_noise().get_image()
+	for py in range(-PATCH / 2, g.height + PATCH / 2, PATCH):
+		for px in range(-PATCH / 2, g.width + PATCH / 2, PATCH):
+			var at := PackedVector2Array()
+			for i in PATCH * PATCH * PER_TILE:
+				var p := Vector2(px + rng.randf() * PATCH, py + rng.randf() * PATCH)
+				# Thick in some places, thin in others.
+				if clumps.get_pixelv(Vector2i((p * 0.09).posmod(1.0) * 255.0)).r * 1.5 - 0.25 > rng.randf():
+					at.append(p)
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = mesh
+			mm.instance_count = at.size()
+			for i in at.size():
+				var size := rng.randf_range(0.65, 1.25)
+				mm.set_instance_transform(i, _xform(Vector3(at[i].x, 0, at[i].y), rng.randf() * TAU, size))
+				var flower: Color = [Color(0.95, 0.93, 0.85), Color(0.95, 0.75, 0.2), Color(0.75, 0.55, 0.9)][rng.randi() % 3]
+				flower.a = 1.0 if rng.randf() < 0.05 else 0.0
+				mm.set_instance_custom_data(i, flower)
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.add_to_group("fine_detail")  # hidden in low quality
+			add_child(mi)
+
+
+## One tuft: a few bent blades and a flower head (see grass.gdshader for the colours).
+static func _grass_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 6:
+		var a := i * 2.4
+		var dir := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(dir.z, 0, -dir.x) * 0.024
+		var foot := dir * (0.02 + 0.055 * (i % 3) / 2.0)
+		var tall := 0.16 + 0.08 * ((i * 7) % 5) / 4.0
+		var knee := foot + dir * 0.03 + Vector3(0, tall * 0.6, 0)
+		var tip := foot + dir * 0.09 + Vector3(0, tall, 0)
+		for v in [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.6], [foot - side, 0.0], [knee + side * 0.8, 0.6], [knee - side * 0.8, 0.6],
+				[knee - side * 0.8, 0.6], [knee + side * 0.8, 0.6], [tip, 1.0]]:
+			st.set_color(Color(v[1], 0, 0))
+			st.add_vertex(v[0])
+	for i in 5:  # the flower: a small round head
+		for v in [Vector3(0, 0.2, 0), Vector3(sin(i * TAU / 5.0), 0, cos(i * TAU / 5.0)) * 0.035 + Vector3(0, 0.185, 0),
+				Vector3(sin((i + 1) * TAU / 5.0), 0, cos((i + 1) * TAU / 5.0)) * 0.035 + Vector3(0, 0.185, 0)]:
+			st.set_color(Color(1, 1, 0))
+			st.add_vertex(v)
+	return st.commit()
 
 
 var _line_marks: Node3D

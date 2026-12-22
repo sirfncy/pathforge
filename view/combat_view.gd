@@ -663,7 +663,6 @@ func _tornado_run(from: Vector3, to: Vector3) -> void:
 	mv.tween_callback(tor.queue_free)
 
 
-var _pulse_mesh: PlaneMesh
 
 
 # --- Spell items -------------------------------------------------------------------------

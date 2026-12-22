@@ -26,7 +26,7 @@ void fragment() {
 	// Splatter: blotchy noise that is strongest near the edges and creeps inward as amount grows.
 	float splat = smoothstep(0.55, 0.75, fbm(uv * 7.0) + edge * 0.6 - (1.0 - amount) * 0.6);
 	// Drips from the top edge.
-	float drip = smoothstep(0.62, 0.66, fbm(vec2(uv.x * 22.0, 0.0))) * smoothstep(0.35 * amount, 0.0, uv.y);
+	float drip = smoothstep(0.62, 0.66, fbm(vec2(uv.x * 22.0, 0.0))) * (1.0 - smoothstep(0.0, max(0.35 * amount, 0.001), uv.y));
 	float pulse = 0.85 + 0.15 * sin(TIME * 2.2);
 	float tint = 0.32 * amount;                      // overall red wash
 	float a = clamp(tint + edge * 0.7 * amount * pulse + (splat + drip) * 0.85 * amount, 0.0, 0.95);

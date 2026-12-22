@@ -4,10 +4,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform float speed = 2.0;          // unused: the scroll comes from the game, see below
-// How far this belt has moved, in cells. GridView advances it only while the belt's item
-// is moving, so a blocked belt stands still.
-instance uniform float scroll = 0.0;
+uniform float scroll = 0.0;         // how far a plain belt has moved, in cells (from the game's clock)
+instance uniform float rate = 1.0;  // this belt's speed compared with a plain one; 0 while it is blocked ...
+instance uniform float hold = 0.0;  // ... and where it stopped then
 // Belt tier stripe colour: wood (1), stone (2) or iron (3).
 instance uniform vec3 tier_stripe : source_color = vec3(0.32, 0.3, 0.26);
 uniform float stripes = 3.0;        // chevrons per cell
@@ -21,8 +20,9 @@ uniform vec3 alt_plank : source_color = vec3(0.52, 0.34, 0.19);  // every other 
 float h1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
 
 void fragment() {
+	float moved = scroll * rate + hold;
 	if (wood) {
-		float v = UV.y * 5.0 - scroll * 5.0;        // five planks per cell
+		float v = UV.y * 5.0 - moved * 5.0;         // five planks per cell
 		float id = floor(v);
 		float f = fract(v);
 		float gap = smoothstep(0.0, 0.07, f) * (1.0 - smoothstep(0.9, 0.97, f));
@@ -37,7 +37,7 @@ void fragment() {
 		METALLIC = 0.0;
 	} else {
 	float across = abs(UV.x - 0.5) * 2.0;           // 0 in the middle, 1 at the edges
-	float v = UV.y * stripes - scroll * stripes;
+	float v = UV.y * stripes - moved * stripes;
 	float chev = fract(v + across * 0.35);           // chevron: middle leads, edges trail
 	float band = smoothstep(0.0, 0.08, chev) * (1.0 - smoothstep(0.32, 0.4, chev));
 	float edge = smoothstep(0.82, 0.92, across);      // darker worn edges

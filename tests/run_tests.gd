@@ -8,6 +8,7 @@ var _checks := 0
 func _init() -> void:
 	_test_tick_advances()
 	_test_commands_apply_on_next_tick()
+	_test_building_in_a_pause()
 	_test_out_of_bounds_ignored()
 	_test_determinism()
 	_test_open_field_path()
@@ -138,6 +139,26 @@ func _test_commands_apply_on_next_tick() -> void:
 	w.queue_command({"type": "remove", "cell": c})
 	w.step()
 	_check(w.grid.get_cell(c) == SimGrid.Cell.EMPTY, "fence should be gone after remove")
+
+
+## What is built while the game stands still shows at once, and changes nothing about the outcome.
+func _test_building_in_a_pause() -> void:
+	var paused := _w()
+	var running := _w()
+	var c := Vector2i(3, 4)
+	for w: SimWorld in [paused, running]:
+		for i in 30:
+			w.step()
+		w.queue_command({"type": "place_fence", "cell": c})
+		_build(w, SimGrid.Cell.TOWER, Vector2i(5, 4))
+	_check(paused.has_commands(), "commands wait until they are carried out")
+	paused.apply_commands()
+	_check(paused.grid.get_cell(c) == SimGrid.Cell.FENCE and paused.tick == 30, "built in the pause, without time passing")
+	_check(not paused.has_commands(), "each command is carried out once")
+	for i in 400:
+		paused.step()
+		running.step()
+	_check(paused.checksum() == running.checksum(), "building in a pause gives the same game")
 
 
 func _test_out_of_bounds_ignored() -> void:

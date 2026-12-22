@@ -9,6 +9,8 @@ const PAN_SPEED := 1.2  # fraction of the zoom size per second
 const ZOOM_MIN := 8.0
 const ZOOM_MAX := 60.0
 const ZOOM_STEP := 1.12
+const DISTANCE := 40.0
+const TALLEST := 7.0  # the highest things on the map, seen from the camera
 
 var camera: Camera3D
 var bounds_min := Vector2.ZERO
@@ -20,12 +22,18 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 19.0
-	camera.near = 0.1
-	camera.far = 90.0
-	# Keeping the camera close gives the shadow map higher resolution (shadow distance is measured from the camera).
-	camera.position = Vector3(0, 0, 40)
+	camera.position = Vector3(0, 0, DISTANCE)
 	add_child(camera)
 	camera.make_current()
+	fit_depth()
+
+
+## Lets the camera see only the slice of depth where there is something. The sun's shadow map
+## covers exactly what the camera can see, so a thin slice gives sharp shadows from one map.
+func fit_depth() -> void:
+	var reach := camera.size * 0.5 / tan(deg_to_rad(PITCH_DEG))  # from the middle to the screen edge
+	camera.near = maxf(DISTANCE - reach - TALLEST, 0.1)
+	camera.far = DISTANCE + reach + 3.0
 
 
 const EDGE := 6  ## pixels from the window edge where the camera starts sliding
@@ -34,6 +42,7 @@ var _drag_from: Variant = null  ## middle button's start point on the ground
 
 
 func _process(delta: float) -> void:
+	fit_depth()
 	var dir := Vector2.ZERO
 	# Moving the mouse to the window edge moves the camera, like in Warcraft 3.
 	var vp := get_viewport()
@@ -96,16 +105,3 @@ func mouse_ground_point() -> Variant:
 	var normal := camera.project_ray_normal(mp)
 	return Plane(Vector3.UP, 0.0).intersects_ray(origin, normal)
 
-
-## The camera's view: where the window's four corners hit the ground (x, z).
-func ground_quad() -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var vs := get_viewport().get_visible_rect().size
-	for corner in [Vector2.ZERO, Vector2(vs.x, 0), vs, Vector2(0, vs.y)]:
-		var o := camera.project_ray_origin(corner)
-		var n := camera.project_ray_normal(corner)
-		var hit = Plane(Vector3.UP, 0.0).intersects_ray(o, n)
-		if hit == null:
-			return PackedVector2Array()
-		out.append(Vector2(hit.x, hit.z))
-	return out

@@ -4,7 +4,6 @@ extends Node3D
 
 const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging (enough for 3x speed)
 const SPEEDS := [1, 2, 3]
-const DIR_NAMES := ["east", "south", "west", "north"]
 ## The monsters run along x (40 tiles, as before); the map is twice as wide across (60).
 ## Towers placed along the path in the key-art battle, so every look shows up.
 const TOWER_SHOWCASE := ["sniper", "deadeye", "bombard", "ranger", "frost", "tremor", "tempest", "thunder",
@@ -196,6 +195,8 @@ func _ready() -> void:
 	if "--battle" in args:  # dev: the key-art battle, but playable (used with --profile)
 		_build_key_art(false)
 		world.wave_gap_ticks = 300
+	if "--maze" in args:  # dev: a full maze with towers, belts and waves under way
+		_build_maze_scene()
 	_profile = "--profile" in args
 	if _profile:
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
@@ -254,11 +255,6 @@ func _ready() -> void:
 			_rig.camera.size = float(lp[2]) if lp.size() > 2 else 7.0
 	if _overview:
 		_rig.camera.size = 36.0
-	# A new game starts paused behind the intro (dev scenes skip it).
-	var dev := false
-	for a in args:
-		if a.begins_with("--"):
-			dev = true
 	if not loaded.is_empty():
 		var cam: Array = loaded.get("extra", {}).get("camera", [])
 		if cam.size() == 3:
@@ -462,20 +458,7 @@ func _build_tower_lineup() -> void:
 ## A battle on the real map – towers on good spots, monsters from many waves on the
 ## path – then a low perspective camera under a smoky sky. Run without --headless.
 func _build_key_art(for_key_art := true) -> void:
-	world.instant_build = true
-	world.infinite_ammo = true
-	world.free_towers = true
-	world.tier = 5  # every tower look may be shown
-	if world.fog:  # the whole battlefield in view: no fog of war
-		world.revealed.fill(1)
-		world.reveal_version += 1
-	world.wave_gap_ticks = 200
-	var tough: Array[Dictionary] = []
-	for wv in world.waves:  # tougher monsters, so the path is still crowded when the picture is taken
-		var d: Dictionary = wv.duplicate()
-		d.hp = d.hp * 25
-		tough.append(d)
-	world.waves = tough
+	_battle_rules(25)
 	world.queue_command({"type": "next_wave_now"})
 	world.step()
 	var path := world.flow.path_from(world.spawn_cell)
@@ -499,6 +482,86 @@ func _build_key_art(for_key_art := true) -> void:
 		world.step()
 	world.instant_build = false
 	_key_art = for_key_art
+
+
+## Everything free, built at once and in full view, with tougher monsters so that the path
+## stays crowded.
+func _battle_rules(hp_factor: int) -> void:
+	world.instant_build = true
+	world.infinite_ammo = true
+	world.free_towers = true
+	world.tier = 5  # every tower look may be shown
+	if world.fog:  # the whole battlefield in view: no fog of war
+		world.revealed.fill(1)
+		world.reveal_version += 1
+	world.wave_gap_ticks = 200
+	var tough: Array[Dictionary] = []
+	for wv in world.waves:
+		var d: Dictionary = wv.duplicate()
+		d.hp = d.hp * hp_factor
+		tough.append(d)
+	world.waves = tough
+
+
+## Dev helper: a finished maze on the standard map (seed 1337), the way a good player builds
+## one: a sealed box before the pass, using the pond, whose walls make the monsters walk back
+## and forth. Towers stand in the walls, so each reaches the lanes on both sides; slowing and
+## splash towers sit at the U-turns. Ammo lines and a small base lie beside it.
+const MAZE_WALLS := [  # [from, to], both ends included
+	[Vector2i(6, 18), Vector2i(22, 18)], [Vector2i(6, 32), Vector2i(26, 32)], [Vector2i(6, 21), Vector2i(6, 32)],
+	[Vector2i(9, 19), Vector2i(9, 29)], [Vector2i(12, 21), Vector2i(12, 31)], [Vector2i(15, 19), Vector2i(15, 23)],
+	[Vector2i(20, 21), Vector2i(20, 31)], [Vector2i(23, 19), Vector2i(23, 29)],
+]
+const MAZE_TOWERS := {
+	Vector2i(9, 29): "slow", Vector2i(12, 21): "frost", Vector2i(20, 21): "tremor", Vector2i(23, 29): "rockfall",
+	Vector2i(9, 20): "arrow", Vector2i(9, 23): "volley", Vector2i(9, 26): "ranger", Vector2i(12, 24): "sniper",
+	Vector2i(12, 27): "arrow", Vector2i(12, 30): "splash", Vector2i(15, 21): "tempest", Vector2i(20, 24): "thunder",
+	Vector2i(20, 27): "bombard", Vector2i(20, 30): "deadeye", Vector2i(23, 20): "storm", Vector2i(23, 23): "arrow",
+	Vector2i(23, 26): "volley", Vector2i(6, 24): "arrow", Vector2i(6, 28): "trebuchet", Vector2i(6, 32): "splash",
+	Vector2i(8, 32): "arrow", Vector2i(11, 32): "arrow", Vector2i(14, 32): "volley", Vector2i(17, 32): "slow",
+	Vector2i(8, 18): "arrow", Vector2i(13, 18): "sniper", Vector2i(18, 18): "frost", Vector2i(22, 32): "splash",
+}
+
+
+func _build_maze_scene() -> void:
+	_battle_rules(9)
+	for c in MAZE_TOWERS:
+		world.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": MAZE_TOWERS[c]})
+	for run in MAZE_WALLS:
+		var step: Vector2i = (run[1] - run[0]).sign()
+		var c: Vector2i = run[0]
+		while true:
+			if not MAZE_TOWERS.has(c):
+				world.queue_command({"type": "place_fence", "cell": c})
+			if c == run[1]:
+				break
+			c += step
+	var C := SimGrid.Cell
+	for b in [
+		# Wood -> arrows -> along the bottom wall, a splitter at each tower.
+		[C.HARVESTER, 12, 35, 2], [C.BELT, 11, 35, 2], [C.FACTORY, 10, 35, 2], [C.BELT, 8, 35, 3], [C.BELT, 8, 34, 3],
+		[C.SPLITTER, 8, 33, 3], [C.BELT, 9, 33, 0], [C.BELT, 10, 33, 0], [C.SPLITTER, 11, 33, 0], [C.BELT, 12, 33, 0],
+		[C.BELT, 13, 33, 0], [C.SPLITTER, 14, 33, 0], [C.BELT, 15, 33, 0], [C.BELT, 16, 33, 0], [C.BELT, 17, 33, 3],
+		# Stone -> boulders -> the splash tower in the corner.
+		[C.MINER, 6, 40, 3], [C.BELT, 6, 39, 3], [C.BELT, 6, 38, 3], [C.FACTORY, 6, 37, 3], [C.BELT, 6, 35, 3],
+		[C.BELT, 6, 34, 3], [C.BELT, 6, 33, 3],
+		# Wood and stone to a storehouse, and the base round it.
+		[C.HARVESTER, 13, 36, 0], [C.BELT, 14, 36, 0], [C.BELT, 15, 36, 0], [C.BELT, 16, 36, 1], [C.BELT, 16, 37, 1],
+		[C.STOREHOUSE, 16, 38, 1], [C.MINER, 7, 41, 0], [C.BELT, 8, 41, 0], [C.BELT, 9, 41, 0], [C.BELT, 10, 41, 0],
+		[C.BELT, 11, 41, 0], [C.BELT, 12, 41, 0], [C.BELT, 13, 41, 0], [C.BELT, 14, 41, 0], [C.BELT, 15, 41, 0],
+		[C.BELT, 16, 41, 3], [C.BELT, 16, 40, 3], [C.BELT, 16, 39, 3],
+		[C.TOWN_HALL, 20, 37, 0], [C.ACADEMY, 10, 37, 0], [C.ARMORY, 20, 41, 0], [C.SMELTER, 11, 43, 0],
+	]:
+		world.queue_command({"type": "build", "kind": b[0], "cell": Vector2i(b[1], b[2]), "dir": b[3]})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(10, 35), "recipe": "arrows"})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(6, 37), "recipe": "boulders"})
+	world.queue_command({"type": "set_recipe", "cell": Vector2i(20, 41), "recipe": "fire_arrows"})
+	world.step()
+	world.instant_build = false
+	for i in 30 * 55:  # monsters all the way through the maze
+		if i % 130 == 0 and world.wave_starts.size() < 9:
+			world.wave_starts.append(world.tick)
+		world.step()
 
 
 func _setup_key_art_camera() -> void:
@@ -562,7 +625,6 @@ func _build_gallery() -> void:
 
 func _exit_tree() -> void:
 	Models.clear_cache()
-	StaticBatch.clear_cache()
 
 
 func _setup_environment() -> void:
@@ -573,12 +635,14 @@ func _setup_environment() -> void:
 	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.62, 0.7)  # soft fill: bright, friendly shadows
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.66
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.92  # a touch under 1: highlights keep their colour
 	env.ssao_enabled = true
-	env.ssao_radius = 0.7
-	env.ssao_intensity = 1.4
+	env.ssao_radius = 1.0  # soft shade where things meet the ground, no dark lines round every stone
+	env.ssao_intensity = 1.3
+	env.ssao_detail = 0.0
+	env.ssao_sharpness = 0.6
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.03
@@ -604,22 +668,19 @@ func _setup_environment() -> void:
 	add_child(we)
 	_world_env = we
 
-	# A low, cold sun gives long, crisp shadows. The shadow map only covers what the camera sees.
+	# The sun stands to the left of the camera: every shape gets a lit and a shaded side, and its
+	# shadow falls beside it instead of hiding behind it.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.rotation_degrees = Vector3(-52, -20, 0)
 	sun.light_color = Color(1.0, 0.93, 0.8)  # high, warm afternoon sun
 	sun.light_energy = 1.75
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.65
-	sun.shadow_blur = 0.6
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 0.6
-	# Two cascades are plenty for a top-down camera and cost half the shadow passes of four.
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_blend_splits = false
-	sun.directional_shadow_max_distance = 45.0  # covers the view; shorter = cheaper, sharper shadows
-	sun.directional_shadow_split_1 = 0.5
-	sun.light_angular_distance = 0.5
+	sun.shadow_opacity = 0.6
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	# One shadow map is enough: the camera only sees a thin slice of depth (see CameraRig).
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.light_angular_distance = 0.0
 	add_child(sun)
 	_sun = sun
 	var vig_layer := CanvasLayer.new()  # under the HUD, over the 3D view
@@ -643,8 +704,10 @@ func _process(delta: float) -> void:
 			_save_key_art()
 	var speed: int = SPEEDS[_speed_index]
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
+	var pace := 0.0
 	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and not _hud.is_intro_open() and world.result == SimWorld.Result.PLAYING:
-		_accum += delta * speed
+		pace = speed
+	_accum += delta * pace
 	var ticks := 0
 	var t0 := Time.get_ticks_usec()
 	var t_events := 0
@@ -659,17 +722,24 @@ func _process(delta: float) -> void:
 		ticks += 1
 	if ticks == MAX_TICKS_PER_FRAME:
 		_accum = 0.0
+	# In a pause you can still build, upgrade and demolish, and see it happen.
+	var ordered := ticks == 0 and world.has_commands() and world.result == SimWorld.Result.PLAYING
+	if ordered:
+		world.apply_commands()
+		_combat_view.play_events(world.events)
+		_monster_view.note_events(world.events)
+		_audio.play_events(world.events)
 	if _profile:
 		_prof["max_ticks"] = maxi(_prof.get("max_ticks", 0), ticks * 120000)
 	var t1 := Time.get_ticks_usec()
 	_prof_add("sim", t1 - t0 - t_events)
 	_prof_add("events", t_events)
-	if ticks > 0:
+	if ticks > 0 or ordered:
 		_grid_view.sync()
 	var t2 := Time.get_ticks_usec()
 	_prof_add("grid_sync", t2 - t1)
 	var alpha := clampf(_accum / SimWorld.TICK_SECONDS, 0.0, 1.0)
-	_monster_view.draw(alpha)
+	_monster_view.draw(alpha, pace)
 	var t3 := Time.get_ticks_usec()
 	_prof_add("monsters", t3 - t2)
 	_combat_view.draw(alpha)
@@ -678,7 +748,7 @@ func _process(delta: float) -> void:
 	_item_view.draw(alpha)
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)
-	_grid_view.draw()
+	_grid_view.draw(alpha, pace)
 	var t6 := Time.get_ticks_usec()
 	_prof_add("grid_draw", t6 - t5)
 	# A tick sound for every second of the countdown.

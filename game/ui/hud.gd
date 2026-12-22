@@ -53,7 +53,6 @@ var _top_kills: Array
 var _top_res := {}  ## item -> [chip, label]: stock in the Town Hall and storehouses
 var _fps_label: Label
 var camera: Camera3D        ## set by main; used to place markers for towers off screen
-var _edge_marks: Control    ## red markers at the screen edge pointing to empty towers
 
 # Bottom section
 var _info_panel: PanelContainer
@@ -186,11 +185,6 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_build_overlays()
 	_build_inventory()
 	_build_item_cards()
-	_edge_marks = Control.new()
-	_edge_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_edge_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_edge_marks.draw.connect(_draw_edge_marks)
-	add_child(_edge_marks)
 	thumbs.ready_all.connect(_on_icons_ready)
 
 
@@ -198,24 +192,6 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 func is_mouse_over_ui() -> bool:
 	var hovered := get_viewport().gui_get_hovered_control()
 	return hovered != null and hovered != self
-
-
-## Towers without ammo that are off screen get a red arrow at the nearest screen edge.
-func _draw_edge_marks() -> void:
-	return  # turned off: the off-screen arrows were more noise than help
-	var rect := _edge_marks.get_rect().grow(-28.0)
-	var center := rect.get_center()
-	var col := Color(1.0, 0.22, 0.16, 0.6 + 0.4 * sin(Time.get_ticks_msec() / 150.0))
-	for t in _world.towers:
-		if t.has_ammo() or t.construction > 0:
-			continue
-		var p := camera.unproject_position(Vector3(t.cell.x + 0.5, 1.0, t.cell.y + 0.5)) / get_viewport().get_canvas_transform().get_scale()
-		if rect.has_point(p):
-			continue
-		var dir := (p - center).normalized()
-		var edge := Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y))
-		var side := dir.orthogonal()
-		_edge_marks.draw_colored_polygon(PackedVector2Array([edge + dir * 14.0, edge - dir * 8.0 + side * 11.0, edge - dir * 8.0 - side * 11.0]), col)
 
 
 var _chat: LineEdit
@@ -270,6 +246,7 @@ func open_build_menu(open: bool) -> void:
 	# As tall as the window allows (up to 640 px of list).
 	_build_scroll.custom_minimum_size.y = clampf(get_viewport_rect().size.y - 260.0, 240.0, 640.0)
 	_build_window.visible = open
+	_figures_wait = 0.0
 
 
 func is_build_menu_open() -> bool:
@@ -908,8 +885,10 @@ func _update_info(selected: Variant, hover_text: String) -> void:
 			_fill_info_overview()
 		else:
 			_fill_info_building(selected)
+			if _info_box.get_child_count() == 1:  # only the name (a wall): a small panel
+				_info_panel.custom_minimum_size = Vector2(360, 0)
 			# Same size for every building: the content sits in the middle, under the header.
-			for k in 2:
+			for k in 2 if _info_box.get_child_count() > 1 else 0:
 				var pad := Control.new()
 				pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -952,13 +931,6 @@ func _stat_chip(symbol: String, color: Color, caption: String) -> Array:
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(cap)
 	return [box, n]
-
-
-func _speed_word(speed: int) -> String:
-	if speed >= 90: return "very fast"
-	if speed >= 70: return "fast"
-	if speed >= 50: return "normal speed"
-	return "slow"
 
 
 var _title_row: HBoxContainer  ## the selected building's name row (the level bar goes there)
@@ -1296,7 +1268,6 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 		# An empty socket: a dashed-looking dark slot that invites dropping an item in.
 		var slot := PanelContainer.new()
 		var esb := UiTheme.panel_box(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.22), 1)
-		esb.set_corner_radius_all(0)  # square, like the other cards
 		slot.add_theme_stylebox_override("panel", esb)
 		slot.custom_minimum_size = ITEM_SLOT_SIZE  # the same size empty or full: the panel never jumps
 		slot.tooltip_text = "Item slot – drag an item here from your inventory"
@@ -1328,7 +1299,6 @@ func _item_slot(where: String, cell: Vector2i, item: String, empty_text: String)
 			else:
 				inventory_release.emit(_inv_panel.get_global_rect().has_point(get_viewport().get_mouse_position())))
 	var sb := UiTheme.panel_box(Color(TowerItemView.color_of(item), 0.18), TowerItemView.color_of(item), 1)
-	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(6)
 	box.add_theme_stylebox_override("panel", sb)
 	var inner := HBoxContainer.new()
@@ -2745,31 +2715,6 @@ func _slot_button(icon_id: String, key: String, name: String, glyph := "") -> Bu
 	return b
 
 
-## Small, subtle price in the slot's top-right corner (nothing when free).
-func _add_slot_price(b: Button, cost: Dictionary) -> void:
-	if cost.is_empty():
-		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 1)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.anchor_left = 1.0
-	row.anchor_right = 1.0
-	row.offset_right = -3
-	row.offset_top = 1
-	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	for item in cost:
-		var n := Label.new()
-		n.text = str(cost[item])
-		n.add_theme_font_size_override("font_size", 10)
-		n.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.75))
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(n)
-		var ic := _icon_rect(BuildCatalog.ITEM_ICON[item], 12)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(ic)
-	b.add_child(row)
-
-
 ## Opens the row of buildings for a category above the bar (or closes it if it is open).
 func open_category(cat: String) -> void:
 	if _open_cat == cat and _cat_panel.visible:
@@ -2814,14 +2759,6 @@ func open_category(cat: String) -> void:
 	_cat_panel.visible = true
 
 
-## The n-th building (0-based) in the open hotbar category, or "".
-func category_building(n: int) -> String:
-	if not _cat_panel.visible:
-		return ""
-	var entries := BuildCatalog.in_category(_open_cat, _world.tier)
-	return entries[n].id if n < entries.size() else ""
-
-
 func close_category() -> void:
 	_cat_panel.visible = false
 	_open_cat = ""
@@ -2858,7 +2795,7 @@ func _build_window_panel() -> void:
 	v.add_child(top)
 	var scroll := ScrollContainer.new()
 	_build_scroll = scroll
-	scroll.custom_minimum_size = Vector2(780, 640)
+	scroll.custom_minimum_size = Vector2(890, 640)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	_build_list = VBoxContainer.new()
@@ -2878,7 +2815,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 		head.add_theme_font_size_override("font_size", 18)
 		list.add_child(head)
 		var grid := GridContainer.new()
-		grid.columns = 5
+		grid.columns = 7
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		for e in BuildCatalog.in_category(cat, _world.tier):
@@ -2893,7 +2830,7 @@ func _fill_build_window(list: VBoxContainer) -> void:
 func _command_button(icon: String, text: String, key: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.tooltip_text = "%s  [%s]\n%s" % [text, key, tip]
-	b.custom_minimum_size = Vector2(58, 48)
+	b.custom_minimum_size = Vector2(74, 50)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	var v := VBoxContainer.new()
@@ -2919,10 +2856,9 @@ func _command_button(icon: String, text: String, key: String, tip: String, cb: C
 func _hotkey_label(key: String) -> Label:
 	var l := Label.new()
 	l.text = key
-	l.add_theme_font_size_override("font_size", 10)
-	l.add_theme_color_override("font_color", Color(UiTheme.TEXT_DIM, 0.55))
-	l.add_theme_constant_override("shadow_offset_y", 1)
-	l.position = Vector2(5, 2)
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color(UiTheme.TEXT, 0.6))
+	l.position = Vector2(8, 3)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -3048,6 +2984,7 @@ func _build_overlays() -> void:
 	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_count_label.add_theme_font_override("font", UiTheme.title_font())
 	_count_label.add_theme_font_size_override("font_size", 230)
+	_count_label.add_theme_color_override("font_color", Color.WHITE)
 	_count_label.add_theme_constant_override("outline_size", 18)
 	_count_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
 	_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3080,6 +3017,7 @@ func _build_overlays() -> void:
 	_end_panel = _center_panel()
 	var esb := UiTheme.panel_box(Color(0.02, 0.0, 0.0, 0.92))
 	esb.set_content_margin_all(36)
+	esb.set_corner_radius_all(14)
 	esb.border_width_top = 3
 	esb.border_color = UiTheme.BAD
 	_end_panel.add_theme_stylebox_override("panel", esb)
@@ -3332,114 +3270,20 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_new_ids.erase(state.build_id)  # seen: the player picked it
 		_update_new_badges()
 	var started := _world.waves_started()
-	_wave_box.visible = _world.result == SimWorld.Result.PLAYING
-	_update_quest_panel()
-	var played := _world.tick / SimWorld.TICK_RATE
-	_time_label.text = "%d:%02d" % [played / 60, played % 60]
 	_update_inventory(state)
 	_update_item_cards()
-	_wave_btn.tooltip_text = "Send the next wave now [N]"
-	var running := _world.wave_running()
-	var shown := started - 1 if running else started  # the wave under way, else the next one
-	if shown >= _world.waves.size():
-		_next_label.text = "All waves beaten"
-	else:
-		var wv0: Dictionary = _world.waves[shown]
-		var who0: String = wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"
-		var boss := " (Boss)" if wv0.get("boss", false) else ""
-		_next_label.text = ("Wave %d: %s%s" % [shown + 1, who0, boss]) if _world.endless \
-			else "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
-		if running:
-			var alive := 0
-			for m in _world.monsters:
-				if m.wave == shown:
-					alive += 1
-			var left: int = wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
-			_next_label.text += "  -  %d left" % left
-		_next_label.add_theme_color_override("font_color", UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
-	_wave_btn.visible = not running and started < _world.waves.size()
-	_update_trait_row(started, running)
-	(_top_lives[1] as Label).text = str(_world.lives)
-	(_top_lives[1] as Label).add_theme_color_override("font_color", UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
-	(_top_kills[1] as Label).text = str(_world.killed)
-	if Engine.get_process_frames() % 10 == 0:
-		for item in _top_res:
-			var amount := _world.stock(item)
-			_top_res[item][1].text = str(amount)
-			var ic: TextureRect = _top_res[item][0].get_child(0)
-			if ic.texture == null:
-				ic.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[item])  # icons are made in the background
-			match item:  # resources show once they can be mined
-				SimBuilding.Item.MINERAL: _top_res[item][0].visible = _world.tier >= 2
-				SimBuilding.Item.AETHER: _top_res[item][0].visible = _world.tier >= 4 or amount > 0
-				SimBuilding.Item.IRON: _top_res[item][0].visible = _world.tier >= 3
-				_: _top_res[item][0].visible = true
-
-	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
-	_edge_marks.queue_redraw()
-
-	match state.mode:
-		"build":
-			var e := BuildCatalog.by_id(state.build_id)
-			_mode_label.text = "Building: %s" % e.get("name", "")
-		"demolish":
-			_mode_label.text = "Demolish mode"
-		"carry":
-			_mode_label.text = "Carrying %s – drop it on a tower, or on open ground to put it down. Right-click to cancel." % SimItems.item_name(state.get("carry_item", ""))
-		_:
-			_mode_label.text = ""
-
-	# Build cards: highlight the selected one and grey out prices you can't afford.
-	for id in _build_cards:
-		var card: Button = _build_cards[id]
-		var e := BuildCatalog.by_id(id)
-		var afford := _world.can_afford(e.kind, e.tower)
-		card.modulate = Color(1, 1, 1) if afford else Color(0.75, 0.6, 0.6)
-		var sel: bool = state.mode == "build" and state.build_id == id
-		if sel:
-			card.add_theme_stylebox_override("normal", _selected_box())
-		else:
-			card.remove_theme_stylebox_override("normal")
-		for n in (card.get_meta("price_box") as HBoxContainer).get_children():
-			if n.has_meta("item"):
-				var ok := _world.stock(n.get_meta("item")) >= int(n.get_meta("amount"))
-				(n as Label).add_theme_color_override("font_color", UiTheme.TEXT if ok else UiTheme.BAD)
-
-	for id in _hotbar_slots:
-		var hb: Button = _hotbar_slots[id]
-		# What you can build stands out; what you can't (cost, or only one allowed) fades back.
-		var be := BuildCatalog.by_id(id)
-		var can: bool = _world.can_afford(be.kind, be.tower) \
-			and not (be.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
-			and not (be.kind == SimGrid.Cell.ACADEMY and _world.academy() != null) \
-			and be.get("tier", 1) <= _world.tier
-		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
-		if state.mode == "build" and state.build_id == id:
-			hb.add_theme_stylebox_override("normal", _selected_box())
-		elif can:
-			hb.add_theme_stylebox_override("normal", _affordable_box())
-		else:
-			hb.remove_theme_stylebox_override("normal")
-
+	# Figures, prices and buttons ten times a second (and at once when you do something).
+	var doing := [state.mode, state.build_id, state.selected, state.get("carry_item", "")]
+	_figures_wait -= delta
+	if _figures_wait <= 0.0 or doing != _figures_for:
+		_figures_wait = 0.1
+		_figures_for = doing
+		_update_figures(state, started)
 	# The building panel sits above the hotbar, and above the open category row too.
-	if _auto_toggle != null and _auto_toggle.button_pressed != _world.auto_waves:
-		_auto_toggle.set_pressed_no_signal(_world.auto_waves)
 	var panel_bottom := -118.0 - (_cat_panel.size.y + 6.0 if _cat_panel.visible else 0.0)
 	if not is_equal_approx(_info_panel.offset_bottom, panel_bottom):
 		_info_panel.offset_bottom = panel_bottom
 		_info_panel.offset_top = panel_bottom
-	# The open category stands out (active), the others not.
-	for cat in _cat_btns:
-		var cb: Button = _cat_btns[cat]
-		var active: bool = cat == _open_cat and _cat_panel.visible
-		if not cb.has_meta("active") or cb.get_meta("active") != active:
-			cb.set_meta("active", active)
-			if active:
-				cb.add_theme_stylebox_override("normal", _selected_box())
-				cb.add_theme_stylebox_override("hover", _selected_box())
-			else:
-				cb.remove_theme_stylebox_override("normal")
-				cb.remove_theme_stylebox_override("hover")
 	_update_info(state.selected, state.hover_text)
 
 	# Toast and wave banner fade out.
@@ -3447,7 +3291,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
 	# Countdown before the first wave: big pulsing numbers.
 	var cd := _world.countdown_ticks()
-	_count_label.visible = cd > 0 and cd <= SimWaves.COUNTDOWN_TICKS  # big numbers only for the last 5 s
+	_count_label.visible = cd > 0 and cd <= SimWaves.COUNTDOWN_TICKS and not _build_window.visible  # big numbers only for the last 5 s
 	if cd > 0:
 		var secs := ceili(cd / float(SimWorld.TICK_RATE))
 		_count_label.text = str(secs)
@@ -3455,7 +3299,6 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_count_label.pivot_offset = _count_label.size / 2.0
 		_count_label.scale = Vector2.ONE * (1.0 + 0.35 * frac)
 		_count_label.modulate.a = 0.35 + 0.65 * frac
-		_count_label.add_theme_color_override("font_color", Color.WHITE)
 	if started > _last_wave:
 		_last_wave = started  # (no "They are coming!" banner: the wave banner says it)
 		_wave_banner.text = "Wave %d: %s" % [started, _world.waves[started - 1].name]
@@ -3469,7 +3312,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_coming_label.pivot_offset = _coming_label.size / 2.0
 	_coming_label.scale = Vector2.ONE * (1.0 + 0.08 * (2.6 - _coming_time))
 	_wave_banner_time = maxf(_wave_banner_time - delta, 0.0)
-	_wave_banner.modulate.a = clampf(_wave_banner_time / 0.8, 0.0, 1.0)
+	_wave_banner.modulate.a = 0.0 if _build_window.visible else clampf(_wave_banner_time / 0.8, 0.0, 1.0)
 
 	# End of the game: blood floods the screen on defeat; the panel fades in after a moment.
 	if _world.result == SimWorld.Result.PLAYING:
@@ -3517,6 +3360,122 @@ func refresh(state: Dictionary, delta: float) -> void:
 			(_blood.material as ShaderMaterial).set_shader_parameter("amount", clampf(_end_time / 2.5, 0.0, 1.0))
 		_end_panel.visible = _end_time > (1.2 if lost else 0.4)
 		_end_panel.modulate.a = clampf((_end_time - (1.2 if lost else 0.4)) / 0.8, 0.0, 1.0)
+
+
+var _figures_wait := 0.0
+var _figures_for := []
+
+
+## A colour or a box is only set when it changes: setting it makes Godot lay out the text again.
+static func _paint(l: Control, color: Color) -> void:
+	if not l.has_theme_color_override("font_color") or l.get_theme_color("font_color") != color:
+		l.add_theme_color_override("font_color", color)
+
+
+static func _dress(b: Button, box: StyleBox) -> void:
+	var now := b.get_theme_stylebox("normal") if b.has_theme_stylebox_override("normal") else null
+	if box == now:
+		return
+	if box == null:
+		b.remove_theme_stylebox_override("normal")
+	else:
+		b.add_theme_stylebox_override("normal", box)
+
+
+## Wave, lives, resources, and which buildings you can afford.
+func _update_figures(state: Dictionary, started: int) -> void:
+	_wave_box.visible = _world.result == SimWorld.Result.PLAYING
+	_update_quest_panel()
+	var played := _world.tick / SimWorld.TICK_RATE
+	_time_label.text = "%d:%02d" % [played / 60, played % 60]
+	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+	var running := _world.wave_running()
+	var shown := started - 1 if running else started  # the wave under way, else the next one
+	if shown >= _world.waves.size():
+		_next_label.text = "All waves beaten"
+	else:
+		var wv0: Dictionary = _world.waves[shown]
+		var who0: String = wv0.name if wv0.count == 1 or wv0.name.ends_with("s") else wv0.name + "s"
+		var boss := " (Boss)" if wv0.get("boss", false) else ""
+		var line := ("Wave %d: %s%s" % [shown + 1, who0, boss]) if _world.endless \
+			else "Wave %d/%d: %s%s" % [shown + 1, _world.waves.size(), who0, boss]
+		if running:
+			var alive := 0
+			for m in _world.monsters:
+				if m.wave == shown:
+					alive += 1
+			var left: int = wv0.count - mini(int((_world.tick - _world.wave_starts[shown]) / wv0.interval) + 1, wv0.count) + alive
+			line += "  -  %d left" % left
+		_next_label.text = line
+		_paint(_next_label, UiTheme.BAD.lightened(0.3) if running else Color.WHITE)
+	_wave_btn.visible = not running and started < _world.waves.size()
+	_update_trait_row(started, running)
+	(_top_lives[1] as Label).text = str(_world.lives)
+	_paint(_top_lives[1], UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
+	(_top_kills[1] as Label).text = str(_world.killed)
+	for item in _top_res:
+		var amount := _world.stock(item)
+		_top_res[item][1].text = str(amount)
+		var ic: TextureRect = _top_res[item][0].get_child(0)
+		if ic.texture == null:
+			ic.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[item])  # icons are made in the background
+		match item:  # resources show once they can be mined
+			SimBuilding.Item.MINERAL: _top_res[item][0].visible = _world.tier >= 2
+			SimBuilding.Item.AETHER: _top_res[item][0].visible = _world.tier >= 4 or amount > 0
+			SimBuilding.Item.IRON: _top_res[item][0].visible = _world.tier >= 3
+			_: _top_res[item][0].visible = true
+
+	match state.mode:
+		"build":
+			var e := BuildCatalog.by_id(state.build_id)
+			_mode_label.text = "Building: %s" % e.get("name", "")
+		"demolish":
+			_mode_label.text = "Demolish mode"
+		"carry":
+			_mode_label.text = "Carrying %s – drop it on a tower, or on open ground to put it down. Right-click to cancel." % SimItems.item_name(state.get("carry_item", ""))
+		_:
+			_mode_label.text = ""
+
+	# Build cards: highlight the selected one and grey out prices you can't afford.
+	if _build_window.visible:
+		for id in _build_cards:
+			var card: Button = _build_cards[id]
+			var e := BuildCatalog.by_id(id)
+			card.modulate = Color(1, 1, 1) if _world.can_afford(e.kind, e.tower) else Color(0.75, 0.6, 0.6)
+			_dress(card, _selected_box() if state.mode == "build" and state.build_id == id else null)
+			for n in (card.get_meta("price_box") as HBoxContainer).get_children():
+				if n.has_meta("item"):
+					var ok := _world.stock(n.get_meta("item")) >= int(n.get_meta("amount"))
+					_paint(n, UiTheme.TEXT if ok else UiTheme.BAD)
+
+	for id in _hotbar_slots:
+		var hb: Button = _hotbar_slots[id]
+		# What you can build stands out; what you can't (cost, or only one allowed) fades back.
+		var be := BuildCatalog.by_id(id)
+		var can: bool = _world.can_afford(be.kind, be.tower) \
+			and not (be.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
+			and not (be.kind == SimGrid.Cell.ACADEMY and _world.academy() != null) \
+			and be.get("tier", 1) <= _world.tier
+		hb.modulate = Color(1.12, 1.12, 1.12, 1.0) if can else Color(0.7, 0.7, 0.7, 0.55)
+		if state.mode == "build" and state.build_id == id:
+			_dress(hb, _selected_box())
+		else:
+			_dress(hb, _affordable_box() if can else null)
+
+	if _auto_toggle != null and _auto_toggle.button_pressed != _world.auto_waves:
+		_auto_toggle.set_pressed_no_signal(_world.auto_waves)
+	# The open category stands out (active), the others not.
+	for cat in _cat_btns:
+		var cb: Button = _cat_btns[cat]
+		var active: bool = cat == _open_cat and _cat_panel.visible
+		if not cb.has_meta("active") or cb.get_meta("active") != active:
+			cb.set_meta("active", active)
+			if active:
+				cb.add_theme_stylebox_override("normal", _selected_box())
+				cb.add_theme_stylebox_override("hover", _selected_box())
+			else:
+				cb.remove_theme_stylebox_override("normal")
+				cb.remove_theme_stylebox_override("hover")
 
 
 ## Light background for buildings you can afford right now.

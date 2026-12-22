@@ -24,10 +24,6 @@ var burn_ticks: int = 0  ## ticks left in which a burning hit stops its Regen
 var revealed := false    ## Stealth: inside a Detect tower's range this tick
 
 
-func has_trait(t: String) -> bool:
-	return traits.has(t)
-
-
 ## Can towers aim at it? A Stealth monster only inside a Detect tower's range.
 func visible() -> bool:
 	return revealed or not traits.has("stealth")

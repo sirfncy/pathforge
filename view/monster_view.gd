@@ -20,7 +20,7 @@ const LOOKS := [
 const DEATH_SECONDS := 1.4
 
 var _world: SimWorld
-var _nodes := {}     # monster id -> Node3D (child 0: model, 1: hp_bg, 2: hp_fg)
+var _bodies := {}    # monster id -> Body
 var _killed := {}    # monster id -> true, from events; decides whether to play the death animation
 var _scenes := {}    # model name -> PackedScene
 var _heights := {}   # model name -> the model's height in its own units
@@ -30,44 +30,28 @@ const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays yellow this long before it dr
 var show_bars := true
 
 
+class Body:
+	var node: Node3D
+	var model: Node3D
+	var bar: MeshInstance3D
+	var anim: AnimationPlayer
+	var stride := 1.0  ## how fast its legs go at normal game speed
+	var low := 0.72    ## its size while it passes under a belt bridge
+	var size := 1.0
+	var ghost := false
+	var hp := 1.0
+	var lag := 1.0     ## the yellow part of the bar ends here
+	var hit := -10.0   ## when it was last hurt
+
+
 func setup(world: SimWorld) -> void:
 	_world = world
 	_bar = QuadMesh.new()
-	_bar.size = Vector2(0.9, 0.12)
+	_bar.size = Vector2(2, 2)  # the shader gives it its real size
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://view/shaders/hp_bar.gdshader")
 	mat.render_priority = 1
 	_bar.material = mat
-
-
-## Grim palette for the monsters: charcoal, blood red, ember orange, ash grey – one per wave,
-## mixed with the model's own shading so eyes and details still read.
-const PALETTE := [Color(0.75, 0.06, 0.04), Color(0.95, 0.38, 0.05), Color(0.12, 0.1, 0.1),
-	Color(0.58, 0.58, 0.62), Color(0.52, 0.02, 0.09), Color(0.88, 0.2, 0.03), Color(0.24, 0.13, 0.1)]
-var _dark_mats := {}  # "wave|material id" -> darkened material, shared by all monsters of a wave
-
-
-func _darken(model: Node, wave: int) -> void:
-	var tone: Color = PALETTE[wave % PALETTE.size()]
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		for i in m.mesh.get_surface_count():
-			var src := m.get_active_material(i)
-			if not (src is StandardMaterial3D):
-				continue
-			var key := "%d|%d" % [wave, src.get_instance_id()]
-			if not _dark_mats.has(key):
-				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-				var lum: float = (src as StandardMaterial3D).albedo_color.get_luminance()
-				# Strong, saturated tone in the shading; the lightest parts (eyes, teeth,
-				# claws) stay bright so the monsters keep their character.
-				var col: Color = tone * (0.35 + lum * 1.0)
-				if lum > 0.8:
-					col = col.lerp(Color(0.95, 0.9, 0.82), (lum - 0.8) * 4.0)
-				mat.albedo_color = col
-				mat.albedo_color.a = (src as StandardMaterial3D).albedo_color.a
-				_dark_mats[key] = mat
-			m.set_surface_override_material(i, _dark_mats[key])
 
 
 func _scene(model: String) -> PackedScene:
@@ -103,7 +87,7 @@ func _model_height(model: String, inst: Node3D) -> float:
 	return _heights[model]
 
 
-func _make_node(wave: int, speed: int) -> Node3D:
+func _make_body(wave: int, speed: int) -> Body:
 	var look: Dictionary = LOOKS[wave % LOOKS.size()]
 	var boss: bool = wave < _world.waves.size() and _world.waves[wave].get("boss", false)
 	if boss:
@@ -115,44 +99,30 @@ func _make_node(wave: int, speed: int) -> Node3D:
 	model.scale = Vector3.ONE * (look.height / h)
 	model.position.y = look.get("fly", 0.0)
 	root.add_child(model)
-	var top: float = look.height + look.get("fly", 0.0) + 0.2
+	var body := Body.new()
+	body.node = root
+	body.model = model
+	var top: float = look.height + look.get("fly", 0.0) + 0.15
 	# Small enough to pass under a belt bridge without bumping its head (and its health bar).
-	root.set_meta("under_scale", minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1)))
-	var bar := MeshInstance3D.new()
-	bar.mesh = _bar
-	bar.position.y = top
-	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(bar)
-	# Tough monsters (few but heavy waves) wear a steel shield badge over their health bar;
-	# bosses a gold crown, so the player sees at a glance which ones need a lot of damage.
+	body.low = minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1))
+	body.bar = MeshInstance3D.new()
+	body.bar.mesh = _bar
+	body.bar.position.y = top
+	body.bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.bar.extra_cull_margin = 1.0
+	# Tough monsters (few but heavy waves) have a steel knob on their health bar, bosses a big
+	# bar with a gold one, so the player sees at a glance which ones need a lot of damage.
 	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
-	if boss or wd.get("count", 99) <= 10:
-		var badge := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0.16 if boss else 0.12
-		bm.bottom_radius = 0.09 if boss else 0.12
-		bm.height = 0.05
-		bm.radial_segments = 8 if boss else 6
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(1.0, 0.8, 0.25) if boss else Color(0.6, 0.7, 0.85)
-		mat.metallic = 0.8
-		mat.roughness = 0.3
-		mat.emission_enabled = true
-		mat.emission = mat.albedo_color
-		mat.emission_energy_multiplier = 0.8
-		bm.material = mat
-		badge.mesh = bm
-		badge.position = Vector3(0, top + 0.3, 0)
-		badge.rotation.x = PI / 2.0 - 0.5  # tilted toward the camera
-		badge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(badge)
-	var ap := _anim_player(model)
-	if ap != null and ap.has_animation(look.walk):
-		ap.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
-		ap.play(look.walk)
+	body.bar.set_instance_shader_parameter("rank", 2.0 if boss else (1.0 if wd.get("count", 99) <= 10 else 0.0))
+	root.add_child(body.bar)
+	body.anim = _anim_player(model)
+	if body.anim != null and body.anim.has_animation(look.walk):
+		body.anim.get_animation(look.walk).loop_mode = Animation.LOOP_LINEAR
+		body.anim.play(look.walk)
 		# Fast monsters take faster steps; 60 units/tick ≈ normal pace.
-		ap.speed_scale = clampf(speed / 60.0, 0.6, 2.0)
-	return root
+		body.stride = clampf(speed / 60.0, 0.6, 2.0)
+		body.anim.speed_scale = body.stride * _pace
+	return body
 
 
 func _anim_player(model: Node) -> AnimationPlayer:
@@ -167,63 +137,71 @@ func note_events(events: Array[Dictionary]) -> void:
 			_killed[e.id] = true
 
 
-## alpha = how far we've progressed toward the next tick (0..1).
-func draw(alpha: float) -> void:
+var _pace := 1.0
+
+
+## alpha = how far we've progressed toward the next tick (0..1); pace = game speed, 0 when paused.
+func draw(alpha: float, pace: float) -> void:
+	var delta := get_process_delta_time()
+	var now := Time.get_ticks_msec() / 1000.0
+	if pace != _pace:
+		_pace = pace
+		for b: Body in _bodies.values():
+			if b.anim != null:
+				b.anim.speed_scale = b.stride * pace
 	var alive := {}
 	for m in _world.monsters:
 		alive[m.id] = true
-		var node: Node3D = _nodes.get(m.id)
-		if node == null:
-			node = _make_node(m.wave, m.speed)
-			add_child(node)
-			_nodes[m.id] = node
+		var b: Body = _bodies.get(m.id)
+		if b == null:
+			b = _make_body(m.wave, m.speed)
+			add_child(b.node)
+			_bodies[m.id] = b
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
-		node.position = Vector3(p.x, 0.0, p.y)
+		b.node.position = Vector3(p.x, 0.0, p.y)
 		# Near a belt bridge they shrink until they fit under it, starting a good way before
 		# it so they are small in time, and grow back once they are past it.
-		var bs := move_toward(float(node.get_meta("bridge_scale", 1.0)),
-			float(node.get_meta("under_scale", 0.72)) if _near_bridge(p) else 1.0, get_process_delta_time() * 4.0)
-		node.set_meta("bridge_scale", bs)
-		node.scale = Vector3.ONE * bs
+		var size := move_toward(b.size, b.low if _near_bridge(p) else 1.0, delta * 4.0)
+		if size != b.size:
+			b.size = size
+			b.node.scale = Vector3.ONE * size
 		var vel := Vector2(m.pos - m.prev_pos)
-		if vel.length_squared() > 0.0:
-			var model: Node3D = node.get_child(0)
-			model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.y), 0.3)  # the models face +Z
+		if vel.length_squared() > 0.0:  # the models face +Z
+			b.model.rotation.y = lerp_angle(b.model.rotation.y, atan2(vel.x, vel.y), 1.0 - exp(-14.0 * delta * pace))
 		# Stealth: see-through while no Detect tower has it in range.
-		var ghost := not m.visible()
-		if bool(node.get_meta("ghost", false)) != ghost:
-			node.set_meta("ghost", ghost)
-			_set_ghost(node.get_child(0), 0.65 if ghost else 0.0)
-		var frac := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
-		var bar: MeshInstance3D = node.get_child(1)
-		bar.visible = frac < 1.0 and show_bars
-		# Damage shows yellow for a second, then the yellow part drains down to the health.
-		var now := Time.get_ticks_msec() / 1000.0
-		var shown: float = node.get_meta("hp", 1.0)
-		var lag: float = node.get_meta("lag", 1.0)
-		if frac < shown:
-			node.set_meta("hit_time", now)
-		if now - float(node.get_meta("hit_time", -10.0)) > DAMAGE_SHOW_SECONDS:
-			lag = move_toward(lag, frac, get_process_delta_time() * 5.0)
-		lag = maxf(lag, frac)
-		node.set_meta("hp", frac)
-		node.set_meta("lag", lag)
-		bar.set_instance_shader_parameter("hp", frac)
-		bar.set_instance_shader_parameter("lag", lag)
-	for id in _nodes.keys():
+		var ghost: bool = not m.visible()
+		if b.ghost != ghost:
+			b.ghost = ghost
+			_set_ghost(b.model, 0.65 if ghost else 0.0)
+		# Damage shows yellow for a moment, then the yellow part drains down to the health.
+		var hp := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
+		b.bar.visible = hp < 1.0 and show_bars
+		if hp == b.hp and b.lag == hp:
+			continue
+		if hp < b.hp:
+			b.hit = now
+		b.hp = hp
+		if now - b.hit > DAMAGE_SHOW_SECONDS:
+			b.lag = move_toward(b.lag, hp, delta * 5.0)
+		b.lag = maxf(b.lag, hp)
+		b.bar.set_instance_shader_parameter("hp", hp)
+		b.bar.set_instance_shader_parameter("lag", b.lag)
+	for id in _bodies.keys():
 		if alive.has(id):
 			continue
-		var node: Node3D = _nodes[id]
-		_nodes.erase(id)
+		var b: Body = _bodies[id]
+		_bodies.erase(id)
 		if _killed.has(id):
 			_killed.erase(id)
-			_play_death(node)
+			_play_death(b)
 		else:
-			node.queue_free()  # leaked out through the exit
+			b.node.queue_free()  # leaked out through the exit
 
 
 ## Is a bridge within about a tile and a half of this point (tile centre to point)?
 func _near_bridge(p: Vector2) -> bool:
+	if _world.bridges.is_empty():
+		return false
 	var c := Vector2i(floori(p.x), floori(p.y))
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
@@ -233,14 +211,15 @@ func _near_bridge(p: Vector2) -> bool:
 	return false
 
 
-func _play_death(node: Node3D) -> void:
-	node.get_child(1).visible = false
-	var ap := _anim_player(node.get_child(0))
-	if ap != null and ap.has_animation("Death"):
-		ap.speed_scale = 1.0
-		ap.play("Death")
-	var t := get_tree().create_timer(DEATH_SECONDS)
-	t.timeout.connect(node.queue_free)
+func _play_death(b: Body) -> void:
+	b.bar.visible = false
+	if b.anim != null and b.anim.has_animation("Death"):
+		b.anim.speed_scale = 1.0
+		b.anim.play("Death")
+	var tw := b.node.create_tween()  # lies still for a moment, then sinks into the ground
+	tw.tween_interval(DEATH_SECONDS - 0.35)
+	tw.tween_property(b.node, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
+	tw.tween_callback(b.node.queue_free)
 
 
 func _set_ghost(n: Node, amount: float) -> void:

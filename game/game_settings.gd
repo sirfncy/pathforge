@@ -75,19 +75,17 @@ static func apply(tree: SceneTree) -> void:
 ## Graphics quality: shadows, anti-aliasing, ambient occlusion and the 3D render scale.
 ## The 3D scene is rendered at a capped internal resolution (upscaled with FSR) so big
 ## windows (5K, Retina) stay fast – the interface is always drawn at full sharpness.
-const TARGET_PIXELS := {"low": 1280 * 720, "medium": 1680 * 945, "high": 2560 * 1440}
+const TARGET_PIXELS := {"low": 1280 * 720, "medium": 1920 * 1080, "high": 2560 * 1440}
 static func apply_graphics(tree: SceneTree) -> void:
 	load_settings()
 	var vp := tree.root
 	var shadow_size := 4096
 	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
-	var splits := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	var ssao := true
 	var scale := 1.0
 	match quality:
 		"high":
 			soft = RenderingServer.SHADOW_QUALITY_SOFT_HIGH
-			splits = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			vp.msaa_3d = Viewport.MSAA_4X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"low":
@@ -98,7 +96,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		_:
 			shadow_size = 2048
-			vp.msaa_3d = Viewport.MSAA_2X
+			vp.msaa_3d = Viewport.MSAA_4X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	var pixels := float(vp.size.x * vp.size.y)
 	if pixels > 0.0:
@@ -108,6 +106,7 @@ static func apply_graphics(tree: SceneTree) -> void:
 		vp.size_changed.connect(_on_window_resized.bind(tree))
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale
+	vp.fsr_sharpness = 1.4  # the default sharpens so hard that edges get a dark line round them
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
 	var scene := tree.current_scene
@@ -117,10 +116,10 @@ static func apply_graphics(tree: SceneTree) -> void:
 		var env: Environment = (we as WorldEnvironment).environment
 		if env != null:
 			env.ssao_enabled = ssao
+	for n in tree.get_nodes_in_group("fine_detail"):  # the grass
+		(n as Node3D).visible = quality != "low"
 	for sun in scene.find_children("*", "DirectionalLight3D", true, false):
-		var l := sun as DirectionalLight3D
-		l.directional_shadow_mode = splits
-		l.light_angular_distance = 0.5 if quality == "high" else 0.0  # PCSS soft shadows are costly
+		(sun as DirectionalLight3D).shadow_blur = 2.2 if quality == "high" else 1.4  # soft edges
 
 
 static func _on_window_resized(tree: SceneTree) -> void:

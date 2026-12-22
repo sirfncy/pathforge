@@ -14,7 +14,6 @@ const TEXT_DIM := Color(0.6, 0.64, 0.69)
 const BAD := Color(1.0, 0.42, 0.38)
 const GOOD := Color(0.45, 0.9, 0.55)
 const WOOD := Color(0.04, 0.05, 0.06, 0.84)   ## panel background
-const WOOD_LIGHT := Color(1, 1, 1, 0.06)      ## button background
 
 
 ## Body text: Avenir Next – clean and readable (Segoe UI on Windows).
@@ -55,12 +54,13 @@ static func panel_box(bg: Color = WOOD, border: Color = GOLD, width: int = 0) ->
 		sb.border_color = border
 		sb.set_border_width_all(width)
 	elif bg == WOOD:
-		sb.bg_color = Color(0.05, 0.04, 0.035, 0.9)
-		sb.border_color = Color(BRONZE, 0.55)
+		sb.bg_color = Color(0.075, 0.06, 0.05, 0.9)
+		sb.border_color = Color(BRONZE, 0.6)
 		sb.set_border_width_all(1)
-		sb.shadow_color = Color(0, 0, 0, 0.45)
-		sb.shadow_size = 6
-	sb.set_corner_radius_all(4 if bg == WOOD else 6)
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 10
+	sb.set_corner_radius_all(14 if bg == WOOD else 9)
+	sb.corner_detail = 10
 	sb.set_content_margin_all(12)
 	sb.anti_aliasing = true
 	return sb
@@ -92,10 +92,10 @@ static func build() -> Theme:
 
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(1, 1, 1, 0.08)
-	bar_bg.set_corner_radius_all(3)
+	bar_bg.set_corner_radius_all(6)
 	var bar_fill := StyleBoxFlat.new()
 	bar_fill.bg_color = GOLD
-	bar_fill.set_corner_radius_all(3)
+	bar_fill.set_corner_radius_all(6)
 	t.set_stylebox("background", "ProgressBar", bar_bg)
 	t.set_stylebox("fill", "ProgressBar", bar_fill)
 	t.set_color("font_color", "ProgressBar", TEXT)
@@ -111,51 +111,16 @@ static func build() -> Theme:
 
 static var _button_cache := {}
 
-## Game-style button, in the spirit of Diablo: a dark beveled plate with a bronze rim,
-## a highlight along the top edge and a darker bottom. Hover lights the rim gold;
-## pressed sinks the plate and tints it with the accent. Returns state -> StyleBox.
+
+## A soft, rounded button: a dark plate with a bronze rim, lit from above. Hover lights the rim
+## gold; pressed sinks the plate and tints it with the accent. Returns state -> StyleBox.
 static func game_button_styles(base: Color) -> Dictionary:
-	var key := base.to_html()
-	if _button_cache.has(key):
-		return _button_cache[key]
-	var out := {
-		"normal": _bevel_box(base, BRONZE, false),
-		"hover": _bevel_box(base.lightened(0.18), Color(1.0, 0.8, 0.42), false),
-		"pressed": _bevel_box(base.lerp(GOLD, 0.45), Color(1.0, 0.72, 0.35), true),
-		"hover_pressed": _bevel_box(base.lerp(GOLD, 0.55), Color(1.0, 0.82, 0.45), true),
-		"disabled": _bevel_box(Color(base.darkened(0.45), 0.85), Color(BRONZE.darkened(0.5), 0.6), false),
-	}
-	_button_cache[key] = out
-	return out
-
-
-static func _bevel_box(fill: Color, rim: Color, sunk: bool) -> StyleBoxTexture:
-	const S := 48
-	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
-	for y in S:
-		var v := y / float(S - 1)
-		# Light from above: brighter top, darker bottom (flipped when pressed in).
-		var shade := lerpf(1.35, 0.7, v) if not sunk else lerpf(0.75, 1.15, v)
-		for x in S:
-			var edge := mini(mini(x, y), mini(S - 1 - x, S - 1 - y))
-			var c: Color
-			if edge == 0:
-				c = Color(0, 0, 0, 0.9)  # hard outer line
-			elif edge <= 2:
-				# The metal rim: lit on the top/left, shaded on the bottom/right.
-				var lit := 1.25 if (y <= 2 or x <= 2) and not sunk else 0.8
-				c = Color(rim.r * lit, rim.g * lit, rim.b * lit, rim.a)
-			elif edge == 3:
-				c = Color(0, 0, 0, 0.85)  # inner groove
-			else:
-				c = Color(fill.r * shade, fill.g * shade, fill.b * shade, fill.a)
-				if edge == 4 and y == 4 and not sunk:
-					c = c.lightened(0.25)  # a thin highlight under the top rim
-			img.set_pixel(x, y, c)
-	var sb := StyleBoxTexture.new()
-	sb.texture = ImageTexture.create_from_image(img)
-	sb.set_texture_margin_all(6)
-	sb.set_content_margin_all(8)
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	return sb
+	if not _button_cache.has(base):
+		_button_cache[base] = {
+			"normal": SoftBox.make(base, BRONZE),
+			"hover": SoftBox.make(base.lightened(0.14), Color(1.0, 0.8, 0.42)),
+			"pressed": SoftBox.make(base.lerp(GOLD, 0.45), Color(1.0, 0.72, 0.35), true),
+			"hover_pressed": SoftBox.make(base.lerp(GOLD, 0.55), Color(1.0, 0.82, 0.45), true),
+			"disabled": SoftBox.make(Color(base.darkened(0.45), 0.85), Color(BRONZE.darkened(0.5), 0.6)),
+		}
+	return _button_cache[base]

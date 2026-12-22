@@ -1,8 +1,8 @@
 class_name SimFlowField
 extends RefCounted
-## Distance field (Dijkstra) from the exit across the grid. Monsters walk whole tiles in
-## 4 directions only (no diagonal steps). Steps cost 10; the diagonal cost and corner
-## rule are kept for completeness but no diagonal direction is used.
+## Distance field from the exit across the grid. Monsters walk whole tiles in 4 directions
+## only (no diagonal steps). Steps cost 10; the diagonal cost and corner rule are kept for
+## completeness but no diagonal direction is used.
 ## One shared field is enough for all monsters since they have the same goal.
 
 const UNREACHABLE := -1
@@ -12,13 +12,11 @@ const COST_DIAGONAL := 14
 const DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
 ]
-const _KEY := 1 << 20  # heap key = distance * _KEY + index
 
 var width: int
 var height: int
 var _dist: PackedInt32Array
 var _grid: SimGrid
-var _heap := PackedInt64Array()  # member, not parameter: packed arrays are copied on write
 
 
 static func step_cost(dir: Vector2i) -> int:
@@ -39,32 +37,41 @@ func compute(grid: SimGrid, goal: Vector2i) -> void:
 	_grid = grid
 	width = grid.width
 	height = grid.height
-	_dist = PackedInt32Array()
-	_dist.resize(width * height)
-	_dist.fill(UNREACHABLE)
+	var dist := PackedInt32Array()
+	dist.resize(width * height)
+	dist.fill(UNREACHABLE)
+	_dist = dist
 	if not grid.in_bounds(goal) or not grid.is_walkable(goal):
 		return
-	_heap.clear()
-	var gi := goal.y * width + goal.x
-	_dist[gi] = 0
-	_heap_push(gi)
-	while _heap.size() > 0:
-		var key := _heap_pop()
-		var i := key % _KEY
-		var d := key / _KEY
-		if d != _dist[i]:
-			continue  # stale entry
-		var c := Vector2i(i % width, i / width)
-		for dir in DIRS:
-			# Moves are symmetric, so "can go c -> n" = "can go n -> c".
-			if not can_step(grid, c, dir):
-				continue
-			var n := c + dir
-			var ni := n.y * width + n.x
-			var nd := d + step_cost(dir)
-			if _dist[ni] == UNREACHABLE or nd < _dist[ni]:
-				_dist[ni] = nd
-				_heap_push(ni, nd)
+	# Every step costs the same, so a plain queue meets the tiles in order of distance.
+	var open := grid.open_ground()  # 1 = free ground nobody has reached yet
+	var size := open.size()
+	var queue := PackedInt32Array([goal.y * width + goal.x])
+	dist[queue[0]] = 0
+	open[queue[0]] = 0
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		var d := dist[i] + COST_STRAIGHT
+		var x := i % width
+		if x + 1 < width and open[i + 1]:
+			open[i + 1] = 0
+			dist[i + 1] = d
+			queue.append(i + 1)
+		if i + width < size and open[i + width]:
+			open[i + width] = 0
+			dist[i + width] = d
+			queue.append(i + width)
+		if x > 0 and open[i - 1]:
+			open[i - 1] = 0
+			dist[i - 1] = d
+			queue.append(i - 1)
+		if i >= width and open[i - width]:
+			open[i - width] = 0
+			dist[i - width] = d
+			queue.append(i - width)
+	_dist = dist
 
 
 func distance(c: Vector2i) -> int:
@@ -105,36 +112,3 @@ func path_from(c: Vector2i) -> Array[Vector2i]:
 		c = next_cell(c)
 		out.append(c)
 	return out
-
-
-# --- Minimal binary heap of integers (lowest first) ---
-
-func _heap_push(index: int, dist: int = 0) -> void:
-	_heap.append(dist * _KEY + index)
-	var i := _heap.size() - 1
-	while i > 0:
-		var p := (i - 1) / 2
-		if _heap[p] <= _heap[i]:
-			break
-		var t := _heap[p]; _heap[p] = _heap[i]; _heap[i] = t
-		i = p
-
-
-func _heap_pop() -> int:
-	var top := _heap[0]
-	var last := _heap[_heap.size() - 1]
-	_heap.resize(_heap.size() - 1)
-	if _heap.size() > 0:
-		_heap[0] = last
-		var i := 0
-		while true:
-			var l := i * 2 + 1
-			var r := l + 1
-			var m := i
-			if l < _heap.size() and _heap[l] < _heap[m]: m = l
-			if r < _heap.size() and _heap[r] < _heap[m]: m = r
-			if m == i:
-				break
-			var t := _heap[m]; _heap[m] = _heap[i]; _heap[i] = t
-			i = m
-	return top

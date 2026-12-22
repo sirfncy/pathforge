@@ -61,6 +61,17 @@ func is_walkable(c: Vector2i) -> bool:
 	return cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE
 
 
+## 1 for every tile the monsters can walk on, row by row (is_walkable for the whole map at once).
+func open_ground() -> PackedByteArray:
+	var open := PackedByteArray()
+	open.resize(_cells.size())
+	for i in _cells.size():
+		var cell := _cells[i]
+		if _resources[i] == Ore.NONE and (cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE):
+			open[i] = 1
+	return open
+
+
 ## Simple checksum, useful for comparing state (tests, later multiplayer desync).
 func checksum() -> int:
 	return hash([_cells, _resources])

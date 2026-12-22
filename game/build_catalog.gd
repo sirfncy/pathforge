@@ -97,15 +97,6 @@ static func by_id(id: String) -> Dictionary:
 	return {}
 
 
-static func by_key(keycode: int) -> Dictionary:
-	if keycode == KEY_NONE:
-		return {}
-	for e in ENTRIES:
-		if e.key == keycode:
-			return e
-	return {}
-
-
 ## Display name and description for a catalog id or an upgraded tower type.
 static func info(id: String) -> Dictionary:
 	var e := by_id(id)

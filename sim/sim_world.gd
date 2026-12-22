@@ -253,10 +253,6 @@ func rebuild_footprints() -> void:
 		_register_footprint(b)
 
 
-func has_academy() -> bool:
-	return academy() != null
-
-
 func academy() -> SimAcademy:
 	for b in buildings.values():
 		if b is SimAcademy:
@@ -374,12 +370,23 @@ func queue_command(cmd: Dictionary) -> void:
 	_pending.append(cmd)
 
 
-func step() -> void:
+func has_commands() -> bool:
+	return not _pending.is_empty()
+
+
+## Carries out the commands given so far. A step begins with this; in a pause it is called on
+## its own, so that what you build then shows at once. The tick stays the same, and so does the
+## outcome: the commands meet the world exactly as the next step would have found it.
+func apply_commands() -> void:
 	events.clear()
 	var cmds := _pending
 	_pending = []
 	for cmd in cmds:
 		_apply(cmd)
+
+
+func step() -> void:
+	apply_commands()
 	if endless:
 		while waves.size() <= wave_starts.size() + 1:  # the running wave and the next one exist
 			waves.append(SimWaves.endless_wave(waves.size()))
@@ -501,14 +508,6 @@ func _quest_done(q: int) -> bool:
 		"tier5": return tier >= 5
 		"storm_tower": return has_tower("storm")
 	return false
-
-
-func finished_towers() -> int:
-	var n := 0
-	for t in towers:
-		if t.construction <= 0:
-			n += 1
-	return n
 
 
 func _update_quests() -> void:

@@ -40,7 +40,7 @@ Mac first. Single player now, multiplayer later.
 
 ## Decisions
 - **Pathing (2026-11-26):** open map with a fixed entrance and exit. One shared flow field
-  (Dijkstra) from the exit, 8 directions: straight steps cost 10, diagonal 14. Diagonals may not
+  from the exit, 8 directions: straight steps cost 10, diagonal 14. Diagonals may not
   cut corners, so monsters cannot slip between two fences placed diagonally to each other. A fence may only be placed if the entrance and all monsters on the map
   can still reach the exit. Monster positions are fixed-point integers (1000 units per tile).
 - **Towers (2026-11-26):** towers block the path just like fences and follow the same rule (the path may
@@ -432,6 +432,24 @@ Mac first. Single player now, multiplayer later.
 - Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
 - `tests/balance.gd` plays all 30 waves. "Medium" builds the counters the wave bar asks for,
   "Blind" is the same player ignoring them. `--no-traits` and `--lives=1000` help comparing.
+
+## Softer look, faster drawing (2026-12-22)
+
+- `tools/soften_models.gd` rounds the edges of the 3D models the game uses and saves the shapes in
+  `assets/soft/`; `Models.make()` picks them up. Run it again after using a new model. Trees,
+  rocks, bushes, walls and ore are built in `view/models.gd` out of round shapes.
+- `view/mesh_bake.gd` joins the parts of a building into one mesh with the colours in its corners.
+  Everything baked shares one material, `view/shaders/soft.gdshader` (leaves sway in it).
+- The land is one shader, `ground.gdshader`: path, soil, gravel and lakes come from two small masks
+  that `GridView` paints from the grid and eases over when something is built.
+- Forest and rocks: `StaticBatch` draws a few kinds of `Models.scenery()` as instances per patch.
+- The maze test is `godot --path . -- --maze`: walls and towers in a real maze with wave 9 in it. Judge looks
+  and speed there (add `--quality=high`, `--look=x,y,zoom`, `--profile`). Same scene, old and new:
+  40 and 54 FPS at High, 62 and 86 at Medium; a battle at High 37 and 74 (M2 Pro, 3200×1800).
+- The path search is a plain queue instead of a heap: the same answer 15 times faster, as every step
+  costs the same. Holding a wall over the map used to cost 10 ms in every frame.
+- What you build in a pause is there at once: `SimWorld.apply_commands()` carries it out without
+  a tick, and the game goes on exactly as if it had come with the next one (there is a test).
 
 ## Builds to share (2026-12-22)
 

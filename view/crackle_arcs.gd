@@ -4,8 +4,8 @@ extends MeshInstance3D
 ## points (the lightning rod's coils and the orb), flickers and fades. Used on top of the
 ## Thunder Spire. Purely visual; local to its parent.
 
-var anchors: Array[Vector3] = []   ## points the arcs jump between (parent space)
-var color := Color(1.0, 0.6, 1.0)
+@export var anchors: Array[Vector3] = []   ## points the arcs jump between (parent space)
+@export var color := Color(1.0, 0.6, 1.0)
 var period := 0.7                  ## seconds between pulses
 
 var _im := ImmediateMesh.new()
@@ -41,10 +41,9 @@ func _process(delta: float) -> void:
 	_im.clear_surfaces()
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mat)
 	for _k in 2 + int(strength * 3.0):
-		var a := anchors[randi() % anchors.size()]
-		var b := anchors[randi() % anchors.size()]
-		if a == b:
-			continue
+		var from := randi() % anchors.size()
+		var a := anchors[from]
+		var b := anchors[(from + 1 + randi() % (anchors.size() - 1)) % anchors.size()]  # never the same one
 		var prev := a
 		for s in range(1, 7):
 			var p := a.lerp(b, s / 6.0)

@@ -63,10 +63,6 @@ func _load_all() -> void:
 				break
 
 
-func has_sounds() -> bool:
-	return not _sounds.is_empty()
-
-
 func play(name: String) -> void:
 	if muted or not _sounds.has(name):
 		return
