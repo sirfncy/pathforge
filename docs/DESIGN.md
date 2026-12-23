@@ -74,17 +74,10 @@ Mac first. Single player now, multiplayer later.
   command panel with build menu, info panel where the factory shows in -> out like Satisfactory).
   Sound effects from Kenney's RPG Audio, Impact Sounds and Interface Sounds (CC0) in
   `assets/audio/sfx`; music by RandomMind on OpenGameArt (CC0) in `assets/audio/music`.
-- **Balance (2026-11-26):** `tests/balance.gd` plays all waves with three play styles (simplified
-  logistics: the mines' output goes straight into a cash pool). Goal: a strong player wins with a few lives
-  lost, an average one loses around wave 7–8, a weak one around wave 5–6. Outcome at the time of the decision: strong wins with
-  11 lives left, average loses in wave 8, weak in wave 6. Late difficulty comes mainly from waves
-  overlapping on long mazes and from mines limiting ammo. Ammo recipe raised to 1 -> 4.
-  Run: `godot --headless --path . --script res://tests/balance.gd`.
 - **Ammo on belts (2026-11-26):** towers never pass ammo on. Ammo queues on the belt in front of
   the tower and is taken in as the tower fires (the belt stands still when the tower's magazine is full).
   So every tower needs its own feed. The tower's own magazine holds 10 shots and is refilled
-  automatically from the belt. The balance bot assumes a queue of 5 shots on the belt; the strong play style
-  then wins with 6 lives left.
+  automatically from the belt.
 - **Map, terrain and pacing (2026-11-27):** the map is 40×60 – monsters still run 40 tiles
   along x, the map is twice as wide across. Natural terrain (rock ridges, boulders, lakes) is
   generated from a fixed seed in `sim/sim_terrain.gd`; it blocks monsters like fences, can't be
@@ -205,6 +198,7 @@ Mac first. Single player now, multiplayer later.
   ramp up); a ground belt right after a bridge running the same way is drawn as a ramp down.
   A belt under a bridge never feeds up, so the two lines cross without mixing.
 - Demolishing a tile with a bridge removes only the bridge. Cost: 1 wood + 1 stone.
+- Bridges and splitters run at the pace of the belt that feeds them, so a Mk3 line stays one.
 
 ### Even production numbers
 - Miner and Harvester: 90 per minute (level 2: 120). A belt carries about 60 a minute, so a
@@ -258,7 +252,7 @@ Mac first. Single player now, multiplayer later.
   40 damage each, 15 boulders a minute. Ammo credit: an item is worth 12 units. Special ammo
   uses the same credit. Each tower level adds 15 % damage.
 - Armory: fire arrows 1 mineral + 1 wood -> 2 every 2 s; heavy boulders 1 mineral + 2 stone
-  -> 1 every 4 s. Storehouse holds 100 of each. 45 s between waves.
+  -> 2 every 4 s. Storehouse holds 100 of each. 45 s between waves.
 - A bridge placed on a belt runs across it; a belt led into a bridge from the side turns it.
 
 ### Quests
@@ -397,8 +391,8 @@ Mac first. Single player now, multiplayer later.
 
 ## Endless, priorities, water (2026-12-01)
 
-- **Endless:** real games never run out of waves. Past wave 30 the 30-wave cycle repeats with
-  ×2.5 health per round (and two more monsters per wave); the game ends only in defeat.
+- **Endless:** real games never run out of waves; the game ends only in defeat. How the waves past
+  30 grow: "Balance and mazes".
 - **Priority:** each tower can aim at the monster furthest along the road (default), the one
   with most health, or the one nearest to it – three icon buttons in the tower panel.
 - **Water:** besides +50 % speed, the finest items (Assassin's Mark, Storm Shiv) can only be
@@ -409,7 +403,7 @@ Mac first. Single player now, multiplayer later.
 
 - Towers' ammo use per minute: Volley/Ranger 45 arrows, Cannon/Trebuchet 30 boulders, Sniper
   45 and Deadeye/Splitshot 60 magic arrows, Frost/Tremor 30 minerals, Tempest/Thunder 40
-  aether bolts. Magic ammo does 3× damage.
+  aether bolts. (Newer numbers: "Balance and mazes".)
 - Arcane Ammo Factory: magic arrows, magic boulders, and (tier 4) aether bolts – the only ammo of
   the Storm family. Storm upgrades cost aether.
 - Smelter (3×2): iron bars (15 iron), steel (15 iron + 10 stone), aether glass (10 aether).
@@ -429,8 +423,6 @@ Mac first. Single player now, multiplayer later.
 - The first Stealth wave (8) is smaller than the starting lives: missing Detect is a lesson, not
   the end. Wave 13 is the real exam.
 - Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
-- `tests/balance.gd` plays all 30 waves. "Medium" builds the counters the wave bar asks for,
-  "Blind" is the same player ignoring them. `--no-traits` and `--lives=1000` help comparing.
 
 ## How it looks (2026-12-22)
 
@@ -499,6 +491,31 @@ oak and bronze with grey text, and red is its only accent.
 - `tools/pictures.sh` makes the poster and the web page's pictures anew. They are staged with the game's
   own rules (`tools/staged.gd`; `poster.gd`, `labyrinth.gd` and `pictures.gd` lay them out): every tower is
   fed by a real belt, and a tower without ammunition is reported.
+
+## Balance and mazes (2026-12-23)
+
+The road is what the player builds, so a wave is measured by it: **how much of the road does its best
+monster walk before it falls?** `sh tests/balance.sh` plays three kinds of player through 60 waves in under a
+minute and prints just that. What a player builds, how fast the maze grows and how often the towers have ammo
+are guesses at the top of `tests/balance.gd`: look at the curve, not at single numbers.
+
+- **The goal:** the waves get steadily closer to the village. A casual player's first game ends in the teens, one
+  who keeps building a maze and new towers sees the forties, and nobody holds for ever. Before, everybody did:
+  from wave 20 the monsters were dead after a tenth of the road.
+- **Waves 1–8 are as they were.** From wave 9 a wave has a third more health in all than the one before, from 20
+  a sixth. Past 30 the last twenty come round again, each as big as its place ten waves earlier times 1.09¹⁰.
+- **A new tower is worth its tier.** On one monster: Arrow 37 damage a second, Volley 60 (120 on two), Ranger 84,
+  Sniper 240, Splitshot 3 × 167, Deadeye 533, Storm 600 on each, Thunder 3 × 750, Laser 1350.
+- **Magic ammo** doubles the damage (it was ×3, which made every new tower a step back), aether ammo × 4.5.
+  One mineral makes two magic boulders, like the arrows. A map has 480 minerals a minute and as much aether.
+- **Ammo reaches every tower in a line.** A tower that has its round lets the rest pass by to the next.
+- **The road is foreseen.** With anything that blocks held over the road, or the demolisher over a wall, the red
+  arrows show the way the monsters would take, and a number by the mouse how many tiles longer that is
+  (`SimWorld.road_if`, one search a tile: 1 ms).
+- **The second quest asks for a maze** as well as towers: twelve tiles more road. Four towers along a straight
+  road lose at wave 3, and nothing in the game said why. It lets go after wave 3.
+- **The Town Hall shows all that a tier gives.** The list comes out of the catalogue (`BuildCatalog.unlocks`).
+- To take pictures of it: `--hold=fence,15,24`, `--hold=demolish,12,25`, `--tier=2`.
 
 ## Versions (2026-12-23)
 

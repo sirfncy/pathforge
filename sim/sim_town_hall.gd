@@ -26,14 +26,6 @@ const TIER_COSTS := {
 ## Quest games: the wave that must be beaten before the hall can reach a tier.
 const TIER_WAVES := {2: 3, 3: 7, 4: 11, 5: 15}
 
-## What each tier unlocks (shown in the UI).
-const TIER_UNLOCKS := {
-	2: ["Mines on the mineral node", "Tower upgrades", "The Slow Tower", "The Arcane Ammo Factory", "The Item Forger", "Belt bridges"],
-	3: ["The Sniper Tower", "The War Academy", "Iron mines", "The Smelter"],
-	4: ["Mines on the aether node", "Aether ammo", "Aether items", "Water pumps and pipes"],
-	5: ["The Storm Tower", "The Storm Shiv"],
-}
-
 
 static func footprint_at(c: Vector2i) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []

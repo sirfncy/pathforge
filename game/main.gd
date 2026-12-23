@@ -21,6 +21,7 @@ var _thumbs: Thumbnails
 var _hud: GameHud
 var _audio: GameAudio
 var _hover_cell: Variant = null
+var _held_at: Variant = null       ## where --hold keeps the mouse (for pictures)
 var _last_countdown_sec := 0
 var _fallen := false      ## the camera has gone to see the village fall
 var _light: Lighting
@@ -115,6 +116,7 @@ func _ready() -> void:
 	_rig.position = Vector3(world.grid.width / 2.0, 0, world.grid.height / 2.0)
 	_rig.bounds_max = Vector2(world.grid.width, world.grid.height)
 	add_child(_rig)
+	_rig.still = _flag("shot") != ""
 	_hud.camera = _rig.camera
 	if not "--shot" in str(args) or "--weather" in str(args):  # dynamic weather: short nights, some rain
 		var weather := Weather.new()
@@ -139,7 +141,7 @@ func _ready() -> void:
 ## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
 ## --look=x,y[,zoom], --overview, --quality=low|medium|high, --profile, --weather=night|rain|…,
 ## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4],
-## --lives=n, --force-defeat, --force-victory, --fast-waves, --tier1, --veteran,
+## --lives=n, --force-defeat, --force-victory, --fast-waves, --tier=n, --veteran,
 ## --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
 ## --demolish-at=x,y, --fx-test=storm|fire|frost|…
 func _dev_aids(args: PackedStringArray) -> void:
@@ -174,8 +176,8 @@ func _dev_aids(args: PackedStringArray) -> void:
 		world.step()
 		for t in world.towers:
 			t.kills = 35
-	if "--tier1" in args:
-		world.tier = 1
+	if _flag("tier") != "":
+		world.tier = int(_flag("tier"))
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	if "--open-category" in args or _flag("open-category") != "":
@@ -188,6 +190,13 @@ func _dev_aids(args: PackedStringArray) -> void:
 		get_tree().create_timer(delay).timeout.connect(func():
 			get_viewport().get_texture().get_image().save_png(_flag("shot"))
 			get_tree().quit())
+	if _flag("hold") != "":  # as if the mouse held it there: --hold=fence,15,24 or --hold=demolish,12,25
+		var at := _flag("hold").split(",")
+		if at[0] == "demolish":
+			_mode = "demolish"
+		else:
+			_choose_build(at[0])
+		_held_at = Vector2i(int(at[1]), int(at[2]))
 	if _flag("then") != "":  # what the menu does, a second apart: --then=save,title (tools/test_updates.py)
 		var at := 1.0
 		for step in _flag("then").split(","):
@@ -373,6 +382,8 @@ func _process(delta: float) -> void:
 
 	var p = _rig.mouse_ground_point()
 	_hover_cell = GridView.world_to_cell(p) if p != null and not _hud.is_mouse_over_ui() else null
+	if _held_at != null:
+		_hover_cell = _held_at
 	if _build_id in ["belt", "belt2", "belt3", "miner", "factory", "splitter", "storehouse", "wall_hole", "bridge"] and not _dragging and _hover_cell != null:
 		_grid_view.set_build_dir(_place_dir(_hover_cell))
 	# Holding a faster belt over an older line: the whole line lights up, a click upgrades it.
@@ -385,7 +396,7 @@ func _process(delta: float) -> void:
 	var t7 := Time.get_ticks_usec()
 	_hud.last_stand = _grid_view.village.under_attack()
 	_hud.refresh({
-		"mode": _mode, "build_id": _build_id, "selected": _selected,
+		"mode": _mode, "build_id": _build_id, "selected": _selected, "hover": _hover_cell, "road_gain": _grid_view.road_gain,
 		"carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,
 	}, delta)
 	_prof_add("hud", Time.get_ticks_usec() - t7)

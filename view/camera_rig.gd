@@ -56,6 +56,7 @@ func tremble(strength: float, place: Vector3) -> void:
 
 
 const EDGE := 6  ## pixels from the window edge where the camera starts sliding
+var still := false  ## it does not slide (while pictures are taken, the mouse lies in the corner)
 
 var _drag_from: Variant = null  ## middle button's start point on the ground
 
@@ -67,7 +68,7 @@ func _process(delta: float) -> void:
 	var vp := get_viewport()
 	var mp := vp.get_mouse_position()
 	var vs := vp.get_visible_rect().size
-	if DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, vs).has_point(mp):
+	if not still and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, vs).has_point(mp):
 		if mp.x < EDGE: dir.x -= 1
 		if mp.x > vs.x - EDGE: dir.x += 1
 		if mp.y < EDGE: dir.y -= 1

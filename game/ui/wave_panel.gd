@@ -211,7 +211,7 @@ func _wave_tip(box: VBoxContainer, wave: int) -> void:
 		return
 	var wv: Dictionary = _world.waves[wave]
 	box.add_child(Ui.heading(plural(wv), 22))
-	box.add_child(Ui.text("%s HP" % wv.hp if wv.count == 1 else "%d × %s HP" % [wv.count, wv.hp], UiTheme.TEXT))
+	box.add_child(Ui.text("%s HP" % Ui.short(wv.hp) if wv.count == 1 else "%d × %s HP" % [wv.count, Ui.short(wv.hp)], UiTheme.TEXT))
 	for tr in SimTraits.MONSTER_ORDER:
 		if wv.get("traits", []).has(tr):
 			box.add_child(Ui.text("%s: %s" % [SimTraits.MONSTER[tr].name, SimTraits.MONSTER[tr].desc]))

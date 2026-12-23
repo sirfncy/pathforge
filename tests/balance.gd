@@ -1,270 +1,255 @@
 extends SceneTree
-## Balance bot: plays the 30 waves in the simulation without graphics and prints how it goes.
-## Run: godot --headless --path . --script res://tests/balance.gd
-## Options after "--": --only=Medium (one strategy, so several can run at once), --no-traits
-## (the same waves without monster traits), --until=20 (stop after that wave), --lives=1000
-## (play on after a loss, to see the leaks of every wave).
+## How far do the monsters get? Sends each wave through the base a player would have by then and
+## prints how much of the road the best monster walks (100 = the whole way), or L and the number
+## that got through. No graphics; the waves, the towers and the road are the simulation's own.
 ##
-## Simplification: the bot builds no belts. Instead each miner counts as delivering its raw
-## material to a shared pool that becomes ammo by the real recipes and pays for upgrades.
-## Towers are free, but limited by the number of mines. Tiers open after the same waves as in
-## a quest game, "tier_lag" waves later. The bot uses no items, research, magic ammo for basic
-## towers or aim choices, so a real player has more to fight with.
-## Combat, paths, waves, traits and unlocks are the simulation's own.
+##   sh tests/balance.sh                    three players through 60 waves (in under a minute)
+##   godot --headless --path . --script res://tests/balance.gd -- [options]
+##     --player=casual|typical|good         whose base (it grows with the waves), or
+##     --army=ranger:6,sniper:2 --spines=3  these towers in a maze with so many spines; --magic
+##     --waves=9-20
+##     --tougher=1.2                        times the monsters' health (Hard is 1.2, Brutal 1.4)
+##     --solve=95                           instead: times the health with which they get that far
+##     --top-tier=3                         as if the Town Hall stopped there
+##
+## What it leaves out: belts, factories and the building of them. Instead a tower only fires part
+## of the time ("works"), and not more than one map's minerals and aether can feed.
 
-const STRATEGIES := [
-	# counters: builds what beats the traits of the wave shown as "Next:" in the wave bar
-	{"name": "Strong", "maze": true, "miners0": 4, "miners_per_wave": 3, "max_miners": 30, "mineral_miners": 3, "tier_lag": 0, "counters": true},
-	{"name": "Medium", "maze": true, "miners0": 3, "miners_per_wave": 2, "max_miners": 20, "mineral_miners": 2, "tier_lag": 1, "counters": true},
-	{"name": "Blind", "maze": true, "miners0": 3, "miners_per_wave": 2, "max_miners": 20, "mineral_miners": 2, "tier_lag": 1, "counters": false},
-	{"name": "Weak", "maze": false, "miners0": 2, "miners_per_wave": 1, "max_miners": 10, "mineral_miners": 1, "tier_lag": 2, "counters": true},
-]
+const HEIGHT := 14  ## of the maze, in tiles
 
-## Ammo that fits on the belt in front of a tower (roughly a short belt).
-const BELT_QUEUE := 5
-## Towers built in turn at each tier. No Detect tower: those come from the counters.
-const ROSTER := {
-	1: ["arrow", "arrow", "splash"], 2: ["arrow", "arrow", "splash"],
-	3: ["sniper", "arrow", "splash"], 4: ["sniper", "arrow", "splash"],
-	5: ["storm", "sniper", "splash"],
+## Each kind of player builds [so many towers, + so many a wave] from what the Town Hall offers by
+## then, and makes the maze one spine longer at the waves listed.
+const PLAYERS := {
+	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "items": 6.0},
+	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "items": 3.5},
+	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "items": 2.2},
 }
-## The tower built directly (not an upgrade) for each counter.
-const COUNTER_BASE := {"pierce": "splash", "detect": "slow", "burn": "sniper"}
-const TOWERS_PER_COUNTER := 5  ## one counter tower for every this many towers
+const BUILT_IN_TURN := {  ## at each tier
+	1: ["arrow", "arrow", "splash"],
+	2: ["ranger", "slow", "volley", "rockfall", "ranger", "trebuchet"],
+	3: ["sniper", "frost", "ranger", "tremor", "rockfall", "sniper"],
+	4: ["bombard", "deadeye", "frost", "ranger", "tremor", "bombard"],
+	5: ["storm", "tempest", "frost", "thunder", "bombard", "storm"],
+}
+const UPGRADES := {"arrow": ["ranger", "volley"], "splash": ["rockfall", "trebuchet"], "slow": ["frost", "tremor"], "sniper": ["deadeye", "bombard"]}
+const ITEMS := ["power", "haste", "multishot", "crit", "bounce", "wisdom", "storm", "range"]
+## A map has one node of minerals and one of aether, 480 a minute each; the forge wants some too.
+const SUPPLY := {"minerals": 440.0, "aether": 460.0}
+const RAW := {  ## what one round of ammo takes of them
+	SimBuilding.Item.FIRE_ARROW: ["minerals", 0.5], SimBuilding.Item.HEAVY_BOULDER: ["minerals", 0.5],
+	SimBuilding.Item.MINERAL: ["minerals", 1.0], SimBuilding.Item.AETHER_ENERGY: ["aether", 0.667],
+}
 
-var _no_traits := false
-var _until := 30
-var _lives := 0
+var _world: SimWorld
+var _road: Array[Vector2i] = []
 
 
 func _init() -> void:
-	var only := ""
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--only="):
-			only = a.trim_prefix("--only=")
-		elif a.begins_with("--until="):
-			_until = int(a.trim_prefix("--until="))
-		elif a.begins_with("--lives="):
-			_lives = int(a.trim_prefix("--lives="))
-		elif a == "--no-traits":
-			_no_traits = true
-	for s in STRATEGIES:
-		if only == "" or s.name == only:
-			_run(s)
+	var span := _option("waves", "1-30").split("-")
+	var player := _option("player", "")
+	if player == "":
+		var army := {}
+		for one in _option("army", "arrow:6,splash:3").split(","):
+			army[one.get_slice(":", 0)] = int(one.get_slice(":", 1))
+		_base(army, int(_option("spines", "3")), 0)
+		for t in _world.towers:
+			t.special_ammo = int("--magic" in OS.get_cmdline_user_args() and SimRecipes.SPECIAL_OF.has(t.ammo_item))
+	var out: Array[String] = []
+	for wave in range(int(span[0]), int(span[-1]) + 1):
+		if player != "":
+			_play(PLAYERS[player], wave)
+		if _option("solve", "") != "":
+			out.append("%.2f" % _solve(wave, float(_option("solve", ""))))
+			continue
+		var end := _send(wave, float(_option("tougher", "1")))
+		out.append("L%d" % end.leaked if end.leaked > 0 else str(roundi(end.top)))
+	print(" ".join(out))
 	quit()
 
 
-## Turns raw material in the pool into ammo for a tower: up to "need" pieces.
-func _make_ammo(item: int, need: int, pool: Dictionary) -> int:
-	var B := SimBuilding.Item
-	var recipe := {}
-	match item:
-		B.ARROW: recipe = SimRecipes.RECIPES.arrows
-		B.BOULDER: recipe = SimRecipes.RECIPES.boulders
-		B.FIRE_ARROW: recipe = SimRecipes.RECIPES.fire_arrows
-		B.MINERAL: recipe = {"inputs": {B.MINERAL: 1}, "out_count": 1}
-		B.AETHER_ENERGY: recipe = {"inputs": {B.AETHER: 1}, "out_count": 1}
-		_: return 0
-	var batches := ceili(need / float(recipe.out_count))
-	for raw in recipe.inputs:
-		batches = mini(batches, int(pool.get(raw, 0.0) / recipe.inputs[raw]))
-	for raw in recipe.inputs:
-		pool[raw] -= batches * recipe.inputs[raw]
-	return mini(batches * recipe.out_count, need)
+func _option(name: String, otherwise: String) -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--%s=" % name):
+			return arg.get_slice("=", 1)
+	return otherwise
 
 
-func _run(s: Dictionary) -> void:
-	var B := SimBuilding.Item
-	var waves := SimWaves.default_waves().slice(0, _until)
-	if _no_traits:
-		for wv in waves:
-			wv.erase("traits")
-	var w := SimWorld.new(40, 60, waves, 1337)  # the real map with terrain
-	w.free_towers = true  # upgrades are paid from the bot's own pool
-	w.instant_build = true
-	if _lives > 0:
-		w.lives = _lives
-	if s.maze:
-		_build_maze(w)
-	w.step()
-	w.waves_begin_tick = SimWaves.START_COUNTDOWN_TICKS  # as in a quest game: 60 s to get going
-	var path := w.flow.path_from(w.spawn_cell)
-	var candidates := _tower_spots(w)
-	var pool := {B.WOOD: 0.0, B.STONE: 0.0, B.MINERAL: 0.0, B.AETHER: 0.0}
-	var upgrades := 0
-	var built := 0
-	var leaked_by_wave := {}
-	var towers_at_wave := {}
-	var belt_queue := {}  # tower id -> ammo queued on the belt in front of the tower
-	var starved := {}   # wave -> max number of towers without ammo
-	var mine_rate := 1.0 / SimMiner.INTERVAL   # raw materials per tick per miner
-	while w.result == SimWorld.Result.PLAYING and w.tick < 60 * 60 * SimWorld.TICK_RATE:
-		var wave := w.waves_started()
-		for t in SimTownHall.TIER_WAVES:
-			if w.waves_cleared >= SimTownHall.TIER_WAVES[t] + s.tier_lag:
-				w.tier = maxi(w.tier, t)
-		var miners: int = mini(s.max_miners, s.miners0 + s.miners_per_wave * wave)
-		# Roughly 60 % of the mines on wood, 40 % on stone.
-		var stone_miners := miners * 2 / 5
-		pool[B.WOOD] += (miners - stone_miners) * mine_rate
-		pool[B.STONE] += stone_miners * mine_rate
-		if w.tier >= 2:
-			pool[B.MINERAL] += s.mineral_miners * mine_rate
-		if w.tier >= 4:
-			pool[B.AETHER] += s.mineral_miners * mine_rate
-		# The belt queue in front of each tower refills the magazine as the tower fires, and
-		# the pool refills the belt.
-		var low_ammo := 0
-		for t in w.towers:
-			var q: int = belt_queue.get(t.id, 0)
-			var take := mini(q, SimTower.AMMO_MAX - t.ammo)
-			t.ammo += take
-			q -= take
-			if q < BELT_QUEUE:
-				q += _make_ammo(t.ammo_item, BELT_QUEUE - q, pool)
-			belt_queue[t.id] = q
-			if q == 0 and not t.has_ammo():
-				low_ammo += 1
-		# One mine keeps roughly 1.5 towers firing; a player also has belts to lay for each tower.
-		var max_towers := miners * 3 / 2
-		if w.tick % (5 * SimWorld.TICK_RATE) == 0:
-			if low_ammo == 0 and w.towers.size() < max_towers and not candidates.is_empty():
-				var type := _missing_counter(w) if s.counters else ""
-				var at := 0
-				if type == "":
-					var turn: Array = ROSTER[w.tier]
-					type = turn[built % turn.size()]
-				elif type == "slow":
-					at = _detect_spot(w, candidates, path)
-				var c: Vector2i = candidates.pop_at(at)
-				if w.can_build(c, SimGrid.Cell.TOWER):
-					built += 1
-					w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": c, "tower": type})
-			# Upgrades, alternating between the two paths.
-			for t in w.towers:
-				var ups: Array = SimTowerTypes.TYPES[t.type].upgrades
-				if ups.is_empty():
-					continue
-				var to: String = ups[upgrades % 2]
-				var info: Dictionary = SimTowerTypes.TYPES[to]
-				if info.get("tier", 2) > w.tier:
-					continue
-				var raw: int = B.MINERAL if info.cost.has(B.MINERAL) else B.AETHER
-				var cost: int = info.cost.values()[0]
-				if pool[raw] >= cost:
-					t.set_type(to)
-					pool[raw] -= cost
-					upgrades += 1
-					break
-		var wave_of := {}
-		for m in w.monsters:
-			wave_of[m.id] = m.wave + 1
-		w.step()
-		for e in w.events:
-			if e.type == "leak":
-				var mw: int = wave_of.get(e.id, wave)
-				leaked_by_wave[mw] = leaked_by_wave.get(mw, 0) + 1
-		towers_at_wave[wave] = w.towers.size()
-		if w.tick % (5 * SimWorld.TICK_RATE) == 0:
-			var empty := 0
-			for t in w.towers:
-				if not t.has_ammo() and t.cooldown <= 0:
-					empty += 1
-			starved[wave] = maxi(starved.get(wave, 0), empty)
-	var parts := []
-	for i in leaked_by_wave:
-		parts.append("w%d:%d" % [i, leaked_by_wave[i]])
-	var grow := []
-	for i in [1, 5, 8, 10, 15, 20, 25, 30]:
-		if towers_at_wave.has(i):
-			grow.append("w%d:%d(%d)" % [i, towers_at_wave[i], starved.get(i, 0)])
-	var res := "WIN" if w.result == SimWorld.Result.WON else ("LOSS in wave %d" % w.waves_started())
-	print("%-6s%s path %d  %s  lives %d  killed %d  upgrades %d\n  leaks: %s\n  towers (without ammo): %s" % [
-		s.name, " no traits" if _no_traits else "", path.size(), res, w.lives, w.killed, upgrades,
-		" ".join(parts) if not parts.is_empty() else "none", " ".join(grow)])
+## Lanes one tile wide round spines of tower | belt | tower, closed in against the left edge of the
+## map, where the monsters come in: the maze that players build. Returns the places for towers.
+func _maze(spines: int) -> Array[Vector2i]:
+	var g := _world.grid
+	var top := g.height / 2 - HEIGHT / 2
+	var bottom := top + HEIGHT + 1
+	var right := spines * 4 + 1
+	for x in right + 1:
+		g.set_cell(Vector2i(x, top), SimGrid.Cell.FENCE)
+		g.set_cell(Vector2i(x, bottom), SimGrid.Cell.FENCE)
+	var slots: Array[Vector2i] = []
+	for i in spines:
+		for y in range(top + 1, bottom):
+			if y == (bottom - 1 if i % 2 == 0 else top + 1):
+				continue  # the monsters go round the end of it
+			for k in 3:
+				g.set_cell(Vector2i(i * 4 + 1 + k, y), SimGrid.Cell.FENCE)
+			slots.append_array([Vector2i(i * 4 + 1, y), Vector2i(i * 4 + 3, y)])
+	for y in range(top + 1, bottom):  # the far side, with the way out at the end of the last lane
+		if y != (top + 1 if spines % 2 == 1 else bottom - 1):
+			g.set_cell(Vector2i(right, y), SimGrid.Cell.FENCE)
+	return slots
 
 
-## The tower to build for the traits of the wave under way or the next one, "" = none missing.
-func _missing_counter(w: SimWorld) -> String:
-	var n := w.waves_started()
-	for i in [n - 1, n]:
-		if i < 0 or i >= w.waves.size():
+func _base(army: Dictionary, spines: int, research: int) -> void:
+	_world = SimWorld.new(38, 56, SimWaves.default_waves())
+	_world.grid._resources.fill(SimGrid.Ore.NONE)
+	_world.auto_waves = false
+	_world.infinite_ammo = true
+	_world.lives = 100000
+	_world.tier = SimTownHall.MAX_TIER
+	var slots: Array[Vector2i] = []
+	if spines > 0:
+		slots = _maze(spines)
+	else:
+		for y in [27, 29, 26, 30]:  # along both sides of the open road
+			for x in range(2, 36):
+				slots.append(Vector2i(x, y))
+	_world._recompute_flow()
+	_road = _world.flow.path_from(_world.spawn_cell)
+	for stat in _world.research:
+		_world.research[stat] = research
+	# The kinds take turns, and each tower stands where it reaches the most of the road.
+	var left := army.duplicate()
+	while not left.is_empty():
+		for type: String in left.keys():
+			var info: Dictionary = SimTowerTypes.TYPES[type]
+			var best := Vector2i.ZERO
+			var most := -1
+			for c in slots:
+				var n := 0
+				for p in _road:
+					var d := Vector2(p - c).length() * SimWorld.UNIT
+					n += int(d <= info.range + 300 * research and d >= info.get("min_range", 0))
+				if n > most:
+					most = n
+					best = c
+			slots.erase(best)
+			var t := SimTower.new(_world._new_id(), best, 0, type)
+			t.research = _world.research
+			t.recompute()
+			_world.towers.append(t)
+			_world.buildings[best] = t
+			_world.grid.set_cell(best, SimGrid.Cell.TOWER)
+			left[type] -= 1
+			if left[type] == 0:
+				left.erase(type)
+	_world._recompute_flow()
+
+
+func _tier_at(wave: int) -> int:
+	var tier := 1
+	for t: int in SimTownHall.TIER_WAVES:
+		if wave > SimTownHall.TIER_WAVES[t]:
+			tier = maxi(tier, t)
+	return mini(tier, int(_option("top-tier", "9")))
+
+
+## The base that a player has when this wave comes.
+func _play(p: Dictionary, wave: int) -> void:
+	var tier := _tier_at(wave)
+	var built: Array[String] = []
+	for i in int(p.towers[0] + p.towers[1] * wave):
+		var kinds: Array = BUILT_IN_TURN[_tier_at(maxi(1, int((i - p.towers[0]) / p.towers[1]) + 1))]
+		built.append(kinds[i % kinds.size()])
+	# Old towers are upgraded two a wave, the oldest first, each kind as soon as its upgrade is there.
+	var upgraded := {}
+	for i in built.size():
+		var ups: Array = UPGRADES.get(built[i], [])
+		if ups.is_empty():
 			continue
-		for tr in w.waves[i].get("traits", []):
-			var ctr := SimTraits.counter(tr)
-			var base: String = COUNTER_BASE.get(ctr, "")
-			if base == "" or SimTowerTypes.TYPES[base].get("tier", 1) > w.tier:
-				continue
-			var have := 0
-			for t in w.towers:
-				if SimTraits.tower_has(t.type, ctr):
-					have += 1
-			if have < 1 + w.towers.size() / TOWERS_PER_COUNTER:
-				return base
-	return ""
+		var turn: int = upgraded.get(ups[0], 0)
+		upgraded[ups[0]] = turn + 1
+		var needs: int = SimTowerTypes.TYPES[ups[turn % 2]].get("tier", 2)
+		if tier >= needs and turn < (wave - SimTownHall.TIER_WAVES[needs]) * 2.0 * p.magic:
+			built[i] = ups[turn % 2]
+	var army := {}
+	for type in built:
+		army[type] = army.get(type, 0) + 1
+	var spines: int = p.maze.filter(func(w: int) -> bool: return wave >= w).size()
+	_base(army, spines, clampi(int((wave - 7) / p.research), 0, SimAcademy.MAX_LEVEL) if tier >= 3 else 0)
+	# Kills, magic ammo and items: the strongest towers first.
+	var killed := 0
+	for i in wave - 1:
+		killed += int(SimWaves.endless_wave(i).count)
+	var magic := clampf((wave - 5) / 12.0 * p.magic, 0.0, 1.0) if tier >= 2 else 0.0
+	var items := int((wave - 3) / p.items) if wave > 4 else 0
+	var by_power := _world.towers.duplicate()
+	by_power.sort_custom(func(a: SimTower, b: SimTower) -> bool: return a.dps() * a.most_struck() > b.dps() * b.most_struck())
+	var wanted := {"minerals": 0.0, "aether": 0.0}
+	for k in by_power.size():
+		var t: SimTower = by_power[k]
+		t.kills = killed / by_power.size()
+		t.special_ammo = int(k < magic * by_power.size() and SimRecipes.SPECIAL_OF.has(t.ammo_item))
+		for j in ITEMS.size():
+			var item: String = ITEMS[(k + 1 + j) % ITEMS.size()]
+			if items > 0 and SimItems.works_on(item, t.type):
+				t.item = item
+				items -= 1
+				t.recompute()
+				break
+		var raw: Array = RAW.get(_ammo(t), [])
+		if not raw.is_empty():
+			wanted[raw[0]] += raw[1] * _rounds(t)
+	for t in _world.towers:  # they wait for ammo now and then
+		var raw: Array = RAW.get(_ammo(t), [])
+		var works: float = p.works if raw.is_empty() else minf(p.works, SUPPLY[raw[0]] / wanted[raw[0]])
+		t.cooldown_ticks = int(t.cooldown_ticks / works)
 
 
-## Where a Slow Tower reveals the most: road close to it that many armed towers also reach.
-func _detect_spot(w: SimWorld, candidates: Array, path: Array) -> int:
-	var fire := {}
-	for p in path:
-		for t in w.towers:
-			if t.damage > 0 and not t.pulse and Vector2(p - t.cell).length() * SimWorld.UNIT <= t.range_units:
-				fire[p] = fire.get(p, 0) + 1
-		for t in w.towers:  # already revealed: worth less
-			if SimTraits.tower_has(t.type, "detect") and Vector2(p - t.cell).length() * SimWorld.UNIT <= t.range_units:
-				fire[p] = fire.get(p, 0) / 4
-	var r: float = SimTowerTypes.TYPES.slow.range / float(SimWorld.UNIT)
-	var best := 0
-	var best_score := -1
-	for i in candidates.size():
-		var score := 0
-		for p in path:
-			if Vector2(p - candidates[i]).length() <= r:
-				score += fire.get(p, 0)
-		if score > best_score:
-			best_score = score
-			best = i
-	return best
+func _ammo(t: SimTower) -> int:
+	return t.special_item() if t.special_ammo > 0 else t.ammo_item
 
 
-## Serpentine maze: vertical fence walls every fourth column with the gap alternating top/bottom.
-## Nodes and fences that would close the path are skipped, just like for a player.
-func _build_maze(w: SimWorld) -> void:
-	var gap_top := true
-	for x in range(3, w.grid.width - 2, 4):
-		for y in w.grid.height:
-			var in_gap := (y <= 1) if gap_top else (y >= w.grid.height - 2)
-			var c := Vector2i(x, y)
-			if not in_gap and w.can_build(c, SimGrid.Cell.FENCE):
-				w.grid.set_cell(c, SimGrid.Cell.FENCE)  # directly, so can_build sees the whole wall
-		gap_top = not gap_top
-	w.grid.set_cell(w.spawn_cell, SimGrid.Cell.EMPTY)
-	w.queue_command({"type": "remove", "cell": Vector2i(-1, -1)})
-	w._recompute_flow()
+## Rounds of ammo a minute when it never stops firing.
+func _rounds(t: SimTower) -> float:
+	var info: Dictionary = SimTowerTypes.TYPES[t.type]
+	return 60.0 * SimWorld.TICK_RATE * t.burst / (info.cooldown + t.burst_gap * (t.burst - 1)) * t.shot_cost / 12.0
 
 
-## Tower spots: free cells next to the path, sorted by how much path they cover.
-func _tower_spots(w: SimWorld) -> Array:
-	var path := w.flow.path_from(w.spawn_cell)
-	var on_path := {}
-	for c in path:
-		on_path[c] = true
-	var scored := []
-	var r: float = SimTowerTypes.TYPES.arrow.range / float(SimWorld.UNIT)
-	for y in w.grid.height:
-		for x in w.grid.width:
-			var c := Vector2i(x, y)
-			if on_path.has(c) or w.grid.get_cell(c) != SimGrid.Cell.EMPTY or w.grid.get_resource(c) != SimGrid.Ore.NONE:
-				continue
-			var cover := 0
-			for p in path:
-				if Vector2(p - c).length() <= r:
-					cover += 1
-			if cover > 0:
-				scored.append([cover, c])
-	scored.sort_custom(func(a, b): return a[0] > b[0])
-	var out := []
-	for s in scored:
-		out.append(s[1])
-	return out
+func _send(wave: int, tougher := 1.0) -> Dictionary:
+	var w := SimWaves.endless_wave(wave - 1).duplicate()
+	w.hp = int(w.hp * tougher)
+	_world.monsters.clear()
+	_world.projectiles.clear()
+	_world.spells.clear()
+	_world.wave_starts.clear()
+	_world.waves = [w] as Array[Dictionary]
+	_world.waves_cleared = 0
+	_world.spawned = 0
+	_world.leaked = 0
+	_world.killed = 0
+	_world.result = SimWorld.Result.PLAYING
+	for t in _world.towers:
+		t.cooldown = 0
+	_world.waves_begin_tick = _world.tick
+	_world._start_next_wave()
+	var whole := _world.flow.distance(_world.spawn_cell)
+	var top := 0.0
+	var started := _world.tick
+	while _world.killed + _world.leaked < w.count and _world.tick - started < 15 * 60 * SimWorld.TICK_RATE:
+		for m in _world.monsters:
+			top = maxf(top, 100.0 * (whole - _world.flow.distance(m.target)) / whole)
+		_world.step()
+	return {"leaked": _world.leaked, "top": top}
+
+
+## Times the wave's health with which its best monster gets so many % of the way.
+func _solve(wave: int, goal: float) -> float:
+	var low := 0.1
+	var high := 25.0
+	for i in 8:
+		var middle := sqrt(low * high)
+		var end := _send(wave, middle)
+		if end.leaked > 0 or end.top > goal:
+			high = middle
+		else:
+			low = middle
+	return sqrt(low * high)

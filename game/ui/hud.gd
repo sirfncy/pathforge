@@ -391,6 +391,9 @@ func _update_quest_panel() -> void:
 				var need: int = SimWorld.QUEST_TOWERS[type]
 				var n := mini(_world.count_towers(type), need)
 				steps.append(["Build %d %ss: %d / %d" % [need, SimTowerTypes.TYPES[type].name, n, need], n >= need])
+			var longer := _world.bare_road_length() + SimWorld.QUEST_ROAD
+			var road := _world.road_length()
+			steps.append(["Make the road longer with walls: %d / %d" % [mini(road, longer), longer], road >= longer])
 		"wave3":
 			steps.append(["Beat wave 3: %d / 3" % mini(_world.waves_cleared, 3), _world.waves_cleared >= 3])
 		"town_hall":
@@ -487,6 +490,24 @@ func _build_inventory() -> void:
 	_drag_icon.visible = false
 	_drag_icon.z_index = 90  # it is carried over every panel
 	add_child(_drag_icon)
+
+
+## Beside the tile where something is to be built or torn down: how much longer the road becomes.
+var _road_note: Label
+
+
+func _update_road_note(state: Dictionary) -> void:
+	if _road_note == null:
+		_road_note = Ui.heading("", 22)
+		_road_note.add_theme_constant_override("outline_size", 6)
+		_road_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		add_child(_road_note)
+		move_child(_road_note, 0)  # under every panel
+	_road_note.visible = state.get("road_gain") != null and state.get("hover") != null
+	if _road_note.visible:
+		_road_note.text = "%+d" % state.road_gain
+		var at := get_viewport().get_camera_3d().unproject_position(GridView.cell_to_world(state.hover) + Vector3(0.7, 0, 0))
+		_road_note.position = at - Vector2(0, _road_note.size.y / 2.0)
 
 
 ## Shows the items held, and the carried one following the mouse.
@@ -1012,6 +1033,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 		_update_new_badges()
 	_update_inventory(state)
 	_update_item_cards()
+	_update_road_note(state)
 	# Figures, prices and buttons ten times a second (and at once when you do something).
 	var doing := [state.mode, state.build_id, state.selected, state.get("carry_item", "")]
 	_figures_wait -= delta

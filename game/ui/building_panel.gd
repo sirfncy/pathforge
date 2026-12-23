@@ -17,17 +17,6 @@ signal item_drag_start(where: String, cell: Vector2i)  ## an item pressed in its
 const PIPE_WATER := preload("res://game/ui/shaders/pipe_water.gdshader")
 const SIZE := Vector2(720, 450)  ## for every building (the largest one's), so small ones feel roomy
 const ITEM_SLOT_SIZE := Vector2(190, 56)
-## What each Town Hall unlock looks like in the panel: icon and short name.
-const UNLOCK_ICONS := {"Mines on the mineral node": "item_mineral", "Tower upgrades": "volley",
-	"The Slow Tower": "slow", "The Arcane Ammo Factory": "armory", "The Item Forger": "workshop", "The War Academy": "academy",
-	"Belt bridges": "bridge", "The Sniper Tower": "sniper", "Mines on the aether node": "item_aether",
-	"Aether ammo": "item_aether_arrow", "Aether items": "titem_crit", "Water pumps and pipes": "pump",
-	"The Storm Tower": "storm", "The Storm Shiv": "titem_storm"}
-const UNLOCK_NAMES := {"Mines on the mineral node": "Mineral mining", "Tower upgrades": "Tower upgrades",
-	"The Slow Tower": "Slow Tower", "The Arcane Ammo Factory": "Arcane Ammo Factory", "The Item Forger": "Item Forger",
-	"The War Academy": "War Academy", "Belt bridges": "Belt Bridge", "The Sniper Tower": "Sniper Tower",
-	"Mines on the aether node": "Aether mining", "Aether ammo": "Aether ammo", "Aether items": "Aether items",
-	"Water pumps and pipes": "Water", "The Storm Tower": "Storm Tower", "The Storm Shiv": "Storm Shiv"}
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -559,12 +548,12 @@ func _fill_tower(t: SimTower) -> void:
 	var tags := ""
 	if t.volley > 1:
 		tags += "\n%d shots" % t.volley
-	if t.hits > 1:
-		tags += "\n%d targets" % t.hits
+	if t.most_struck() > 1:
+		tags += "\n%d targets" % t.most_struck()
 	if t.min_range > 0:
 		tags += "\nblind under %.1f tiles" % (t.min_range / 1000.0)
 	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE), tags], t.cooldown_ticks)
-	var dmg_card := _info_card("", "Damage", "0", "per second")
+	var dmg_card := _info_card("", "Damage", "0", "per second" if t.most_struck() == 1 else "per second each")
 	_box.add_child(_flow([_framed(ammo_box, "INPUT"), mid.root, _framed(dmg_card.root, "OUTPUT")]))
 	# Level: progress to the next one, beside the tower's name.
 	var lvl_bar := ProgressBar.new()
@@ -661,11 +650,10 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 	var rows := [
 		["Damage", a.damage, b.damage, "%d", true],
 		["Shots / s", _shots_per_s(a), _shots_per_s(b), "%.1f", true],
-		["Damage / s", a.damage * _shots_per_s(a) * a.get("hits", 1), b.damage * _shots_per_s(b) * b.get("hits", 1), "%.0f", true],
+		["Damage / s", a.damage * _shots_per_s(a), b.damage * _shots_per_s(b), "%.0f", true],
 		["Range", a.range / 1000.0, b.range / 1000.0, "%.1f tiles", true],
 		["Splash", a.splash / 1000.0, b.splash / 1000.0, "%.1f tiles", true],
-		["Targets", a.get("hits", 1), b.get("hits", 1), "%d", true],
-		["Chain", a.get("chain", 0), b.get("chain", 0), "%d", true],
+		["Targets", maxi(a.get("hits", 1), a.get("chain", 0)), maxi(b.get("hits", 1), b.get("chain", 0)), "%d", true],
 		["Blind spot", a.get("min_range", 0) / 1000.0, b.get("min_range", 0) / 1000.0, "%.1f tiles", false],
 		["Slow", a.get("slow_pct", 0), b.get("slow_pct", 0), "%d %%", true],
 	]
@@ -826,11 +814,11 @@ func _fill_town_hall() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for u in SimTownHall.TIER_UNLOCKS.get(next, []):
+	for u in BuildCatalog.unlocks(next):
 		var piece := Ui.column(0)
 		piece.custom_minimum_size.x = 88
-		piece.add_child(_hud.icon_rect(UNLOCK_ICONS.get(u, ""), 50))
-		piece.add_child(Ui.centred(Ui.text(UNLOCK_NAMES.get(u, u), UiTheme.TEXT, 12)))
+		piece.add_child(_hud.icon_rect(u.icon, 46))
+		piece.add_child(Ui.centred(Ui.text(u.name, UiTheme.TEXT, 12)))
 		grid.add_child(piece)
 	out.add_child(grid)
 	_box.add_child(_flow([_framed(in_row, "NEEDED"), _framed(out, "TIER %d" % next)]))

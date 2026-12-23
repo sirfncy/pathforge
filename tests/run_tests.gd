@@ -84,6 +84,11 @@ func _init() -> void:
 	_test_cards_every_five_waves()
 	_test_water_speeds_up_buildings()
 	_test_sniper_takes_magic_arrows()
+	_test_long_lines_feed_every_tower()
+	_test_fast_lines_stay_fast()
+	_test_waves_keep_growing()
+	_test_towers_grow_with_the_tiers()
+	_test_road_is_foreseen()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -1380,7 +1385,13 @@ func _test_first_wave_waits_for_towers() -> void:
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 6), "tower": "splash"})
 	w.step()
 	w.step()
-	_check(w.quest == 2, "two arrow and two splash towers: beat wave 3 next (quest %d)" % w.quest)
+	_check(w.quest == 1, "the towers alone are not enough: the road shall be longer")
+	for y in range(8, 22):  # a wall across the road
+		w.queue_command({"type": "place_fence", "cell": Vector2i(20, y)})
+	w.step()
+	w.step()
+	_check(w.road_length() >= w.bare_road_length() + SimWorld.QUEST_ROAD and w.quest == 2,
+		"towers and a longer road (%d, from %d): beat wave 3 next (quest %d)" % [w.road_length(), w.bare_road_length(), w.quest])
 	w.waves_cleared = 3
 	w.step()
 	_check(w.quest == 3, "wave 3 beaten: build the Town Hall")
@@ -1680,7 +1691,7 @@ func _test_two_upgrades_each() -> void:
 	_check((pw2.buildings[Vector2i(10, 10)] as SimTower).aim == "nearest", "a tower's priority can be set")
 	var vt := SimTower.new(1, Vector2i(1, 1), 0, "volley")
 	var rt := SimTower.new(2, Vector2i(1, 1), 0, "ranger")
-	_check(absf(vt.dps() - rt.dps()) < rt.dps() * 0.15, "Volley's bursts add up to about the Ranger's damage (%.0f vs %.0f)" % [vt.dps(), rt.dps()])
+	_check(vt.dps() * 2 > rt.dps() and vt.dps() < rt.dps(), "the Volley beats the Ranger against two monsters, not against one (%.0f vs %.0f)" % [vt.dps(), rt.dps()])
 	var kw := _w()
 	for i in 100:
 		kw.step()
@@ -1906,3 +1917,113 @@ func _test_sniper_takes_magic_arrows() -> void:
 	for i in 10:
 		t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1))
 	_check(t.ammo == 1 and SimTower.AMMO_MAX == 1, "towers store no ammo (one round at a time)")
+
+
+## A belt with splitters, a tower beside each: a loaded tower is passed by, so all of them fire.
+func _test_long_lines_feed_every_tower() -> void:
+	var w := _factory_world()
+	w.instant_build = true
+	w.free_towers = true
+	var C := SimGrid.Cell
+	for x in range(2, 16):
+		if x % 3 == 0:
+			w.queue_command({"type": "build", "kind": C.SPLITTER, "cell": Vector2i(x, 5), "dir": 0})
+			w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(x, 4), "tower": "arrow"})
+		else:
+			w.queue_command({"type": "build", "kind": C.BELT, "cell": Vector2i(x, 5), "dir": 0})
+	w.step()
+	var first: SimBelt = w.buildings[Vector2i(2, 5)]
+	var sent := 0
+	for i in 30 * 30:
+		if first.accept(SimBuilding.Item.ARROW, Vector2i(1, 5)):
+			sent += 1
+		w.step()
+	var loaded := w.towers.filter(func(t: SimTower) -> bool: return t.has_ammo()).size()
+	_check(w.towers.size() == 5 and loaded == 5, "every tower along the line has its ammo (%d of %d)" % [loaded, w.towers.size()])
+	# With all of them loaded the last ones use up what still comes: the belts never stop.
+	sent = 0
+	for i in 30 * 30:
+		if first.accept(SimBuilding.Item.ARROW, Vector2i(1, 5)):
+			sent += 1
+		w.step()
+	_check(sent >= 28, "a line of loaded towers does not stop (%d rounds in half a minute)" % sent)
+
+
+## Splitters and bridges in a Mk2 or Mk3 line carry as much as its belts, also after a save.
+func _test_fast_lines_stay_fast() -> void:
+	for tier in [1, 2, 3]:
+		var w := _factory_world()
+		w.instant_build = true
+		w.tier = 5
+		w.queue_command({"type": "cheat", "code": "greedisgood"})
+		w.step()
+		var mark := "t%d" % tier if tier > 1 else ""
+		for x in range(2, 14):
+			var kind := SimGrid.Cell.SPLITTER if x in [5, 6] else (SimGrid.Cell.BRIDGE if x in [9, 10] else SimGrid.Cell.BELT)
+			w.queue_command({"type": "build", "kind": kind, "cell": Vector2i(x, 5), "dir": 0, "tower": mark if kind == SimGrid.Cell.BELT else ""})
+			w.step()
+		var through := 0
+		for half in 2:  # the second half after a save
+			var first: SimBelt = w.buildings[Vector2i(2, 5)]
+			var last: SimBelt = w.buildings[Vector2i(13, 5)]
+			through = 0
+			for i in 30 * 40:
+				first.accept(SimBuilding.Item.WOOD, Vector2i(1, 5))
+				w.step()
+				if last.item != SimBuilding.Item.NONE and last.progress >= SimWorld.UNIT:
+					last.item = SimBuilding.Item.NONE
+					through += int(i >= 30 * 10)
+			_check(through >= [0, 28, 42, 56][tier], "a Mk%d line carries %d items in half a minute past splitters and bridges%s" % [tier, through, " after a save" if half else ""])
+			if half == 0:
+				var again := SimSave.from_dict(SimSave.to_dict(w))
+				_check(again.checksum() == w.checksum(), "the pace of splitters and bridges is saved (Mk%d)" % tier)
+				w = again
+		_check((w.bridges[Vector2i(10, 5)] as SimBelt).tier == tier, "a bridge follows the line that feeds it (Mk%d)" % tier)
+
+
+## From wave 9 on the monsters keep growing, also after the written waves: the game never gets
+## easier than it was ten waves before.
+func _test_waves_keep_growing() -> void:
+	var whole := func(i: int) -> float:
+		var wv := SimWaves.endless_wave(i)
+		return float(wv.hp) * wv.count
+	var written := SimWaves.default_waves().size()
+	for i in range(8, 90):
+		_check(whole.call(i + 10) > whole.call(i) * 1.8, "wave %d is much tougher than wave %d" % [i + 11, i + 1])
+	for i in range(written, 90):
+		var wv := SimWaves.endless_wave(i)
+		_check(wv.get("boss", false) == ((i + 1) % 10 == 0), "every tenth wave is a boss, also after the written ones (wave %d)" % (i + 1))
+	_check(SimWaves.endless_wave(written).name == "%s II" % SimWaves.default_waves()[10].name, "the waves come back as II, III ...")
+
+
+## Each tier's towers are a step up from those before it.
+func _test_towers_grow_with_the_tiers() -> void:
+	var one := func(type: String, magic := false) -> float:  # damage a second to a single monster
+		var t := SimTower.new(1, Vector2i.ZERO, 0, type)
+		return t.dps() * (SimRecipes.ammo_damage_pct(1) / 100.0 if magic else 1.0)
+	var steps := [one.call("arrow"), one.call("ranger"), one.call("ranger", true), one.call("sniper"), one.call("deadeye"), one.call("tempest")]
+	for i in range(1, steps.size()):
+		_check(steps[i] > steps[i - 1] * 1.25, "better towers come with every tier (%s)" % [steps])
+	for tier in range(2, SimTownHall.MAX_TIER + 1):
+		var gives := BuildCatalog.unlocks(tier)
+		_check(gives.size() >= 7 and gives.any(func(u: Dictionary) -> bool: return SimTowerTypes.TYPES.has(u.icon)),
+			"tier %d gives new things, towers among them (%d)" % [tier, gives.size()])
+
+
+## The road as it would run with a wall somewhere is the road one gets by building it.
+func _test_road_is_foreseen() -> void:
+	var w := _w(20, 11)
+	var at: Vector2i = w.flow.path_from(w.spawn_cell)[6]
+	var walls: Array[Vector2i] = [at, at + Vector2i(0, -1), at + Vector2i(0, 1)]
+	var before := w.checksum()
+	var seen := w.road_if(walls, true)
+	_check(w.checksum() == before and w.road_length() == 20, "looking ahead changes nothing")
+	for c in walls:
+		w.queue_command({"type": "place_fence", "cell": c})
+	w.step()
+	_check(seen == w.flow.path_from(w.spawn_cell) and w.road_length() == 24, "the foreseen road is the one that comes (%d tiles)" % w.road_length())
+	_check(w.road_if(walls, false).size() == 20 and w.bare_road_length() == 20, "with the walls gone the road is as the land made it")
+	var across: Array[Vector2i] = []
+	for y in 11:
+		across.append(Vector2i(12, y))
+	_check(w.road_if(across, true).is_empty(), "a wall all the way across leaves no road")

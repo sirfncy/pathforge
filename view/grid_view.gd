@@ -40,6 +40,8 @@ var _ghost_mat := ShaderMaterial.new()      ## pale: it may stand here
 var _ghost_bad_mat := ShaderMaterial.new()  ## red: it may not
 var _place_asked := []    ## the last question about a place to build: tile, kind, direction ...
 var _place_ok := false    ## ... and its answer
+var road_gain: Variant = null  ## tiles by which the road would grow with what is held over the map; null = it stays
+var _road_asked := []     ## what the arrows on the road were last laid for
 var _selection: Node3D    ## ring around the selected building
 var _selected: Variant = null
 
@@ -564,9 +566,11 @@ func _update_demolish_highlight(c: Variant) -> void:
 
 func set_hover(c: Variant) -> void:
 	_update_demolish_highlight(c)
+	_path_mm.visible = _building or demolish_mode
 	if c == null or not _world.grid.in_bounds(c):
 		_hover.visible = false
 		_update_ghost(null, true)
+		_foresee_road(Vector2i.ZERO, [])
 		# Still show the range of a selected tower.
 		var sel: SimBuilding = _world.buildings.get(_selected) if _selected != null else null
 		_range_ring.visible = sel is SimTower
@@ -580,8 +584,8 @@ func set_hover(c: Variant) -> void:
 	_hover.visible = _building or not (_world.grid.get_cell(c) == SimGrid.Cell.EMPTY or _world.grid.is_terrain(c))
 	_hover.position = cell_to_world(c) + Vector3(0, 0.01, 0)
 	_hover.scale = Vector3.ONE
+	var cells: Array[Vector2i] = [c]
 	if _building:  # large buildings: the marker covers their whole footprint
-		var cells: Array[Vector2i] = []
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
 			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.EATER:
@@ -631,6 +635,32 @@ func set_hover(c: Variant) -> void:
 	var ok := _place_ok
 	_update_ghost(c, ok)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
+	if _building and ok and not _build_kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.BRIDGE] \
+			and cells.any(func(f: Vector2i) -> bool: return _path_cells.has(f)):
+		_foresee_road(c, cells)
+	elif demolish_mode and not _bridge_nodes.has(c) and not _world.grid.is_walkable(c) and not _world.grid.is_terrain(c):
+		_foresee_road(c, _world.building_at(c).footprint() if _world.building_at(c) != null else cells)
+	else:
+		_foresee_road(c, [])
+
+
+## The arrows on the road show the way the monsters would take with what is held over these tiles
+## built (or, demolishing, gone), and road_gain how much longer that is. No tiles: the road as it is.
+func _foresee_road(c: Vector2i, cells: Array[Vector2i]) -> void:
+	var asked := [cells, _build_kind, _build_dir, demolish_mode, _seen]
+	if asked == _road_asked:
+		return
+	_road_asked = asked
+	road_gain = null
+	var road: Array[Vector2i] = []
+	if not cells.is_empty() and (demolish_mode or _world.can_build(c, _build_kind, _build_dir)):
+		road = _world.road_if(cells, not demolish_mode)
+		var gain := road.size() - _path_cells.size()
+		if not road.is_empty() and (gain != 0 or not demolish_mode):
+			road_gain = gain
+	if road_gain == null:
+		road.assign(_path_cells.keys())
+	_lay_arrows(road)
 
 
 ## Sync the view with the simulation state. Called after ticks. Looks only at the buildings and
@@ -1148,7 +1178,7 @@ func _scroll_belts(alpha: float) -> void:
 			_moving_belts.erase(mi)
 			continue
 		var b = _moving_belts[mi]
-		var rate: float = b.speed() / float(SimBelt.SPEED) if b is SimBelt else 1.0
+		var rate: float = (b.speed() if b is SimBelt else b.pace) / float(SimBelt.SPEED)
 		var stuck: bool = b.item != SimBuilding.Item.NONE and b.progress >= SimWorld.UNIT
 		var state := -1.0 if stuck else rate
 		if mi.get_meta("belt", 0.0) != state:
@@ -1292,6 +1322,11 @@ func _rebuild_path() -> void:
 	_path_cells = {}
 	for c in path:
 		_path_cells[c] = true
+	_road_asked = []
+	_lay_arrows(path)
+
+
+func _lay_arrows(path: Array[Vector2i]) -> void:
 	var mm := _path_mm.multimesh
 	mm.instance_count = path.size()
 	for i in path.size():

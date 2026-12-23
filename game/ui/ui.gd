@@ -38,6 +38,13 @@ static func text(words: String, color := UiTheme.TEXT_DIM, px := 14) -> Label:
 	return l
 
 
+## A big number in a few characters: 950, 26k, 1.8M.
+static func short(n: int) -> String:
+	if n < 10000:
+		return str(n)
+	return "%dk" % roundi(n / 1000.0) if n < 999500 else ("%.1fM" % (n / 1000000.0)).replace(".0M", "M")
+
+
 ## Text in the font of headings and figures.
 static func heading(words: String, px: int, color := UiTheme.TEXT) -> Label:
 	var l := text(words, color, px)

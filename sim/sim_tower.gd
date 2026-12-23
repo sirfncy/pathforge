@@ -165,12 +165,23 @@ func shot_damage() -> int:
 	return damage * (100 + LEVEL_DAMAGE_PCT * (level() - 1)) / 100
 
 
-## Damage per second when firing non-stop (every boulder of a volley counted).
+## How many monsters one attack can strike, each with its full damage.
+func most_struck() -> int:
+	return maxi(targets(), chain)
+
+
+## Damage per second to each monster it strikes, when firing non-stop (every boulder of a volley counted).
 func dps() -> float:
-	var hits := volley * targets() if chain == 0 else chain
 	var crit := (100 + SimItems.CRIT_CHANCE * (SimItems.CRIT_MULT - 1)) / 100.0 if item == "crit" else 1.0
 	var cycle := float(cooldown_ticks + burst_gap * (burst - 1))  # ticks per burst
-	return shot_damage() * hits * crit * burst * SimWorld.TICK_RATE / cycle
+	return shot_damage() * volley * crit * burst * SimWorld.TICK_RATE / cycle
+
+
+## Would this round be loaded, and not just used up (see accept)?
+func needs(p_item: int) -> bool:
+	if construction > 0 or p_item == Item.NONE or p_item != [ammo_item, special_item(), aether_item()][clampi(ammo_pick, 0, 2)]:
+		return false
+	return [ammo, special_ammo, aether_ammo][clampi(ammo_pick, 0, 2)] < AMMO_MAX
 
 
 func accept(p_item: int, _from_cell: Vector2i) -> bool:

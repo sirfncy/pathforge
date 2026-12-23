@@ -38,7 +38,7 @@ const RECIPES := {
 	"heavy_boulders": {
 		"name": "Magic Boulders",
 		"inputs": {_M: 1, _S: 2},
-		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 1, "ticks": 120,
+		"out": SimBuilding.Item.HEAVY_BOULDER, "out_count": 2, "ticks": 120,
 	},
 	# Aether energy: the Storm Towers' ammo, charged from the Smelter's aether powder.
 	"aether_energy": {
@@ -97,7 +97,7 @@ const RECIPES := {
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.
-const SPECIAL_DAMAGE_PCT := 300
+const SPECIAL_DAMAGE_PCT := 200
 const AETHER_DAMAGE_PCT := 450
 const SPECIAL_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.FIRE_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.HEAVY_BOULDER}
 const AETHER_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.AETHER_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.AETHER_BOULDER}

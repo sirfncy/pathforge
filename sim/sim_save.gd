@@ -29,7 +29,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall", "stored": b.stored.duplicate()})
 		elif b is SimSplitter:
-			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited, "closed": b.closed})
+			e.merge({"kind": "splitter", "item": b.item, "from_side": b.from_side, "next_out": b.next_out, "progress": b.progress, "waited": b.waited, "closed": b.closed, "pace": b.pace})
 		elif b is SimStorehouse:
 			e.merge({"kind": "storehouse", "stored": b.stored.duplicate(), "next_item": b.next_item})
 		elif b is SimFactory:
@@ -44,7 +44,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		buildings.append(e)
 	var bridges := []
 	for br in w.bridges.values():
-		bridges.append({"id": br.id, "cell": br.cell, "dir": br.dir, "item": br.item, "progress": br.progress,
+		bridges.append({"id": br.id, "cell": br.cell, "dir": br.dir, "tier": br.tier, "item": br.item, "progress": br.progress,
 			"construction": br.construction, "construction_total": br.construction_total})
 	var monsters := []
 	for m in w.monsters:
@@ -116,6 +116,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	for e in d.bridges:
 		var br := SimBelt.new(e.id, e.cell, e.dir)
 		br.elevated = true
+		br.tier = e.get("tier", 1)
 		br.item = e.item
 		br.progress = e.progress
 		br.construction = e.construction
@@ -182,6 +183,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				sp.progress = e.progress
 				sp.waited = e.waited
 				sp.closed = e.get("closed", 0)
+				sp.pace = e.get("pace", SimBelt.SPEED)
 				b = sp
 			"storehouse":
 				var sh := SimStorehouse.new(e.id, e.cell, e.dir)

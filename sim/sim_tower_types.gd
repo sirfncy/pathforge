@@ -33,8 +33,8 @@ const TYPES := {
 		"desc": "Shoots very far at the toughest monster in range.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
-		"range": 7500, "damage": 190, "cooldown": 80, "projectile_speed": 520, "splash": 0,
-		"shot_cost": 24,  # 24 shots a minute from 24 arrows
+		"range": 7500, "damage": 640, "cooldown": 80, "projectile_speed": 520, "splash": 0,
+		"shot_cost": 16,  # 30 ammo a minute
 		"aim": "strongest",
 	},
 	# Built directly at tier 2: no damage, its pulse slows every monster around it. Ammo: minerals.
@@ -55,7 +55,7 @@ const TYPES := {
 		"desc": "A tornado that tears through every monster on its way.",
 		"cost": {},
 		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
-		"range": 5500, "damage": 324, "cooldown": 40, "projectile_speed": 0, "splash": 0,
+		"range": 5500, "damage": 800, "cooldown": 40, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 8, "chain": 5,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	# Built directly at tier 5: no attack. Boosts every tower in its range in one stat the
@@ -74,7 +74,7 @@ const TYPES := {
 		"desc": "Quick bursts of two arrows, each hitting two monsters. Short range.",
 		"cost": {SimBuilding.Item.MINERAL: 15},
 		"ammo_item": SimBuilding.Item.ARROW,
-		"range": 3200, "damage": 22, "cooldown": 25, "projectile_speed": 360, "splash": 0,
+		"range": 3200, "damage": 30, "cooldown": 25, "projectile_speed": 360, "splash": 0,
 		"shot_cost": 3, "hits": 2, "burst": 2, "burst_gap": 5,  # 30 ammo a minute: whole numbers that divide a mine's 120
 	},
 	# Upgrades of the splash tower.
@@ -113,8 +113,8 @@ const TYPES := {
 		"desc": "A marksman with a colossal rifle: one shot across the whole map at the toughest monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
-		"range": 11000, "damage": 900, "cooldown": 135, "projectile_speed": 650, "splash": 0,
-		"shot_cost": 81,
+		"range": 11000, "damage": 2400, "cooldown": 135, "projectile_speed": 650, "splash": 0,
+		"shot_cost": 54,
 		"aim": "strongest",
 	},
 	"bombard": {
@@ -123,8 +123,8 @@ const TYPES := {
 		"desc": "Fires three arrows at once, each at its own monster.",
 		"cost": {SimBuilding.Item.MINERAL: 40},
 		"ammo_item": SimBuilding.Item.FIRE_ARROW,
-		"range": 6000, "damage": 110, "cooldown": 45, "projectile_speed": 420, "splash": 0,
-		"shot_cost": 27,
+		"range": 6000, "damage": 250, "cooldown": 45, "projectile_speed": 420, "splash": 0,
+		"shot_cost": 18,
 		"min_range": 0,
 		"hits": 3,
 	},
@@ -152,9 +152,9 @@ const TYPES := {
 		"desc": "A pink beam that burns one monster at a time.",
 		"cost": {SimBuilding.Item.AETHER_GLASS: 40},  # aether powder
 		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
-		# One target only, but about as strong as the Thunder Spire striking three.
-		"range": 5500, "damage": 1579, "cooldown": 40, "projectile_speed": 0, "splash": 0,
-		"shot_cost": 16, "chain": 1,  # 30 ammo a minute: whole numbers that divide a mine's 120
+		# One monster at a time, for the toughest: almost twice what each of the Thunder Spire's three gets.
+		"range": 5500, "damage": 1800, "cooldown": 40, "projectile_speed": 0, "splash": 0,
+		"shot_cost": 16, "chain": 1,  # 60 ammo a minute: whole numbers that divide a mine's 120
 	},
 	"thunder": {
 		"traits": ["pierce", "arcane"],
@@ -162,7 +162,7 @@ const TYPES := {
 		"desc": "Huge bolts that strike the toughest monster first and jump to only two more, but each one hits like a hammer.",
 		"cost": {SimBuilding.Item.AETHER: 50},
 		"ammo_item": SimBuilding.Item.AETHER_ENERGY,  # from aether powder in the Arcane Ammo Factory
-		"range": 6500, "damage": 800, "cooldown": 60, "projectile_speed": 0, "splash": 0,
+		"range": 6500, "damage": 1500, "cooldown": 60, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 24, "chain": 3,
 		"aim": "strongest",
 	},

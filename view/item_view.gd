@@ -150,7 +150,7 @@ func draw(alpha: float) -> void:
 	for b in all:
 		if b is SimSplitter and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# In from the input edge to the centre, then out toward the side it will leave by.
-			var t := minf(b.progress + alpha * SimBelt.SPEED, SimWorld.UNIT) / float(SimWorld.UNIT)
+			var t := minf(b.progress + alpha * b.pace, SimWorld.UNIT) / float(SimWorld.UNIT)
 			var side: int = b.from_side if t < 0.5 else b.predicted_out(_world)
 			var edge := Vector2(SimBuilding.DIRS[side]) * 0.5
 			var off := edge * (1.0 - t * 2.0) if t < 0.5 else edge * (t * 2.0 - 1.0)

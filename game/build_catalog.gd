@@ -71,6 +71,26 @@ static func in_category(cat: String, tier: int = 99) -> Array[Dictionary]:
 			out.append(e)
 	return out
 
+
+## What the Town Hall can offer the player at a tier: [{"icon", "name"}].
+static func unlocks(tier: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item: int in SimMiner.TIERS:
+		if SimMiner.TIERS[item] == tier:
+			out.append({"icon": ITEM_ICON[item], "name": ITEM_NAMES[item]})
+	for e in ENTRIES:
+		if e.get("tier", 1) == tier:
+			out.append({"icon": e.id, "name": e.name})
+	for type: String in SimTowerTypes.TYPES:
+		if by_id(type).is_empty() and SimTowerTypes.TYPES[type].get("tier", 2) == tier:
+			out.append({"icon": type, "name": SimTowerTypes.TYPES[type].name})
+	if by_id("workshop").tier < tier:  # what the Item Forger can make by now
+		for r in SimRecipes.WORKSHOP_ORDER:
+			if SimRecipes.RECIPES[r].get("tier", 1) == tier:
+				out.append({"icon": "titem_" + r, "name": SimRecipes.RECIPES[r].name})
+	return out
+
+
 const ITEM_NAMES := {
 	SimBuilding.Item.MINERAL: "Minerals", SimBuilding.Item.WOOD: "Wood", SimBuilding.Item.STONE: "Stone",
 	SimBuilding.Item.ARROW: "Arrows", SimBuilding.Item.BOULDER: "Boulders",

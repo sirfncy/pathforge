@@ -206,6 +206,42 @@ func upgrade_cost(to_type: String) -> Dictionary:
 	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
 
 
+## Tiles in the monsters' road.
+func road_length() -> int:
+	return flow.distance(spawn_cell) / SimFlowField.COST_STRAIGHT + 1
+
+
+var _bare_road := 0
+
+
+## ... and in the road the land itself gives them, with nothing built.
+func bare_road_length() -> int:
+	if _bare_road == 0:
+		var land := SimGrid.new(grid.width, grid.height)
+		land._resources = grid._resources
+		for i in grid._cells.size():
+			if grid._cells[i] == SimGrid.Cell.ROCK or grid._cells[i] == SimGrid.Cell.WATER:
+				land._cells[i] = grid._cells[i]
+		var bare := SimFlowField.new()
+		bare.compute(land, exit_cell)
+		_bare_road = bare.distance(spawn_cell) / SimFlowField.COST_STRAIGHT + 1
+	return _bare_road
+
+
+## The road as it would run with these tiles built on, or with what stands there gone ([] = no way through).
+func road_if(cells: Array[Vector2i], built: bool) -> Array[Vector2i]:
+	var was: Array[int] = []
+	for c in cells:
+		was.append(grid.get_cell(c))
+		grid.set_cell(c, SimGrid.Cell.FENCE if built else SimGrid.Cell.EMPTY)
+	var test := SimFlowField.new()
+	test.compute(grid, exit_cell)
+	var road := test.path_from(spawn_cell)
+	for i in cells.size():
+		grid.set_cell(cells[i], was[i])
+	return road
+
+
 ## Large buildings: every tile must be free and off nodes, and the path must stay open.
 func _can_build_area(cells: Array[Vector2i]) -> bool:
 	for f in cells:
@@ -438,6 +474,7 @@ const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall"
 const QUEST_COUNT := 16
 ## Finished towers of each type that complete the towers quest.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
+const QUEST_ROAD := 12  ## ... and the walls: so many tiles longer than on the bare land shall the road be
 
 
 func has_mineral_miner() -> bool:
@@ -488,7 +525,7 @@ func _quest_done(q: int) -> bool:
 			for type in QUEST_TOWERS:
 				if count_towers(type) < QUEST_TOWERS[type]:
 					return false
-			return true
+			return road_length() >= bare_road_length() + QUEST_ROAD or waves_cleared >= 3
 		"wave3": return waves_cleared >= 3
 		"town_hall": return town_hall() != null and town_hall().construction <= 0
 		"tier2": return tier >= 2
@@ -701,12 +738,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 	# Harvesters take wood; mines take stone and minerals.
 	if on_node and (kind == SimGrid.Cell.HARVESTER) != (grid.get_resource(c) == SimGrid.Ore.WOOD):
 		return false
-	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.MINERAL and tier < 2:
-		return false  # mining minerals needs Town Hall tier 2
-	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.IRON and tier < 3:
-		return false  # mining iron needs Town Hall tier 3
-	if kind == SimGrid.Cell.MINER and grid.get_resource(c) == SimGrid.Ore.AETHER and tier < 4:
-		return false  # mining aether needs Town Hall tier 4
+	if kind == SimGrid.Cell.MINER and tier < SimMiner.TIERS.get(ore_item(grid.get_resource(c)), 1):
+		return false  # the Town Hall has to be higher to mine this
 	if (kind == SimGrid.Cell.PUMP or kind == SimGrid.Cell.PIPE) and tier < 4:
 		return false  # water needs Town Hall tier 4
 	if kind == SimGrid.Cell.PUMP and not _next_to_water(c):
@@ -804,7 +837,7 @@ func _apply(cmd: Dictionary) -> void:
 				if rb is SimBelt and belt_faces_belt(rb.cell, new_dir):
 					return  # two belts may never point into each other
 				rb.dir = new_dir
-				_match_hole_tiers(rb.cell)
+				_match_line_tiers(rb.cell)
 		"set_recipe":
 			var f: SimBuilding = buildings.get(cmd.cell)
 			if f is SimFactory and SimRecipes.RECIPES.get(cmd.recipe, {}).get("tier", 1) <= tier:
@@ -957,6 +990,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			br.elevated = true
 			bridges[c] = br
 			_start_construction(br, kind)
+			_match_line_tiers(c)
 		return
 	# A splitter can go straight onto a belt: it takes the belt's place, direction and item.
 	if kind == SimGrid.Cell.SPLITTER and buildings.get(c) is SimBelt:
@@ -994,7 +1028,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			_pay(cost_of(SimGrid.Cell.WALL_HOLE))
 			(buildings[c] as SimBelt).walled = true
 			grid.set_cell(c, SimGrid.Cell.WALL_HOLE)
-			_match_hole_tiers(c)
+			_match_line_tiers(c)
 			fences_built += 1
 			_recompute_flow()
 		return
@@ -1010,7 +1044,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		_add_refund_belt(old_belt.tier)
 		old_belt.tier = belt_tier
 		old_belt.dir = posmod(dir, 4)
-		_match_hole_tiers(c)
+		_match_line_tiers(c)
 		return
 	if not can_build(c, kind, dir) or not can_afford(kind, tower_type):
 		return
@@ -1082,21 +1116,27 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		_register_footprint(b)
 		_start_construction(b, kind)
 	_recompute_flow()
-	_match_hole_tiers(c)
+	_match_line_tiers(c)
 
 
-## A Wall hole's belt takes the tier of the belt that runs into it, so a Mk2 or Mk3 line
-## stays as fast through the wall. Checks the holes at and around c.
-func _match_hole_tiers(c: Vector2i) -> void:
+## A Wall hole's belt and a bridge take the tier of the belt that runs into them, so a Mk2 or
+## Mk3 line stays as fast through a wall and over other lines. Checks the tiles at and around c.
+func _match_line_tiers(c: Vector2i) -> void:
 	for d in 5:
-		var hc: Vector2i = c if d == 4 else c + SimBuilding.DIRS[d]
-		var hole := buildings.get(hc) as SimBelt
-		if hole == null or not hole.walled:
-			continue
-		var feeder := buildings.get(hole.back()) as SimBelt
-		if feeder != null and feeder.front() == hole.cell and feeder.tier != hole.tier:
-			hole.tier = feeder.tier
-			_match_hole_tiers(hole.front())  # a thick wall: the next hole follows too
+		var at: Vector2i = c if d == 4 else c + SimBuilding.DIRS[d]
+		var hole := buildings.get(at) as SimBelt
+		if hole != null and hole.walled:
+			_follow_line(hole, buildings.get(hole.back()) as SimBelt)
+		var bridge: SimBelt = bridges.get(at)
+		if bridge != null:
+			var before: SimBelt = bridges.get(bridge.back())  # a raised belt, or the ground belt at the foot of the ramp
+			_follow_line(bridge, before if before != null else buildings.get(bridge.back()) as SimBelt)
+
+
+func _follow_line(belt: SimBelt, feeder: SimBelt) -> void:
+	if feeder != null and feeder.front() == belt.cell and feeder.tier != belt.tier:
+		belt.tier = feeder.tier
+		_match_line_tiers(belt.front())  # a thick wall or a long bridge: the next one follows too
 
 
 func _tick_buildings() -> void:
