@@ -87,18 +87,28 @@ float rain_rings(vec2 p) {
 }
 
 // The monsters' road runs from a rift in the earth beyond the left edge of the land to a village
-// beyond the right one, both halfway down. A point as seen from the middle of either:
+// beyond the right one, both halfway down. Late in the game a second rift opens beyond the upper
+// edge, at some column. A point as seen from the middle of either; x runs the way the monsters come out:
 vec2 from_rift(vec2 p) {
 	return p - vec2(-1.7, floor(map_size.y * 0.5) + 0.5);
+}
+
+vec2 from_second_rift(vec2 p, float column) {
+	return vec2(p.y + 1.7, p.x - column);
 }
 
 vec2 from_village(vec2 p) {
 	return p - vec2(map_size.x + 3.6, floor(map_size.y * 0.5) + 0.5);
 }
 
-// How scorched the ground is, 0..1: black round the rift, the last of it a few tiles in on the land.
-float scorched(vec2 p) {
-	return 1.0 - smoothstep(2.6, 5.2, length(from_rift(p) * vec2(0.85, 1.0)) + (textureLod(noise, p * 0.12, 1.0).r - 0.5) * 4.0);
+// How scorched the ground is, 0..1: black round the rifts, the last of it a few tiles in on the land.
+// second = the column of the second rift, and how far it has opened (0 = not at all).
+float scorched(vec2 p, vec2 second) {
+	float far = length(from_rift(p) * vec2(0.85, 1.0));
+	if (second.y > 0.0) {
+		far = min(far, length(from_second_rift(p, second.x) * vec2(0.85, 1.0)) + 1.8 * (1.0 - second.y));
+	}
+	return 1.0 - smoothstep(2.6, 5.2, far + (textureLod(noise, p * 0.12, 1.0).r - 0.5) * 4.0);
 }
 
 // Outside the land the forest sinks into mist, the ground first and the crowns last.

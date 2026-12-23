@@ -84,14 +84,15 @@ func reachable(c: Vector2i) -> bool:
 	return distance(c) != UNREACHABLE
 
 
-## Next cell toward the goal. Returns c itself if c is the goal or cannot reach it.
-func next_cell(c: Vector2i) -> Vector2i:
+## Next cell toward the goal. Returns c itself if c is the goal or cannot reach it. Of several that are
+## as near to it, the first in `order`.
+func next_cell(c: Vector2i, order := DIRS) -> Vector2i:
 	var d := distance(c)
 	if d <= 0:
 		return c
 	var best := c
 	var best_d := d
-	for dir in DIRS:
+	for dir in order:
 		if not can_step(_grid, c, dir):
 			continue
 		var n := c + dir
@@ -102,13 +103,16 @@ func next_cell(c: Vector2i) -> Vector2i:
 	return best
 
 
-## The whole path from c to the goal (including both ends). Empty if no path exists.
-func path_from(c: Vector2i) -> Array[Vector2i]:
+## The whole path from c to the goal (including both ends). Empty if no path exists. It goes by
+## `order` until it comes to one of the tiles in `joins`: from there it is the usual way.
+func path_from(c: Vector2i, order := DIRS, joins := {}) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not reachable(c):
 		return out
 	out.append(c)
 	while distance(c) > 0:
-		c = next_cell(c)
+		if joins.has(c):
+			order = DIRS
+		c = next_cell(c, order)
 		out.append(c)
 	return out

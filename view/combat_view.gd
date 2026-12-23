@@ -17,6 +17,7 @@ const LIGHTNING := Color(0.5, 0.32, 1.0)
 const FROST := Color(0.5, 0.85, 1.0)
 const GOLD := Color(1.0, 0.68, 0.2)
 const BLOOD := Color(0.17, 0.005, 0.008)
+const EMBER := Color(1.0, 0.52, 0.15)  ## the light in a healer's crook
 
 ## The shots of each tower: what flies and how big, how high it arches (tiles, over a distance of
 ## four), length and width of its trail, how it leaves the weapon and how it lands.
@@ -145,7 +146,7 @@ func _fly(s: Shot, p: SimProjectile, target: SimMonster, alpha: float) -> void:
 	var v := Vector2(p.prev_pos).lerp(Vector2(p.pos), alpha) / SimWorld.UNIT
 	var goal := Vector2(p.aim(target.pos)) / SimWorld.UNIT if target != null else v
 	if target != null:
-		s.high = MonsterView.middle_of(target.wave)
+		s.high = MonsterView.middle_of(target)
 	var gone := v.distance_to(s.start)
 	var far := gone + v.distance_to(goal)
 	var t := gone / maxf(far, 0.001)
@@ -337,8 +338,8 @@ func play_events(events: Array[Dictionary]) -> void:
 				if grid_view != null:
 					grid_view.tower_fired(Vector2i(int(p.x), int(p.y)))
 			"kill":
-				at.y = MonsterView.middle_of(e.wave)
-				_die(at, e.id, MonsterView.kind_of(e.wave))
+				at.y = MonsterView.middle_of(e)
+				_die(at, e.id, MonsterView.look_of(e)[0])
 			"splash":
 				_land(_shots.get(e.get("shot", -1)), at, e.radius / float(SimWorld.UNIT))
 			"hit":
@@ -380,7 +381,7 @@ func play_events(events: Array[Dictionary]) -> void:
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
 				for m in _world.monsters:
 					if m.id == e.id:
-						at.y = MonsterView.top_of(m.wave)
+						at.y = MonsterView.top_of(m)
 				_stun_stars(at)
 			"frostwave":
 				var fto := Vector2(e.to) / SimWorld.UNIT
@@ -396,6 +397,8 @@ func play_events(events: Array[Dictionary]) -> void:
 				_crater(at, mr * 0.9, 1.4)
 			"plague":
 				_plague_cloud(Vector3(p.x, 0.0, p.y), e.radius / float(SimWorld.UNIT), e.seconds)
+			"mend":
+				_mend(at, e.healed)
 			"belt_broken":  # a monster smashed a ground belt: wood splinters
 				fx.chips(at, Color(0.5, 0.29, 0.13), 14, 2.6, 0.07)
 				fx.dust(at, DUST, 5, 0.4, 0.22, 0.4)
@@ -452,10 +455,43 @@ func _die(at: Vector3, id: int, kind: String) -> void:
 				Color(0.3, 0.27, 0.36), randf_range(0.7, 1.2), Vector2(0.16, 0.45), 0.6, -0.3, 1.5)
 		fx.sparks(at, Color(0.6, 0.5, 1.0) * 1.6, 12, 1.6, Vector3.UP * 1.4)
 		return
+	if kind == "brood":  # her sac bursts
+		fx.flash(at, FIRE * 0.6, 0.95, 0.3)
+		fx.sparks(at, FIRE * 3.4, 18, 2.8, Vector3.UP * 0.9, 0.3, 0.026, 0.7)
+		fx.chips(at, Color(0.2, 0.09, 0.06), 12, 2.6, 0.075)
+	elif kind == "mender":  # and the light goes out
+		fx.flash(at + Vector3(0, 0.5, 0), EMBER * 0.7, 0.9, 0.35)
+		fx.sparks(at + Vector3(0, 0.5, 0), EMBER * 2.8, 16, 1.8, Vector3.UP * 1.2, 0.25, 0.022, 0.9)
 	fx.sparks(at, BLOOD, 20, 3.0, Vector3.UP * 0.7, 1.0, 0.034, 0.55)
 	for i in 4:
 		fx.grain(Fx.PUFF, at, Vector3(randf_range(-0.8, 0.8), randf_range(0.1, 0.8), randf_range(-0.8, 0.8)), BLOOD, 0.4, Vector2(0.14, 0.34), 0.55, 1.0, 3.0)
 	_splat(Vector3(at.x, 0.02, at.z), id)
+
+
+## A healer lifts its crook: embers stream from it to those round it, and rise in them. (What glows
+## in their hides flares up too: see MonsterView.)
+func _mend(at: Vector3, healed: Array) -> void:
+	var to: Array[Vector3] = []
+	for m in _world.monsters:
+		if m.id in healed:
+			to.append(Vector3(m.pos.x / float(SimWorld.UNIT), MonsterView.middle_of(m), m.pos.y / float(SimWorld.UNIT)))
+	_embers(at + Vector3(0, 0.95, 0), to)
+
+
+func _embers(lamp: Vector3, to: Array[Vector3]) -> void:
+	fx.flash(lamp, EMBER * 0.7, 0.9, 0.6)
+	for p in to:
+		for i in 10:
+			fx.later = i * 0.03
+			var from := lamp + Fx.any_way() * 0.06
+			var life := randf_range(0.4, 0.5)
+			var way := (p + Fx.any_way() * 0.14 - from) / life + Vector3(0, 2.0 * life, 0)
+			fx.grain(Fx.SPARK, from, way, EMBER * randf_range(1.0, 1.6), life, Vector2(0.05, 0.03), 0.9, 4.0, 0.0, 0.03)
+		fx.later = 0.42
+		for i in 8:
+			var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / 8.0) * randf_range(0.22, 0.42)
+			fx.grain(Fx.SPARK, p + out - Vector3(0, 0.3, 0), Vector3(0, randf_range(0.7, 1.2), 0), EMBER * 1.3, randf_range(0.6, 0.95), Vector2(0.036, 0.012), 0.85, -0.3, 0.5, 0.04)
+	fx.later = 0.0
 
 
 # --- Water Cannon -------------------------------------------------------------------------------
@@ -485,7 +521,7 @@ func draw_jets(alpha: float) -> void:
 		var m: SimMonster = monsters.get(j.target)
 		if m != null and j.ends == INF:
 			var at := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
-			j.to = Vector3(at.x, MonsterView.middle_of(m.wave) * 0.8, at.y)
+			j.to = Vector3(at.x, MonsterView.middle_of(m) * 0.8, at.y)
 			if from != null:  # it breaks against the near side of the monster
 				var near := Vector3(from.x - j.to.x, 0, from.z - j.to.z)
 				j.to += near.normalized() * minf(0.2, near.length())
@@ -647,7 +683,7 @@ func _zap_points(points: Array) -> Array[Vector3]:
 		if i > 0:
 			for m in _world.monsters:
 				if (m.pos - Vector2i(points[i])).length_squared() < 90000:  # within 0.3 tiles
-					high = MonsterView.middle_of(m.wave)
+					high = MonsterView.middle_of(m)
 					break
 		out.append(Vector3(q.x, high, q.y))
 	if grid_view != null and not out.is_empty():
@@ -915,6 +951,8 @@ func show_off(kind: String, at: Vector3) -> void:
 		"kill": _die(at + Vector3(0, 0.35, 0), randi() % 97, "hound")
 		"spirit": _die(at + Vector3(0, 0.35, 0), 0, "wraith")
 		"rubble": _die(at + Vector3(0, 0.6, 0), 0, "golem")
+		"burst": _die(at + Vector3(0, 0.4, 0), randi() % 97, "brood")
+		"mend": _embers(at + Vector3(0, 1.3, 0), [at + Vector3(1.6, 0.6, 1.2), at + Vector3(-1.2, 0.6, 1.8)] as Array[Vector3])
 		"level": _rise(at, GOLD, 2.6, 0.2)
 		"upgrade": _rise(at, CRYSTAL, 6.0, 0.55)
 		"frostwave": _frost_wave(at, at + Vector3(4, 0, 0), 1.0)

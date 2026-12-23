@@ -130,6 +130,45 @@ static func _balance_halves(world: SimWorld, seed_value: int) -> void:
 		_try_place(world, cells, SimGrid.Cell.ROCK)
 
 
+const GATE_ROOM := 3  ## so far round the second gate no rock or water is left
+
+
+## The second gate lies on the northern edge, where there is the most room, on every map somewhere else.
+static func place_second_gate(world: SimWorld, seed_value: int) -> void:
+	var g := world.grid
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 23 + 11
+	var wanted := rng.randi_range(g.width / 5, g.width * 2 / 5)
+	var field := SimFlowField.new()
+	field.compute(g, world.exit_cell)
+	var best := -1
+	var most := -(1 << 30)
+	for x in range(g.width / 6, g.width * 3 / 5):
+		var score := mini(_room_round(g, Vector2i(x, 0)), GATE_ROOM + 1) * 100 - absi(x - wanted)
+		if score > most and field.reachable(Vector2i(x, 0)):
+			most = score
+			best = x
+	if best < 0:
+		return
+	var gate := Vector2i(best, 0)
+	world.gates.append(gate)
+	for y in GATE_ROOM + 1:
+		for x in range(best - GATE_ROOM, best + GATE_ROOM + 1):
+			if (Vector2i(x, y) - gate).length_squared() <= GATE_ROOM * GATE_ROOM and g.is_terrain(Vector2i(x, y)):
+				g.set_cell(Vector2i(x, y), SimGrid.Cell.EMPTY)
+
+
+## How far round a tile there is neither rock nor water nor ore, up to GATE_ROOM + 1.
+static func _room_round(g: SimGrid, c: Vector2i) -> int:
+	for r in GATE_ROOM + 2:
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var f := c + Vector2i(x, y)
+				if x * x + y * y <= r * r and g.in_bounds(f) and (g.is_terrain(f) or g.get_resource(f) != SimGrid.Ore.NONE):
+					return r - 1
+	return GATE_ROOM + 1
+
+
 ## Place a feature on the free cells it covers, unless that would cut the path.
 static func _try_place(world: SimWorld, cells: Array[Vector2i], kind: int) -> void:
 	var g := world.grid

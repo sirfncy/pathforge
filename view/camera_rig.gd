@@ -47,6 +47,21 @@ func glide_to(place: Vector3, zoom: float, seconds: float) -> void:
 		fit_depth(), camera.size, minf(camera.size, zoom), seconds)
 
 
+var _on_its_way: Tween
+
+
+## Moves over to a place on the map. The player's own hand on the camera ends it.
+func visit(place: Vector3) -> void:
+	_let_go()
+	_on_its_way = create_tween()
+	_on_its_way.tween_property(self, "position", place, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _let_go() -> void:
+	if _on_its_way != null:
+		_on_its_way.kill()
+
+
 ## The ground trembles, 0..1, most of all near a place on the map.
 func tremble(strength: float, place: Vector3) -> void:
 	strength *= 0.0035 * camera.size / (1.0 + position.distance_to(place) * 0.05)
@@ -81,6 +96,7 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
 	if dir == Vector2.ZERO:
 		return
+	_let_go()
 	var right := global_basis.x
 	right.y = 0
 	right = right.normalized()
@@ -97,6 +113,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# The middle button drags the map.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
 		_drag_from = mouse_ground_point() if event.pressed else null
+		_let_go()
 		return
 	if event is InputEventMouseMotion and _drag_from != null:
 		var now = mouse_ground_point()

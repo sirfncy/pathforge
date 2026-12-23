@@ -1059,12 +1059,15 @@ const CHAR := [Color(0.23, 0.2, 0.19), 0.12, 0.9]
 ## What stands round the rift that the monsters climb out of (the rift itself is drawn by
 ## ground.gdshader): splinters of black rock, and claws that reach out of it. The origin is the
 ## middle of the first tile of their path.
-static func rift() -> Node3D:
-	return _copy("rift", _rift)
+## side = -1 for the one that is turned a quarter to the right: so its high side is away from the
+## camera too.
+static func rift(side := 1) -> Node3D:
+	return _copy("rift%d" % side, _rift.bind(side))
 
 
-static func _rift(k: Kit, _marks: Kit, root: Node3D) -> void:
+static func _rift(k: Kit, _marks: Kit, root: Node3D, side: int) -> void:
 	const MID := Vector3(-2.2, 0, 0)
+	var turned := Vector3(1, 1, side)
 	for i in 40:
 		var a := TAU * i / 40.0 + k.rng.randf_range(-0.07, 0.07)
 		if absf(angle_difference(a, EAST)) < 0.42:
@@ -1074,10 +1077,10 @@ static func _rift(k: Kit, _marks: Kit, root: Node3D) -> void:
 		var far := clampf(-(out.x + out.z), -1.0, 1.0)  # +1 on the side away from the camera
 		k.use(CHAR, k.rng.randf_range(0.7, 1.15))
 		if i % 3 == 0:
-			k.rock(foot + Vector3(0, 0.1, 0), Vector3(0.42, 0.3, 0.38) * k.rng.randf_range(0.7, 1.2))
+			k.rock((foot + Vector3(0, 0.1, 0)) * turned, Vector3(0.42, 0.3, 0.38) * k.rng.randf_range(0.7, 1.2))
 		else:
 			var high := k.rng.randf_range(0.25, 0.42) + maxf(far, 0.0) * k.rng.randf_range(0.35, 0.95)
-			k.crystal(foot - Vector3(0, 0.08, 0), foot + out * high * 0.45 + Vector3(0, high, 0), 0.09 + high * 0.13)
+			k.crystal((foot - Vector3(0, 0.08, 0)) * turned, (foot + out * high * 0.45 + Vector3(0, high, 0)) * turned, 0.09 + high * 0.13)
 	# Claws, in pairs, that all but meet over the fire.
 	for i in 4:
 		var x: float = MID.x - 1.55 + i * 0.92
@@ -1093,7 +1096,7 @@ static func _rift(k: Kit, _marks: Kit, root: Node3D) -> void:
 			k.rock(bend[1] + Vector3(0, -0.32 * size, 0.06 * s), Vector3(0.42, 0.34, 0.4) * size)
 	# What is left of the trees that stood here.
 	for spot: Vector3 in [Vector3(-3.4, 0, -2.5), Vector3(-5.3, 0, -0.9), Vector3(-0.7, 0, -2.7), Vector3(-4.9, 0, 1.7), Vector3(-1.2, 0, 2.7)]:
-		_dead_tree(k, spot, k.rng.randf_range(0.85, 1.25))
+		_dead_tree(k, spot * turned, k.rng.randf_range(0.85, 1.25))
 	for x: float in [-3.4, -2.2, -1.0]:
 		_breath(root, "embers", Vector3(x, 0.05, 0), 0.3)
 	_breath(root, "smoke", Vector3(-2.6, 0.3, 0), 0.5)

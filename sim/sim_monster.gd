@@ -12,6 +12,10 @@ var target: Vector2i     ## the cell the monster is heading to
 var progress: int = 0    ## how far along the segment from_cell -> target, in units
 var speed: int           ## units per tick
 var wave: int = 0         ## which wave the monster came in (determines type/look)
+var gate: int = 0         ## which of the world's gates it came out of
+var healer := false       ## it heals those around it (see SimWaves.is_healer)
+var young := false        ## it came out of one that split: smaller, and it does not split again
+var mended: int = -1000   ## the tick at which a healer last healed it
 var hp: int
 var max_hp: int
 var pos: Vector2i        ## current position, in units

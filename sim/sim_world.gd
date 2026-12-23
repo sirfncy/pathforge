@@ -17,7 +17,11 @@ enum Result { PLAYING, WON, LOST }
 var tick: int = 0
 var grid: SimGrid
 var flow := SimFlowField.new()
-var spawn_cell: Vector2i
+## Where the monsters come in. A real map has two gates: the second opens late (SimWaves.GATE_OPENS).
+var gates: Array[Vector2i] = [Vector2i.ZERO]
+var spawn_cell: Vector2i:  ## the first gate
+	get: return gates[0]
+	set(c): gates[0] = c
 var exit_cell: Vector2i
 var monsters: Array[SimMonster] = []
 var towers: Array[SimTower] = []
@@ -51,6 +55,8 @@ var wave_starts: Array[int] = []
 var auto_waves := true
 ## Waves beaten in a row from the first: every monster spawned and none left on the map.
 var waves_cleared: int = 0
+var beaten_tick := -1  ## when the last of them was beaten (-1: none yet)
+var early_paid := 0    ## the minerals that the latest wave brought by starting early
 ## Tower items lying on the ground, cell -> item id (SimItems).
 var ground_items := {}
 ## Tower items the player holds (picked up, taken from towers or the Item Forger).
@@ -111,6 +117,7 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	add_minerals()
 	if terrain_seed != 0:
 		SimTerrain.generate(self, terrain_seed)
+		SimTerrain.place_second_gate(self, terrain_seed)
 	_recompute_flow()
 
 
@@ -251,9 +258,58 @@ func upgrade_cost(to_type: String) -> Dictionary:
 	return SimTowerTypes.TYPES.get(to_type, {}).get("cost", {})
 
 
-## Tiles in the monsters' road.
-func road_length() -> int:
-	return flow.distance(spawn_cell) / SimFlowField.COST_STRAIGHT + 1
+## Tiles in the monsters' road (from a gate: 0 = the first, 1 = the second).
+func road_length(gate := 0) -> int:
+	return flow.distance(gates[gate]) / SimFlowField.COST_STRAIGHT + 1
+
+
+## The road from a gate to the exit, tile by tile.
+func road(gate := 0) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	out.assign(_came_from[gate].keys())
+	return out
+
+
+## The gates whose monsters must be reckoned with: the second one counts from when it can be seen.
+func gates_known() -> int:
+	return 2 if gates.size() > 1 and second_gate() > 0.0 else 1
+
+
+## How far the second gate has opened: 0 = it sleeps, 1 = monsters come out of it.
+func second_gate() -> float:
+	if gates.size() < 2:
+		return 0.0
+	var steps := SimWaves.GATE_OPENS - SimWaves.GATE_SEEN + 2
+	return 1.0 if wave_starts.size() >= SimWaves.GATE_OPENS else clampf((waves_cleared - SimWaves.GATE_SEEN + 2) / float(steps), 0.0, 1.0)
+
+
+## On open ground many ways are equally short. The monsters from the second gate come straight down
+## from the northern edge, and take the first road where they meet it.
+const SOUTH_FIRST: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]
+
+
+## The road from every gate, as a field has it.
+func _roads_in(field: SimFlowField) -> Array[Array]:
+	var out: Array[Array] = []
+	var first := {}
+	for g in gates.size():
+		var way := field.path_from(gates[g], SOUTH_FIRST if g > 0 else SimFlowField.DIRS, first)
+		if g == 0:
+			for c in way:
+				first[c] = true
+		out.append(way)
+	return out
+
+
+## Where a monster from that gate goes on to from a tile.
+func _step_from(c: Vector2i, gate: int) -> Vector2i:
+	return flow.next_cell(c, SimFlowField.DIRS if gate == 0 or _came_from[0].has(c) else SOUTH_FIRST)
+
+
+## Is there a way in a field for all of them: from every gate, and for those already on the map?
+func _all_get_through(field: SimFlowField) -> bool:
+	return gates.all(func(g: Vector2i) -> bool: return field.reachable(g)) \
+		and monsters.all(func(m: SimMonster) -> bool: return field.reachable(m.target))
 
 
 var _bare_road := 0
@@ -273,25 +329,26 @@ func bare_road_length() -> int:
 	return _bare_road
 
 
-## The road as it would run with these tiles built on, or with what stands there gone ([] = no way through).
-func road_if(cells: Array[Vector2i], built: bool) -> Array[Vector2i]:
+## The road from every gate as it would run with these tiles built on, or with what stands there gone
+## (a road that is [] = no way through).
+func roads_if(cells: Array[Vector2i], built: bool) -> Array[Array]:
 	var was: Array[int] = []
 	for c in cells:
 		was.append(grid.get_cell(c))
 		grid.set_cell(c, SimGrid.Cell.FENCE if built else SimGrid.Cell.EMPTY)
 	var test := SimFlowField.new()
 	test.compute(grid, exit_cell)
-	var road := test.path_from(spawn_cell)
+	var roads := _roads_in(test)
 	for i in cells.size():
 		grid.set_cell(cells[i], was[i])
-	return road
+	return roads
 
 
 ## Large buildings: every tile must be free and off nodes, and the path must stay open.
 func _can_build_area(cells: Array[Vector2i]) -> bool:
 	for f in cells:
 		if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY or ground_items.has(f) or bridges.has(f) \
-				or grid.get_resource(f) != SimGrid.Ore.NONE or f == spawn_cell or f == exit_cell:
+				or grid.get_resource(f) != SimGrid.Ore.NONE or _is_end(f):
 			return false
 		for m in monsters:
 			if f in m.blocked_cells():
@@ -302,12 +359,12 @@ func _can_build_area(cells: Array[Vector2i]) -> bool:
 	test.compute(grid, exit_cell)
 	for f in cells:
 		grid.set_cell(f, SimGrid.Cell.EMPTY)
-	if not test.reachable(spawn_cell):
-		return false
-	for m in monsters:
-		if not test.reachable(m.target):
-			return false
-	return true
+	return _all_get_through(test)
+
+
+## Does a road begin or end on this tile?
+func _is_end(c: Vector2i) -> bool:
+	return c == exit_cell or c in gates
 
 
 ## The Town Hall covering a tile, or null.
@@ -341,9 +398,9 @@ func academy() -> SimAcademy:
 	return null
 
 
-## Is the tile on the road the monsters take now, between its two ends?
+## Is the tile on a road that monsters take now, between its two ends?
 func on_road(c: Vector2i) -> bool:
-	return _came_from.has(c) and c != spawn_cell and c != exit_cell
+	return not _is_end(c) and range(gates_known()).any(func(g: int) -> bool: return _came_from[g].has(c))
 
 
 func portal() -> SimPortal:
@@ -492,6 +549,7 @@ func step() -> void:
 		_move_projectiles()
 		_tick_spells()
 		_apply_auras()
+		_mend()
 		_reveal_stealth()
 		_fire_towers()
 		_remove_dead()
@@ -694,12 +752,46 @@ func ticks_to_next_wave() -> int:
 	return due - tick if due >= 0 else -1
 
 
+## The minerals that the next wave brings if it starts now (see SimWaves.early_minerals).
+func early_bonus() -> int:
+	var n := wave_starts.size() + 1
+	if n > waves.size():
+		return 0
+	var most := SimWaves.early_minerals(n)
+	if wave_running():
+		return most  # (Auto) it comes before the last one is beaten
+	var span := SimWaves.EARLY_GONE_TICKS - SimWaves.EARLY_FULL_TICKS
+	var left := SimWaves.EARLY_GONE_TICKS - (tick - beaten_tick)
+	return clampi((most * left + span - 1) / span, 0, most) if beaten_tick >= 0 and left > 0 else 0
+
+
+## For trying things out: as if every wave before number n had come and been beaten.
+func skip_to_wave(n: int) -> void:
+	while wave_starts.size() < n - 1:
+		if wave_starts.size() >= waves.size():
+			waves.append(SimWaves.endless_wave(waves.size()))
+		wave_starts.append(tick - 1000000)
+	waves_begin_tick = tick
+	waves_cleared = wave_starts.size()
+	beaten_tick = tick
+	cards_given = waves_cleared / CARD_EVERY
+	if second_gate() > 0.0:
+		_show_second_gate()
+
+
 ## Starts the next wave now (the player's "Start wave" button).
 func _start_next_wave() -> void:
 	if wave_starts.size() >= waves.size():
 		return
 	if waves_begin_tick < 0 or tick < waves_begin_tick:
 		waves_begin_tick = tick  # skip the rest of the build phase / countdown
+	if not wave_running():
+		for t in towers:
+			t.hungry = 0
+	early_paid = early_bonus()
+	if early_paid > 0:
+		_deposit({SimBuilding.Item.MINERAL: early_paid})
+		events.append({"type": "early", "minerals": early_paid})
 	wave_starts.append(tick)
 
 
@@ -724,6 +816,9 @@ func _wave_done(i: int) -> bool:
 func _update_cleared() -> void:
 	while _wave_done(waves_cleared):
 		waves_cleared += 1
+		beaten_tick = tick
+		if gates.size() > 1 and waves_cleared == SimWaves.GATE_SEEN - 1:
+			_show_second_gate()
 	if card_offer.is_empty() and waves_cleared / CARD_EVERY > cards_given:
 		cards_given += 1
 		var rng := RandomNumberGenerator.new()  # seeded: every game with the same map gets the same cards
@@ -732,6 +827,14 @@ func _update_cleared() -> void:
 		for k in 3:
 			card_offer.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 		events.append({"type": "cards"})
+
+
+## The second gate begins to open: from now on the land along its road can be seen.
+func _show_second_gate() -> void:
+	reveal_around(gates[1], 5)
+	for c in road(1):
+		reveal_around(c, 3)
+	events.append({"type": "gate_seen", "pos": cell_center(gates[1])})
 
 
 ## The player picks one of the offered cards: that item goes into the inventory (when it is
@@ -789,7 +892,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a pipe or bare ground
 		var under: SimBuilding = buildings.get(c)
-		var bare: bool = under == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and c != spawn_cell and c != exit_cell
+		var bare: bool = under == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and not _is_end(c)
 		return tier >= 2 and ((under is SimBelt and not under.walled) or under is SimPipe or bare) and not bridges.has(c)
 	if bridges.has(c) and kind != SimGrid.Cell.BELT and kind != SimGrid.Cell.PIPE:
 		return false  # under a bridge only a belt or a pipe fits (the monsters still walk there)
@@ -831,7 +934,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false
 	if kind == SimGrid.Cell.TOWN_HALL and has_town_hall():
 		return false  # only one Town Hall
-	if c == spawn_cell or c == exit_cell:
+	if _is_end(c):
 		return false
 	if kind == SimGrid.Cell.BELT or kind == SimGrid.Cell.PIPE:
 		return true  # monsters walk over belts and pipes: they never block the path
@@ -842,12 +945,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 	var test := SimFlowField.new()
 	test.compute(grid, exit_cell)
 	grid.set_cell(c, SimGrid.Cell.EMPTY)
-	if not test.reachable(spawn_cell):
-		return false
-	for m in monsters:
-		if not test.reachable(m.target):
-			return false
-	return true
+	return _all_get_through(test)
 
 
 func _apply(cmd: Dictionary) -> void:
@@ -933,7 +1031,7 @@ func _apply(cmd: Dictionary) -> void:
 				at2.ammo_pick = clampi(cmd.get("pick", 0), 0, 2)
 		"set_aim":  # the tower's target priority
 			var tt: SimBuilding = buildings.get(cmd.cell)
-			if tt is SimTower and cmd.get("aim", "") in ["first", "strongest", "nearest"]:
+			if tt is SimTower and cmd.get("aim", "") in SimTower.AIMS:
 				tt.aim_choice = cmd.aim
 				tt.recompute()
 		"aura_focus":  # an Aura Tower's boosted stat
@@ -1304,10 +1402,13 @@ func _recompute_flow() -> void:
 	flow.compute(grid, exit_cell)
 	path_version += 1
 	_came_from.clear()
-	var before := spawn_cell
-	for c in flow.path_from(spawn_cell):
-		_came_from[c] = before
-		before = c
+	for way in _roads_in(flow):
+		var from := {}
+		var before: Vector2i = gates[_came_from.size()]
+		for c: Vector2i in way:
+			from[c] = before
+			before = c
+		_came_from.append(from)
 	_recompute_water()
 
 
@@ -1441,9 +1542,15 @@ func _spawn_waves() -> void:
 		var t := tick - wave_starts[i]
 		var w: Dictionary = waves[i]
 		if t % w.interval == 0 and t / w.interval < w.count:
-			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, SimWaves.health(w.hp, i, difficulty))
+			var n: int = t / w.interval
+			var healer := SimWaves.is_healer(w, n)
+			var hp := SimWaves.health(w.hp, i, difficulty)
+			var gate := SimWaves.gate_of(i, n) if gates.size() > 1 else 0
+			var m := SimMonster.new(_new_id(), gates[gate], w.speed, hp * SimTraits.HEALER_HP / 100 if healer else hp)
 			m.wave = i
-			m.traits = w.get("traits", [])
+			m.gate = gate
+			m.healer = healer
+			m.traits = SimWaves.traits_of(w, healer, false)
 			monsters.append(m)
 			spawned += 1
 
@@ -1488,7 +1595,7 @@ func _move_monsters() -> void:
 				break
 			if _send_back(m):
 				break
-			var nxt := flow.next_cell(m.target)
+			var nxt := _step_from(m.target, m.gate)
 			if nxt == m.target:
 				m.progress = 0
 				break  # should not happen: the fence rule guarantees a path
@@ -1513,10 +1620,10 @@ func _send_back(m: SimMonster) -> bool:
 	p.close(wave_starts.size())
 	m.sent_back = true
 	m.washed_at = 0
-	m.from_cell = spawn_cell
-	m.target = spawn_cell
+	m.from_cell = gates[m.gate]
+	m.target = m.from_cell
 	m.progress = 0
-	m.pos = cell_center(spawn_cell)
+	m.pos = cell_center(m.from_cell)
 	m.prev_pos = m.pos
 	events.append({"type": "sent_back", "pos": cell_center(p.cell), "to": m.pos, "id": m.id})
 	return true
@@ -1532,7 +1639,7 @@ func _wash_back(m: SimMonster) -> void:
 	m.wash -= far
 	m.progress -= far
 	while m.progress < 0:
-		var from := _step_before(m.from_cell)
+		var from := _step_before(m.from_cell, m.gate)
 		if from == m.from_cell:  # the start of the road, or a wall has come in between
 			m.progress = 0
 			m.wash = 0
@@ -1543,15 +1650,16 @@ func _wash_back(m: SimMonster) -> void:
 	m.update_pos()
 
 
-## tile of the road -> the tile the monsters come from to it (the first one: itself)
-var _came_from := {}
+## For the road from every gate, in its order: tile -> the tile the monsters come from to it (the
+## first one: itself).
+var _came_from: Array[Dictionary] = [{}]
 
 
-func _step_before(c: Vector2i) -> Vector2i:
-	if _came_from.has(c):
-		return _came_from[c]
+func _step_before(c: Vector2i, gate: int) -> Vector2i:
+	if _came_from[gate].has(c):
+		return _came_from[gate][c]
 	for d in SimFlowField.DIRS:  # off the road, since that was moved: any tile that leads here
-		if grid.is_walkable(c + d) and flow.next_cell(c + d) == c:
+		if grid.is_walkable(c + d) and _step_from(c + d, gate) == c:
 			return c + d
 	return c
 
@@ -1573,7 +1681,7 @@ func wash_target(t: SimTower) -> SimMonster:
 	for m in monsters:
 		var d := m.pos - origin
 		if d.x * d.x + d.y * d.y <= r2 and m.visible() and _can_wash(m):
-			var left := remaining_distance(m) if t.aim == "first" else (d.x * d.x + d.y * d.y if t.aim == "nearest" else -m.hp)
+			var left := _turn_of(m, t.aim, d.x * d.x + d.y * d.y)
 			if left < least:
 				least = left
 				first = m
@@ -1757,12 +1865,15 @@ func _fire_towers() -> void:
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
+		if not t.has_ammo() and not infinite_ammo:
+			_go_hungry(t)
+			continue
 		if t.wash > 0:
-			if t.construction <= 0 and (t.has_ammo() or infinite_ammo):
+			if t.construction <= 0:
 				_spray(t)
 			continue
-		if (not t.has_ammo() and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
-			continue  # no ammo, or a plain tower that has not been given a role yet
+		if t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
+			continue  # a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
 		var targets := _targets_in_range(origin, t.range_units, t.targets(), t.aim, t.min_range)
 		if targets.is_empty():
@@ -1821,6 +1932,38 @@ func _fire_towers() -> void:
 				projectiles.append(shot)
 		if t.item == "storm" and t.attacks % SimItems.STORM_EVERY == 0:
 			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id)
+
+
+const HUNGER_EVERY := 6  ## ticks between two looks at a tower without ammo
+
+
+## Ready to fire but without ammo (or water): how long it lets monsters pass (see hungry_towers).
+func _go_hungry(t: SimTower) -> void:
+	if (tick + t.id) % HUNGER_EVERY != 0 or t.construction > 0 or (t.ammo_item == SimBuilding.Item.NONE and t.wash == 0):
+		return
+	var origin := cell_center(t.cell)
+	var r2 := t.range_units * t.range_units
+	var min2 := t.min_range * t.min_range
+	var detects := SimTraits.tower_has(t.type, "detect")  # it would see them if it were loaded
+	for m in monsters:
+		var d := m.pos - origin
+		var dd := d.x * d.x + d.y * d.y
+		if m.hp > 0 and dd <= r2 and dd >= min2 and (detects or m.visible()) and (t.wash == 0 or _can_wash(m)):
+			t.hungry += HUNGER_EVERY
+			return
+
+
+const HUNGRY_TICKS := 60  ## what is left out of the report: a tower that only missed a beat
+
+
+## Between two waves: the towers that lacked ammo in the last one while they had something to shoot
+## at, the worst first. How long: SimTower.hungry.
+func hungry_towers() -> Array[SimTower]:
+	var out: Array[SimTower] = []
+	if not wave_running():
+		out.assign(towers.filter(func(t: SimTower) -> bool: return t.hungry >= HUNGRY_TICKS))
+		out.sort_custom(func(a: SimTower, b: SimTower) -> bool: return a.hungry > b.hungry or (a.hungry == b.hungry and a.id < b.id))
+	return out
 
 
 ## A spell item's own attack: cast every SimItems.SPELLS[item] ticks when a monster is in range,
@@ -1904,8 +2047,21 @@ func _hurt_around(at: Vector2i, radius: int, dmg: int, source_id: int) -> void:
 			_damage(m, dmg, source_id)
 
 
-## Up to n living monsters within range of origin (and outside min_range), closest to the
-## exit first, or with aim "strongest" the ones with the most hit points first.
+const BEFORE_ALL := 1 << 40  ## healers come so far ahead of the rest, with a tower that aims at them
+
+
+## What a tower with this priority goes by: the monster with the least comes first. d2 = the square
+## of how far off it is.
+func _turn_of(m: SimMonster, aim: String, d2: int) -> int:
+	match aim:
+		"strongest": return -m.hp
+		"nearest": return d2
+		"healers": return remaining_distance(m) - (BEFORE_ALL if m.healer else 0)
+	return remaining_distance(m)
+
+
+## Up to n living monsters within range of origin (and outside min_range), in the order that the
+## tower's priority asks for (see _turn_of).
 func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first", min_range := 0) -> Array[SimMonster]:
 	var found: Array[SimMonster] = []
 	var rems: Array[int] = []
@@ -1918,7 +2074,7 @@ func _targets_in_range(origin: Vector2i, range_units: int, n: int, aim := "first
 		var dd := d.x * d.x + d.y * d.y
 		if dd > r2 or dd < min2:
 			continue
-		var rem := -m.hp if aim == "strongest" else (dd if aim == "nearest" else remaining_distance(m))
+		var rem := _turn_of(m, aim, dd)
 		var at := found.size()
 		while at > 0 and rems[at - 1] > rem:
 			at -= 1
@@ -2043,15 +2199,57 @@ func _reveal_stealth() -> void:
 				break
 
 
+## Healers: each in its own time heals the others round it (see SimTraits.MEND_PCT). What burns does
+## not heal.
+func _mend() -> void:
+	for h in monsters:
+		if not h.healer or h.hp <= 0 or h.stun_ticks > 0 or (tick + h.id * 7) % SimTraits.MEND_EVERY != 0:
+			continue
+		var healed: Array[int] = []
+		for m in monsters:
+			var d := m.pos - h.pos
+			if m.healer or m.hp <= 0 or m.hp >= m.max_hp or m.burn_ticks > 0 or tick - m.mended < SimTraits.MEND_EVERY \
+					or d.x * d.x + d.y * d.y > SimTraits.MEND_RANGE * SimTraits.MEND_RANGE:
+				continue
+			m.hp = mini(m.hp + maxi(m.max_hp * SimTraits.MEND_PCT / 100, 1), m.max_hp)
+			m.mended = tick
+			healed.append(m.id)
+		if not healed.is_empty():
+			events.append({"type": "mend", "pos": h.pos, "id": h.id, "healed": healed})
+
+
 func _remove_dead() -> void:
 	var alive: Array[SimMonster] = []
 	for m in monsters:
 		if m.hp > 0:
 			alive.append(m)
-		else:
-			killed += 1
-			events.append({"type": "kill", "pos": m.pos, "id": m.id, "wave": m.wave})
+			continue
+		killed += 1
+		events.append({"type": "kill", "pos": m.pos, "id": m.id, "wave": m.wave, "healer": m.healer, "young": m.young})
+		if m.traits.has("split"):
+			alive.append_array(_split(m))
 	monsters = alive
+
+
+## Two smaller ones go on from where it died, one a little ahead of the other.
+func _split(m: SimMonster) -> Array[SimMonster]:
+	var out: Array[SimMonster] = []
+	var ids: Array[int] = []
+	for i in SimTraits.SPLIT_INTO:
+		var y := SimMonster.new(_new_id(), m.from_cell, m.speed * SimTraits.SPLIT_SPEED / 100, m.max_hp * SimTraits.SPLIT_HP / 100)
+		y.target = m.target
+		y.progress = clampi(m.progress + 500 * i - 250, 0, maxi(m.segment_length() - 1, 0))
+		y.update_pos()
+		y.prev_pos = m.pos
+		y.wave = m.wave
+		y.gate = m.gate
+		y.young = true
+		y.traits = SimWaves.traits_of(waves[m.wave], false, true) if m.wave < waves.size() else []
+		y.sent_back = m.sent_back
+		out.append(y)
+		ids.append(y.id)
+	events.append({"type": "split", "pos": m.pos, "id": m.id, "into": ids, "wave": m.wave})
+	return out
 
 
 ## Integer square root, exact (no rounding differences between machines).

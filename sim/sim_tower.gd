@@ -10,6 +10,9 @@ const AMMO_MAX := 1  ## towers store no ammo: one round in the breech, the rest 
 ## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
 const CHARGE := 12
 const LEVEL_DAMAGE_PCT := 15  ## extra damage per level above 1
+## Which monster it shoots: the one furthest along the road, the one with the most hit points, the one
+## closest to the tower, or healers before all others.
+const AIMS: Array[String] = ["first", "strongest", "nearest", "healers"]
 const LEVEL_KILLS := 5   ## kills for level L: LEVEL_KILLS·L·(L−1) → 10, 30, 60, 100, …
 
 var type: String = "arrow"
@@ -32,6 +35,7 @@ var aether_ammo: int = 0     ## aether arrows / boulders: fired before everythin
 var aether_credit: int = 0
 var item := ""               ## the tower item it carries (SimItems), "" = none
 var attacks: int = 0         ## attacks made (the Storm Shiv strikes on every 3rd)
+var hungry := 0              ## ticks of the last wave in which it had monsters in range and no ammo
 var spell_cd: int = 0        ## ticks until a spell item (SimItems.SPELLS) can be cast again
 var pulse := false           ## Slow Tower: a pulse instead of shots
 var slow_pct: int = 0
@@ -39,7 +43,7 @@ var slow_ticks: int = 0
 var chain: int = 0           ## Storm Tower: lightning through this many monsters
 var wash: int = 0            ## Water Cannon: how far its jet carries monsters back, in units
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
-var aim := "first"           ## "first": furthest along the road; "strongest": most hit points; "nearest": closest to the tower
+var aim := "first"           ## one of AIMS
 var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
 var ammo_pick := 0           ## which ammo it takes from belts: 0 plain, 1 magic (more damage), 2 aether
 var burst: int = 1           ## shots per burst (Volley: 2), burst_gap ticks apart, then the cooldown

@@ -6,7 +6,8 @@ extends Control
 const KINDS: Array[String] = ["production", "logistics", "defense", "special", "build", "trash", "menu", "close",
 	"plus", "down", "check", "todo", "take", "dice", "drop", "aim_strongest",
 	"aim_first", "aim_nearest", "stat_damage", "stat_speed", "stat_range", "armored", "stealth", "regen",
-	"immune", "boss", "switch_off", "switch_on", "arrow", "arrow_left", "arrow_right", "star"]
+	"immune", "boss", "switch_off", "switch_on", "arrow", "arrow_left", "arrow_right", "star",
+	"split", "mend", "gates"]
 const COLUMNS := 8
 const CELL := 128     ## pixels a symbol has on the picture, with the room round it
 const MARGIN := 0.08  ## that room, for its shadow, as a share of the symbol's size

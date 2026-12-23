@@ -559,13 +559,14 @@ func _fill_water_cannon(t: SimTower) -> void:
 			UiTheme.BAD if dry else (UiTheme.GOOD if firing else UiTheme.TEXT_DIM), tw.cooldown_ticks - tw.cooldown if firing else 0, st.prod)
 
 
-## Which monster the tower shoots: three symbols with tooltips, under its name.
+## Which monster the tower shoots: a symbol for each priority, with tooltips, under its name.
 func _aim_row(cell: Vector2i) -> Dictionary:
 	var row := Ui.row(4)
 	row.add_child(Ui.caption("PRIORITY"))
 	var btns := {}
-	for opt in [["first", "Furthest along the road"], ["strongest", "Most health"], ["nearest", "Nearest to the tower"]]:
-		var ab := Ui.glyph_button("aim_" + opt[0], Vector2(34, 28), 15)
+	for opt in [["first", "Furthest along the road", "aim_first"], ["strongest", "Most health", "aim_strongest"],
+			["nearest", "Nearest to the tower", "aim_nearest"], ["healers", "Healers first", "mend"]]:
+		var ab := Ui.glyph_button(opt[2], Vector2(34, 28), 15)
 		_hud.tip(ab, func(box: VBoxContainer): box.add_child(Ui.text(opt[1], UiTheme.TEXT)))
 		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": opt[0]}))
 		row.add_child(ab)

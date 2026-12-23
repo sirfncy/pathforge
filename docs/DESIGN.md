@@ -423,6 +423,7 @@ Mac first. Single player now, multiplayer later.
 - The first Stealth wave (8) is smaller than the starting lives: missing Detect is a lesson, not
   the end. Wave 13 is the real exam.
 - Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
+- Splits and Healers came later: see "Early starts, hungry towers, two kinds of monster and a second rift".
 
 ## How it looks (2026-12-22)
 
@@ -545,6 +546,60 @@ The measure is the margin: how many times its health a wave could have before it
   tier; only the waves and the deliveries do. Saved games go on with the same quest (save format 22).
 - To look at one: `--quest=magic_ammo --tier=2`.
 
+## Early starts, hungry towers, two kinds of monster and a second rift (2026-12-23)
+
+Four things that give the player more to think about than walls and ammunition. All of them are rules, so they
+are there in games begun with 0.6.0 and later.
+
+**Calling a wave early pays** (`SimWorld.early_bonus`). Waiting cost nothing, so it was always right. For the
+first 10 seconds after the last monster has fallen the button brings the full sum, then less and less, and
+nothing after 90 seconds (`EARLY_FULL_TICKS`, `EARLY_GONE_TICKS`). The sum is 2 + n² / 3 minerals for wave n up
+to 30: a miner at first, an upgrade by wave 8, 87 by wave 16. It is paid out of nothing into the store, never lost
+when that is full. With AUTO on the next wave comes at once, and pays in full. `StartButton` shows the sum and a
+line that shrinks.
+
+**Which towers had no ammunition** (`SimWorld.hungry_towers`). A tower that has a monster in range, is ready and
+has no round (or no water) goes hungry; what adds up to less than two seconds in a wave is left out. After the wave
+`WaveNotes`, under the wave bar, shows the worst six with their seconds, and a click takes the camera there. The
+tower keeps a small still "!" until the next wave; the one that pulses still means "now".
+
+**Splits and Healers** (`SimTraits`, `SimWorld._split`, `_mend`). What a tower aims at did not matter much; now it does.
+- *Splits* (waves 11 and 27): where it dies two smaller ones go on, each with 35 % of its health and a fifth
+  faster. They do not split again. No tower trait beats it; hitting many at once does.
+- *Healers* (waves 17, 24 and 29): two in seven of the wave. Every 1.5 seconds each heals all within 3.2 tiles by 5 %
+  of their health: not other healers, and nobody twice however many are near. They have a fifth less health
+  themselves. What burns does not heal.
+- Towers have a fourth priority, *healers*, which goes for them first and for the one furthest ahead otherwise.
+  The margin of a typical player (`--solve=95 --aim=healers`), before there were any, now, and with that priority:
+  3.7, 1.8 and 2.9 in wave 17; 1.9, 1.6 and 1.9 in wave 24; 1.5, 1.3 and 1.6 in wave 29.
+- The health of those five waves is lowered by about what the trait adds (`SimWaves.whole`). One stone still kills
+  none of them, not the young either.
+- They look like what they do whatever the wave is called (`MonsterView.HEALER`, `YOUNG`): a brood mother whose sac
+  bursts, and a hunched one with a crook and a lamp. Embers stream from it, and the fire in those it heals
+  flares up.
+
+**A second rift** (`SimWorld.gates`, `SimTerrain.place_second_gate`). After wave 15 there was nothing new to come.
+- It lies on the northern edge, on every map somewhere else: 45 to 75 tiles of road, 13 to 65 of them its own.
+- **Six waves of warning.** When wave 15 is beaten the ground cracks, and a banner says SECOND RIFT, WAVE 21. The
+  way its monsters will take is drawn as a faint track, and counts from then on: the arrows, the number by the
+  mouse (one for each road when they differ) and the rule that no road may be shut. It opens a little more
+  for every wave that is beaten.
+- **Wave 21 sends every fifth monster that way**, four at the most: missing them is a lesson. From wave 22 on it is
+  every other one. Bosses take the old road.
+- The answer is to lead that road into the maze. Where it goes past every tower and nothing is done about it, the
+  lives are gone in wave 23.
+- It is drawn by the same shader as the first (`Rift`, `ground.gdshader`), of which there now are two.
+- Older saves have one rift and keep it (save format 23).
+
+**Balance.** With the second road led in, waves 22, 25 and 26 had become easier, as those who come by two roads
+never stand in one crowd: Gorger went from 115 000 to 135 000 health, Banshee 50 000 → 53 000, Hellhound
+66 000 → 70 000. A typical player now loses at wave 45, 42 and 38 (Normal, Hard, Brutal), a good one at 45, 45 and 44:
+as before, or one wave later. A casual one on Normal gets to 17 instead of 13: the young of wave 11 are kills too,
+and kills make towers better (without them waves 12 to 16 go exactly as before).
+
+To look at it: `--maze --wave=21 --run=5 --look=10,3,8` (as if the wave had been called five seconds ago), `--seed=42`,
+`--shot-delay=4,4.2,4.4` for several pictures from one run, `--fx-test=burst` and `--fx-test=mend`.
+
 ## Water Cannon, Portal and minerals (2026-12-23)
 
 - **Minerals never run short.** Nodes never ran dry, but a map had only one mineral node, room for four miners:
@@ -601,8 +656,9 @@ What follows from it:
   All versions share `settings.cfg` and `saves/`, and list each other's saves (`version`, `game`, `saved_at`,
   `summary`).
 - **The project settings are the shell's.** What `project.godot` says at start (window, anti-aliasing, splash,
-  shader globals) does not come with a pack. A new shader global has to be added by the game itself when it
-  is missing (`RenderingServer.global_shader_parameter_add`).
+  shader globals) does not come with a pack. A shader that asks for a global which the shell does not have fails,
+  and with it everything it draws: new values go through the materials instead. A test holds the shaders to
+  the five globals of 0.4.0.
 - **A new Godot (4.8) is a new kind of shell.** Its packs stand under "4.8" in the list, and those who have the
   old app get a DOWNLOAD button. The scripts are packed as text so that older packs may run in it too: when
   that has been tried, they can be listed under both.

@@ -11,6 +11,7 @@ signal demolish_toggled
 signal restart_pressed
 signal quit_pressed
 signal next_wave_pressed
+signal place_chosen(cell: Vector2i)  ## a place on the map the player wants to see
 signal save_pressed
 signal load_pressed
 signal inventory_grab(slot: int)
@@ -27,6 +28,8 @@ var _thumbs: Thumbnails
 
 # Top bar
 var _wave_panel: WavePanel
+var _wave_notes: WaveNotes
+var _start_coin: TextureRect  ## the picture of minerals on the button that starts a wave
 var _auto_toggle: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
@@ -56,6 +59,7 @@ var _toast_time := 0.0
 var _wave_banner: WaveBanner
 var _count_label: Label     ## big "5, 4, 3, 2, 1" before the first wave
 var _last_wave := 0
+var _gates_known := 1
 var _end_panel: PanelContainer
 var _end_title: Label
 var _end_sub: Label
@@ -178,6 +182,13 @@ func _trait_tip(box: VBoxContainer, tr: String) -> void:
 	var info: Dictionary = SimTraits.MONSTER[tr]
 	box.add_child(Ui.heading(info.name, 22))
 	box.add_child(Ui.text(info.desc, UiTheme.TEXT))
+	if tr == "mend":  # the one to look for
+		var who := Medallion.new(56)
+		who.picture = _thumbs.get_icon("monster_" + MonsterView.HEALER[0])
+		who.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(who)
+	if info.counter == "":
+		return
 	var chip := Ui.trait_chip(info.counter)
 	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_child(chip)
@@ -194,6 +205,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_world = world
 	_thumbs = thumbs
 	_shown_tier = world.tier
+	_gates_known = world.gates_known()
 	theme = UiTheme.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -327,9 +339,10 @@ func _build_top_bar() -> void:
 	_quest_panel.add_child(_quest_box)
 
 	# The wave, the button that starts it and the auto toggle, together at the top.
-	var start := Ui.word_button("START WAVE", func(): next_wave_pressed.emit(), Vector2(128, 42), 20, "red")
+	_start_coin = icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 18)
+	var start := StartButton.new(_start_coin)
+	start.pressed.connect(func(): next_wave_pressed.emit())
 	start.tooltip_text = "Start wave [N]"
-	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# "Auto" with a little toggle under it: on, the waves come by themselves.
 	var auto_col := Ui.column(1)
 	auto_col.add_child(Ui.centred(Ui.caption("AUTO")))
@@ -346,6 +359,10 @@ func _build_top_bar() -> void:
 	_wave_panel = WavePanel.new()
 	add_child(_wave_panel)
 	_wave_panel.setup(_world, _thumbs, tip, _trait_tip, start, auto_col)
+	_wave_notes = WaveNotes.new()
+	add_child(_wave_notes)
+	_wave_notes.setup(_world, self)
+	_wave_notes.chosen.connect(func(cell: Vector2i): place_chosen.emit(cell))
 	for box: Control in [self, _top_bar, _wave_panel]:
 		box.resized.connect(_place_wave_panel)
 
@@ -369,8 +386,10 @@ func _place_wave_panel() -> void:
 	var half := _wave_panel.size.x / 2.0
 	var room := _top_bar.position.x - 6.0 - half - size.x / 2.0  # how far right of the middle it may lie
 	var aside := maxf(minf(room, 0.0), EDGE + half - size.x / 2.0)
-	_wave_panel.offset_left = aside
-	_wave_panel.offset_right = aside
+	for box: Control in [_wave_panel, _wave_notes]:
+		box.offset_left = aside
+		box.offset_right = aside
+	_wave_notes.offset_top = EDGE + _wave_panel.size.y + 5.0
 	if _clock != null:
 		_clock.position.y = 0.0 if size.x / 2.0 + aside - half > 90.0 else _wave_panel.size.y + EDGE
 
@@ -535,9 +554,10 @@ func _update_road_note(state: Dictionary) -> void:
 		_road_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		add_child(_road_note)
 		move_child(_road_note, 0)  # under every panel
-	_road_note.visible = state.get("road_gain") != null and state.get("hover") != null
+	var gain: Array = state.get("road_gain", [])  # for the road from every gate
+	_road_note.visible = not gain.is_empty() and state.get("hover") != null
 	if _road_note.visible:
-		_road_note.text = "%+d" % state.road_gain
+		_road_note.text = "%+d" % gain[0] if gain.size() == 1 or gain[0] == gain[1] else "%+d / %+d" % gain
 		var at := get_viewport().get_camera_3d().unproject_position(GridView.cell_to_world(state.hover) + Vector3(0.7, 0, 0))
 		_road_note.position = at - Vector2(0, _road_note.size.y / 2.0)
 
@@ -996,6 +1016,8 @@ func _center_panel() -> PanelContainer:
 
 func _on_icons_ready() -> void:
 	building_panel.rebuild()
+	_wave_notes.rebuild()
+	_start_coin.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL])
 	for b in _hotbar_slots.values():
 		for pic in b.find_children("*", "TextureRect", true, false):
 			pic.texture = _thumbs.get_icon(pic.get_meta("icon_id"))
@@ -1099,9 +1121,28 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if started > _last_wave:
 		_last_wave = started
 		_wave_banner.announce(started - 1, _world.waves[started - 1])
+		if _world.early_paid > 0:
+			_bring_minerals(_world.early_paid)
+	if _world.gates_known() > _gates_known:  # the ground begins to give way
+		_gates_known = _world.gates_known()
+		_wave_banner.tell("WAVE %d" % SimWaves.GATE_OPENS, "SECOND RIFT")
 	if _build_window.visible or _cards_layer.visible:
 		_wave_banner.dismiss()
 	_update_end(delta)
+
+
+## What an early start brought flies from the button to the minerals in store.
+func _bring_minerals(n: int) -> void:
+	var store: Control = _top_res[SimBuilding.Item.MINERAL][0]
+	var gift := Ui.row(4)
+	gift.add_child(Ui.heading("+%d" % n, 22))
+	gift.add_child(icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 24))
+	add_child(gift)
+	gift.position = _wave_panel.position + Vector2(_wave_panel.size.x * 0.72, 10)
+	var tw := gift.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(gift, "position", _top_bar.position + store.position, 0.75)
+	tw.parallel().tween_property(gift, "modulate:a", 0.0, 0.2).set_delay(0.58)
+	tw.tween_callback(gift.queue_free)
 
 
 var last_stand := false  ## the last monsters through the gate are still at it
@@ -1161,6 +1202,7 @@ func _update_figures(state: Dictionary) -> void:
 	_time_label.text = "%d:%02d" % [played / 60, played % 60]
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_wave_panel.refresh()
+	_wave_notes.refresh()
 	(_top_lives[1] as Label).text = str(_world.lives)
 	Ui.paint(_top_lives[1], UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)
@@ -1172,7 +1214,7 @@ func _update_figures(state: Dictionary) -> void:
 			pic.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[item])  # icons are made in the background
 		var shown := true
 		match item:  # resources show once they can be mined
-			SimBuilding.Item.MINERAL: shown = _world.tier >= 2
+			SimBuilding.Item.MINERAL: shown = _world.tier >= 2 or amount > 0
 			SimBuilding.Item.AETHER: shown = _world.tier >= 4 or amount > 0
 			SimBuilding.Item.IRON: shown = _world.tier >= 3
 		_top_res[item][0].visible = shown

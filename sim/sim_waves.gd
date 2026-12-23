@@ -18,6 +18,18 @@ const BELTS_TO_START := 20
 const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s)
 
 
+## Calling the next wave early pays in minerals. For the first seconds after the last monster has
+## fallen it pays the most, then less and less, and in the end nothing: waiting is free, but no more.
+const EARLY_FULL_TICKS := 10 * 30
+const EARLY_GONE_TICKS := 90 * 30
+
+
+## The most that calling wave number n early can bring (1 = the first wave: nothing). It grows as
+## prices do: a miner at first, an upgrade by wave 8, most of a storehouse by wave 16.
+static func early_minerals(n: int) -> int:
+	return 0 if n < 2 else 2 + mini(n, 30) * mini(n, 30) / 3
+
+
 ## Endless games: past the written waves the last twenty come round again, but each is as big as
 ## the one in the same place ten waves earlier, times GROWTH to the tenth. So the monsters keep
 ## growing at the pace they had, until they win.
@@ -35,13 +47,59 @@ static func health(hp: int, i: int, difficulty: int) -> int:
 	return hp * (100 * TOUGHER_BY + TOUGHER * difficulty * mini(i + 1, TOUGHER_BY)) / (100 * TOUGHER_BY)
 
 
+## The second gate. It begins to open when the wave before GATE_SEEN is beaten, and from wave
+## GATE_OPENS on some of the monsters come out of it.
+const GATE_SEEN := 16
+const GATE_OPENS := 21
+
+
+## Which gate a monster comes out of, the n-th (from 0) of wave i (from 0). In the first wave with two
+## gates every fifth takes the new one, no more than four: missing them is a lesson and not the end.
+## After that every other does. A boss always comes out of the old one.
+static func gate_of(i: int, n: int) -> int:
+	if i + 1 < GATE_OPENS:
+		return 0
+	return int(n % 5 == 4) if i + 1 == GATE_OPENS else n % 2
+
+
+## In a wave with healers every seventh is one, and another in between: in turn among those that
+## come out of either gate.
+static func is_healer(w: Dictionary, n: int) -> bool:
+	return n % 7 in [2, 5] and "mend" in w.get("traits", [])
+
+
+static func healers(w: Dictionary) -> int:
+	var many := 0
+	for n in w.count:
+		many += int(is_healer(w, n))
+	return many
+
+
+## The traits of one monster of a wave: only the healers heal, and the young, that came out of one
+## that split, do not split again.
+static func traits_of(w: Dictionary, healer: bool, young: bool) -> Array:
+	return w.get("traits", []).filter(func(t: String) -> bool: return (t != "mend" or healer) and (t != "split" or not young))
+
+
+const MEND_WORTH := 1.3  ## what the healers' work adds to a wave (measured with tests/balance.gd)
+
+
+## All the health there is to beat in a wave, in hit points as written: with what comes out of those
+## that split, and what healers give back.
+static func whole(w: Dictionary) -> float:
+	var all: float = w.hp * (w.count + healers(w) * (SimTraits.HEALER_HP - 100) / 100.0)
+	if "split" in w.get("traits", []):
+		all *= 1.0 + SimTraits.SPLIT_INTO * SimTraits.SPLIT_HP / 100.0
+	return all * MEND_WORTH if "mend" in w.get("traits", []) else all
+
+
 static func endless_wave(i: int) -> Dictionary:
 	var base: Array[Dictionary] = default_waves()
 	if i < base.size():
 		return base[i]
 	var w: Dictionary = base[10 + (i - 30) % 20].duplicate()
 	var like: Dictionary = base[20 + i % 10]
-	w.hp = int(like.hp * like.count / w.count * pow(GROWTH, i / 10 * 10 - 20))
+	w.hp = int(whole(like) * w.hp / whole(w) * pow(GROWTH, i / 10 * 10 - 20))
 	var lap := (i - 30) / 20 + 1
 	if not w.get("boss", false):
 		w.count += 2 * lap
@@ -62,24 +120,24 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
 		{"name": "Warlord", "hp": 24000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored"]},
-		{"name": "Ravager", "hp": 1400, "speed": 65, "count": 22, "interval": 22},
+		{"name": "Ravager", "hp": 720, "speed": 65, "count": 22, "interval": 22, "traits": ["split"]},
 		{"name": "Behemoth", "hp": 10000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
 		{"name": "Phantom", "hp": 2800, "speed": 75, "count": 22, "interval": 20, "traits": ["stealth"]},
 		{"name": "Juggernaut", "hp": 13000, "speed": 40, "count": 8, "interval": 70, "traits": ["armored", "immune"]},
 		{"name": "Dread", "hp": 7500, "speed": 55, "count": 16, "interval": 40, "traits": ["regen"]},
 		{"name": "Ghoul", "hp": 6500, "speed": 60, "count": 22, "interval": 18, "traits": ["regen"]},
-		{"name": "Brute", "hp": 35000, "speed": 35, "count": 7, "interval": 80, "traits": ["armored"]},
+		{"name": "Brute", "hp": 26000, "speed": 35, "count": 7, "interval": 80, "traits": ["armored", "mend"]},
 		{"name": "Shade", "hp": 11000, "speed": 85, "count": 22, "interval": 16, "traits": ["stealth"]},
 		{"name": "Ravenous", "hp": 23000, "speed": 55, "count": 16, "interval": 35, "traits": ["regen", "immune"]},
 		{"name": "Overlord", "hp": 240000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "regen"]},
 		{"name": "Marauder", "hp": 30000, "speed": 70, "count": 22, "interval": 20, "traits": ["immune"]},
-		{"name": "Gorger", "hp": 115000, "speed": 36, "count": 7, "interval": 80, "traits": ["armored", "regen"]},
+		{"name": "Gorger", "hp": 135000, "speed": 36, "count": 7, "interval": 80, "traits": ["armored", "regen"]},
 		{"name": "Revenant", "hp": 31000, "speed": 85, "count": 24, "interval": 16, "traits": ["stealth", "regen"]},
-		{"name": "Ironhide", "hp": 120000, "speed": 42, "count": 10, "interval": 60, "traits": ["armored", "immune"]},
-		{"name": "Banshee", "hp": 50000, "speed": 95, "count": 24, "interval": 14, "traits": ["stealth", "immune"]},
-		{"name": "Hellhound", "hp": 66000, "speed": 80, "count": 20, "interval": 18, "traits": ["immune", "regen"]},
-		{"name": "Abomination", "hp": 250000, "speed": 34, "count": 7, "interval": 85, "traits": ["armored", "regen"]},
+		{"name": "Ironhide", "hp": 98000, "speed": 42, "count": 10, "interval": 60, "traits": ["armored", "immune", "mend"]},
+		{"name": "Banshee", "hp": 53000, "speed": 95, "count": 24, "interval": 14, "traits": ["stealth", "immune"]},
+		{"name": "Hellhound", "hp": 70000, "speed": 80, "count": 20, "interval": 18, "traits": ["immune", "regen"]},
+		{"name": "Abomination", "hp": 150000, "speed": 34, "count": 7, "interval": 85, "traits": ["armored", "regen", "split"]},
 		{"name": "Nightstalker", "hp": 67000, "speed": 90, "count": 26, "interval": 15, "traits": ["stealth"]},
-		{"name": "Doombringer", "hp": 200000, "speed": 45, "count": 12, "interval": 55, "traits": ["armored", "immune"]},
+		{"name": "Doombringer", "hp": 150000, "speed": 45, "count": 12, "interval": 55, "traits": ["armored", "immune", "mend"]},
 		{"name": "Archfiend", "hp": 2150000, "speed": 24, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "immune", "regen"]},
 	]

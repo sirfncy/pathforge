@@ -32,6 +32,7 @@ var _hover_mat: StandardMaterial3D
 var _path_mm: MultiMeshInstance3D
 var _path_version := -1
 var _terrain_mat: ShaderMaterial
+var _lands: Array[ShaderMaterial] = []  ## that one, and the grass on it
 var _ground_tex: Array[ImageTexture] = []  ## the two masks of ground.gdshader, one pixel per tile
 var _building := false  ## has the player chosen something to build? Controls the grid and path dots.
 var _ghost: Node3D        ## semi-transparent model of what is about to be built
@@ -40,7 +41,7 @@ var _ghost_mat := ShaderMaterial.new()      ## pale: it may stand here
 var _ghost_bad_mat := ShaderMaterial.new()  ## red: it may not
 var _place_asked := []    ## the last question about a place to build: tile, kind, direction ...
 var _place_ok := false    ## ... and its answer
-var road_gain: Variant = null  ## tiles by which the road would grow with what is held over the map; null = it stays
+var road_gain: Array[int] = []  ## tiles by which the road from every gate would grow with what is held over the map; [] = they stay
 var _road_asked := []     ## what the arrows on the road were last laid for
 var _selection: Node3D    ## ring around the selected building
 var _selected: Variant = null
@@ -152,7 +153,9 @@ func setup(world: SimWorld) -> void:
 	_hover.visible = false
 	add_child(_hover)
 
-	rift = Rift.new(cell_to_world(world.spawn_cell), _terrain_mat, _add_landmark(Buildings.rift(), world.spawn_cell, Rift.GLOW))
+	_add_rift(0, 1.0)
+	if world.gates_known() > 1:
+		_add_rift(1, world.second_gate())
 	_add_landmark(Buildings.gateway(), world.exit_cell, [Lamps.FIRE, 2.2, 3.4, Vector2.ZERO, 0.5])
 	village = Village.new()
 	add_child(village)
@@ -258,8 +261,13 @@ func _add_scenery() -> void:
 			MeshBake.flatten(d)
 			add_child(d)
 			_decor[c] = d
-	_add_forest(batch)
+	var grove := StaticBatch.new()
+	_add_forest(batch, grove)
 	batch.build(self)
+	if _world.gates.size() > 1 and _world.gates_known() == 1:
+		_grove = Node3D.new()
+		grove.build(_grove)
+		add_child(_grove)
 	if _world.fog:
 		_add_fog(g)
 
@@ -285,9 +293,12 @@ func _batch_shore(batch: StaticBatch, c: Vector2i) -> void:
 		batch.add("lilies%d" % (rng.randi() % 3), _xform(Vector3(at.x, 0, at.y), rng.randf() * TAU, rng.randf_range(0.85, 1.2)), Color.WHITE)
 
 
+var _grove: Node3D  ## the trees that stand where the second rift will open
+
+
 ## A clearing with bushes along the edge of the land, then trees, and further out old ones that
-## stand wider apart.
-func _add_forest(batch: StaticBatch) -> void:
+## stand wider apart. Those that the second rift will swallow go into grove.
+func _add_forest(batch: StaticBatch, grove: StaticBatch) -> void:
 	const TREES := ["tree0", "tree1", "pine0", "tree2", "tree3", "pine1", "tree4", "pine2", "tree5", "pine3", "pine4"]
 	const GREENS := [Color(0.94, 1.0, 0.94), Color(1.03, 1.0, 0.9), Color(0.86, 0.95, 0.97), Color(1.05, 0.95, 0.88)]
 	var g := _world.grid
@@ -306,17 +317,18 @@ func _add_forest(batch: StaticBatch) -> void:
 					continue
 				if at.x > g.width or at.y > g.height:
 					out -= 0.8  # between the land and the camera: they would stand in the way
+				var into := grove if _by_second_rift(at, size) else batch
 				# Every patch of the map has its own few kinds, so few draw calls show many copies.
 				var where := Vector3(at.x, 0, at.y)
 				var here := hash(StaticBatch.patch_of(where))
 				var deep := Color.WHITE * lerpf(1.0, 0.62, smoothstep(1.0, 9.0, out))
 				if luck > smoothstep(0.8, 3.2, out):
 					if luck < 0.4:
-						batch.add("shrub%d" % ((here + pick % 3) % 3), _xform(where, luck * 50.0, size * 0.9), deep)
+						into.add("shrub%d" % ((here + pick % 3) % 3), _xform(where, luck * 50.0, size * 0.9), deep)
 				elif pick % 100 < 7 and out < 9.0:
-					batch.add("crag%d" % ((here + pick % 2) % Models.CRAGS), _xform(where, luck * 50.0, size * 0.85), deep)
+					into.add("crag%d" % ((here + pick % 2) % Models.CRAGS), _xform(where, luck * 50.0, size * 0.85), deep)
 				else:
-					batch.add(TREES[(here + pick % 4 * 3) % TREES.size()], _xform(where, luck * 50.0, size), deep * (GREENS[pick % 7 % 4] as Color))
+					into.add(TREES[(here + pick % 4 * 3) % TREES.size()], _xform(where, luck * 50.0, size), deep * (GREENS[pick % 7 % 4] as Color))
 
 
 ## Does a stream leave the land here? Nothing grows in it.
@@ -334,6 +346,11 @@ func _by_road_end(at: Vector2, size: float) -> bool:
 	var village := at - Vector2(_world.grid.width + 3.6, _world.exit_cell.y + 0.5)
 	return (rift * Vector2(0.85, 1.0)).length() < 3.0 + size * 0.5 \
 		or village.length() < 4.4 or (village - Vector2(1.6, 1.6)).length() < 3.6 + size * 0.8
+
+
+func _by_second_rift(at: Vector2, size: float) -> bool:
+	return _world.gates.size() > 1 \
+		and ((at - Vector2(_world.gates[1].x + 0.5, -1.7)) * Vector2(1.0, 0.85)).length() < 3.0 + size * 0.5
 
 
 var _fog: MeshInstance3D
@@ -644,28 +661,30 @@ func set_hover(c: Variant) -> void:
 		_foresee_road(c, [])
 
 
-## The arrows on the road show the way the monsters would take with what is held over these tiles
-## built (or, demolishing, gone), and road_gain how much longer that is. No tiles: the road as it is.
+## The arrows on the roads show the ways the monsters would take with what is held over these tiles
+## built (or, demolishing, gone), and road_gain how much longer they are. No tiles: the roads as they are.
 func _foresee_road(c: Vector2i, cells: Array[Vector2i]) -> void:
 	var asked := [cells, _build_kind, _build_dir, demolish_mode, _seen]
 	if asked == _road_asked:
 		return
 	_road_asked = asked
-	road_gain = null
-	var road: Array[Vector2i] = []
+	road_gain = []
 	if not cells.is_empty() and (demolish_mode or _world.can_build(c, _build_kind, _build_dir)):
-		road = _world.road_if(cells, not demolish_mode)
-		var gain := road.size() - _path_cells.size()
-		if not road.is_empty() and (gain != 0 or not demolish_mode):
-			road_gain = gain
-	if road_gain == null:
-		road.assign(_path_cells.keys())
-	_lay_arrows(road)
+		var roads := _world.roads_if(cells, not demolish_mode).slice(0, _roads.size())
+		if roads.all(func(road: Array) -> bool: return not road.is_empty()):
+			for gate in roads.size():
+				road_gain.append(roads[gate].size() - _roads[gate].size())
+			if not demolish_mode or road_gain.any(func(gain: int) -> bool: return gain != 0):
+				_lay_arrows(roads)
+				return
+			road_gain = []
+	_lay_arrows(_roads)
 
 
 ## Sync the view with the simulation state. Called after ticks. Looks only at the buildings and
 ## at tiles where something has changed: the whole map would take half a frame.
 func sync() -> void:
+	_open_second_rift()
 	var seen := _signature()
 	if seen == _seen:
 		return
@@ -709,15 +728,16 @@ var _cells_seen: PackedByteArray  ## what stood on every tile at the last sync
 func _changed_tiles() -> Dictionary:
 	var changed := {}
 	var g := _world.grid
-	if _path_version != _world.path_version:
-		_path_version = _world.path_version
+	var version := _world.path_version * 4 + _gates_open()
+	if _path_version != version:
+		_path_version = version
 		var before := _path_cells
 		_rebuild_path()
 		for c in before:
 			if not _path_cells.has(c):
 				changed[c] = true
 		for c in _path_cells:
-			if not before.has(c):
+			if before.get(c) != _path_cells[c]:
 				changed[c] = true
 	var first := _cells_seen.is_empty()
 	for i in g._cells.size():
@@ -803,7 +823,7 @@ var _seen := 0  ## what the map was made of at the last sync
 
 ## Everything the look of the buildings depends on, in one number: most ticks change nothing.
 func _signature() -> int:
-	var n := hash([_world.grid._cells, _world.path_version, _world.tier, _world.bridges.size()])
+	var n := hash([_world.grid._cells, _world.path_version, _gates_open(), _world.tier, _world.bridges.size()])
 	for b: SimBuilding in _world.buildings.values():
 		n = n * 31 + b.id * 8 + b.dir * 2 + int(b.construction > 0)
 		if b is SimBelt:
@@ -823,7 +843,8 @@ func _signature() -> int:
 
 var lamps: Lamps
 var village: Village
-var rift: Rift              ## what stands beyond the exit
+var rifts: Array[Rift] = [] ## what the monsters climb out of: one for every gate that has begun to open
+signal shaken(strength: float)  ## a blow in the ground under one of them
 var machinery := Machinery.new()  ## the moving parts of the buildings and their smoke
 var fx: Fx:  ## for the glitter and smoke of weapons and buildings (see CombatView)
 	set(v):
@@ -832,7 +853,8 @@ var fx: Fx:  ## for the glitter and smoke of weapons and buildings (see CombatVi
 		village.fx = v
 var _bridge_nodes := {}  ## cell -> Node3D for each raised belt
 var _dusty_belt_meshes := {}  ## belt shape -> mesh trodden down in the sand (on the path)
-var _path_cells := {}    ## cells on the monsters' current path
+var _roads: Array = []   ## the road from every gate that has begun to open, tile by tile
+var _path_cells := {}    ## the tiles they run over -> is it trodden (or will it be, once the second gate is open)?
 
 
 ## A demolished building shudders, sinks and leaves a cloud of dust and splinters.
@@ -964,8 +986,8 @@ func draw(alpha: float, pace: float) -> void:
 		_drawn_tick = _world.tick
 		_aim_towers()
 		_update_warnings()
-	for l: Label3D in _warn_labels.values():
-		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
+	for c: Vector2i in _warn_labels:
+		_warn_labels[c].scale = Vector3.ONE * (0.8 if _went_hungry.has(c) else 1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
 	_move_weapons(alpha, delta * pace)
 
 
@@ -1299,6 +1321,7 @@ func _splitter_wooden(sp: SimSplitter) -> bool:
 
 
 var _warn_labels := {}  # tower cell -> Label3D "!" shown while the tower is out of ammo
+var _went_hungry := {}  # tower cell -> true: it has ammo now, but lacked it in the last wave
 
 
 ## A pulsing red "!" above a tower that has run out of ammo.
@@ -1322,13 +1345,18 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 
 
 ## Pulsing "!" over towers without ammo, factories without a recipe and a Portal that gets no energy; stale
-## ones go away.
+## ones go away. Between two waves a still one over towers that lacked ammo in the last.
 func _update_warnings() -> void:
 	var want := {}
+	_went_hungry.clear()
+	for t in _world.hungry_towers():
+		want[t.cell] = Towers.TOPS[t.type] + 0.45
+		_went_hungry[t.cell] = true
 	for c in _rigs:
 		var t := _world.buildings.get(c) as SimTower
 		if t != null and not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0:
 			want[c] = Towers.TOPS[t.type] + 0.45
+			_went_hungry.erase(c)
 	for b in _world.buildings.values():
 		if b is SimFactory and b.recipe == "" and b.construction <= 0:
 			want[b.cell] = 1.7
@@ -1360,24 +1388,70 @@ func _pipe_mask(c: Vector2i) -> int:
 	return m
 
 
+## How far the gates have come: 1 = the second one sleeps, 2 = it opens, 3 = monsters come out of it.
+func _gates_open() -> int:
+	return _world.gates_known() + int(_world.second_gate() >= 1.0)
+
+
 func _rebuild_path() -> void:
-	var path := _world.flow.path_from(_world.spawn_cell)
+	_roads = []
 	_path_cells = {}
-	for c in path:
-		_path_cells[c] = true
+	for gate in _world.gates_known():
+		var road := _world.road(gate)
+		_roads.append(road)
+		for c in road:
+			if not _path_cells.has(c):
+				_path_cells[c] = gate == 0 or _world.second_gate() >= 1.0
 	_road_asked = []
-	_lay_arrows(path)
+	_lay_arrows(_roads)
 
 
-func _lay_arrows(path: Array[Vector2i]) -> void:
+func _lay_arrows(roads: Array) -> void:
+	var at := {}  # tile -> its arrow; where the roads run together one is enough
+	for road: Array in roads:
+		for i in road.size():
+			if at.has(road[i]):
+				break
+			var d := SimBuilding.DIRS.find(road[mini(i + 1, road.size() - 1)] - road[i])
+			at[road[i]] = Transform3D(Basis(Vector3.UP, dir_yaw(d) if d >= 0 else 0.0) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.7),
+				cell_to_world(road[i]) + Vector3(0, 0.06, 0))
 	var mm := _path_mm.multimesh
-	mm.instance_count = path.size()
-	for i in path.size():
-		var nxt: Vector2i = path[mini(i + 1, path.size() - 1)]
-		var d := SimBuilding.DIRS.find(nxt - path[i])
-		var yaw := dir_yaw(d) if d >= 0 else 0.0
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw) * ARROW_FLAT * Basis.from_scale(Vector3.ONE * 0.7),
-			cell_to_world(path[i]) + Vector3(0, 0.06, 0)))
+	mm.instance_count = at.size()
+	var arrows := at.values()
+	for i in arrows.size():
+		mm.set_instance_transform(i, arrows[i])
+
+
+# --- The rifts --------------------------------------------------------------------------------
+
+func _add_rift(gate: int, open: float) -> void:
+	var stones := Buildings.rift(1 if gate == 0 else -1)
+	stones.rotation.y = 0.0 if gate == 0 else -PI / 2.0
+	var lamp := _add_landmark(stones, _world.gates[gate], Rift.GLOW)
+	var rift := Rift.new(_world.gates[gate], Vector2.RIGHT if gate == 0 else Vector2.DOWN, _lands,
+		"rift_heat" if gate == 0 else "second_heat", lamp, stones, open)
+	rift.fx = fx
+	rift.shaken.connect(shaken.emit)
+	rifts.append(rift)
+	if gate == 0:
+		return
+	for c: Vector2i in _decor.keys():  # nothing grows in the ash
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(rift.start + rift.way * Rift.MID.x) < 4.5:
+			_decor[c].queue_free()
+			_decor.erase(c)
+
+
+## The second one opens a little more for every wave that is beaten; the trees that stood there sink
+## into the ground.
+func _open_second_rift() -> void:
+	if _world.gates_known() < 2:
+		return
+	if rifts.size() < 2:
+		_add_rift(1, 0.0)
+		var tw := create_tween()
+		tw.tween_property(_grove, "position:y", -6.0, 3.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.tween_callback(_grove.queue_free)
+	rifts[1].gape(_world.second_gate())
 
 
 var _ground_now := PackedByteArray()   ## both masks after each other, as they look right now
@@ -1393,6 +1467,7 @@ func _ground_material(shader: Shader) -> ShaderMaterial:
 	mat.set_shader_parameter("noise", MeshBake.soft_noise())
 	mat.set_shader_parameter("close_by", preload("res://assets/land.png"))
 	mat.set_shader_parameter("waves", preload("res://assets/water.png"))
+	_lands.append(mat)
 	return mat
 
 
@@ -1405,7 +1480,7 @@ func _mark_ground(c: Vector2i) -> void:
 		_ground_goal.resize(second * 2)
 	var marks := [0, 0, 0, 0, 0, 0, 0, 0]
 	if _path_cells.has(c):
-		marks[0] = 255
+		marks[0] = 255 if _path_cells[c] else 120  # a faint track before anyone has walked there
 	match g.get_resource(c):
 		SimGrid.Ore.MINERAL: marks[1] = 255
 		SimGrid.Ore.STONE: marks[2] = 255

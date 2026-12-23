@@ -93,6 +93,14 @@ func _init() -> void:
 	_test_water_cannon()
 	_test_portal()
 	_test_every_price_can_be_paid()
+	_test_early_start_pays()
+	_test_hungry_towers_are_told()
+	_test_some_split()
+	_test_some_heal()
+	_test_second_gate()
+	_test_second_gate_on_every_map()
+	_test_old_saves_have_one_gate()
+	_test_old_apps_know_the_shaders()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -418,6 +426,8 @@ func _test_monster_traits() -> void:
 	var waves := SimWaves.default_waves()
 	for i in waves.size():
 		for tr in waves[i].get("traits", []):
+			if SimTraits.counter(tr) == "":
+				continue
 			var best := 9
 			for id in SimTraits.towers_with(SimTraits.counter(tr)):
 				best = mini(best, SimTowerTypes.TYPES[id].get("tier", 2))
@@ -2091,8 +2101,7 @@ func _test_fast_lines_stay_fast() -> void:
 ## easier than it was ten waves before.
 func _test_waves_keep_growing() -> void:
 	var whole := func(i: int) -> float:
-		var wv := SimWaves.endless_wave(i)
-		return float(wv.hp) * wv.count
+		return SimWaves.whole(SimWaves.endless_wave(i))
 	var written := SimWaves.default_waves().size()
 	for i in range(8, 90):
 		_check(whole.call(i + 10) > whole.call(i) * 1.8, "wave %d is much tougher than wave %d" % [i + 11, i + 1])
@@ -2122,17 +2131,17 @@ func _test_road_is_foreseen() -> void:
 	var at: Vector2i = w.flow.path_from(w.spawn_cell)[6]
 	var walls: Array[Vector2i] = [at, at + Vector2i(0, -1), at + Vector2i(0, 1)]
 	var before := w.checksum()
-	var seen := w.road_if(walls, true)
+	var seen: Array = w.roads_if(walls, true)[0]
 	_check(w.checksum() == before and w.road_length() == 20, "looking ahead changes nothing")
 	for c in walls:
 		w.queue_command({"type": "place_fence", "cell": c})
 	w.step()
 	_check(seen == w.flow.path_from(w.spawn_cell) and w.road_length() == 24, "the foreseen road is the one that comes (%d tiles)" % w.road_length())
-	_check(w.road_if(walls, false).size() == 20 and w.bare_road_length() == 20, "with the walls gone the road is as the land made it")
+	_check(w.roads_if(walls, false)[0].size() == 20 and w.bare_road_length() == 20, "with the walls gone the road is as the land made it")
 	var across: Array[Vector2i] = []
 	for y in 11:
 		across.append(Vector2i(12, y))
-	_check(w.road_if(across, true).is_empty(), "a wall all the way across leaves no road")
+	_check(w.roads_if(across, true)[0].is_empty(), "a wall all the way across leaves no road")
 
 
 ## A straight road of 30 tiles, and beside it a Water Cannon with a filled pipe.
@@ -2404,3 +2413,339 @@ func _test_every_price_can_be_paid() -> void:
 	w.step()
 	for item: int in price:
 		_check(w.portal() == null and w.stock(item) == had[item], "demolishing gives back what it cost (item %d)" % item)
+
+
+## Starts the next wave, as the button does.
+func _call_wave(w: SimWorld) -> void:
+	w.queue_command({"type": "next_wave_now"})
+	w.step()
+
+
+## As if all of a wave with a single monster had been killed.
+func _beat_wave(w: SimWorld) -> void:
+	w.monsters.clear()
+	w.step()
+
+
+## Whoever calls a wave soon after the last one gets minerals for it.
+func _test_early_start_pays() -> void:
+	var M := SimBuilding.Item.MINERAL
+	var one := TEST_WAVE.merged({"count": 1}, true)
+	var w := _w(20, 11, [one, one, one, one, one] as Array[Dictionary])
+	w.auto_waves = false
+	w.step()
+	_check(w.early_bonus() == 0, "the first wave brings nothing")
+	var before := w.stock(M)
+	_call_wave(w)
+	_check(w.stock(M) == before and w.early_paid == 0, "however soon it is called")
+	_beat_wave(w)
+	var most := SimWaves.early_minerals(2)
+	_check(most > 0 and w.early_bonus() == most, "just after a wave the next one brings the most (%d)" % w.early_bonus())
+	_call_wave(w)
+	_check(w.stock(M) == before + most and w.early_paid == most and w.events.any(func(e: Dictionary) -> bool: return e.type == "early"),
+		"the minerals are in store at once (%d)" % (w.stock(M) - before))
+	_beat_wave(w)
+	for i in SimWaves.EARLY_FULL_TICKS - 1:
+		w.step()
+	_check(w.early_bonus() == SimWaves.early_minerals(3), "for ten seconds it is as much")
+	var last := w.early_bonus()
+	var rose := false
+	while w.tick - w.beaten_tick < SimWaves.EARLY_GONE_TICKS:
+		_check(w.early_bonus() > 0, "until it runs out there is something left") if w.early_bonus() <= 0 else null
+		w.step()
+		rose = rose or w.early_bonus() > last
+		last = w.early_bonus()
+	_check(not rose and last == 0, "then it runs out")
+	before = w.stock(M)
+	_call_wave(w)
+	_check(w.stock(M) == before and w.early_paid == 0 and w.waves_started() == 3, "who waits may, and gets nothing")
+	_beat_wave(w)
+	w.step()
+	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+	_check(again.early_bonus() == w.early_bonus() and w.early_bonus() > 0, "a saved game remembers how long it was")
+	for n in range(3, 40):
+		_check(SimWaves.early_minerals(n) >= SimWaves.early_minerals(n - 1) and SimWaves.early_minerals(n) <= 302, "it grows with the waves, up to the thirtieth") \
+			if SimWaves.early_minerals(n) < SimWaves.early_minerals(n - 1) or SimWaves.early_minerals(n) > 302 else null
+
+
+## After a wave one is told which towers lacked ammo, and for how long.
+func _test_hungry_towers_are_told() -> void:
+	var one := TEST_WAVE.merged({"count": 1, "hp": 1000000}, true)
+	var w := _w(30, 11, [one, one, one] as Array[Dictionary])
+	w.auto_waves = false
+	w.infinite_ammo = false
+	w.queue_command({"type": "place_tower", "cell": Vector2i(15, 4)})  # by the road, without ammo
+	w.queue_command({"type": "place_tower", "cell": Vector2i(20, 4)})  # by the road, with ammo
+	w.queue_command({"type": "place_tower", "cell": Vector2i(15, 10)})  # so far off that nothing comes near
+	w.step()
+	var dry: SimTower = w.building_at(Vector2i(15, 4))
+	var fed: SimTower = w.building_at(Vector2i(20, 4))
+	var far: SimTower = w.building_at(Vector2i(15, 10))
+	far.range_units = 1000
+	_check(w.hungry_towers().is_empty(), "before the first wave there is nothing to tell")
+	_call_wave(w)
+	var near := 0
+	while w.leaked == 0 and w.tick < 2000:
+		fed.ammo = SimTower.AMMO_MAX
+		w.step()
+		for m in w.monsters:
+			near += int((m.pos - SimWorld.cell_center(dry.cell)).length() <= dry.range_units)
+		_check(w.hungry_towers().is_empty(), "nothing is told while the wave is there") if not w.hungry_towers().is_empty() and w.wave_running() else null
+	var told := w.hungry_towers()
+	_check(told.size() == 1 and told[0] == dry, "the tower without ammo is told of, and no other (%d)" % told.size())
+	_check(absi(dry.hungry - near) <= 2 * SimWorld.HUNGER_EVERY, "for as long as it had something to shoot at (%d ticks, was %d)" % [dry.hungry, near])
+	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+	_check(again.hungry_towers().size() == 1 and again.hungry_towers()[0].hungry == dry.hungry, "a saved game tells the same")
+	_call_wave(w)
+	_check(dry.hungry == 0 and w.hungry_towers().is_empty(), "with the next wave it begins again")
+	dry.ammo = SimTower.AMMO_MAX
+	w.leaked = 0
+	while w.leaked == 0 and w.tick < 4000:
+		dry.ammo = SimTower.AMMO_MAX
+		fed.ammo = SimTower.AMMO_MAX
+		w.step()
+	_check(w.hungry_towers().is_empty(), "when all had ammo nothing is told")
+
+
+## Those that split leave two smaller ones where they die, and these no more.
+func _test_some_split() -> void:
+	var wave := TEST_WAVE.merged({"count": 2, "hp": 1000, "interval": 200, "traits": ["split", "armored"]}, true)
+	var w := _w(20, 11, [wave, wave] as Array[Dictionary])
+	w.auto_waves = false
+	_call_wave(w)
+	while w.monsters[0].cell().x < 6:
+		w.step()
+	var old := w.monsters[0]
+	old.hp = 0
+	w.step()
+	var young := w.monsters.filter(func(m: SimMonster) -> bool: return m.young)
+	_check(young.size() == 2 and w.killed == 1 and not w.monsters.has(old), "two go on where one died (%d)" % young.size())
+	for m: SimMonster in young:
+		_check(m.max_hp == 350 and m.speed == 72 and m.wave == 0 and (m.pos - old.pos).length() < 700 and m.traits == ["armored"],
+			"smaller and faster, and what else they were (%s, %d hp, speed %d)" % [m.traits, m.max_hp, m.speed])
+	_check(w.events.any(func(e: Dictionary) -> bool: return e.type == "split" and e.into.size() == 2), "it can be seen and heard")
+	var a := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+	_check(a.monsters.filter(func(m: SimMonster) -> bool: return m.young and m.traits == ["armored"]).size() == 2, "saved, the young are still young")
+	for i in 100:
+		w.step()
+		a.step()
+	_check(a.checksum() == w.checksum(), "and the game goes on just the same")
+	for m: SimMonster in w.monsters:
+		if m.young:
+			m.hp = 0
+	w.step()
+	_check(w.monsters.all(func(m: SimMonster) -> bool: return not m.young) and w.killed == 3 and w.waves_cleared == 0, "the young do not split")
+	while w.spawned < 2:
+		w.step()
+	w.monsters[0].hp = 0
+	w.step()
+	_check(w.monsters.size() == 2 and w.waves_cleared == 0, "the wave is not beaten before the young are")
+	while w.waves_cleared == 0 and w.tick < 4000:
+		w.step()
+	_check(w.leaked == 2 and w.waves_cleared == 1 and w.killed == 4, "each that gets through is one that got through (%d)" % w.leaked)
+	for wv in SimWaves.default_waves():
+		if "split" in wv.get("traits", []):
+			_check(wv.hp * SimTraits.SPLIT_HP / 100 > 120 * 2 and not wv.get("boss", false), "one stone kills neither the old nor the young (%s)" % wv.name)
+
+
+## Healers heal those around them, but not each other, nor what burns.
+func _test_some_heal() -> void:
+	var wave := TEST_WAVE.merged({"count": 8, "hp": 1000, "speed": 0, "interval": 1, "traits": ["mend", "regen"]}, true)
+	var w := _w(20, 11, [wave] as Array[Dictionary])
+	w.auto_waves = false
+	_call_wave(w)
+	for i in 10:
+		w.step()
+	var healers := w.monsters.filter(func(m: SimMonster) -> bool: return m.healer)
+	_check(healers.size() == SimWaves.healers(wave) and healers.size() == 2, "some of them heal (%d)" % healers.size())
+	_check(healers.all(func(m: SimMonster) -> bool: return m.max_hp == 10 * SimTraits.HEALER_HP and "mend" in m.traits)
+		and w.monsters.all(func(m: SimMonster) -> bool: return m.healer or not "mend" in m.traits), "and only they have the trait")
+	for m in w.monsters:
+		m.traits = []
+		m.hp = 500
+	var burning := w.monsters[0]
+	var away := w.monsters[1]
+	away.pos += Vector2i(SimTraits.MEND_RANGE + 1000, 0)
+	var near := w.monsters[3]
+	for i in SimTraits.MEND_EVERY:
+		burning.burn_ticks = 10
+		w._mend()
+		w.tick += 1
+	_check(near.hp == 500 + 10 * SimTraits.MEND_PCT, "a pulse heals once, however many healers are there (%d)" % near.hp)
+	_check(burning.hp == 500 and away.hp == 500, "not what burns, nor what is far off")
+	_check(healers.all(func(m: SimMonster) -> bool: return m.hp == 500), "nor each other")
+	for m: SimMonster in healers:
+		m.stun_ticks = 1000
+	for i in SimTraits.MEND_EVERY:
+		w._mend()
+		w.tick += 1
+	_check(near.hp == 500 + 10 * SimTraits.MEND_PCT, "a stunned one heals nobody")
+	# A tower can be told to shoot them first.
+	w.queue_command({"type": "place_tower", "cell": Vector2i(1, 4)})
+	w.step()
+	var t: SimTower = w.building_at(Vector2i(1, 4))
+	w.queue_command({"type": "set_aim", "cell": t.cell, "aim": "healers"})
+	w.step()
+	var first := w._targets_in_range(SimWorld.cell_center(t.cell), t.range_units, 1, t.aim)
+	_check(t.aim == "healers" and first.size() == 1 and first[0].healer, "a tower can aim at the healers")
+	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+	_check(again.checksum() == w.checksum() and again.monsters.filter(func(m: SimMonster) -> bool: return m.healer).size() == 2
+		and (again.building_at(t.cell) as SimTower).aim == "healers", "a saved game keeps them")
+	for wv in SimWaves.default_waves():
+		if "mend" in wv.get("traits", []):
+			_check(SimWaves.healers(wv) >= 2 and SimWaves.healers(wv) * 2 < wv.count, "a few heal many (%s: %d of %d)" % [wv.name, SimWaves.healers(wv), wv.count])
+
+
+## A small bare world with a second gate on its northern edge, right before wave n.
+func _two_gates(n: int, w := 30, h := 21) -> SimWorld:
+	var world := _w(w, h, SimWaves.default_waves())
+	world.auto_waves = false
+	world.endless = true
+	world.lives = 1000
+	world.gates.append(Vector2i(8, 0))
+	world._recompute_flow()
+	world.skip_to_wave(n)
+	return world
+
+
+func _test_second_gate() -> void:
+	var gate := Vector2i(8, 0)
+	var w := _two_gates(1)
+	_check(w.gates_known() == 1 and w.second_gate() == 0.0 and w.road(1)[0] == gate and not w.on_road(Vector2i(8, 3)), "at first it sleeps")
+	_check(not w.can_build(gate) and w.can_build(Vector2i(8, 3)), "but nothing can stand on it")
+	# Its road goes straight down, and then along the first one.
+	var first := w.road(0)
+	var second := w.road(1)
+	_check(second.slice(0, 11).all(func(c: Vector2i) -> bool: return c.x == 8) and second[-1] == w.exit_cell
+		and second.slice(second.find(Vector2i(8, 10))) == first.slice(first.find(Vector2i(8, 10))), "its road comes straight down and goes on along the first")
+	# It can't be walled in.
+	for c in [Vector2i(7, 0), Vector2i(7, 1), Vector2i(8, 2)]:
+		w.queue_command({"type": "place_fence", "cell": c})
+	w.step()
+	_check(not w.can_build(Vector2i(9, 1)) or not w.can_build(Vector2i(9, 0)) or w.flow.reachable(gate), "there is always a way out of it")
+	for c in [Vector2i(9, 1), Vector2i(9, 0)]:
+		w.queue_command({"type": "place_fence", "cell": c})
+		w.step()
+	_check(w.flow.reachable(gate), "whatever is built round it")
+
+	var steps: Array[float] = []
+	for n in range(15, 23):
+		steps.append(_two_gates(n).second_gate())
+	_check(steps[0] == 0.0 and steps[1] > 0.0 and steps[6] < 1.0 and steps[7] == 1.0, "it opens little by little (%s)" % [steps])
+	for i in range(1, steps.size()):
+		_check(steps[i] >= steps[i - 1], "and does not close again")
+
+	var came := func(n: int) -> Array:  # how many of wave n come out of each gate
+		var x := _two_gates(n)
+		_call_wave(x)
+		var out := [0, 0]
+		var seen := {}
+		while x.wave_running() and x.tick < 60000:
+			for m in x.monsters:
+				if not seen.has(m.id):
+					seen[m.id] = true
+					out[m.gate] += 1
+					_check(m.from_cell == x.gates[m.gate], "a monster comes out of its own gate") if m.from_cell != x.gates[m.gate] else null
+			if x.spawned == x.waves[n - 1].count:
+				break
+			x.step()
+		return out
+	_check(came.call(20) == [1, 0] and came.call(19)[1] == 0, "to wave 20 all come the old way")
+	var scouts: Array = came.call(21)
+	_check(scouts[1] > 0 and scouts[1] * 2 < SimWorld.START_LIVES, "in wave 21 a few take the new one (%s)" % [scouts])
+	var both: Array = came.call(23)
+	_check(absi(both[0] - both[1]) <= 1, "then every other (%s)" % [both])
+	_check(came.call(30) == [1, 0], "a boss comes the old way")
+
+	# A wall is weighed against both roads, and both can be asked for.
+	var known := _two_gates(18)
+	_check(known.gates_known() == 2 and known.on_road(Vector2i(8, 3)) and not known.on_road(gate), "when it begins to open its road counts")
+	var roads := known.roads_if([Vector2i(8, 3)] as Array[Vector2i], true)
+	_check(roads.size() == 2 and roads[0] == known.road(0) and roads[1] != known.road(1) and roads[1][-1] == known.exit_cell, "a wall there moves the second road and not the first")
+	known.queue_command({"type": "place_fence", "cell": Vector2i(8, 3)})
+	known.step()
+	_check(known.road(1) == roads[1] and known.road(0) == roads[0], "as foreseen")
+
+	# The Portal sends a monster back to the gate it came from, and so does water.
+	var back := _two_gates(23)
+	_call_wave(back)
+	while not back.monsters.any(func(m: SimMonster) -> bool: return m.gate == 1 and m.cell().y > 6):
+		back.step()
+	var m: SimMonster = back.monsters.filter(func(m: SimMonster) -> bool: return m.gate == 1)[0]
+	var strayed := false
+	m.wash = 3000
+	for i in 60:
+		back._wash_back(m)
+		strayed = strayed or m.cell().x != 8
+	_check(not strayed and m.cell().y < 7, "water carries it back the way it came")
+	var portal := SimPortal.new(back._new_id(), m.target)
+	portal.open = true
+	back.buildings[m.target] = portal
+	_check(back._send_back(m) and m.cell() == gate, "the Portal puts it back where it came in (%s)" % [m.cell()])
+	back.buildings.erase(portal.cell)
+	var copy := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(back))))
+	_check(copy.gates == back.gates and copy.checksum() == back.checksum(), "a saved game has both gates")
+	for i in 400:
+		back.step()
+		copy.step()
+	_check(copy.checksum() == back.checksum(), "and goes on just the same")
+
+
+## Every real map has one, with room round it, and the land is as it was before there was any.
+func _test_second_gate_on_every_map() -> void:
+	var xs := {}
+	for s: int in [1337, 1, 22, 333, 4444, 55555]:
+		var w := SimWorld.new(38, 56, SimWaves.default_waves(), s)
+		_check(w.gates.size() == 2 and w.gates[1].y == 0 and w.flow.reachable(w.gates[1]), "map %d has a second gate" % s)
+		if w.gates.size() < 2:
+			continue
+		var gate := w.gates[1]
+		xs[gate.x] = true
+		var rough := 0
+		for y in SimTerrain.GATE_ROOM:
+			for x in range(-SimTerrain.GATE_ROOM, SimTerrain.GATE_ROOM + 1):
+				if x * x + y * y <= SimTerrain.GATE_ROOM * SimTerrain.GATE_ROOM:
+					rough += int(w.grid.is_terrain(gate + Vector2i(x, y)))
+		_check(rough == 0 and w.grid.get_resource(gate) == SimGrid.Ore.NONE, "with no rock or water round it")
+		_check(w.road(1)[-1] == w.exit_cell and w.road_length(1) >= 35, "and a road of its own (%d)" % w.road_length(1))
+	_check(xs.size() >= 3, "not in the same place on all of them (%s)" % [xs.keys()])
+
+
+## A game that was begun before there was a second gate goes on without it.
+func _test_old_saves_have_one_gate() -> void:
+	var w := _w(20, 11, SimWaves.default_waves())
+	w.auto_waves = false
+	w.lives = 1000
+	w.skip_to_wave(23)
+	_call_wave(w)
+	for i in 200:
+		w.step()
+	var d := SimSave.to_dict(w)
+	d.version = 22
+	d.erase("gates")
+	d.erase("beaten_tick")
+	for m: Dictionary in d.monsters:
+		for key in ["gate", "healer", "young", "mended"]:
+			m.erase(key)
+	var old := SimSave.from_dict(str_to_var(var_to_str(d)))
+	_check(old.gates.size() == 1 and old.spawn_cell == w.spawn_cell and old.gates_known() == 1 and old.monsters.size() == w.monsters.size() and old.beaten_tick == -1,
+		"an older save has one gate (%s, %d of %d monsters)" % [old.gates, old.monsters.size(), w.monsters.size()])
+	for i in 600:
+		w.step()
+		old.step()
+	_check(old.checksum() == w.checksum() and old.monsters.all(func(m: SimMonster) -> bool: return m.gate == 0), "and goes on as it was")
+
+
+## An update runs in the app that a player once downloaded, with the project settings of that one: the
+## shaders may ask for no global that 0.4.0 does not have (docs/DESIGN.md, "Versions").
+func _test_old_apps_know_the_shaders() -> void:
+	const KNOWN := ["dark", "wet", "lamps", "lamp_map", "map_size"]
+	var pattern := RegEx.create_from_string("global\\s+uniform\\s+\\w+\\s+(\\w+)")
+	var asked := {}
+	for dir: String in ["res://view/shaders/", "res://game/ui/shaders/"]:
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() in ["gdshader", "gdshaderinc"]:
+				for found in pattern.search_all(FileAccess.get_file_as_string(dir + file)):
+					asked[found.get_string(1)] = true
+	_check(asked.size() == KNOWN.size() and KNOWN.all(func(name: String) -> bool: return asked.has(name)),
+		"the shaders ask for the globals that every app has (%s)" % [asked.keys()])

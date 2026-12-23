@@ -19,7 +19,7 @@ const LOOKS := [
 	["wraith", 0.95],     # Wraith
 	["horned", 1.0],      # Titan
 	["drake", 1.6],       # Warlord
-	["hound", 1.0],       # Ravager
+	["brood", 0.85],      # Ravager
 	["tusker", 1.2],      # Behemoth
 	["wraith", 1.0],      # Phantom
 	["golem", 1.0],       # Juggernaut
@@ -35,13 +35,16 @@ const LOOKS := [
 	["golem", 1.1],       # Ironhide
 	["bat", 1.45],        # Banshee
 	["hound", 1.1],       # Hellhound
-	["crawler", 1.6],     # Abomination
+	["brood", 1.5],       # Abomination
 	["stalker", 1.1],     # Nightstalker
 	["horned", 1.1],      # Doombringer
 	["drake", 2.0],       # Archfiend
 ]
+const HEALER := ["mender", 1.05]  ## a healer looks the same in every wave, so that one knows it at once
+const YOUNG := ["crawler", 0.7]   ## what comes out of one that splits; its size by its mother's
 const DEATH_SECONDS := 1.5
 const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
+const MEND_SHOWS := 1.3
 
 var _world: SimWorld
 var _bodies := {}    # monster id -> Body
@@ -53,8 +56,8 @@ var _bar: QuadMesh
 var show_bars := true
 var fx: Fx
 var village: Village
-var rift: Rift
-var _climbers := {}  # [wave, number] -> Body, still on its way up out of the rift
+var rifts: Array[Rift] = []  ## one for every gate that has begun to open
+var _climbers := {}  # [wave, number] -> Body, still on its way up out of a rift
 
 
 ## A monster that got through and is on its way through the village.
@@ -86,7 +89,9 @@ class Body:
 	var hit := -10.0   ## when it was last hurt
 	var lean := 0.0    ## the angle at which a Water Cannon's jet pushes it over
 	var hurt := 0.0    ## it still flinches from a heavy blow, 0..1
+	var mended := 0.0  ## seconds left in which the fire in it flares up: a healer has healed it
 	var boss := false
+	var gate := 0      ## which rift it comes out of
 	var late := 0.0    ## 1 = still deep in the rift though it should be on its way, 0 = where it should be
 	var under := false ## not yet over the brink
 
@@ -111,24 +116,39 @@ static func portrait_of(wave: int) -> String:
 	return "monster_" + kind_of(wave)
 
 
-## How high over the ground the middle of a wave's creature is: there the shots strike.
-static func middle_of(wave: int) -> float:
-	var beast := Beast.of(kind_of(wave))
-	return beast.fly + beast.height * LOOKS[wave % LOOKS.size()][1] * 0.5
+## The creature and the size of one monster: a SimMonster, or what is said of it in a Dictionary
+## (the event of its death).
+static func look_of(m: Variant) -> Array:
+	if m.healer:
+		return HEALER
+	var look: Array = LOOKS[m.wave % LOOKS.size()]
+	return [YOUNG[0], look[1] * YOUNG[1]] if m.young else look
+
+
+## How high over the ground its middle is: there the shots strike.
+static func middle_of(m: Variant) -> float:
+	var look := look_of(m)
+	var beast := Beast.of(look[0])
+	return beast.fly + beast.height * look[1] * 0.5
 
 
 ## … and how high the air over its head.
-static func top_of(wave: int) -> float:
-	var beast := Beast.of(kind_of(wave))
-	return beast.fly + beast.height * LOOKS[wave % LOOKS.size()][1] + 0.15
+static func top_of(m: Variant) -> float:
+	var look := look_of(m)
+	var beast := Beast.of(look[0])
+	return beast.fly + beast.height * look[1] + 0.15
 
 
-func _make_body(wave: int, number: int) -> Body:
+## m = as in look_of, number = which one it is: no two walk quite alike.
+func _make_body(m: Variant, number: int) -> Body:
+	var wave: int = m.wave
+	var look := look_of(m)
 	var body := Body.new()
-	body.beast = Beast.of(kind_of(wave))
-	body.scale = LOOKS[wave % LOOKS.size()][1]
+	body.beast = Beast.of(look[0])
+	body.scale = look[1]
+	body.gate = mini(m.gate, rifts.size() - 1)
 	body.walk = fmod(number * 2.4, TAU)  # not all in step
-	body.heavy = kind_of(wave) in HEAVY
+	body.heavy = look[0] in HEAVY
 	body.node = Node3D.new()
 	body.model = body.beast.body()
 	body.model.scale = Vector3.ONE * body.scale
@@ -137,7 +157,7 @@ func _make_body(wave: int, number: int) -> Body:
 	body.node.add_child(body.model)
 	var room := clampf(0.45 - body.beast.mesh.get_aabb().size.x * body.scale * 0.5, 0.0, 0.15)
 	body.aside = (0.4 + 0.6 * fposmod(number * 0.618, 1.0)) * (room if number % 2 == 0 else -room)
-	var top := top_of(wave)
+	var top := top_of(m)
 	# Small enough to pass under a belt bridge without bumping its head (and its health bar).
 	body.low = minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1))
 	body.bar = MeshInstance3D.new()
@@ -153,11 +173,14 @@ func _make_body(wave: int, number: int) -> Body:
 	body.bar.set_instance_shader_parameter("rank", 2.0 if body.boss else (1.0 if wd.get("count", 99) <= 10 else 0.0))
 	body.bar.visible = false
 	body.node.add_child(body.bar)
+	if m.young:  # it wriggles out of its mother
+		body.size = 0.3
+		body.node.scale = Vector3.ONE * body.size
 	add_child(body.node)
 	return body
 
 
-## Those that will set foot on the land in a moment are seen climbing up out of the rift.
+## Those that will set foot on the land in a moment are seen climbing up out of the rifts.
 ## Returns them: [wave, number] -> ticks before one stands on its first tile.
 func _climb_out(alpha: float, dt: float) -> Dictionary:
 	var coming := {}
@@ -167,15 +190,20 @@ func _climb_out(alpha: float, dt: float) -> Dictionary:
 	if next >= 0 and _world.result == SimWorld.Result.PLAYING:
 		_look_ahead(coming, _world.wave_starts.size(), maxi(next, _world.tick), alpha)
 	for key: Array in coming:
-		var back: float = coming[key] * _world.waves[key[0]].speed / SimWorld.UNIT
+		var w: Dictionary = _world.waves[key[0]]
+		var back: float = coming[key] * w.speed / SimWorld.UNIT
 		var b: Body = _climbers.get(key)
 		if b == null:
-			b = _make_body(key[0], key[1])
+			b = _make_body({"wave": key[0], "healer": SimWaves.is_healer(w, key[1]), "young": false, "gate": _gate_of(key[0], key[1])}, key[1])
 			b.late = 1.0 if back < Rift.DEEP - 0.3 else 0.0
 			_climbers[key] = b
-		var start := Vector2(_world.spawn_cell) + Vector2(0.5, 0.5)
-		_place(b, start - Vector2(back, 0), Vector2.RIGHT, dt)
+		var rift := rifts[b.gate]
+		_place(b, rift.start - rift.way * back, rift.way, dt)
 	return coming
+
+
+func _gate_of(wave: int, number: int) -> int:
+	return mini(SimWaves.gate_of(wave, number), rifts.size() - 1)
 
 
 func _look_ahead(coming: Dictionary, wave: int, start: int, alpha: float) -> void:
@@ -187,31 +215,32 @@ func _look_ahead(coming: Dictionary, wave: int, start: int, alpha: float) -> voi
 	if boss:
 		var seconds := (start + 1 - _world.tick - alpha) / SimWorld.TICK_RATE
 		if seconds < Rift.WARNING and seconds > -3.0:
-			rift.stir(seconds, true)
+			rifts[0].stir(seconds, true)
 	for n in range(maxi(ceili(float(_world.tick - start) / w.interval), 0), w.count):
 		var left: float = start + n * w.interval + 1 - _world.tick - alpha
 		if left > far:
 			break
 		coming[[wave, n]] = left
 		if not boss:
-			rift.stir(left / SimWorld.TICK_RATE, false)
+			rifts[_gate_of(wave, n)].stir(left / SimWorld.TICK_RATE, false)
 
 
-## Puts a body where it belongs at this moment: on the ground, or on its way up out of the rift.
+## Puts a body where it belongs at this moment: on the ground, or on its way up out of its rift.
 func _place(b: Body, p: Vector2, way: Vector2, dt: float) -> void:
-	var start := Vector2(_world.spawn_cell) + Vector2(0.5, 0.5)
+	var rift := rifts[b.gate]
 	if b.late > 0.0:
 		b.late = maxf(b.late - dt / HASTE, 0.0)
-		p = p.lerp(start - Vector2(Rift.DEEP, 0), b.late * b.late)
+		p = p.lerp(rift.start - rift.way * Rift.DEEP, b.late * b.late)
 	_turn(b, way, dt if b.at != Vector2.INF else 1.0)
 	var turn := b.model.rotation.y
 	var deep := Vector2.ZERO
-	if p.x < start.x:
-		deep = Rift.climb(start.x - p.x, (b.beast.height + b.beast.fly) * b.scale)
+	var back := (rift.start - p).dot(rift.way)
+	if back > 0.0:
+		deep = Rift.climb(back, (b.beast.height + b.beast.fly) * b.scale)
 	b.model.rotation.x = -deep.y - b.lean
 	b.node.position = Vector3(p.x + cos(turn) * b.aside, deep.x, p.y - sin(turn) * b.aside)
 	if b.under and deep.x > -0.12:
-		rift.break_out(Vector3(p.x + 0.2, 0.05, p.y), b.boss)
+		rift.break_out(Vector3(p.x + 0.2 * rift.way.x, 0.05, p.y + 0.2 * rift.way.y), b.boss)
 	b.under = deep.x <= -0.12
 	_stride(b, p.distance_to(b.at) if b.at != Vector2.INF else 0.0, dt, deep.x == 0.0)
 	b.at = p
@@ -224,6 +253,10 @@ func note_events(events: Array[Dictionary]) -> void:
 			_killed[e.id] = true
 		elif e.type == "leak" and village != null:
 			_through[e.id] = village.send(e.lives)
+		elif e.type == "mend":
+			for id: int in e.healed + [e.id]:
+				if _bodies.has(id):
+					_bodies[id].mended = MEND_SHOWS
 		elif e.type == "sent_back" and _bodies.has(e.id):
 			_draw_down(_bodies[e.id], Vector2(e.pos) / SimWorld.UNIT)
 			_bodies.erase(e.id)  # it climbs up out of the rift again
@@ -240,10 +273,10 @@ func draw(alpha: float, pace: float) -> void:
 		var b: Body = _bodies.get(m.id)
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
 		if b == null:
-			b = _of_climber(m.wave) if not m.sent_back else null
+			b = _of_climber(m.wave) if not m.sent_back and not m.young else null
 			if b == null:
-				b = _make_body(m.wave, m.id)
-				b.late = 1.0 if p.distance_to(Vector2(_world.spawn_cell) + Vector2(0.5, 0.5)) < 0.4 and not _world.wave_starts.is_empty() else 0.0
+				b = _make_body(m, m.id)
+				b.late = 1.0 if p.distance_to(rifts[b.gate].start) < 0.4 and not m.young and not _world.wave_starts.is_empty() else 0.0
 			_bodies[m.id] = b
 		# Near a belt bridge they shrink until they fit under it, starting a good way before
 		# it so they are small in time, and grow back once they are past it.
@@ -258,9 +291,11 @@ func draw(alpha: float, pace: float) -> void:
 			b.going = vel
 		b.lean = move_toward(b.lean, 0.36 + 0.13 * sin(now * 15.0 + m.id) if m.wash > 0 else 0.0, delta * 3.0)
 		_place(b, p, b.going if b.going != Vector2.ZERO else Vector2.RIGHT, delta * pace)
-		if b.hurt > 0.0:
+		if b.hurt > 0.0 or b.mended > 0.0:
 			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)
-			b.model.set_instance_shader_parameter("hurt", b.hurt)
+			b.mended = maxf(b.mended - delta * pace, 0.0)
+			var glow := smoothstep(MEND_SHOWS, MEND_SHOWS - 0.5, b.mended) * smoothstep(0.0, 0.6, b.mended)
+			b.model.set_instance_shader_parameter("hurt", b.hurt if b.hurt > glow else -glow)
 		# Stealth: see-through while no Detect tower has it in range.
 		if b.ghost == m.visible():
 			_show_ghost(b, not m.visible())

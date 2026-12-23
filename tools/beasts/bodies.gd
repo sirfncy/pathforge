@@ -504,3 +504,108 @@ func drake() -> Dictionary:
 		s.horn(Vector3(0.14 + x, 0.555, 0.31), Vector3(x * 4.0, -0.5, 1), Vector3(0, -1.2, -0.6), 0.1, 0.016, OLD_BONE, {"joint": arm, "pair": true, "blend": 0.01, "steps": 2})
 		s.horn(Vector3(0.14 + x, 0.515, -0.69), Vector3(x * 4.0, -0.6, -1), Vector3(0, -0.8, 0.8), 0.12, 0.018, OLD_BONE, {"joint": thigh, "pair": true, "blend": 0.01, "steps": 2})
 	return {"s": s, "death": Vector3(0.5, 0.1, 0.35), "cell": 0.0185, "gait": Vector4(0.05, 1, 0.02, 0.05), "step": 1.5, "height": 1.35, "fly": 0.3, "face": Vector3(0, 1.02, 0.86), "size": 0.72, "grain": Vector3(6, 6, 6), "relief": 0.011}
+
+
+## The crawlers' mother, dragging a sac so full of young that it bursts when she falls.
+func brood() -> Dictionary:
+	var s := Sculptor.new()
+	var hide := Color(0.2, 0.165, 0.145)
+	var plate := Color(0.29, 0.225, 0.18)
+	var sac := Color(0.43, 0.325, 0.26)
+	# The sac, sagging behind her, and what lies curled up in it.
+	var belly := s.joint(Vector3(0, 0.3, -0.02), 0, Vector3.UP, 0.07, 0.4, {"soft": 0.16, "limp": 0.2})
+	s.ball(Vector3(0, 0.36, -0.3), Vector3(0.265, 0.255, 0.33), sac, {"joint": belly, "heat": 0.55, "rough": 0.5})
+	s.ball(Vector3(0, 0.27, -0.36), Vector3(0.27, 0.19, 0.27), sac, {"joint": belly, "blend": 0.09, "heat": 0.55, "rough": 0.5})
+	for at: Array in [[Vector3(0.15, 0.49, -0.2), 0.105, 1.22], [Vector3(0.2, 0.36, -0.42), 0.11, 1.12], [Vector3(0.09, 0.53, -0.41), 0.1, 1.28], [Vector3(0.14, 0.24, -0.56), 0.095, 0.7]]:
+		s.ball(at[0], Vector3(at[1], at[1] * 0.92, at[1] * 1.1), sac.lightened(0.05), {"joint": belly, "pair": true, "blend": 0.035, "heat": at[2], "rough": 0.42})
+	for i in 4:  # its bands, stretched far apart
+		var u := i / 3.0
+		var z := -0.08 - u * 0.4
+		var wide := 0.265 * sqrt(maxf(1.0 - pow((z + 0.3) / 0.36, 2.0), 0.05)) + 0.014
+		var band := []
+		for k in 9:
+			var a := (k - 4) * 0.36
+			band.append(Vector3(sin(a) * wide, 0.355 + cos(a) * wide * 0.96, z - 0.02 * cos(a * 2.0)))
+		s.limb(band, [0.01, 0.016, 0.021, 0.024, 0.026, 0.024, 0.021, 0.016, 0.01], plate, {"joint": belly, "blend": 0.018, "rough": 0.5})
+		for x: float in [0.0, 0.09]:
+			s.horn(Vector3(x, 0.36 + sqrt(maxf(wide * wide - x * x, 0.0)) * 0.98, z), Vector3(x * 5.0, 1, -0.7), Vector3(0, -0.2, -0.6), 0.12 - 0.02 * i - x * 0.4, 0.024, OLD_BONE, {"joint": belly, "pair": x > 0.0, "blend": 0.014, "steps": 2, "rough": 0.5})
+	for i in 3:
+		s.horn(Vector3(0.05 + i * 0.045, 0.2 + i * 0.05, -0.6 + i * 0.03), Vector3(0.5 + i * 0.3, -0.1 + i * 0.2, -1), Vector3(0, 0.6, 0), 0.13, 0.022, OLD_BONE, {"joint": belly, "pair": true, "blend": 0.014, "steps": 2})
+	# In front of it she is all shield and jaws, like the crawlers.
+	s.ball(Vector3(0, 0.25, 0.1), Vector3(0.16, 0.115, 0.22), hide)
+	for i in 2:
+		s.ball(Vector3(0, 0.325 - i * 0.02, 0.06 + i * 0.13), Vector3(0.235 - i * 0.02, 0.1, 0.12), plate, {"tilt": Vector3(16, 0, 0), "blend": 0.005, "rough": 0.5, "rim": Color(OLD_BONE, 0.5)})
+	s.limb([Vector3(0, 0.36, 0.31), Vector3(0, 0.42, 0.17), Vector3(0, 0.43, 0.02)], [0.016, 0.03, 0.012], plate.lightened(0.12), {"blend": 0.03, "rough": 0.5})
+	for i in 2:
+		s.horn(Vector3(0.18, 0.32, 0.2 - i * 0.13), Vector3(1, 0.4, 0.5 - i * 0.7), Vector3(-0.2, 0.3, 0.6), 0.17 - i * 0.03, 0.036, OLD_BONE, {"pair": true, "blend": 0.015, "steps": 3})
+	var head := s.joint(Vector3(0, 0.23, 0.32), 0, Vector3.UP, 0.12, 0.6, {"soft": 0.05})
+	s.ball(Vector3(0, 0.215, 0.39), Vector3(0.12, 0.085, 0.1), hide, {"joint": head})
+	s.ball(Vector3(0, 0.255, 0.375), Vector3(0.115, 0.06, 0.09), plate, {"joint": head, "blend": 0.01, "rough": 0.5, "tilt": Vector3(18, 0, 0), "rim": Color(OLD_BONE, 0.4)})
+	s.horn(Vector3(0.07, 0.185, 0.45), Vector3(1.0, -0.15, 1), Vector3(-2.3, 0, 0.5), 0.26, 0.038, BONE, {"joint": head, "pair": true, "blend": 0.015, "steps": 5, "rough": 0.45, "paint2": OLD_BONE})
+	s.eye(Vector3(0.066, 0.245, 0.465), Vector3(1, 0.35, -0.6), 0.034, 0.016)
+	for i in 3:
+		var z := 0.24 - i * 0.15
+		var lean := (1 - i) * 0.13
+		var at := HALF * (i % 2)
+		var hip := s.joint(Vector3(0.15, 0.25, z), 0, Vector3.UP, 0.34, at, {"pair": HALF, "soft": 0.05, "limp": (1 - i) * 0.5})
+		var knee := s.joint(Vector3(0.38, 0.42, z + lean * 0.6), hip, Vector3.BACK, 0.0, at + HALF, {"pair": HALF, "lift": 0.36, "soft": 0.03, "limp": -1.2})
+		s.limb([Vector3(0.14, 0.25, z), Vector3(0.38, 0.42, z + lean * 0.6)], [0.05, 0.036], hide, {"joint": hip, "pair": true, "blend": 0.03})
+		s.horn(Vector3(0.37, 0.425, z + lean * 0.6), Vector3(0.3, 1, 0), Vector3.ZERO, 0.08, 0.022, OLD_BONE, {"joint": hip, "pair": true, "blend": 0.015, "steps": 1})
+		s.limb([Vector3(0.38, 0.42, z + lean * 0.6), Vector3(0.475, 0.21, z + lean * 1.1), Vector3(0.52, 0.0, z + lean * 1.5)], [0.037, 0.031, 0.009], hide, {"joint": knee, "pair": true, "blend": 0.015, "paint2": OLD_BONE})
+	return {"s": s, "death": Vector3(0.2, 0.0, 0.75), "cell": 0.0155, "gait": Vector4(0.014, 2, 0.045, 0.03), "step": 0.56, "height": 0.64, "face": Vector3(0, 0.33, -0.02), "size": 1.05, "from": Vector3(0.75, 0.75, 1.0), "grain": Vector3(5, 5, 5), "relief": 0.008}
+
+
+## The old one that keeps the others' fire alive: bent under its hides, a stag's skull for a face,
+## and on its crook a cage of embers.
+func mender() -> Dictionary:
+	var s := Sculptor.new()
+	var pelt := Color(0.25, 0.205, 0.17)
+	var hem := Color(0.145, 0.125, 0.115)
+	var fur := Color(0.34, 0.29, 0.235)
+	s.cloak(Vector3(0, 0.8, -0.06), Vector3(0, 0.07, -0.05), 0.15, 0.27, pelt, {"paint2": hem, "folds": 6, "fold": 0.13, "ragged": 0.3, "blend": 0.03, "rough": 0.95})
+	s.cloak(Vector3(0, 0.93, -0.05), Vector3(0, 0.46, -0.09), 0.13, 0.3, fur, {"paint2": pelt, "folds": 7, "fold": 0.12, "ragged": 0.42, "blend": 0.015, "rough": 0.95})  # a second hide over its shoulders
+	s.ball(Vector3(0, 0.89, -0.08), Vector3(0.2, 0.15, 0.17), fur, {"blend": 0.06, "rough": 0.95})  # the hump
+	for i in 4:  # the hair stands up along it
+		for x: float in [0.0, 0.08, 0.15]:
+			var u := i / 3.0
+			s.horn(Vector3(x, 1.03 - x * x * 3.0 - 0.09 * u, 0.02 - u * 0.2), Vector3(x * 4.0, 0.8, -1), Vector3(0, -0.9, -0.3), 0.17 - x * 0.3, 0.04, fur, {"pair": x > 0.0, "blend": 0.03, "steps": 3, "paint2": pelt, "rough": 0.95})
+	# Its neck comes out low between the shoulders.
+	var head := s.joint(Vector3(0, 0.86, 0.08), 0, Vector3.RIGHT, 0.07, 0.5, {"cycles": 2, "soft": 0.08, "limp": 0.5})
+	s.limb([Vector3(0, 0.88, 0.02), Vector3(0, 0.89, 0.2)], [0.115, 0.082], pelt, {"joint": head, "blend": 0.06, "rough": 0.95})
+	s.ball(Vector3(0, 0.915, 0.255), Vector3(0.078, 0.076, 0.1), hem, {"joint": head})
+	s.ball(Vector3(0, 0.95, 0.25), Vector3(0.076, 0.056, 0.105), BONE, {"joint": head, "blend": 0.012, "rough": 0.55, "tilt": Vector3(16, 0, 0)})  # the skull
+	s.ball(Vector3(0.055, 0.945, 0.295), Vector3(0.034, 0.024, 0.052), BONE, {"joint": head, "pair": true, "blend": 0.015, "rough": 0.55, "tilt": Vector3(22, -18, 20)})
+	s.limb([Vector3(0, 0.935, 0.31), Vector3(0, 0.85, 0.44), Vector3(0, 0.78, 0.5)], [0.046, 0.034, 0.018], BONE, {"joint": head, "blend": 0.02, "rough": 0.55})
+	s.ball(Vector3(0.013, 0.79, 0.507), Vector3(0.01, 0.022, 0.014), PIT, {"joint": head, "pair": true, "carve": true, "blend": 0.006, "tilt": Vector3(30, 0, 0)})
+	s.eye(Vector3(0.056, 0.905, 0.33), Vector3(1, 0.5, -1.1), 0.03, 0.0145)
+	for i in 5:  # a beard of cords and small bones
+		s.horn(Vector3(0.02 * (i - 2), 0.8 + 0.01 * absf(i - 2.0), 0.3 + 0.015 * (i % 2)), Vector3(0, -1, 0.1), Vector3(0, 0, -0.2), 0.2 + 0.05 * (i % 2), 0.026, pelt, {"joint": head, "blend": 0.03, "steps": 3, "paint2": OLD_BONE})
+	# The antlers.
+	var beam := [Vector3(0.045, 0.99, 0.22), Vector3(0.14, 1.1, 0.14), Vector3(0.265, 1.2, 0.12), Vector3(0.325, 1.34, 0.18), Vector3(0.3, 1.47, 0.25)]
+	s.limb(beam, [0.032, 0.029, 0.025, 0.018, 0.006], OLD_BONE.lerp(BONE, 0.5), {"joint": head, "pair": true, "blend": 0.014, "rough": 0.5, "paint2": BONE})
+	for tine: Array in [[beam[1], Vector3(-0.1, 1, 0.7), 0.2], [beam[2], Vector3(0.1, 1, -0.5), 0.2], [beam[2], Vector3(0.9, 0.5, 0.4), 0.16], [beam[3], Vector3(0.8, 1, -0.3), 0.14]]:
+		s.horn(tine[0], tine[1], Vector3(-0.3, 0.6, 0.2), tine[2], 0.021, OLD_BONE.lerp(BONE, 0.5), {"joint": head, "pair": true, "blend": 0.014, "steps": 3, "rough": 0.5, "paint2": BONE})
+	# The crook in its right hand, and the embers it carries.
+	var arm := s.joint(Vector3(-0.17, 0.82, 0.02), 0, Vector3.RIGHT, 0.11, 0.0, {"soft": 0.05, "limp": 0.6})
+	s.limb([Vector3(-0.15, 0.82, 0.02), Vector3(-0.3, 0.68, 0.08), Vector3(-0.33, 0.72, 0.24)], [0.075, 0.066, 0.05], fur, {"joint": arm, "blend": 0.03, "rough": 0.95, "paint2": pelt})
+	for i in 2:
+		s.horn(Vector3(-0.31, 0.66, 0.12 + i * 0.08), Vector3(0, -1, -0.1), Vector3(0, 0, -0.3), 0.2 - i * 0.05, 0.05, pelt, {"joint": arm, "blend": 0.03, "steps": 2, "flat": Vector3(1, 0, 0.3), "thin": 0.4, "rough": 0.95, "paint2": hem})
+	s.ball(Vector3(-0.335, 0.73, 0.28), Vector3(0.036, 0.042, 0.036), OLD_BONE, {"joint": arm, "blend": 0.015})
+	s.limb([Vector3(-0.35, 0.02, 0.34), Vector3(-0.335, 0.4, 0.29), Vector3(-0.34, 0.8, 0.275), Vector3(-0.33, 1.15, 0.25), Vector3(-0.32, 1.36, 0.27), Vector3(-0.31, 1.44, 0.37), Vector3(-0.31, 1.39, 0.47)], [0.017, 0.021, 0.024, 0.024, 0.024, 0.022, 0.012], Color(0.2, 0.155, 0.12), {"joint": arm, "blend": 0.01, "rough": 0.8})
+	s.limb([Vector3(-0.31, 1.4, 0.465), Vector3(-0.31, 1.3, 0.47)], [0.009, 0.009], CLAW, {"joint": arm, "blend": 0.004})
+	s.ball(Vector3(-0.31, 1.19, 0.47), Vector3(0.062, 0.074, 0.062), EMBER, {"joint": arm, "blend": 0.004, "heat": 2.3, "rough": 1.0})
+	for i in 5:
+		var a := TAU * i / 5.0
+		var out := Vector3(cos(a), 0, sin(a))
+		var mid := Vector3(-0.31, 1.19, 0.47)
+		s.limb([mid + Vector3(0, 0.115, 0), mid + out * 0.078 + Vector3(0, 0.04, 0), mid + out * 0.076 - Vector3(0, 0.045, 0), mid - Vector3(0, 0.12, 0)], [0.012, 0.0135, 0.0135, 0.01], OLD_BONE, {"joint": arm, "blend": 0.004, "rough": 0.6})
+	# The other hand feels its way ahead.
+	var hand := s.joint(Vector3(0.17, 0.8, 0.02), 0, Vector3.RIGHT, 0.2, 1.4, {"soft": 0.05, "limp": 0.7})
+	s.limb([Vector3(0.15, 0.81, 0.02), Vector3(0.27, 0.64, 0.06), Vector3(0.24, 0.63, 0.24)], [0.075, 0.062, 0.05], fur, {"joint": hand, "blend": 0.03, "rough": 0.95, "paint2": pelt})
+	s.limb([Vector3(0.24, 0.63, 0.23), Vector3(0.23, 0.63, 0.32)], [0.02, 0.026], OLD_BONE, {"joint": hand, "blend": 0.008})
+	for i in 4:
+		s.horn(Vector3(0.23 + (i - 1.5) * 0.027, 0.63, 0.32), Vector3((i - 1.5) * 0.45, 0.3, 1), Vector3(0, -1.5, 0), 0.16, 0.019, OLD_BONE, {"joint": hand, "blend": 0.008, "steps": 3, "paint2": BONE})
+	var leg := _leg(s, [Vector3(0.1, 0.34, 0.0), Vector3(0.11, 0.2, 0.05), Vector3(0.11, 0.05, 0.02)], [0.07, 0.046, 0.034], hem, hem, 0.42, 0.0, 0.5)
+	s.ball(Vector3(0.11, 0.032, 0.05), Vector3(0.045, 0.032, 0.066), hem, {"joint": leg + 2, "pair": true, "blend": 0.02})
+	_claws(s, Vector3(0.11, 0.028, 0.095), 3, 0.03, 0.07, 0.015, leg + 2, OLD_BONE)
+	return {"s": s, "death": Vector3(1.2, 0.12, 0.3), "cell": 0.0155, "gait": Vector4(0.025, 2, 0.05, 0.035), "step": 0.6, "height": 1.35, "face": Vector3(0, 1.02, 0.16), "size": 0.72, "grain": Vector3(6, 3, 6), "relief": 0.012}

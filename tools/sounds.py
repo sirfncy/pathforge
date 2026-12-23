@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The sounds the game makes itself, out of nothing but noise and sines (no recordings, so nobody's
-licence to mind): the Water Cannon's jet, and the Portal closing and opening. Writes assets/audio/sfx/*.wav.
+licence to mind): the Water Cannon's jet, the Portal closing and opening, a monster that bursts and one
+that heals the others. Writes assets/audio/sfx/*.wav.
 
     python3 tools/sounds.py
 """
@@ -173,6 +174,65 @@ def portal_open(seed):
     return room(out, 0.32, 1.3)
 
 
+def burst(seed):
+    """A taut skin gives way: a dull thump, a wet tear, and what was in it patters down."""
+    rng = random.Random(seed)
+    seconds = 0.85
+    tear, wet, low = Band(1.1), Band(2.2), Band(0.8)
+    turn = wander(rng, seconds, 38)
+    deep = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        deep += 2.0 * math.pi * (52.0 + 88.0 * math.exp(-t / 0.035)) / RATE
+        y = 1.1 * math.sin(deep) * ramp(t, 0.0, 0.004) * math.exp(-t / 0.085)
+        y += 1.5 * tear.run(x, 330.0 + 900.0 * math.exp(-t / 0.05) + 90.0 * turn(t)) * ramp(t, 0.0, 0.006) * math.exp(-t / 0.07)
+        y += 1.6 * wet.run(x, 640.0 + 330.0 * turn(t)) * max(turn(t * 0.93 + 0.05), 0.0) * ramp(t, 0.02, 0.08) * math.exp(-t / 0.16)
+        y += 0.9 * low.run(x, 170.0) * ramp(t, 0.0, 0.02) * math.exp(-t / 0.13)
+        out.append(y)
+    for _ in range(17):  # drops
+        start = rng.uniform(0.07, 0.6)
+        hz = rng.uniform(260.0, 820.0)
+        long = rng.uniform(0.014, 0.034)
+        size = rng.uniform(0.07, 0.2) * (1.0 - 0.6 * start)
+        first = int(start * RATE)
+        turned = 0.0
+        for i in range(min(int(long * 5 * RATE), len(out) - first)):
+            t = i / RATE
+            turned += 2.0 * math.pi * hz * (1.0 - 0.35 * min(t / long, 1.6)) / RATE
+            out[first + i] += size * math.sin(turned) * math.exp(-t / long) * ramp(t, 0.0, 0.002)
+    return room(out, 0.14, 0.4)
+
+
+def mend(seed):
+    """A breath over embers: they glow up, crackle, and sink again."""
+    rng = random.Random(seed)
+    seconds = 1.5
+    air, warm = Band(1.2), Band(0.9)
+    turn = wander(rng, seconds, 8)
+    glow = [(hz * rng.uniform(0.997, 1.003), rng.uniform(2.0, 4.5), rng.uniform(0.0, 6.0), size)
+        for hz, size in ((146.8, 1.0), (220.0, 0.8), (293.7, 0.6), (349.2, 0.45), (587.3, 0.14))]
+    phase = [0.0] * len(glow)
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        swell = ramp(t, 0.0, 0.38) * math.exp(-max(t - 0.38, 0.0) / 0.3)
+        y = 0.5 * air.run(x, 620.0 + 520.0 * swell + 60.0 * turn(t)) * swell
+        y += 0.6 * warm.run(x, 210.0) * swell
+        for k, (f, beat, own, size) in enumerate(glow):
+            phase[k] += 2.0 * math.pi * f * (0.985 + 0.015 * ramp(t, 0.0, 0.4)) / RATE
+            y += 0.16 * size * math.sin(phase[k]) * (0.75 + 0.25 * math.sin(beat * 6.28 * t + own)) * swell
+        out.append(y)
+    for _ in range(9):  # they crackle
+        first = int(rng.uniform(0.12, 0.95) * RATE)
+        loud, hz = rng.uniform(0.03, 0.09), rng.uniform(1500.0, 3200.0)
+        for i in range(int(0.012 * RATE)):
+            out[first + i] += loud * math.sin(2.0 * math.pi * hz * i / RATE) * math.exp(-i / RATE / 0.0022)
+    return room(out, 0.3, 0.9)
+
+
 def save(name, sound):
     end = len(sound) - 1
     fade = int(0.06 * RATE)
@@ -191,3 +251,7 @@ if __name__ == "__main__":
     for n in (1, 2):
         save("portal_%d" % n, portal(70 + n))
     save("portal_open", portal_open(75))
+    for n in (1, 2):
+        save("split_%d" % n, burst(80 + n))
+    for n in (1, 2):
+        save("mend_%d" % n, mend(90 + n))

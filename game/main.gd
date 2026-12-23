@@ -58,6 +58,8 @@ func _ready() -> void:
 		world = SimWorld.new(40, 30)
 	else:
 		var map_seed := GameSession.map_seed if GameSession.map_seed != 0 else MAP_SEED
+		if _flag("seed") != "":
+			map_seed = int(_flag("seed"))
 		world = SimWorld.new(MAP_SIZE.x, MAP_SIZE.y, SimWaves.default_waves(), map_seed)
 		world.difficulty = GameSession.difficulty
 		world.endless = true  # keep going until the monsters win
@@ -84,8 +86,9 @@ func _ready() -> void:
 	_grid_view.fx = _combat_view.fx
 	_monster_view.fx = _combat_view.fx
 	_monster_view.village = _grid_view.village
-	_monster_view.rift = _grid_view.rift
-	_grid_view.rift.fx = _combat_view.fx
+	_monster_view.rifts = _grid_view.rifts
+	for rift in _grid_view.rifts:
+		rift.fx = _combat_view.fx
 
 	_item_view = ItemView.new()
 	add_child(_item_view)
@@ -98,7 +101,7 @@ func _ready() -> void:
 	_audio = GameAudio.new()
 	add_child(_audio)
 	_grid_view.village.struck.connect(func(): _audio.play("demolish"))
-	_grid_view.rift.shaken.connect(func(strength: float): _audio.play("explosion" if strength > 0.5 else "demolish", 0.45))
+	_grid_view.shaken.connect(func(strength: float): _audio.play("explosion" if strength > 0.5 else "demolish", 0.45))
 
 	_thumbs = Thumbnails.new()
 	add_child(_thumbs)
@@ -141,7 +144,8 @@ func _ready() -> void:
 ## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
 ## --look=x,y[,zoom], --overview, --quality=low|medium|high, --profile, --weather=night|rain|…,
 ## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4],
-## --lives=n, --force-defeat, --force-victory, --fast-waves, --tier=n, --veteran,
+## --seed=n, --lives=n, --wave=n [--run=seconds], --force-defeat, --force-victory, --fast-waves, --tier=n,
+## --veteran,
 ## --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
 ## --demolish-at=x,y, --fx-test=storm|fire|frost|…
 func _dev_aids(args: PackedStringArray) -> void:
@@ -178,6 +182,18 @@ func _dev_aids(args: PackedStringArray) -> void:
 			t.kills = 35
 	if _flag("tier") != "":
 		world.tier = int(_flag("tier"))
+	if _flag("wave") != "":  # --wave=20: the nineteen before it are beaten, by towers that lacked what they lack now
+		world.monsters.clear()
+		world.skip_to_wave(int(_flag("wave")))
+		for t in world.towers:
+			t.hungry = 0 if t.has_ammo() else SimWorld.TICK_RATE * (4 + t.id * 7 % 31)
+	if _flag("run") != "":  # --run=12: the next wave was called so many seconds ago
+		world.queue_command({"type": "next_wave_now"})
+		for i in int(float(_flag("run")) * SimWorld.TICK_RATE):
+			world.step()
+	if _flag("wave") != "":
+		_grid_view.sync()
+		_grid_view.rifts.back().settle()
 	if _flag("quest") != "":  # --quest=slow_tower: that one is next
 		world.quests = true
 		world.quest = SimWorld.QUESTS.find(_flag("quest"))
@@ -188,11 +204,13 @@ func _dev_aids(args: PackedStringArray) -> void:
 	if _flag("demolish-at") != "":  # after 3.45 s, to see the collapse
 		var at := _flag("demolish-at").split(",")
 		get_tree().create_timer(3.45).timeout.connect(func(): _demolish(Vector2i(int(at[0]), int(at[1]))))
-	if _flag("shot") != "":  # a picture after a while, and quit
-		var delay := float(_flag("shot-delay")) if _flag("shot-delay") != "" else 4.0
-		get_tree().create_timer(delay).timeout.connect(func():
-			get_viewport().get_texture().get_image().save_png(_flag("shot"))
-			get_tree().quit())
+	if _flag("shot") != "":  # a picture after a while, or several (--shot-delay=4,4.3,4.6), and quit
+		var delays := (_flag("shot-delay") if _flag("shot-delay") != "" else "4").split(",")
+		for i in delays.size():
+			get_tree().create_timer(float(delays[i])).timeout.connect(func():
+				get_viewport().get_texture().get_image().save_png(_flag("shot") if i == 0 else "%s-%d.png" % [_flag("shot").get_basename(), i + 1])
+				if i == delays.size() - 1:
+					get_tree().quit())
 	if _flag("hold") != "":  # as if the mouse held it there: --hold=fence,15,24 or --hold=demolish,12,25
 		var at := _flag("hold").split(",")
 		if at[0] == "demolish":
@@ -265,6 +283,11 @@ func _connect_hud() -> void:
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
 	_hud.next_wave_pressed.connect(_call_next_wave)
+	_hud.place_chosen.connect(func(cell: Vector2i):
+		_rig.visit(GridView.cell_to_world(cell))
+		if world.building_at(cell) != null:
+			_set_mode("none")
+			_select(cell))
 	panel.item_take.connect(_take_item)
 	panel.item_drag_start.connect(func(where: String, cell: Vector2i): _start_carry(where, cell))
 	panel.item_slot_clicked.connect(func(cell: Vector2i):
@@ -367,8 +390,12 @@ func _process(delta: float) -> void:
 	var t4 := Time.get_ticks_usec()
 	_prof_add("combat", t4 - t3)
 	_grid_view.village.draw(delta * live)
-	_grid_view.rift.draw(delta * pace)
-	_rig.tremble(_grid_view.rift.tremor * pace, GridView.cell_to_world(world.spawn_cell))
+	var quake := _grid_view.rifts[0]
+	for rift in _grid_view.rifts:
+		rift.draw(delta * pace)
+		if rift.tremor > quake.tremor:
+			quake = rift
+	_rig.tremble(quake.tremor * pace, Vector3(quake.start.x, 0, quake.start.y))
 	_item_view.draw(alpha)
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)

@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 22  # 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const FORMAT_VERSION := 23  # 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
 const OLDEST_FORMAT := 18     ## what the older ones lack is given when they are read
 ## The quests and their order until format 21.
 const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
@@ -22,7 +22,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
@@ -56,7 +56,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
 			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks, "stun_ticks": m.stun_ticks,
-			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back})
+			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back, "gate": m.gate, "healer": m.healer, "young": m.young, "mended": m.mended})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
@@ -66,10 +66,10 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		"version": FORMAT_VERSION,
 		"width": w.grid.width, "height": w.grid.height,
 		"cells": w.grid._cells, "resources": w.grid._resources,
-		"spawn": w.spawn_cell, "exit": w.exit_cell,
+		"spawn": w.spawn_cell, "gates": w.gates.duplicate(), "exit": w.exit_cell,
 		"tick": w.tick, "next_id": w._next_id,
 		"waves": w.waves, "endless": w.endless, "prep_ticks": w.prep_ticks, "wave_gap_ticks": w.wave_gap_ticks,
-		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared,
+		"wave_starts": w.wave_starts.duplicate(), "auto_waves": w.auto_waves, "waves_cleared": w.waves_cleared, "beaten_tick": w.beaten_tick,
 		"ground_items": w.ground_items.duplicate(), "inventory": w.inventory.duplicate(), "card_offer": w.card_offer.duplicate(), "cards_given": w.cards_given, "waves_begin_tick": w.waves_begin_tick,
 		"fences_built": w.fences_built, "belts_built": w.belts_built,
 		"tier": w.tier, "difficulty": w.difficulty, "map_seed": w.map_seed, "fog": w.fog, "revealed": Array(w.revealed), "quests": w.quests, "quest": w.quest, "research": w.research.duplicate(), "reserve": w.reserve.duplicate(), "lives": w.lives, "result": w.result, "spawned": w.spawned, "leaked": w.leaked, "killed": w.killed,
@@ -91,7 +91,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	var w := SimWorld.new(d.width, d.height, waves)
 	w.grid._cells = d.cells
 	w.grid._resources = d.resources
-	w.spawn_cell = d.spawn
+	w.gates.assign(d.get("gates", [d.spawn]))
 	w.exit_cell = d.exit
 	w.tick = d.tick
 	w._next_id = d.next_id
@@ -100,6 +100,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	w.wave_starts.assign(d.wave_starts)
 	w.auto_waves = d.auto_waves
 	w.waves_cleared = d.waves_cleared
+	w.beaten_tick = d.get("beaten_tick", -1)
 	w.endless = d.get("endless", false)
 	w.ground_items = d.ground_items.duplicate()
 	w.inventory.assign(d.inventory)
@@ -161,6 +162,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.aura_focus = e.get("aura_focus", "damage")
 				t.aim_choice = e.get("aim_choice", "")
 				t.ammo_pick = e.get("ammo_pick", 0)
+				t.hungry = e.get("hungry", 0)
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)
@@ -250,7 +252,11 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.wash = e.get("wash", 0)
 		m.washed_at = e.get("washed_at", 0)
 		m.sent_back = e.get("sent_back", false)
-		m.traits = waves[m.wave].get("traits", []) if m.wave < waves.size() else []
+		m.gate = e.get("gate", 0)
+		m.healer = e.get("healer", false)
+		m.young = e.get("young", false)
+		m.mended = e.get("mended", m.mended)
+		m.traits = SimWaves.traits_of(waves[m.wave], m.healer, m.young) if m.wave < waves.size() else []
 		w.monsters.append(m)
 	w.projectiles = []
 	for e in d.projectiles:

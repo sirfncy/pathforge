@@ -12,13 +12,15 @@ const HIGH := {
 	"cards": [Vector2(14.0, 24.0), 11.0, 205.0],
 	"water": [Vector2(11.9, 26.1), 5.6, 180.0],
 	"portal": [Vector2(20.6, 19.6), 4.8, 180.0],
+	"rift": [Vector2(9.6, 1.7), 7.8, 206.0],  # the last one: what stood there is gone by then
 }
-## Who is there in the last two, one tile apart: [the tile of the road where the first one starts,
+## Who is there in two of them, one tile apart: [the tile of the road where the first one starts,
 ## the waves they come in, seconds from the moment it is struck or swallowed to the picture]
 const ACTORS := {
 	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.22],
 	"portal": [Vector2i(19, 19), [11, 5, 5, 5], 0.15],
 }
+const FROM_SECOND_RIFT := [27, 8.2]  ## the wave that comes out of it, and how many seconds ago it was called
 const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
 ## Those who have come furthest through the maze: [tile, wave, how much of its health it has left]
 const AHEAD := [
@@ -146,6 +148,9 @@ func _take(id: String, hud: Control) -> void:
 	_main._rig.fit_depth()
 	_main._light.show_time(HIGH[id][2])
 	_main.world.lives = LIVES
+	if id == "rift":
+		_late_in_the_game()
+		await create_timer(5.0).timeout  # until the dust has settled and the grass is back
 	if id == "cards":
 		for part: CanvasItem in hud.get_children():
 			if part != hud._cards_layer:
@@ -162,6 +167,21 @@ func _take(id: String, hud: Control) -> void:
 	Engine.time_scale = 1.0
 	root.content_scale_factor = 1.0
 	_main.world.card_offer.clear()  # the game stands still while there are cards to pick from
+
+
+## The second rift has opened, and a wave is on its way out of it.
+func _late_in_the_game() -> void:
+	var world: SimWorld = _main.world
+	for c: Vector2i in world.buildings.keys():
+		if c.y < 17:  # the lines from the works beyond the pictures
+			world.queue_command({"type": "remove", "cell": c})
+	world.monsters.clear()
+	world.skip_to_wave(FROM_SECOND_RIFT[0])
+	_main._grid_view.sync()
+	_main._grid_view.rifts.back().settle()
+	world.queue_command({"type": "next_wave_now"})
+	for i in int(FROM_SECOND_RIFT[1] * SimWorld.TICK_RATE):
+		world.step()
 
 
 ## It stands open, even if one of the wave has gone through it by now.

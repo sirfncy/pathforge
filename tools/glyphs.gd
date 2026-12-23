@@ -301,6 +301,35 @@ func _immune() -> void:
 		_steel(Forge.shape(out), 0.5, 20.0)
 
 
+## Splits: cracked in two, and the halves come apart.
+func _split() -> void:
+	var crack: Array[Vector2] = [Vector2(50, -6), Vector2(39, 20), Vector2(59, 41), Vector2(41, 62), Vector2(60, 82), Vector2(50, 106)]
+	for side: float in [-1.0, 1.0]:
+		var half := PackedVector2Array(crack)
+		half.append_array([Vector2(50 + 70 * side, 106), Vector2(50 + 70 * side, -6)])
+		var piece: Array[PackedVector2Array] = []
+		for p in Geometry2D.intersect_polygons(Forge.disc(Vector2(50, 50), 41)[0], half):
+			piece.append(p)
+		_steel(Forge.moved(piece, Transform2D(deg_to_rad(9.0 * side), Vector2(50, 50)) * Transform2D(0.0, Vector2(-50 + 8.5 * side, -50))), 1.6, 11.0, 0.0)
+
+
+## Healers: a cross that heals what is round it.
+func _mend() -> void:
+	_steel(Forge.unite(Forge.box(Vector2(42.5, 22), Vector2(57.5, 78)), Forge.box(Vector2(22, 42.5), Vector2(78, 57.5))), 1.6, 7.0)
+	for side: float in [0.0, PI]:
+		var arc: Array[Vector2] = []
+		for i in 25:
+			arc.append(Vector2(50, 50) + Vector2.from_angle(side + lerpf(-0.8, 0.8, i / 24.0)) * 44.0)
+		_steel(Forge.stroke(arc, 10.5), 1.2, 5.0)
+
+
+## Two ways in: they meet, and go on as one.
+func _gates() -> void:
+	var ways := Forge.unite(Forge.stroke([Vector2(15, 4), Vector2(15, 24), Vector2(50, 52), Vector2(50, 74)], 14),
+		Forge.stroke([Vector2(85, 4), Vector2(85, 24), Vector2(50, 52)], 14))
+	_steel(Forge.unite(ways, Forge.shape([Vector2(24, 66), Vector2(76, 66), Vector2(50, 98)])), 1.4, 6.5)
+
+
 ## Boss: a skull.
 func _boss() -> void:
 	var head := Forge.unite(Forge.disc(Vector2(50, 42), 44, 40), Forge.shape([Vector2(20, 60), Vector2(80, 60), Vector2(70, 78), Vector2(70, 98), Vector2(30, 98), Vector2(30, 78)]))

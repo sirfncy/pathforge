@@ -1,7 +1,7 @@
 class_name WaveBanner
 extends VBoxContainer
 ## The announcement across the screen when a wave starts: its number, who comes and their
-## traits, on a dark band that fades out to the sides.
+## traits, on a dark band that fades out to the sides. Also for what else must not be missed.
 
 const SECONDS := 3.2
 
@@ -30,9 +30,12 @@ func _init() -> void:
 
 
 func announce(wave: int, info: Dictionary) -> void:
-	var boss: bool = info.get("boss", false)
-	_number.text = "WAVE %d  –  BOSS" % (wave + 1) if boss else "WAVE %d" % (wave + 1)
-	_name.text = WavePanel.plural(info).to_upper()
+	tell("WAVE %d  –  BOSS" % (wave + 1) if info.get("boss", false) else "WAVE %d" % (wave + 1), WavePanel.plural(info).to_upper(), info)
+
+
+func tell(when: String, what: String, info := {}) -> void:
+	_number.text = when
+	_name.text = what
 	for c in _traits.get_children():
 		_traits.remove_child(c)
 		c.queue_free()

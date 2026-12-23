@@ -16,7 +16,7 @@ uniform vec3 grain = vec3(4.6);  // how fine its hide is, across, up and along t
 uniform float relief = 0.02;     // and how rough, in tiles
 
 instance uniform float walk = 0.0;  // where in its stride, in radians
-instance uniform float hurt = 0.0;  // 1 = struck this very moment
+instance uniform float hurt = 0.0;  // 1 = struck this very moment; -1 = healed: the fire in it flares up
 instance uniform float elder = 0.0; // later in the game: darker, with more of the fire showing
 instance uniform float fall = 0.0;  // dying: 0 = just struck down, 1 = gone
 
@@ -143,7 +143,8 @@ void fragment() {
 	vec3 light = fire * flicker * (1.0 + 0.4 * dark);
 	light += ALBEDO * lamplight(wpos, n);
 	light += (col + 0.05 * dark) * vec3(0.55, 0.65, 0.8) * edge * edge * mix(edge * 0.9, 1.1, dark);  // the sky along its back, or the moon
-	light += (col + 0.06) * vec3(1.0, 0.8, 0.55) * hurt * 1.6;
+	light += (col + 0.06) * vec3(1.0, 0.8, 0.55) * max(hurt, 0.0) * 1.6;
+	light += (fire * 1.4 + bright * (0.9 * edge * edge + 0.45 * smoothstep(0.7, 0.2, open))) * max(-hurt, 0.0);
 #ifdef DYING
 	float burnt = hide(rest * 0.8, w) * 0.8 + fine * 0.2;
 	float front = mix(0.15, 0.82, smoothstep(0.3, 1.0, fall)) - burnt;

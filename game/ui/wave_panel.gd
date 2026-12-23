@@ -24,11 +24,11 @@ var _fight: HBoxContainer   ## meter and number, while a wave runs
 var _next: HBoxContainer
 var _next_portrait: Medallion
 var _next_marks: HBoxContainer
-var _start: Button
+var _start: StartButton
 var _wave := 0
 
 
-func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callable, start: Button, auto: Control) -> void:
+func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callable, start: StartButton, auto: Control) -> void:
 	_world = world
 	_thumbs = thumbs
 	_tip = tip
@@ -111,6 +111,9 @@ func refresh() -> void:
 		_next_portrait.picture = _picture(_wave + 1)
 	if running:
 		_meter.value = _strength()
+	if _start.visible:
+		var bonus := _world.early_bonus()
+		_start.offer(bonus, bonus / float(maxi(SimWaves.early_minerals(started + 1), 1)))
 	# How far the next wave has come.
 	var due := _world.ticks_to_next_wave()
 	var clock := 0.0
@@ -154,22 +157,26 @@ func _picture(wave: int) -> Texture2D:
 	return _thumbs.get_icon(MonsterView.portrait_of(wave))
 
 
-## How much of the wave under way is left, 0…1: its monsters, or a boss's health.
+## How much of the wave under way is left, 0…1: its monsters, or a boss's health. One that splits
+## stands for those that will come out of it too, so the meter never goes back up.
 func _strength() -> float:
 	var wv: Dictionary = _world.waves[_wave]
+	var young := SimTraits.SPLIT_HP / 100.0
+	var whole := 1.0 + (SimTraits.SPLIT_INTO * young if wv.get("traits", []).has("split") else 0.0)
 	var alive := 0
 	var health := 1.0
+	var worth := 0.0
 	for m in _world.monsters:
 		if m.wave == _wave:
 			alive += 1
 			health = float(m.hp) / m.max_hp
-	var spawned := mini(int((_world.tick - _world.wave_starts[_wave]) / wv.interval) + 1, wv.count)
-	var left: int = wv.count - spawned + alive
+			worth += young if m.young else whole
+	var to_come: int = wv.count - mini(int((_world.tick - _world.wave_starts[_wave]) / wv.interval) + 1, wv.count)
 	if wv.count == 1:
 		_left.text = "%d%%" % ceili(health * 100.0) if alive > 0 else ""
 		return health
-	_left.text = str(left)
-	return float(left) / wv.count
+	_left.text = str(to_come + alive)
+	return (to_come * whole + worth) / (wv.count * whole)
 
 
 ## A wave's traits as symbols, with or without their names; a boss has a skull first.
@@ -215,6 +222,8 @@ func _wave_tip(box: VBoxContainer, wave: int) -> void:
 	for tr in SimTraits.MONSTER_ORDER:
 		if wv.get("traits", []).has(tr):
 			box.add_child(Ui.text("%s: %s" % [SimTraits.MONSTER[tr].name, SimTraits.MONSTER[tr].desc]))
+	if _world.gates.size() > 1 and wave + 1 >= SimWaves.GATE_OPENS and wv.count > 1:
+		box.add_child(symbol("gates", "From both rifts", true, 1.0))
 
 
 static func plural(wv: Dictionary) -> String:

@@ -8,6 +8,7 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled, shadows_disabled;
 
 uniform sampler2D mask : filter_linear, repeat_disable;
 uniform sampler2D terrain_mask : filter_linear, repeat_disable;
+uniform vec2 second_rift = vec2(0.0);  // its column, and how far it has opened: 0 = not at all
 
 varying vec3 glow;
 
@@ -17,7 +18,7 @@ void vertex() {
 	vec4 m = soft_mask(mask, q);
 	vec4 t = soft_mask(terrain_mask, q);
 	float bare = max(max(m.r * 1.15, max(m.g, m.b)), max(m.a, max(max(t.r, t.g * 1.5), max(t.b * 1.5, t.a))));
-	float grow = 1.0 - smoothstep(0.1, 0.36, max(bare, scorched(at)));
+	float grow = 1.0 - smoothstep(0.1, 0.36, max(bare, scorched(at, second_rift)));
 	VERTEX *= grow;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float lean = wind(world.xz) * COLOR.r * COLOR.r * 0.07;
