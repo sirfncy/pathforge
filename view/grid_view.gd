@@ -737,6 +737,9 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 		old.queue_free()
 		_rigs.erase(c)
 	var node := _make_building(cell, c, b)
+	if b is SimPortal:  # dark until it gets energy
+		_light_crystals(node, 0)
+		(node.get_node("whirl") as MeshInstance3D).set_instance_shader_parameter("charge", 0.0)
 	if b != null and cell in ROOTED_KINDS:
 		_add_tufts(node, _tiles(b), b.id % 4)
 	MeshBake.flatten(node)
@@ -768,6 +771,11 @@ var _portal_lamp: Callable       ## turns its lamp up and down
 var _portal_lit := -1            ## how many of its crystals shine
 
 
+func _light_crystals(portal: Node3D, lit: int) -> void:
+	for i in 4:
+		(portal.get_node("crystal%d/lit" % i) as Node3D).visible = i < lit
+
+
 ## The Portal's crystals light up one by one as its energy rises, and its whirl with the first.
 func _light_portal() -> void:
 	var p := _world.buildings.get(_portal) as SimPortal
@@ -779,8 +787,7 @@ func _light_portal() -> void:
 	if lit == _portal_lit:
 		return
 	var node: Node3D = _cell_nodes[_portal]
-	for i in 4:
-		(node.get_node("crystal%d/lit" % i) as Node3D).visible = i < lit
+	_light_crystals(node, lit)
 	if _portal_lit <= 0 or lit == 0:
 		var whirl: MeshInstance3D = node.get_node("whirl")
 		create_tween().tween_method(func(share: float) -> void:
