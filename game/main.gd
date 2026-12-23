@@ -143,10 +143,9 @@ func _ready() -> void:
 
 ## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
 ## --look=x,y[,zoom], --overview, --quality=low|medium|high, --profile, --weather=night|rain|…,
-## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4],
-## --seed=n, --lives=n, --wave=n [--run=seconds], --force-defeat, --force-victory, --fast-waves, --tier=n,
-## --veteran,
-## --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
+## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4,4.3,…],
+## --seed=n, --lives=n, --wave=n [--run=seconds], --tier=n, --veteran, --force-defeat, --force-victory,
+## --fast-waves, --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
 ## --demolish-at=x,y, --fx-test=storm|fire|frost|…
 func _dev_aids(args: PackedStringArray) -> void:
 	for scene: String in DevScenes.ALL:
