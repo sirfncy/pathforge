@@ -1,23 +1,52 @@
 #!/bin/zsh
-# Publishes a version of the game: tools/release.sh 0.2.0 "What is new."
-# Builds it for Mac and Windows, puts both on GitHub as a release (the web page's buttons always
-# lead to the newest one) and writes the number and the sizes on the page. Commit and push site/
-# and export_presets.cfg afterwards: the page goes out with the push.
-# To try the builds first: tools/release.sh 0.2.0 --build, and then BUILT=1 tools/release.sh 0.2.0 "…"
+# Publishes a version of the game: tools/release.sh 0.5.0 "What is new."
+# Builds it, tries whether the games already out there can take it, puts the downloads and the pack
+# that those games fetch on GitHub as a release, and writes the number, the sizes and the pack on the
+# web page. Commit and push site/ and project.godot afterwards: the page goes out with the push, and
+# then every game out there updates itself. A version that is out is never changed: saves go on in it.
+# To try the builds first: tools/release.sh 0.5.0 --build, and then BUILT=1 tools/release.sh 0.5.0 "…"
 # publishes the very same files.
 set -e
 cd "$(dirname "$0")/.."
-VERSION=${1:?Which version? For example: tools/release.sh 0.2.0 \"What is new.\"}
+VERSION=${1:?Which version? For example: tools/release.sh 0.5.0 \"What is new.\"}
 NEWS=${2:-Early build.}
-sed -i '' -E -e "s#^(application/(short_)?version)=.*#\1=\"$VERSION\"#" \
-	-e "s#^(application/(file|product)_version)=.*#\1=\"$VERSION.0\"#" export_presets.cfg
+GODOT="${GODOT:-$HOME/Downloads/Godot.app/Contents/MacOS/Godot}"
+KIND=$("$GODOT" --version | cut -d. -f1,2)  # packs are made for one kind of engine
+FIRST=0.4.0                                 # the oldest app of that kind that players may have
+if grep -qs "\"$VERSION\"" site/versions.json; then
+	echo "$VERSION is out already. Give this one a new number."; exit 1
+fi
+sed -i '' -E "s|^config/version=.*|config/version=\"$VERSION\"|" project.godot
 [ -n "$BUILT" ] || tools/build.sh
 [ "$2" != --build ] || exit 0
+
+app=build/apps/$FIRST
+if [ $VERSION = $FIRST ]; then  # there is no older one
+	rm -rf $app && mkdir -p $app && cp build/Pathforge-mac.zip $app/
+elif [ ! -f $app/Pathforge-mac.zip ]; then
+	gh release download "v$FIRST" --pattern Pathforge-mac.zip --dir $app
+fi
+[ -d $app/Pathforge.app ] || ditto -x -k $app/Pathforge-mac.zip $app
+tools/test_updates.py $app/Pathforge.app/Contents/MacOS/Pathforge build/update.pck
+
+gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --title "Pathforge $VERSION" --notes "$NEWS"
+gh release upload "v$VERSION" build/Pathforge-mac.zip build/Pathforge-windows.zip build/update.pck --clobber
+gh release view "v$VERSION" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
+
 for system in mac windows; do
 	size=$(( ($(stat -f %z build/Pathforge-$system.zip) + 500000) / 1000000 ))
 	sed -i '' -E "s|(data-size=\"$system\">)[^<]*|\1$size MB|" site/index.html
 done
 sed -i '' -E "s|(data-version>)[^<]*|\1$VERSION|" site/index.html
-gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --title "Pathforge $VERSION" --notes "$NEWS"
-gh release upload "v$VERSION" build/Pathforge-mac.zip build/Pathforge-windows.zip --clobber
-gh release view "v$VERSION" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
+python3 -I - "$VERSION" "$KIND" <<'END'
+import hashlib, json, pathlib, sys
+version, kind = sys.argv[1:]
+pack = pathlib.Path("build/update.pck").read_bytes()
+page = pathlib.Path("site/versions.json")
+versions = json.loads(page.read_text()) if page.exists() else {}
+versions.setdefault(version, {})[kind] = {
+    "url": f"https://github.com/sirfncy/pathforge/releases/download/v{version}/update.pck",
+    "size": len(pack), "sha256": hashlib.sha256(pack).hexdigest()}
+page.write_text(json.dumps(versions, indent="\t") + "\n")
+END
+git --no-pager diff --stat -- site project.godot

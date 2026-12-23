@@ -44,6 +44,7 @@ static func _first_quality() -> String:
 
 static func save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(PATH)  # another version of the game may keep more in it
 	cfg.set_value("display", "window_mode", window_mode)
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "ui_scale", ui_scale)

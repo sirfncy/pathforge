@@ -11,10 +11,13 @@ config_version=5
 [application]
 
 config/name="Pathforge"
+config/version="0.3.0"
 run/main_scene="res://game/title.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Pathforge"
 config/features=PackedStringArray("4.7", "Forward Plus")
+boot_splash/bg_color=Color(0.043, 0.036, 0.03, 1)
+boot_splash/image="res://assets/ui/splash.png"
 config/icon="res://icon.png"
 
 [display]

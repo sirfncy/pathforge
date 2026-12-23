@@ -7,7 +7,8 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 18  # 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const FORMAT_VERSION := 19  # 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const OLDEST_FORMAT := 18     ## 18 is the same but for that
 const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
 const SAVE_DIR := "user://saves/"            ## every save is its own file here
 
@@ -247,8 +248,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 	return w
 
 
-## Writes the world (plus optional view data such as the camera) to a file.
-static func save_file(w: SimWorld, extra := {}, path := "") -> bool:
+## Writes the world (plus optional view data such as the camera) to a file. `game` is the version of
+## the game it was made in: a save goes on in that one (Versions).
+static func save_file(w: SimWorld, extra := {}, path := "", game := "") -> bool:
 	if path == "":  # a new file each time, named after the moment
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVE_DIR))
 		path = SAVE_DIR + "save_%s.save" % Time.get_datetime_string_from_system().replace(":", "-")
@@ -257,6 +259,7 @@ static func save_file(w: SimWorld, extra := {}, path := "") -> bool:
 		return false
 	var d := to_dict(w)
 	d["extra"] = extra
+	d["game"] = game
 	d["saved_at"] = Time.get_datetime_string_from_system()
 	d["summary"] = {"wave": w.waves_started(), "tier": w.tier, "seed": w.map_seed}
 	f.store_string(var_to_str(d))
@@ -271,19 +274,15 @@ static func read_file(path := DEFAULT_PATH) -> Dictionary:
 	if f == null:
 		return {}
 	var d = str_to_var(f.get_as_text())
-	if not (d is Dictionary) or d.get("version", 0) != FORMAT_VERSION:
-		return {}
-	return d
+	return d if d is Dictionary and _readable(d) else {}
 
 
-static func has_save(path := "") -> bool:
-	if path != "":
-		return not read_file(path).is_empty()
-	return not list_saves().is_empty()
+static func _readable(d: Dictionary) -> bool:
+	return d.get("version", 0) >= OLDEST_FORMAT and d.get("version", 0) <= FORMAT_VERSION
 
 
-## Every save file, newest first: {path, version, ok (this game can load it), saved_at,
-## wave, tier}. Saves from an older version are listed too, marked not ok.
+## Every save file, newest first: {path, version (of the format), ok (this code can read it),
+## game (the version it was made in, "" if unknown), saved_at, wave, tier}.
 static func list_saves() -> Array:
 	var paths: Array = []
 	var dir := DirAccess.open(SAVE_DIR)
@@ -302,7 +301,7 @@ static func list_saves() -> Array:
 		if not (d is Dictionary):
 			continue
 		var sm: Dictionary = d.get("summary", {})
-		out.append({"path": p, "version": int(d.get("version", 0)), "ok": int(d.get("version", 0)) == FORMAT_VERSION,
+		out.append({"path": p, "version": int(d.get("version", 0)), "ok": _readable(d), "game": str(d.get("game", "")),
 			"saved_at": str(d.get("saved_at", "")), "wave": int(sm.get("wave", d.get("waves_cleared", 0))), "tier": int(sm.get("tier", d.get("tier", 1)))})
 	out.sort_custom(func(a, b): return a.saved_at > b.saved_at)
 	return out

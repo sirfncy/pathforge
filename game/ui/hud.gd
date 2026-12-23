@@ -258,7 +258,7 @@ func toggle_help() -> void:
 func toggle_menu() -> void:
 	_menu_panel.visible = not _menu_panel.visible
 	if _menu_panel.visible and _load_btn != null:
-		_load_btn.disabled = not SimSave.has_save()
+		_load_btn.disabled = Versions.saves_here().is_empty()
 
 
 func is_menu_open() -> bool:
@@ -881,6 +881,7 @@ func _build_menu() -> void:
 	v.add_child(Ui.word_button("SHORTCUTS", _help_from_menu))
 	v.add_child(Ui.word_button("RESTART", func(): restart_pressed.emit()))
 	v.add_child(Ui.word_button("QUIT", func(): quit_pressed.emit()))
+	v.add_child(Ui.centred(Ui.text(Versions.label(), UiTheme.TEXT_DIM, 13)))
 	_menu_panel.add_child(v)
 
 

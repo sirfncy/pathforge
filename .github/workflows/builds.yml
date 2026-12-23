@@ -1,0 +1,89 @@
+# Builds the game and plays it on a real Mac and a real Windows PC, with pictures. Tries everything
+# about versions there too, with windows and a download from GitHub. By hand only: tools/test_builds.sh
+name: Test the builds
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  GODOT: 4.7.2
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Godot
+        run: |
+          from=https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable
+          mkdir ../godot && cd ../godot
+          curl -sSfL -o editor.zip ${from}_macos.universal.zip
+          curl -sSfL -o templates.zip ${from}_export_templates.tpz
+          unzip -q editor.zip
+          templates="$HOME/Library/Application Support/Godot/export_templates/$GODOT.stable"
+          mkdir -p "$templates"
+          unzip -q -j templates.zip templates/version.txt templates/macos.zip 'templates/windows_*_x86_64*' -d "$templates"
+          ls "$templates"
+      - name: Build
+        run: GODOT="$PWD/../godot/Godot.app/Contents/MacOS/Godot" tools/build.sh || (tail -100 build/log.txt; exit 1)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: builds
+          path: |
+            build/*.zip
+            build/update.pck
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: mac, machine: macos-latest, app: game/Pathforge.app/Contents/MacOS/Pathforge}
+          - {system: windows, machine: windows-latest, app: game/Pathforge.exe}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    env:
+      PICTURES: ${{ github.workspace }}/out
+      PYTHONUNBUFFERED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: builds
+      - name: Unpack
+        shell: bash
+        run: |
+          mkdir game out
+          if [ ${{ matrix.system }} = mac ]; then ditto -x -k Pathforge-mac.zip game; else 7z x -ogame Pathforge-windows.zip > /dev/null; fi
+          ls game
+      - name: Versions, without windows
+        run: python3 tools/test_updates.py ${{ matrix.app }} update.pck
+        env: {WEB: 1, JOBS: 2, LIMIT: 90}
+      - name: Versions, with windows
+        if: always()
+        run: python3 tools/test_updates.py ${{ matrix.app }} update.pck shows_how_far_it_has_come a_new_game_starts_in_the_newest a_save_goes_on_in_its_version
+        env: {SEEN: 1, JOBS: 1, LIMIT: 200}
+      - name: Play on Windows
+        if: always() && matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          (Get-Item game/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
+          Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion
+          $runs = [ordered]@{
+            maze   = @('--maze', '--look=14,26,15', '--quality=low')
+            night  = @('--maze', '--look=14,26,15', '--quality=high', '--weather=night')
+            build  = @('--open-build')
+          }
+          foreach ($name in $runs.Keys) {
+            $a = @('--rendering-driver', 'd3d12', '--audio-driver', 'Dummy', '--resolution', '1600x900', '--log-file', "$env:PICTURES\$name.log", '--') + $runs[$name] + "--shot=$env:PICTURES\$name.png"
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process game\Pathforge.exe -ArgumentList $a -PassThru
+            $done = $p.WaitForExit(240000)
+            if (-not $done) { $p.Kill() }
+            echo "$name finished=$done exit=$($p.ExitCode) seconds=$([int]$clock.Elapsed.TotalSeconds) picture=$(Test-Path "$env:PICTURES\$name.png")"
+          }
+          Get-ChildItem $env:PICTURES\*.log | ForEach-Object { echo "=== $($_.Name)"; Get-Content $_ -TotalCount 40 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: played-${{ matrix.system }}
+          path: out

@@ -1,17 +1,17 @@
 extends Control
-## Title screen: the key-art still as backdrop, the logo, and Play / Continue / Quit.
-
-const GAME_SCENE := "res://game/main.tscn"
+## Title screen: the key-art still as backdrop, the logo, and Play / Load / Settings / Quit. A newer
+## version of the game is fetched meanwhile, and the corner tells how far it has come.
 
 var _audio: GameAudio
-var _continue_btn: Button
+var _updater: Updater
+var _opened: Control  ## the window that is open
 
 
 func _ready() -> void:
 	# Developer flags (--demo-maze, --maze, ...) go straight to the game scene.
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
-			get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+			get_tree().change_scene_to_file.call_deferred(Versions.GAME)
 			return
 	GameSettings.apply(get_tree())
 	theme = UiTheme.build()
@@ -63,19 +63,29 @@ func _ready() -> void:
 	menu_panel.add_child(menu)
 	menu.add_child(_menu_button("PLAY", _on_play, "red"))
 	# LOAD lists every saved game (with its version) to pick one from.
-	_continue_btn = _menu_button("LOAD", _open_load)
-	_continue_btn.disabled = SimSave.list_saves().is_empty()
-	menu.add_child(_continue_btn)
+	var load_btn := _menu_button("LOAD", _open_load)
+	load_btn.disabled = SimSave.list_saves().is_empty()
+	menu.add_child(load_btn)
 	menu.add_child(_menu_button("SETTINGS", _open_settings))
 	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
 
-	var ver := Ui.text("Pathforge – early build", UiTheme.TEXT_DIM, 13)
+	var ver := Ui.text("%s – early build" % Versions.label(), UiTheme.TEXT_DIM, 13)
 	ver.anchor_top = 1.0
 	ver.anchor_bottom = 1.0
 	ver.offset_left = 20
 	ver.offset_right = 420
 	ver.offset_top = -36
 	add_child(ver)
+
+	_updater = Updater.of(get_tree())
+	var corner := UpdateCorner.new(_updater)
+	add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 26)
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_updater.look()
+	# A moment later, when the copy of the game that this one took over from has gone for sure.
+	create_tween().tween_callback(Versions.tidy).set_delay(3.0)
 
 	_audio = GameAudio.new()
 	add_child(_audio)
@@ -104,6 +114,7 @@ func _window(text: String, wide: float) -> VBoxContainer:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	add_child(dim)
+	_opened = dim
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var centre := CenterContainer.new()
 	dim.add_child(centre)
@@ -157,9 +168,7 @@ func _on_play() -> void:
 	gap.custom_minimum_size.y = 6
 	col.add_child(gap)
 	var begin := _clicked(func():
-		GameSession.map_seed = _seed_from(field.text)
-		GameSession.load_on_start = false
-		get_tree().change_scene_to_file(GAME_SCENE))
+		Versions.new_game(get_tree(), _seed_from(field.text), GameSession.difficulty))
 	col.add_child(Ui.word_button("START", begin, Vector2(0, 58), 32, "red"))
 	field.text_submitted.connect(func(_t: String): begin.call())
 
@@ -176,8 +185,8 @@ func _seed_from(text: String) -> int:
 	return v if v != 0 else 1
 
 
-## The saved games, newest first: when it was saved, the wave and tier, and the version.
-## A save from an older version can't be loaded: it is shown dimmed, saying so.
+## The saved games, newest first: when it was saved, the wave and tier, and the version it goes on in.
+## A save that is older than all versions there are is shown dimmed, saying so.
 func _open_load() -> void:
 	var col := _window("LOAD", 540)
 	var scroll := ScrollContainer.new()
@@ -191,19 +200,18 @@ func _open_load() -> void:
 	for sv in SimSave.list_saves():
 		var b := Ui.button(Vector2(0, 58))
 		var line := Ui.row(16)
-		var ink := UiTheme.TEXT if sv.ok else UiTheme.TEXT_DIM
+		var version := Versions.of_save(sv)
+		var ink := UiTheme.TEXT if version != "" else UiTheme.TEXT_DIM
 		line.add_child(Ui.heading("WAVE %d" % sv.wave, 24, ink))
 		line.add_child(Ui.text("Tier %d" % sv.tier, ink, 15))
 		var when := Ui.text(String(sv.saved_at).replace("T", "  "), UiTheme.TEXT_DIM, 15)
 		when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		when.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		line.add_child(when)
-		line.add_child(Ui.text("v%d" % sv.version if sv.ok else "old version", UiTheme.TEXT_DIM, 13))
+		line.add_child(Ui.text(version if version != "" else "old version", UiTheme.TEXT_DIM, 13))
 		Ui.fill(b, line, 14)
-		b.disabled = not sv.ok
-		var path: String = sv.path
+		b.disabled = version == ""
 		b.pressed.connect(_clicked(func():
-			GameSession.load_path = path
-			GameSession.load_on_start = true
-			get_tree().change_scene_to_file(GAME_SCENE)))
+			_opened.queue_free()  # the corner shows how its version comes, if it must be fetched
+			_updater.go_on(sv)))
 		rows.add_child(b)

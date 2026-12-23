@@ -1,6 +1,7 @@
 extends SceneTree
 ## Forges the logo: a hexagonal maze with a road of molten metal to the glowing core, and the name
-## in letters hewn like the walls of the maze. Bakes assets/ui/logo.png and the app's icon.png:
+## in letters hewn like the walls of the maze. Bakes assets/ui/logo.png, the splash.png that shows
+## while the game starts, and the app's icon.png:
 ##   tools/unseen.py --path . --script tools/logo.gd      (then godot --import)
 
 const Forge := preload("res://tools/forge.gd")
@@ -12,6 +13,8 @@ const OUTER := 84.0       ## the two walls of the maze, as far out from the core
 const INNER := 52.0
 const SHARPNESS := 2.4    ## pixels per unit in assets/ui/logo.png
 const ICON := 1024        ## how large the icon is
+const SPLASH := Vector2i(2560, 1440)  ## the splash is made to fit in the window; in its middle …
+const SPLASH_LOGO := 1000.0           ## … is the logo, so wide
 
 const L := STROKE / 2          ## where the strokes run: at the left,
 const T := STROKE / 2          ## at the top
@@ -43,7 +46,13 @@ func _run() -> void:
 		for outline in _letter(letter):
 			all.append(Transform2D(0.0, Vector2(x, 50.0)) * outline)
 		x += LETTERS[letter][0] + LETTERS[letter][1]
-	_save(await _paint(all, Rect2(11, -4, x + 1, 208), SHARPNESS), "res://assets/ui/logo.png")
+	var part := Rect2(11, -4, x + 1, 208)
+	_save(await _paint(all, part, SHARPNESS), "res://assets/ui/logo.png")
+	var small := await _paint(all, part, SPLASH_LOGO / part.size.x)
+	small.convert(Image.FORMAT_RGBA8)
+	var splash := Image.create_empty(SPLASH.x, SPLASH.y, false, Image.FORMAT_RGBA8)
+	splash.blit_rect(small, Rect2i(Vector2i.ZERO, small.get_size()), (SPLASH - small.get_size()) / 2)
+	_save(splash, "res://assets/ui/splash.png")
 	# The icon: the maze on a plate of oak in a bronze rim, with the room round it that macOS wants.
 	var icon := await _plate()
 	icon.blend_rect(await _paint(_maze(), Rect2(CORE - Vector2.ONE * ICON / 7.4, Vector2.ONE * ICON / 3.7), 3.7),

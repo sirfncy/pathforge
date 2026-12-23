@@ -5,6 +5,9 @@ open System Settings > Privacy & Security, scroll down and click "Open Anyway".
 
 Windows: double-click Pathforge.exe. If SmartScreen appears: More info > Run anyway.
 
+The game updates itself. A saved game goes on in the version it was made in; a new game starts
+in the newest.
+
 Made with Godot Engine, https://godotengine.org/license
 Copyright (c) 2014-present Godot Engine contributors.
 Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.

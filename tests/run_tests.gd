@@ -57,6 +57,9 @@ func _init() -> void:
 	_test_belts_never_face_each_other()
 	_test_first_wave_triggers()
 	_test_save_and_load_continue_identically()
+	_test_saves_know_their_version()
+	_test_versions()
+	_test_shell_and_game_fit()
 	_test_miner_outputs_to_every_side()
 	_test_splitter_shares_three_ways()
 	_test_splitter_on_a_belt()
@@ -940,6 +943,64 @@ func _test_save_and_load_continue_identically() -> void:
 		loaded.step()
 	_check(loaded.checksum() == w.checksum(), "a loaded world continues exactly like the original")
 	_check(loaded.spawned > 0, "the test world actually had something going on")
+
+
+func _test_saves_know_their_version() -> void:
+	var w := _w()
+	var path := "user://test_versions.save"
+	_check(SimSave.save_file(w, {}, path, "0.4.0") and SimSave.read_file(path).game == "0.4.0", "a save notes the version it was made in")
+	var d := SimSave.read_file(path)
+	for format in [SimSave.OLDEST_FORMAT - 1, SimSave.OLDEST_FORMAT, SimSave.FORMAT_VERSION + 1]:
+		d.version = format
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(var_to_str(d))
+		f.close()
+		_check(SimSave.read_file(path).is_empty() == (format != SimSave.OLDEST_FORMAT), "format %d can be read: %s" % [format, format == SimSave.OLDEST_FORMAT])
+	DirAccess.remove_absolute(path)
+
+
+## Which version plays which save, and which fetched ones may go (Versions, Updater).
+func _test_versions() -> void:
+	_check(Versions.later("0.10.0", "0.9.1") and Versions.later("1.0", "0.9.9") and Versions.later("0.4.1", "0.4"), "versions are compared number by number")
+	_check(not Versions.later("0.4.0", "0.4.0") and not Versions.later("0.4", "0.4.0") and not Versions.later("", "0.1.0"), "no version is later than itself")
+	var numbered := {"game": "0.5.0", "version": 99, "ok": false}
+	var before := {"game": "", "version": 18, "ok": true}
+	var ancient := {"game": "", "version": 17, "ok": false}
+	_check(not Versions.in_shell() and Versions.of_save(before) == Versions.running() and Versions.of_save(ancient) == "", "from source this version plays every save it can read")
+	_check(Versions.stamp() == "", "what is saved from source has no version")
+	ProjectSettings.set_setting("application/config/shell", "4.7")
+	_check(Versions.of_save(numbered) == "0.5.0" and Versions.of_save(before) == Versions.FIRST_NUMBERED and Versions.of_save(ancient) == "", "a save goes on in the version it was made in")
+	_check(Versions.stamp() == Versions.running() and Versions.running() != "", "in the shell a save gets the number of the version")
+	ProjectSettings.set_setting("application/config/shell", null)
+	var keep: Array[String] = ["0.6.0", "0.4.0"]
+	var gone := func(file: String, age := 0.0) -> bool: return Versions.to_remove(file, keep, age)
+	_check(gone.call("0.5.0.pck") and not gone.call("0.6.0.pck") and not gone.call("0.4.0.pck"), "a version that no save needs may go")
+	_check(gone.call("0.7.0.12.part", 7200.0) and not gone.call("0.7.0.12.part", 60.0), "half a version goes when it has been left")
+	_check(gone.call("0.5.0.bad") and not gone.call("0.6.1.bad") and not gone.call("up"), "a version that failed is remembered until there is a newer one")
+	var list := {"0.4.0": {"4.7": {}}, "0.10.0": {"4.7": {}, "4.8": {}}, "0.11.0": {"4.8": {}}}
+	_check(Updater.newest_in(list, "4.7") == {"fits": "0.10.0", "any": "0.11.0"}, "the newest version is the one that fits the shell")
+	_check(Updater.newest_in({}, "4.7") == {"fits": "", "any": ""}, "an empty list has nothing")
+
+
+## Players keep the shell they once downloaded, so what it relies on in the game must stay:
+## these paths and these names (shell/boot.gd).
+func _test_shell_and_game_fit() -> void:
+	var shell: GDScript = load("res://shell/boot.gd")
+	_check(shell.can_instantiate() and ResourceLoader.exists(shell.TITLE) and ResourceLoader.exists(shell.GAME), "the shell finds the scenes")
+	_check(shell.TITLE == Versions.TITLE and shell.GAME == Versions.GAME, "the shell and the game mean the same scenes")
+	var session: GDScript = load("res://game/game_session.gd")
+	var before := [session.load_on_start, session.load_path, session.map_seed, session.difficulty]
+	session.load_on_start = true
+	session.load_path = "a"
+	session.map_seed = 7
+	session.difficulty = 1
+	_check(GameSession.load_on_start and GameSession.load_path == "a" and GameSession.map_seed == 7 and GameSession.difficulty == 1, "the shell can tell the game what to start")
+	session.load_on_start = before[0]
+	session.load_path = before[1]
+	session.map_seed = before[2]
+	session.difficulty = before[3]
+	for pair in [["0.10.0", "0.9.1"], ["0.4.0", "0.4.0"], ["0.4", "0.4.1"]]:
+		_check(shell.later(pair[0], pair[1]) == Versions.later(pair[0], pair[1]), "both compare versions the same way")
 
 
 func _test_miner_outputs_to_every_side() -> void:

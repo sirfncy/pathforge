@@ -46,11 +46,8 @@ func _ready() -> void:
 	if GameSession.load_on_start:
 		GameSession.load_on_start = false
 		var lp := GameSession.load_path
-		if lp == "":
-			for sv in SimSave.list_saves():
-				if sv.ok:
-					lp = sv.path
-					break
+		if lp == "" and not Versions.saves_here().is_empty():
+			lp = Versions.saves_here()[0].path
 		loaded = SimSave.read_file(lp) if lp != "" else {}
 		GameSession.load_path = ""
 	if not loaded.is_empty():
@@ -191,6 +188,12 @@ func _dev_aids(args: PackedStringArray) -> void:
 		get_tree().create_timer(delay).timeout.connect(func():
 			get_viewport().get_texture().get_image().save_png(_flag("shot"))
 			get_tree().quit())
+	if _flag("then") != "":  # what the menu does, a second apart: --then=save,title (tools/test_updates.py)
+		var at := 1.0
+		for step in _flag("then").split(","):
+			get_tree().create_timer(at).timeout.connect({"save": _save_game, "restart": _restart, "title": _quit_to_title,
+				"load": func(): Updater.of(get_tree()).go_on(SimSave.list_saves()[0])}[step])
+			at += 1.0
 	if _flag("select") != "":
 		var at := _flag("select").split(",")
 		_select(Vector2i(int(at[0]), int(at[1])))
@@ -245,7 +248,7 @@ func _connect_hud() -> void:
 		if _selected != null:
 			_demolish(_selected)
 			_select(null))
-	_hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
+	_hud.restart_pressed.connect(_restart)
 	_hud.quit_pressed.connect(_quit_to_title)
 	_hud.save_pressed.connect(_save_game)
 	_hud.load_pressed.connect(_load_game)
@@ -480,7 +483,7 @@ func _rotate(step: int) -> void:
 
 func _save_game() -> void:
 	var extra := {"camera": [_rig.position.x, _rig.position.z, _rig.camera.size]}
-	if SimSave.save_file(world, extra):
+	if SimSave.save_file(world, extra, "", Versions.stamp()):
 		_hud.show_toast("Game saved", false)
 		_audio.play("click")
 	else:
@@ -488,18 +491,20 @@ func _save_game() -> void:
 
 
 func _load_game() -> void:
-	if not SimSave.has_save():
+	if Versions.saves_here().is_empty():
 		_hud.show_toast("There is no saved game yet")
 		return
 	GameSession.load_on_start = true
 	get_tree().reload_current_scene()
 
 
+## The same map again.
+func _restart() -> void:
+	Versions.new_game(get_tree(), world.map_seed, world.difficulty)
+
+
 func _quit_to_title() -> void:
-	if ResourceLoader.exists("res://game/title.tscn"):
-		get_tree().change_scene_to_file("res://game/title.tscn")
-	else:
-		get_tree().quit()
+	Versions.to_title(get_tree())
 
 
 func _call_next_wave() -> void:
@@ -1277,7 +1282,7 @@ func _handle_key(event: InputEventKey) -> void:
 		_hud.open_chat()
 		return
 	if world.result != SimWorld.Result.PLAYING and event.keycode == KEY_R:
-		get_tree().reload_current_scene()
+		_restart()
 		return
 	match event.keycode:
 		KEY_ESCAPE:

@@ -39,6 +39,7 @@ Mac first. Single player now, multiplayer later.
   `dev_scenes.gd` has the ready-made bases and fights for looking and measuring (`--maze`, `--battle` …).
 - `game/ui/` – `hud.gd` is the screen as a whole, `building_panel.gd` the selected building's panel; both are
   put together from the pieces in `ui.gd`, in the plates of `ui_theme.gd`.
+- `shell/` – what players download: it holds the game as a pack and starts it, or a newer one (see "Versions").
 - `tests/` – headless tests of the simulation: `./tests/run.sh` (also fails on script errors).
 
 ## Decisions
@@ -499,15 +500,49 @@ oak and bronze with grey text, and red is its only accent.
   own rules (`tools/staged.gd`; `poster.gd`, `labyrinth.gd` and `pictures.gd` lay them out): every tower is
   fed by a real belt, and a tower without ammunition is reported.
 
+## Versions (2026-12-23)
+
+The game updates itself, a saved game always goes on in the version it was made in, and a new game starts
+in the newest.
+
+- **The app is a shell** (`shell/boot.gd`, a small project of its own) round a pack with the whole game.
+  Newer packs (14 MB for both systems, not 75) are fetched to `user://versions/4.7/<version>.pck`. The shell
+  mounts the newest, or the one it is asked for on the command line, and starts the title screen or the game.
+- **`Updater`** reads `versions.json` on the web page when the title screen opens, fetches in the background,
+  checks the pack's SHA-256 and starts it once out of sight. Only then may it be used; one that does not come
+  up is put aside (`.bad`) and the version before it goes on. `UpdateCorner` shows it all on the title screen.
+- **`Versions`** knows which version runs, which are at hand and which one a save belongs to. Another version is
+  another copy of the app: the old one shows the splash until the new one is up, and quits. A version that no
+  save needs is removed. Saves from before 0.4.0 have no number; the rules are the same, so 0.4.0 plays them.
+- Run from source (`tools/start.sh`, "0.3.0+") there is no shell: no updates, and this code plays every save.
+
+What follows from it:
+
+- **Rules may change freely** between versions. No save has to be converted, but a fix does not reach a game
+  that is already going on. `SimSave.FORMAT_VERSION` is raised when the layout changes, as before.
+- **The shell can never be updated**, so what the two rely on in each other must stay. The game: `title.tscn`,
+  `main.tscn` and the four variables of `GameSession`; both scenes have children at once. The shell: the
+  orders, the files `up` and `starting`, and the settings `application/config/shell` and `shell_version`.
+  All versions share `settings.cfg` and `saves/`, and list each other's saves (`version`, `game`, `saved_at`,
+  `summary`).
+- **The project settings are the shell's.** What `project.godot` says at start (window, anti-aliasing, splash,
+  shader globals) does not come with a pack. A new shader global has to be added by the game itself when it
+  is missing (`RenderingServer.global_shader_parameter_add`).
+- **A new Godot (4.8) is a new kind of shell.** Its packs stand under "4.8" in the list, and those who have the
+  old app get a DOWNLOAD button. The scripts are packed as text so that older packs may run in it too: when
+  that has been tried, they can be listed under both.
+- `tools/test_updates.py` plays through all of it with the finished app, in home folders of its own.
+
 ## Builds and the web page (2026-12-22)
 
-- `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon) and
-  `build/Pathforge-windows.zip`. It needs Godot's export templates. The builds are not notarized or
-  signed by a known developer, so players get a warning the first time (see README.txt in the zip).
-- `tools/release.sh 0.3.0 "What is new."` builds both, publishes them as a release on GitHub and writes
-  the version and the sizes on the web page. To try the builds first: `tools/release.sh 0.3.0 --build`,
-  then `BUILT=1 tools/release.sh 0.3.0 "What is new."` publishes the very same files.
-  `site/` is that page; every push that changes it puts it on https://sirfncy.github.io/pathforge/.
-- `tools/test_windows.sh` plays the Windows build on one of GitHub's Windows machines. A PC with an
-  integrated graphics card starts at low quality.
+- `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon), `build/Pathforge-windows.zip`
+  and `build/update.pck`. It needs Godot's export templates. The builds are not notarized or signed by a
+  known developer, so players get a warning the first time (see README.txt in the zip).
+- `tools/release.sh 0.5.0 "What is new."` builds them, tries the pack in the oldest app that players may have,
+  publishes all three as a release on GitHub and writes the version, the sizes and the pack on the web page.
+  To try the builds first: `tools/release.sh 0.5.0 --build`, then `BUILT=1 tools/release.sh 0.5.0 "What is new."`
+  publishes the very same files. `site/` is that page; every push that changes it puts it on
+  https://sirfncy.github.io/pathforge/, and with it `versions.json`: then the games out there update themselves.
+- `tools/test_builds.sh` lets GitHub build what is pushed and play it on a Mac and a Windows PC, with real
+  windows. A PC with an integrated graphics card starts at low quality.
 - The cheat list is hidden in builds; the codes themselves still work.
