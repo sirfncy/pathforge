@@ -29,7 +29,8 @@ fi
 [ -d $app/Pathforge.app ] || ditto -x -k $app/Pathforge-mac.zip $app
 tools/test_updates.py $app/Pathforge.app/Contents/MacOS/Pathforge build/update.pck
 
-gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --title "Pathforge $VERSION" --notes "$NEWS"
+gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" \
+	--target "$(git rev-parse HEAD)" --title "Pathforge $VERSION" --notes "$NEWS"  # the tag marks what was built
 gh release upload "v$VERSION" build/Pathforge-mac.zip build/Pathforge-windows.zip build/update.pck --clobber
 gh release view "v$VERSION" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
 
