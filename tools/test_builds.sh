@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds what is pushed on one of GitHub's Macs, plays it there and on a Windows PC, with real windows
+# Has GitHub build what is pushed and play it on a Mac and a Windows PC, with real windows
 # (.github/workflows/builds.yml), and fetches the pictures and logs to build/played. Needs `gh`.
 set -e
 cd "$(dirname "$0")/.."

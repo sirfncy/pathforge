@@ -1,4 +1,4 @@
-# Builds the game and plays it on a real Mac and a real Windows PC, with pictures. Tries everything
+# Builds the game, and plays it on a real Mac and a real Windows PC, with pictures. Tries everything
 # about versions there too, with windows and a download from GitHub. By hand only: tools/test_builds.sh
 name: Test the builds
 on: workflow_dispatch
@@ -8,23 +8,25 @@ env:
   GODOT: 4.7.2
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Get Godot
         run: |
+          sudo apt-get install -y -q zsh > /dev/null
           from=https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable
           mkdir ../godot && cd ../godot
-          curl -sSfL -o editor.zip ${from}_macos.universal.zip
+          curl -sSfL -o editor.zip ${from}_linux.x86_64.zip
           curl -sSfL -o templates.zip ${from}_export_templates.tpz
-          unzip -q editor.zip
-          templates="$HOME/Library/Application Support/Godot/export_templates/$GODOT.stable"
+          unzip -q editor.zip && mv Godot_v* godot
+          templates=~/.local/share/godot/export_templates/$GODOT.stable
           mkdir -p "$templates"
           unzip -q -j templates.zip templates/version.txt templates/macos.zip 'templates/windows_*_x86_64*' -d "$templates"
-          ls "$templates"
       - name: Build
-        run: GODOT="$PWD/../godot/Godot.app/Contents/MacOS/Godot" tools/build.sh || (tail -100 build/log.txt; exit 1)
+        run: GODOT="$PWD/../godot/godot" tools/build.sh || (tail -100 build/log.txt; exit 1)
+      - name: Test the simulation
+        run: GODOT="$PWD/../godot/godot" sh tests/run.sh
       - uses: actions/upload-artifact@v7
         with:
           name: builds
