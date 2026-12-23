@@ -164,6 +164,8 @@ static func comes_up(tree: SceneTree, version: String, orders: Array, unseen: bo
 		if arg.begins_with("updates="):  # tests have a list of their own
 			args.append(arg)
 	var copy := OS.create_instance(args)
+	if copy > 0 and not unseen:
+		DisplayServer.enable_for_stealing_focus(copy)  # so that Windows gives it the keyboard
 	var since := Time.get_ticks_msec()
 	var runs := copy > 0
 	while runs:

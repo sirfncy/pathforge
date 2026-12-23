@@ -91,6 +91,19 @@ def photograph(name):
         subprocess.run(["screencapture", "-x", file])
 
 
+def in_front():
+    """The process that has the keyboard."""
+    if WINDOWS:
+        import ctypes
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(ctypes.windll.user32.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value
+    front = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
+    said = subprocess.run(["lsappinfo", "info", "-only", "pid", front], capture_output=True, text=True).stdout
+    pid = re.search(r'pid"? *= *(\d+)', said)
+    return int(pid.group(1)) if pid else 0
+
+
 class Home:
     """A player's computer: a home folder, the list on the web page, and the copies of the game that run."""
 
@@ -166,6 +179,12 @@ class Home:
         else:
             found = subprocess.run(["pgrep", "-f", "updates=" + self.address], capture_output=True, text=True).stdout
         return [int(pid) for pid in found.split()]
+
+    def gives_way(self, who):
+        """The one that goes on has the player's keyboard, too."""
+        self.wait(who + " gives way", lambda: len(self.running()) == 1)
+        if SEEN:
+            self.wait("the keyboard goes along", lambda: in_front() in self.running())
 
     def stop(self):
         def gone():
@@ -253,14 +272,14 @@ def a_new_game_starts_in_the_newest(home):
     home.put(NEW, read(PACK))
     home.start("version=" + OWN, "--maze", "--then=restart")
     home.wait("the new one", lambda: home.up() == NEW)
-    home.wait("the old one gives way", lambda: len(home.running()) == 1)
+    home.gives_way("the old one")
 
 
 def the_title_is_that_of_the_newest(home):
     home.put(NEW, read(PACK))
     home.start("version=" + OWN, "--maze", "--then=title")
     home.wait("the new one", lambda: home.up() == NEW)
-    home.wait("the old one gives way", lambda: len(home.running()) == 1)
+    home.gives_way("the old one")
 
 
 def a_save_goes_on_in_its_version(home):
@@ -273,7 +292,7 @@ def a_save_goes_on_in_its_version(home):
     home.start("--maze", "--then=load")
     home.wait("the newest first", lambda: home.up() == NEW)
     home.wait("then the save's own", lambda: home.up() == OWN)
-    home.wait("the new one gives way", lambda: len(home.running()) == 1)
+    home.gives_way("the new one")
     time.sleep(1.0)
     photograph("save")
     home.stop()
