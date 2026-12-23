@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.page.outputs.page_url }}
+      url: ${{ steps.page.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/upload-pages-artifact@v5
@@ -23,3 +23,11 @@ jobs:
           path: site
       - uses: actions/deploy-pages@v5
         id: page
+        continue-on-error: true
+      # Now and then GitHub does not find what it was given a second ago. Then once more, before it
+      # counts as failed: every run that fails sends a mail.
+      - if: steps.page.outcome == 'failure'
+        run: sleep 30
+      - if: steps.page.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        id: again
