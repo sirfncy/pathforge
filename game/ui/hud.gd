@@ -21,6 +21,7 @@ signal card_picked(i: int)  ## one of the offered item cards was chosen
 const EDGE := 10.0      ## between the panels and the edge of the screen
 const TILE := 84.0      ## side of the hotbar's buttons
 const BAR_TOP := EDGE + TILE + 14.0 + 6.0  ## what stands on the hotbar starts this high up
+const TOAST_TOP := 92.0  ## the messages hang below the wave's panel
 const FADED := Color(0.82, 0.8, 0.78, 0.62)  ## what you can't build now
 
 var _world: SimWorld
@@ -865,7 +866,7 @@ func _build_overlays() -> void:
 	_toast = Ui.heading("", 24)
 	_toast.add_theme_stylebox_override("normal", UiTheme.plate("bar", 20, 8))
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.offset_top = 92
+	_toast.offset_top = TOAST_TOP
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.modulate.a = 0.0
 	add_child(Ui.centred(_toast))
@@ -1108,6 +1109,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 	# The toast fades out.
 	_toast_time = maxf(_toast_time - delta, 0.0)
 	_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
+	if _toast_time > 0.0:  # under the notes from the last wave, when there are any
+		var notes := _wave_notes.offset_top + _wave_notes.size.y + 6.0
+		_toast.offset_top = maxf(TOAST_TOP, notes) if _wave_notes.visible else TOAST_TOP
 	# Countdown before the first wave: big pulsing numbers.
 	var cd := _world.countdown_ticks()
 	_count_label.visible = cd > 0 and cd <= SimWaves.COUNTDOWN_TICKS and not _build_window.visible  # big numbers only for the last 5 s
