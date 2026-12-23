@@ -1,5 +1,7 @@
 # Builds the game, and plays it on real Macs and a real Windows PC, with pictures. Tries everything
 # about versions there too, with windows and a download from GitHub. By hand only: tools/test_builds.sh
+# That script says what failed. To GitHub every run is a success (continue-on-error), or it would
+# send its owner a mail for each one that is not.
 name: Test the builds
 on:
   workflow_dispatch:
@@ -13,6 +15,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +42,7 @@ jobs:
             build/update.pck
   play:
     needs: build
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

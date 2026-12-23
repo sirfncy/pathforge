@@ -9,6 +9,10 @@ sleep 8
 run=$(gh run list --workflow builds.yml --limit 1 --json databaseId --jq '.[0].databaseId')
 gh run watch "$run" --interval 20 > /dev/null || true
 rm -rf build/played
-gh run download "$run" --pattern 'played-*' --dir build/played
-gh run view "$run" --json conclusion,url --jq '.conclusion, .url'
+gh run download "$run" --pattern 'played-*' --dir build/played || mkdir -p build/played/none
 ls build/played/*
+result=$(gh run view "$run" --json jobs,url --jq '.url, (.jobs[] | "\(.name): " +
+	([.steps[]? | select(.conclusion == "failure").name] as $bad | if (.steps // []) == [] then "NEVER RAN"
+	elif $bad == [] then "ok" else "FAILED: " + ($bad | join(", ")) end))')
+echo "$result"
+! echo "$result" | grep -qE ': (FAILED|NEVER RAN)'
