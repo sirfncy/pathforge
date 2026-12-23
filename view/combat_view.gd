@@ -374,6 +374,9 @@ func play_events(events: Array[Dictionary]) -> void:
 				j.born = fx.now
 				j.ribbon = fx.take_trail()
 				_jets.append(j)
+				for m in _world.monsters:
+					if m.id == e.id and grid_view != null:
+						grid_view.aim_at(j.cell, m)
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
 				for m in _world.monsters:
 					if m.id == e.id:

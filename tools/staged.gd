@@ -70,13 +70,18 @@ func _build(towers: Dictionary, lines: Array, works: Array, corner := Vector2i.Z
 	for line: Array in lines:
 		_lay(line[0], line[1].map(there), line[2].map(there), line[3].map(there) if line.size() > 3 else [])
 	for w: Array in works:
-		_put(w[0], corner + w[1], w[2], {"recipe": w[3]} if w[3] != "" else {})
+		if w[0] != CELL.PORTAL:
+			_put(w[0], corner + w[1], w[2], {"recipe": w[3]} if w[3] != "" else {})
 	for at: Vector2i in towers:
 		_put(CELL.TOWER, corner + at, 0, {"tower": towers[at]})
 	for c: Vector2i in _walls:
 		if not _ordered.has([c, false]):
 			world.queue_command({"type": "place_fence", "cell": c})
 			_ordered[[c, false]] = CELL.FENCE
+	world.step()
+	for w: Array in works:
+		if w[0] == CELL.PORTAL:  # it lies on the road, and it is the walls that make that
+			_put(w[0], corner + w[1], 0)
 	world.step()
 	for what: Array in _ordered:
 		var c: Vector2i = what[0]
@@ -132,8 +137,10 @@ func _try_supplies() -> void:
 	for i in 45 * SimWorld.TICK_RATE:
 		world.step()
 	for b: SimBuilding in world.buildings.values():
-		if b is SimTower and b.ammo_item != ITEM.NONE and not b.has_ammo():
+		if b is SimTower and (not b.has_ammo() if b.ammo_item != ITEM.NONE else b.type == "water" and not b.watered):
 			push_error("no ammunition for the %s on %s" % [b.type, b.cell])
+		elif b is SimPortal and b.energy == 0:
+			push_error("no energy for the Portal on %s" % b.cell)
 	world.infinite_ammo = true
 
 

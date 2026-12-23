@@ -10,7 +10,22 @@ const HIGH := {
 	"maze": [Vector2(14.5, 26.5), 17.0, 0.0],
 	"works": [Vector2(14.5, 36.5), 10.5, 196.0],
 	"cards": [Vector2(14.0, 24.0), 11.0, 205.0],
+	"water": [Vector2(11.9, 26.1), 5.6, 180.0],
+	"portal": [Vector2(20.6, 19.6), 4.8, 180.0],
 }
+## Who is there in the last two, one tile apart: [the tile of the road where the first one starts,
+## the waves they come in, seconds from the moment it is struck or swallowed to the picture]
+const ACTORS := {
+	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.16],
+	"portal": [Vector2i(19, 19), [11, 5, 5, 5], 0.15],
+}
+const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
+## Those who have come furthest through the maze: [tile, wave, how much of its health it has left]
+const AHEAD := [
+	[Vector2i(13, 27), 2, 0.7], [Vector2i(15, 27), 2, 0.45], [Vector2i(17, 28), 2, 0.6], [Vector2i(19, 26), 4, 0.5],
+	[Vector2i(18, 24), 2, 0.4], [Vector2i(19, 22), 4, 0.3], [Vector2i(17, 20), 5, 0.4], [Vector2i(22, 22), 5, 0.35],
+	[Vector2i(21, 24), 5, 0.5], [Vector2i(22, 26), 2, 0.25], [Vector2i(21, 29), 5, 0.3],
+]
 const WALLS := [  # [from, to]
 	[Vector2i(6, 18), Vector2i(22, 18)], [Vector2i(6, 32), Vector2i(26, 32)], [Vector2i(6, 21), Vector2i(6, 32)],
 	[Vector2i(9, 19), Vector2i(9, 29)], [Vector2i(12, 21), Vector2i(12, 31)], [Vector2i(15, 19), Vector2i(15, 23)],
@@ -21,7 +36,7 @@ const TOWERS := {
 	# In the northern wall and at the end of the walls that hang from the southern one.
 	Vector2i(8, 18): "sniper", Vector2i(10, 18): "deadeye", Vector2i(9, 19): "bombard", Vector2i(12, 21): "sniper",
 	Vector2i(14, 18): "frost", Vector2i(16, 18): "tremor", Vector2i(15, 19): "slow",
-	Vector2i(17, 18): "tempest", Vector2i(20, 21): "thunder",
+	Vector2i(17, 18): "tempest", Vector2i(20, 21): "thunder", Vector2i(12, 24): "water",
 	# In the southern wall, and at the end of those that hang from the northern one.
 	Vector2i(6, 32): "trebuchet", Vector2i(8, 32): "splash", Vector2i(9, 29): "rockfall",
 	Vector2i(11, 32): "arrow", Vector2i(13, 32): "volley", Vector2i(12, 31): "ranger", Vector2i(17, 32): "arrow",
@@ -31,11 +46,12 @@ const TOWERS := {
 }
 const LINES := [  # see staged.gd
 	# From works beyond the picture, over the northern wall.
-	[ITEM.FIRE_ARROW, [Vector2i(12, 2), Vector2i(12, 21)], [Vector2i(12, 16)]],
+	[ITEM.FIRE_ARROW, [Vector2i(12, 6), Vector2i(12, 21)], [Vector2i(12, 16)]],
 	[ITEM.FIRE_ARROW, [Vector2i(11, 16), Vector2i(9, 16), Vector2i(9, 19)], [Vector2i(9, 18)]],
 	[ITEM.MINERAL, [Vector2i(15, 2), Vector2i(15, 19)], [Vector2i(15, 18)]],
 	[ITEM.AETHER_ENERGY, [Vector2i(17, 2), Vector2i(17, 18)], [Vector2i(17, 16)]],
-	[ITEM.AETHER_ENERGY, [Vector2i(18, 16), Vector2i(20, 16), Vector2i(20, 21)], []],
+	[ITEM.AETHER_ENERGY, [Vector2i(18, 16), Vector2i(20, 16), Vector2i(20, 21)], [Vector2i(20, 17)]],
+	[ITEM.AETHER_ENERGY, [Vector2i(21, 17), Vector2i(21, 19)], []],
 	# Stone, boulders and what throws them.
 	[ITEM.STONE, [Vector2i(6, 39), Vector2i(7, 39), Vector2i(7, 38)], []],
 	[ITEM.BOULDER, [Vector2i(7, 36), Vector2i(7, 31)], [Vector2i(7, 34), Vector2i(7, 32)]],
@@ -61,6 +77,7 @@ const WORKS := [  # [kind, place, direction, recipe]
 	[CELL.MINER, Vector2i(24, 34), 2, ""], [CELL.SMELTER, Vector2i(22, 36), 2, "iron_bars"],
 	[CELL.HARVESTER, Vector2i(12, 36), 1, ""], [CELL.MINER, Vector2i(7, 41), 0, ""], [CELL.STOREHOUSE, Vector2i(14, 40), 1, ""],
 	[CELL.ACADEMY, Vector2i(10, 37), 0, ""], [CELL.TOWN_HALL, Vector2i(9, 43), 0, ""],
+	[CELL.PUMP, Vector2i(14, 24), 3, ""], [CELL.PIPE, Vector2i(13, 24), 0, ""], [CELL.PORTAL, Vector2i(21, 19), 0, ""],
 ]
 ## How far the player has come: in the storehouses, in the bag, and on the towers.
 const STOCK := {ITEM.WOOD: 184, ITEM.STONE: 236, ITEM.MINERAL: 71, ITEM.IRON: 42, ITEM.AETHER: 18}
@@ -93,6 +110,8 @@ func _run() -> void:
 		if i % 130 == 0 and world.wave_starts.size() < 9:
 			world.wave_starts.append(world.tick)
 		world.step()
+	for who: Array in AHEAD:
+		_enter(who[0], who[1], who[2], PACE / 3)
 	world.instant_build = false
 	world.reserve = STOCK.duplicate()
 	world.inventory.assign(BAG)
@@ -134,7 +153,44 @@ func _take(id: String, hud: Control) -> void:
 		root.content_scale_factor = 1.6
 		_main.world.card_offer.assign(OFFER)
 	await create_timer(1.0).timeout
+	if ACTORS.has(id):
+		await _act(ACTORS[id])
 	_keep(await _photo(), id, 1600)
+	Engine.time_scale = 1.0
+	root.content_scale_factor = 1.0
+	_main.world.card_offer.clear()  # the game stands still while there are cards to pick from
+
+
+func _enter(at: Vector2i, wave: int, health: float, speed := 0) -> SimMonster:
+	var world: SimWorld = _main.world
+	var m := SimMonster.new(world._new_id(), at, speed if speed > 0 else world.waves[wave].speed, 1 << 24)
+	m.wave = wave
+	m.hp = int(m.max_hp * health)
+	world.monsters.append(m)
+	return m
+
+
+## A few creatures, and nobody else, walk along the road until something happens to the first.
+func _act(cast: Array) -> void:
+	var world: SimWorld = _main.world
+	var road := world.flow.path_from(world.spawn_cell)
+	var at := road.find(cast[0])
+	world.wave_starts.clear()
+	world.monsters.clear()
+	var first: SimMonster = null
+	for i: int in cast[1].size():
+		var m := _enter(road[at - i], cast[1][i], 1.0, PACE)
+		first = m if first == null else first
+	for b: SimBuilding in world.buildings.values():
+		if b is SimTower and b.type == "water":
+			b.cooldown = 2 * SimWorld.UNIT / PACE  # until the first is two tiles further
+	var limit := world.tick + 12 * SimWorld.TICK_RATE
+	while first.wash == 0 and not first.sent_back and world.tick < limit:
+		await process_frame
+	if world.tick >= limit:
+		push_error("nothing happened to the first one from %s" % cast[0])
+	Engine.time_scale = 0.15  # a frame is long when they are this large
+	await create_timer(cast[2]).timeout
 
 
 ## The picture shown where somebody links to the page: 1200 × 630.

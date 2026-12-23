@@ -1001,7 +1001,8 @@ func _move_weapons(alpha: float, dt: float) -> void:
 		var target: SimMonster = _aims.get(c)
 		if target != null and rig.turns():  # smoothly, whatever the frame rate
 			var dir := Vector2(target.prev_pos).lerp(Vector2(target.pos), alpha) - Vector2(SimWorld.cell_center(c))
-			rig.weapon.rotation.y = lerp_angle(rig.weapon.rotation.y, atan2(dir.x, dir.y), 1.0 - exp(-7.0 * dt))
+			var haste := 7.0 if t.wash == 0 or _clock - rig.fired > TowerRig.POURS else 25.0  # a jet shows where it points
+			rig.weapon.rotation.y = lerp_angle(rig.weapon.rotation.y, atan2(dir.x, dir.y), 1.0 - exp(-haste * dt))
 		var wait := maxf(t.cooldown - alpha, 0.0)  # ticks until it can fire
 		var alone := t.burst_left > 0
 		var f := 1.0 - clampf(wait / maxi(t.cooldown_ticks, 1), 0.0, 1.0)
@@ -1010,6 +1011,11 @@ func _move_weapons(alpha: float, dt: float) -> void:
 		rig.pose(f, _clock - rig.fired, wait / SimWorld.TICK_RATE, target != null, _clock, alone)
 		if fx != null and dt > 0.0:
 			rig.breathe(fx, f, _clock - rig.fired, target != null, _clock)
+
+
+## Turns a tower to that monster: the nozzle follows the one its jet strikes, not another it takes along.
+func aim_at(c: Vector2i, m: SimMonster) -> void:
+	_aims[c] = m
 
 
 ## Once per tick: what every tower points at (display only), its rank and if it is out of ammo.
@@ -1042,6 +1048,8 @@ func _aim_towers() -> void:
 				_aims[c] = target
 				continue
 		var picked := _world._targets_in_range(SimWorld.cell_center(c), t.range_units, 1, t.aim, t.min_range)
+		if picked.is_empty() and t.wash > 0:  # it waits for the one that comes
+			picked = _world._targets_in_range(SimWorld.cell_center(c), t.range_units + 2 * SimWorld.UNIT, 1, "nearest", 0)
 		if picked.is_empty():
 			_aims.erase(c)
 		else:
