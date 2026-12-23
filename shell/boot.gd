@@ -22,6 +22,7 @@ const ORDERS := ["version", "load", "seed", "difficulty", "parent"]
 
 var version := ""     ## the one that runs
 var newest := ""      ## the newest there is
+var own := ""         ## the one in here
 var _order := {}
 var _dir := ""
 var _frames := 0
@@ -40,10 +41,9 @@ func _ready() -> void:
 	var kind := "%d.%d" % [engine.major, engine.minor]
 	_dir = "user://versions/%s/" % kind
 	DirAccess.make_dir_recursive_absolute(_dir)
-	var own: String = ProjectSettings.get_setting("application/config/version")
-	if not _lay_in_place(own):
-		OS.alert("The game is damaged. Please download it again.", "Pathforge")
-		get_tree().quit(1)
+	own = ProjectSettings.get_setting("application/config/version")
+	if not _lay_in_place():
+		_give_up()
 		return
 	if _order.has("parent") and version != _order.get("version", version):
 		get_tree().quit()  # it does not work, and the copy behind this one knows what to do instead
@@ -57,7 +57,7 @@ func _ready() -> void:
 
 
 ## Mounts the version that was asked for, else the newest that works.
-func _lay_in_place(own: String) -> bool:
+func _lay_in_place() -> bool:
 	var packs := {}
 	for file in DirAccess.get_files_at(_dir):
 		if file.ends_with(".pck"):
@@ -66,6 +66,7 @@ func _lay_in_place(own: String) -> bool:
 	var choice := packs.keys()
 	choice.sort_custom(later)
 	if packs.has(_order.get("version", "")):
+		choice.erase(_order.version)
 		choice.push_front(_order.version)
 	for v: String in choice:
 		var tried := _tried(v)
@@ -114,6 +115,8 @@ func _process(_delta: float) -> void:
 			_failed = true
 			if _order.has("parent"):
 				get_tree().quit()
+			elif version == own:
+				_give_up()
 			else:
 				_restart(OS.get_cmdline_user_args())
 			return
@@ -125,6 +128,14 @@ func _process(_delta: float) -> void:
 		# This older version was only here for a save. The title screen is that of the newest.
 		_restart(Array(OS.get_cmdline_user_args()).filter(func(arg: String) -> bool:
 			return arg.get_slice("=", 0) not in ORDERS))
+
+
+func _give_up() -> void:
+	set_process(false)
+	printerr("The game is damaged.")
+	if DisplayServer.get_name() != "headless":
+		OS.alert("The game is damaged. Please download it again.", "Pathforge")
+	get_tree().quit(1)
 
 
 func _restart(args: Array) -> void:

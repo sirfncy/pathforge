@@ -161,12 +161,12 @@ class Home:
         return [int(pid) for pid in found.split()]
 
     def stop(self):
-        for pid in self.running():
-            if WINDOWS:
-                subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
-            else:
-                subprocess.run(["kill", "-9", str(pid)], capture_output=True)
-        self.wait("stopped", lambda: not self.running())
+        def gone():
+            pids = self.running()
+            for pid in pids:
+                subprocess.run(["taskkill", "/F", "/PID", str(pid)] if WINDOWS else ["kill", "-9", str(pid)], capture_output=True)
+            return not pids
+        self.wait("stopped", gone)  # again and again: one may just be starting another
 
     def errors(self):
         out = []
@@ -287,9 +287,9 @@ def an_old_version_is_fetched_for_its_save(home):
     home.stop()
     home.made_in(OLD)
     home.publish({OLD: read(PACK)})
-    home.start("--maze", "--then=load")
+    first = home.start("--maze", "--then=load")
     home.wait("the old version is fetched", lambda: home.has(OLD + ".pck"))
-    home.wait("and goes on", lambda: home.up() == OLD and len(home.running()) == 1)
+    home.wait("and takes over", lambda: first.poll() is not None and home.up() == OLD and len(home.running()) == 1)
 
 
 def an_old_title_gives_way(home):
@@ -326,6 +326,13 @@ def rubbish_is_put_aside(home):
     home.start()
     home.wait("put aside", lambda: home.has(NEW + ".bad"))
     home.wait("the shell's own", lambda: home.up() == OWN)
+
+
+def rubbish_that_is_asked_for_is_put_aside(home):
+    home.put(NEW, b"this is no pack at all")
+    home.start("version=" + NEW, "load=user://saves/none.save")
+    home.wait("the shell's own", lambda: home.up() == OWN)
+    assert home.has(NEW + ".bad")
 
 
 def a_new_game_starts_even_if_the_newest_is_broken(home):
@@ -390,7 +397,8 @@ print("The app holds version", OWN)
 tests = [fetches_the_newest, shows_how_far_it_has_come, does_not_take_a_wrong_checksum, needs_no_connection, leaves_other_shells_alone,
          a_new_game_starts_in_the_newest, the_title_is_that_of_the_newest, a_save_goes_on_in_its_version,
          an_old_version_is_fetched_for_its_save, an_old_title_gives_way, a_broken_version_is_put_aside,
-         a_broken_version_is_never_used, rubbish_is_put_aside, a_new_game_starts_even_if_the_newest_is_broken, tidies_up]
+         a_broken_version_is_never_used, rubbish_is_put_aside, rubbish_that_is_asked_for_is_put_aside,
+         a_new_game_starts_even_if_the_newest_is_broken, tidies_up]
 if os.environ.get("WEB"):
     tests.append(comes_from_github)
 if len(sys.argv) > 3:
