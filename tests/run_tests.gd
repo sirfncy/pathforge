@@ -65,6 +65,7 @@ func _init() -> void:
 	_test_splitter_on_a_belt()
 	_test_town_hall_tiers()
 	_test_first_wave_waits_for_towers()
+	_test_quest_line()
 	_test_demolish_refunds()
 	_test_armory_makes_special_ammo()
 	_test_academy_research()
@@ -1374,9 +1375,8 @@ func _test_demolish_refunds() -> void:
 
 
 
-## A real game: quest 1 (three towers) calls the first wave; quest 2 is the Town Hall,
-## which takes deliveries only once the monsters are here; quest 3 is tier 2; quest 4 a
-## mineral miner. Walls have no limit.
+## A real game: the first quests one by one, with Auto on so that the first one calls the wave.
+## The Town Hall takes deliveries only once the monsters are here. Walls have no limit.
 func _test_first_wave_waits_for_towers() -> void:
 	var w := SimWorld.new(40, 30)
 	w.quests = true
@@ -1395,7 +1395,16 @@ func _test_first_wave_waits_for_towers() -> void:
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.HARVESTER, "cell": Vector2i(int(0.15 * 40), int(0.2 * 30))})
 	w.step()
 	w.step()
-	_check(w.quest == 1, "a miner and a harvester: the second quest (quest %d)" % w.quest)
+	_check(w.quest == 0, "what they bring shall be in a storehouse")
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.STOREHOUSE, "cell": Vector2i(8, 12)})
+	w.step()
+	var store: SimStorehouse = w.buildings[Vector2i(8, 12)]
+	store.stored[SimBuilding.Item.WOOD] = 30
+	w.step()
+	_check(w.quest == 0, "wood alone is not enough")
+	store.stored[SimBuilding.Item.STONE] = 30
+	w.step()
+	_check(w.quest == 1, "a miner, a harvester and what they bring: the second quest (quest %d)" % w.quest)
 	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
 		"with Auto on the monsters come a minute after the first quest")
 	for cell in [Vector2i(13, 3), Vector2i(15, 3)]:
@@ -1412,8 +1421,12 @@ func _test_first_wave_waits_for_towers() -> void:
 		w.queue_command({"type": "place_fence", "cell": Vector2i(20, y)})
 	w.step()
 	w.step()
-	_check(w.road_length() >= w.bare_road_length() + SimWorld.QUEST_ROAD and w.quest == 2,
-		"towers and a longer road (%d, from %d): beat wave 3 next (quest %d)" % [w.road_length(), w.bare_road_length(), w.quest])
+	_check(w.road_length() >= w.bare_road_length() + SimWorld.QUEST_ROAD and w.quest == 1, "towers without ammo are not enough")
+	for t in w.towers:
+		t.ammo = 1
+	w.step()
+	_check(w.quest == 2,
+		"fed towers and a longer road (%d, from %d): beat wave 3 next (quest %d)" % [w.road_length(), w.bare_road_length(), w.quest])
 	w.waves_cleared = 3
 	w.step()
 	_check(w.quest == 3, "wave 3 beaten: build the Town Hall")
@@ -1442,6 +1455,73 @@ func _test_first_wave_waits_for_towers() -> void:
 		walls.queue_command({"type": "place_fence", "cell": Vector2i(i % 38 + 1, 2 + 2 * (i / 38))})
 	walls.step()
 	_check(walls.wall_count() > 60, "there is no wall limit (got %d)" % walls.wall_count())
+
+
+## The whole quest line, one quest after the other: none is done before its time, and each can be.
+func _test_quest_line() -> void:
+	var Q := SimWorld.QUESTS
+	_check(Q.size() == SimWorld.QUEST_COUNT, "QUEST_COUNT is the number of quests")
+	var w := SimWorld.new(40, 30)
+	w.quests = true
+	var put := func(b: SimBuilding) -> SimBuilding:
+		w.buildings[b.cell] = b
+		if b is SimTower:
+			w.towers.append(b)
+		return b
+	var tower := func(type: String, x: int) -> SimTower:
+		return put.call(SimTower.new(w._new_id(), Vector2i(x, 1), 0, type))
+	var miner := func(item: int, x: int) -> void:
+		var m := SimMiner.new(w._new_id(), Vector2i(x, 3), 0)
+		m.item = item
+		put.call(m)
+	# Each step: the quest it completes, and what is done for it ("" = a part of it that isn't enough).
+	var steps := [
+		["", func(): miner.call(SimBuilding.Item.STONE, 1); put.call(SimHarvester.new(w._new_id(), Vector2i(3, 3), 0))],
+		["miner_harvester", func(): w.reserve[SimBuilding.Item.WOOD] = 9; w.reserve[SimBuilding.Item.STONE] = 9],
+		["", func(): for i in 4: tower.call(["arrow", "splash"][i % 2], 1 + i)],
+		["", func(): w._bare_road = w.road_length() - SimWorld.QUEST_ROAD],
+		["towers", func(): for t in w.towers: t.ammo = 1],
+		["wave3", func(): w.waves_cleared = 3],
+		["town_hall", func(): put.call(SimTownHall.new(w._new_id(), Vector2i(10, 5), 0))],
+		["tier2", func(): w.tier = 2],
+		["mineral_miner", func(): miner.call(SimBuilding.Item.MINERAL, 5)],
+		["", func(): tower.call("slow", 6).ammo = 1; tower.call("slow", 7)],
+		["slow_tower", func(): w.towers[-1].ammo = 1],
+		["", func(): w.towers[0].set_type("ranger"); w.towers[1].set_type("rockfall")],
+		["upgrade", func(): w.towers[2].set_type("volley")],
+		["magic_ammo", func(): w.towers[0].special_ammo = 1],
+		["tier3", func(): w.tier = 3],
+		["", func(): tower.call("sniper", 8)],
+		["sniper", func(): w.towers[-1].ammo = 1],
+		["item_factory", func(): put.call(SimWorkshop.new(w._new_id(), Vector2i(14, 5), 0))],
+		["equip_item", func(): w.towers[0].item = "power"],
+		["research", func(): w.research.damage = 1],
+		["tier4", func(): w.tier = 4],
+		["aether_miner", func(): miner.call(SimBuilding.Item.AETHER, 7)],
+		["pump", func(): put.call(SimPump.new(w._new_id(), Vector2i(18, 5), 0))],
+		["", func(): tower.call("water", 9)],
+		["water_cannon", func(): w.towers[-1].watered = true],
+		["tier5", func(): w.tier = 5],
+		["", func(): tower.call("storm", 10)],
+		["storm_tower", func(): w.towers[-1].set_type("thunder"); w.towers[-1].ammo = 1],
+		["portal", func(): put.call(SimPortal.new(w._new_id(), Vector2i(20, 15)))],
+	]
+	var done := 0
+	for step: Array in steps:
+		step[1].call()
+		w._update_quests()
+		w._update_quests()
+		done += int(step[0] != "")
+		_check(w.quest == done and (step[0] == "" or Q[done - 1] == step[0]), "quest %d (%s) after %s" % [w.quest, Q[mini(w.quest, Q.size() - 1)], step[0]])
+	_check(done == Q.size(), "every quest is tried")
+	_check(not SimTowerTypes.is_upgrade("sniper") and SimTowerTypes.is_upgrade("deadeye"), "a Sniper Tower is built, a Deadeye is an upgrade")
+	# A game saved with the shorter line goes on with the same quest.
+	var old := SimSave.to_dict(SimWorld.new(40, 30))
+	for i in SimSave.QUESTS_21.size() + 1:
+		old.version = 21
+		old.quest = i
+		var goes_on := SimSave.from_dict(old).quest
+		_check(goes_on == (Q.find(SimSave.QUESTS_21[i]) if i < SimSave.QUESTS_21.size() else Q.size()), "quest %d of a saved game goes on as %d" % [i, goes_on])
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south
@@ -1538,12 +1618,16 @@ func _test_two_upgrades_each() -> void:
 	var picked := w._targets_in_range(o, 7500, 1, "strongest")
 	_check(picked.size() == 1 and picked[0] == tough, "a tower aiming at the strongest picks the toughest monster")
 	_check(w._targets_in_range(o, 8000, 1, "first", 2500).is_empty(), "a siege tower cannot hit monsters in its blind spot")
-	# Difficulty: Hard gives the monsters 20 % more hit points, Brutal 40 %.
+	# Difficulty: Hard gives the monsters 20 % more hit points, Brutal 40 %; an eighth of it in the first wave.
 	var hard := _w()
+	hard.waves = [TEST_WAVE.merged({"hp": 800}, true)]
 	hard.difficulty = 1
 	for i in 40:
 		hard.step()
-	_check(not hard.monsters.is_empty() and hard.monsters[0].max_hp == TEST_WAVE.hp * 120 / 100, "Hard gives the monsters 20 % more health")
+	_check(not hard.monsters.is_empty() and hard.monsters[0].max_hp == 820, "Hard begins gently")
+	for i in 40:
+		var more := [SimWaves.health(1000, i, 0), SimWaves.health(1000, i, 1), SimWaves.health(1000, i, 2)]
+		_check(more == ([1000, 1000 + 25 * (i + 1), 1000 + 50 * (i + 1)] if i < 8 else [1000, 1200, 1400]), "the difficulty builds up over eight waves (%d: %s)" % [i + 1, more])
 	var a_map := SimWorld.new(38, 56, SimWaves.default_waves(), 4711)
 	var b_map := SimWorld.new(38, 56, SimWaves.default_waves(), 90210)
 	_check(a_map.grid._cells != b_map.grid._cells, "different seeds make different maps")

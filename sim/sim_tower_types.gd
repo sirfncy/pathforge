@@ -177,3 +177,11 @@ const TYPES := {
 		"aim": "strongest",
 	},
 }
+
+
+## Is it something that another tower is upgraded to?
+static func is_upgrade(type: String) -> bool:
+	for from: Dictionary in TYPES.values():
+		if type in from.get("upgrades", []):
+			return true
+	return false

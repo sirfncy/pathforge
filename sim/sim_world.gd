@@ -526,12 +526,17 @@ func countdown_ticks() -> int:
 var quests := false
 var quest := 0
 ## The quest line, in order; _quest_done says when each is complete.
-const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
-	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
-const QUEST_COUNT := 18
-## Finished towers of each type that complete the towers quest.
+const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall",
+	"tier2", "mineral_miner", "slow_tower", "upgrade", "magic_ammo",
+	"tier3", "sniper", "item_factory", "equip_item", "research",
+	"tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
+const QUEST_COUNT := 21
+## Finished towers of each type that complete the towers quest, all of them with ammo.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 const QUEST_ROAD := 12  ## ... and the walls: so many tiles longer than on the bare land shall the road be
+const QUEST_MORE := {"arrow": 4, "splash": 4}  ## what it takes to beat wave 3
+const QUEST_SLOW := {"slow": 2}  ## ... wave 8, with its Stealth
+const QUEST_UPGRADES := 3  ## ... and wave 7
 
 
 func has_mineral_miner() -> bool:
@@ -552,20 +557,38 @@ func has_plain_miner() -> bool:
 	return false
 
 
-## Finished towers of a type.
-func count_towers(type: String) -> int:
+## Finished towers of a type, or of what it is upgraded to (fed: only those that have their ammo).
+func count_towers(type: String, fed := false) -> int:
 	var n := 0
 	for t in towers:
-		if t.type == type and t.construction <= 0:
-			n += 1
+		if t.construction <= 0 and (t.type == type or t.type in SimTowerTypes.TYPES[type].upgrades):
+			n += int(not fed or infinite_ammo or t.has_ammo())
 	return n
 
 
-func has_tower(type: String) -> bool:
+## Do all the wanted towers (type: how many) stand there with their ammo?
+func has_fed(wanted: Dictionary) -> bool:
+	return wanted.keys().all(func(type: String) -> bool: return count_towers(type, true) >= wanted[type])
+
+
+## Towers that have become something better than what was built.
+func count_upgraded() -> int:
+	var n := 0
 	for t in towers:
-		if t.type == type and t.construction <= 0:
+		n += int(SimTowerTypes.is_upgrade(t.type))
+	return n
+
+
+## Has a tower got ammo that hits harder than plain arrows and boulders?
+func has_magic_ammo() -> bool:
+	for t in towers:
+		if infinite_ammo or t.special_ammo > 0 or t.special_credit > 0 or (t.ammo > 0 and t.ammo_item in SimRecipes.SPECIAL_OF.values()):
 			return true
 	return false
+
+
+func has_researched() -> bool:
+	return research.values().any(func(level: int) -> bool: return level > 0)
 
 
 func has_finished(cls: Variant) -> bool:
@@ -577,17 +600,17 @@ func has_finished(cls: Variant) -> bool:
 
 func _quest_done(q: int) -> bool:
 	match QUESTS[q] if q < QUESTS.size() else "":
-		"miner_harvester": return has_finished(SimHarvester) and has_plain_miner()
+		"miner_harvester":  # and what they bring in a storehouse: towers and walls are paid from there
+			return has_finished(SimHarvester) and has_plain_miner() and stock(SimBuilding.Item.WOOD) > 0 and stock(SimBuilding.Item.STONE) > 0
 		"towers":
-			for type in QUEST_TOWERS:
-				if count_towers(type) < QUEST_TOWERS[type]:
-					return false
-			return road_length() >= bare_road_length() + QUEST_ROAD or waves_cleared >= 3
+			return waves_cleared >= 3 or (has_fed(QUEST_TOWERS) and road_length() >= bare_road_length() + QUEST_ROAD)
 		"wave3": return waves_cleared >= 3
 		"town_hall": return town_hall() != null and town_hall().construction <= 0
 		"tier2": return tier >= 2
 		"mineral_miner": return has_mineral_miner()
-		"slow_tower": return has_tower("slow")
+		"slow_tower": return has_fed(QUEST_SLOW)
+		"upgrade": return count_upgraded() >= QUEST_UPGRADES
+		"magic_ammo": return has_magic_ammo()
 		"item_factory": return has_finished(SimWorkshop)
 		"equip_item":
 			for t in towers:
@@ -595,17 +618,14 @@ func _quest_done(q: int) -> bool:
 					return true
 			return false
 		"tier3": return tier >= 3
-		"sniper": return has_tower("sniper")
+		"sniper": return has_fed({"sniper": 1})
+		"research": return has_researched()
 		"tier4": return tier >= 4
 		"aether_miner": return has_miner_of(SimBuilding.Item.AETHER)
 		"pump": return has_finished(SimPump)
 		"tier5": return tier >= 5
-		"storm_tower": return has_tower("storm")
-		"water_cannon":  # with its water
-			for t in towers:
-				if t.type == "water" and t.construction <= 0 and t.watered:
-					return true
-			return false
+		"storm_tower": return has_fed({"storm": 1})
+		"water_cannon": return has_fed({"water": 1})
 		"portal": return has_finished(SimPortal)
 	return false
 
@@ -1421,7 +1441,7 @@ func _spawn_waves() -> void:
 		var t := tick - wave_starts[i]
 		var w: Dictionary = waves[i]
 		if t % w.interval == 0 and t / w.interval < w.count:
-			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, w.hp * (100 + 20 * difficulty) / 100)
+			var m := SimMonster.new(_new_id(), spawn_cell, w.speed, SimWaves.health(w.hp, i, difficulty))
 			m.wave = i
 			m.traits = w.get("traits", [])
 			monsters.append(m)

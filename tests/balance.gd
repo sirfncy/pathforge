@@ -9,7 +9,8 @@ extends SceneTree
 ##     --army=ranger:6,sniper:2 --spines=3  these towers in a maze with so many spines; --magic;
 ##                                          --portal=60 with a Portal, and so much energy a minute
 ##     --waves=9-20
-##     --tougher=1.2                        times the monsters' health (Hard is 1.2, Brutal 1.4)
+##     --difficulty=1                       on Hard (2: on Brutal)
+##     --tougher=1.2                        times the monsters' health, whatever the difficulty
 ##     --solve=95                           instead: times the health with which they get that far
 ##     --top-tier=3                         as if the Town Hall stopped there
 ##
@@ -220,7 +221,7 @@ func _rounds(t: SimTower) -> float:
 ## when the best of them has come further than the goal: then it is over at once.
 func _send(wave: int, tougher := 1.0, goal := 101.0) -> Dictionary:
 	var w := SimWaves.endless_wave(wave - 1).duplicate()
-	w.hp = int(w.hp * tougher)
+	w.hp = int(SimWaves.health(w.hp, wave - 1, int(_option("difficulty", "0"))) * tougher)
 	_world.monsters.clear()
 	_world.projectiles.clear()
 	_world.spells.clear()

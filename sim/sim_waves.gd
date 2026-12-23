@@ -23,6 +23,17 @@ const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s)
 ## growing at the pace they had, until they win.
 const GROWTH := 1.09
 
+## Each step of difficulty gives the monsters so many % more health: an eighth of it in the first
+## wave, two in the second, and all of it from the eighth on. A base of a few towers has no way to
+## answer all of it at once.
+const TOUGHER := 20
+const TOUGHER_BY := 8
+
+
+## The health of a monster in wave i, written hp, on that difficulty.
+static func health(hp: int, i: int, difficulty: int) -> int:
+	return hp * (100 * TOUGHER_BY + TOUGHER * difficulty * mini(i + 1, TOUGHER_BY)) / (100 * TOUGHER_BY)
+
 
 static func endless_wave(i: int) -> Dictionary:
 	var base: Array[Dictionary] = default_waves()
@@ -43,11 +54,11 @@ static func default_waves() -> Array[Dictionary]:
 	return [
 		{"name": "Crawler", "hp": 160, "speed": 42, "count": 12, "interval": 26},
 		{"name": "Runner", "hp": 140, "speed": 68, "count": 14, "interval": 17},
-		{"name": "Shell", "hp": 320, "speed": 44, "count": 10, "interval": 50, "traits": ["armored"]},
+		{"name": "Shell", "hp": 285, "speed": 44, "count": 10, "interval": 50, "traits": ["armored"]},
 		{"name": "Swarm", "hp": 165, "speed": 85, "count": 18, "interval": 13},  # a little easier
-		{"name": "Beast", "hp": 720, "speed": 40, "count": 7, "interval": 70},  # a little harder
-		{"name": "Hunter", "hp": 210, "speed": 85, "count": 22, "interval": 16},
-		{"name": "Colossus", "hp": 1100, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
+		{"name": "Beast", "hp": 850, "speed": 40, "count": 7, "interval": 70},
+		{"name": "Hunter", "hp": 235, "speed": 85, "count": 22, "interval": 16},
+		{"name": "Colossus", "hp": 1400, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
 		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
 		{"name": "Warlord", "hp": 24000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored"]},

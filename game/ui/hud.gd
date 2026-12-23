@@ -386,15 +386,14 @@ func _update_quest_panel() -> void:
 		"miner_harvester":
 			steps.append(["Build a Miner on a stone node", _world.has_plain_miner()])
 			steps.append(["Build a Harvester on a wood node", _world.has_finished(SimHarvester)])
+			steps.append(["Deliver both to a Storehouse", _world.stock(SimBuilding.Item.WOOD) > 0 and _world.stock(SimBuilding.Item.STONE) > 0])
 		"towers":
-			for type in SimWorld.QUEST_TOWERS:
-				var need: int = SimWorld.QUEST_TOWERS[type]
-				var n := mini(_world.count_towers(type), need)
-				steps.append(["Build %d %ss: %d / %d" % [need, SimTowerTypes.TYPES[type].name, n, need], n >= need])
+			_tower_steps(steps, SimWorld.QUEST_TOWERS, "ammo")
 			var longer := _world.bare_road_length() + SimWorld.QUEST_ROAD
 			var road := _world.road_length()
 			steps.append(["Make the road longer with walls: %d / %d" % [mini(road, longer), longer], road >= longer])
 		"wave3":
+			_tower_steps(steps, SimWorld.QUEST_MORE)
 			steps.append(["Beat wave 3: %d / 3" % mini(_world.waves_cleared, 3), _world.waves_cleared >= 3])
 		"town_hall":
 			steps.append(["Build a Town Hall", false])
@@ -410,14 +409,31 @@ func _update_quest_panel() -> void:
 				steps.append(["Deliver %s to the Town Hall: %d / %d" % [BuildCatalog.ITEM_NAMES[item].to_lower(), have, cost[item]], have >= cost[item]])
 			steps.append(["Upgrade it to Tier %d" % to, _world.tier >= to])
 		"mineral_miner": steps.append(["Build a Miner on the mineral node", false])
-		"slow_tower": steps.append(["Build a Slow Tower and feed it minerals", false])
+		"slow_tower":
+			_tower_steps(steps, SimWorld.QUEST_SLOW, "minerals")
+		"upgrade":
+			var better := mini(_world.count_upgraded(), SimWorld.QUEST_UPGRADES)
+			steps.append(["Upgrade %d towers: %d / %d" % [SimWorld.QUEST_UPGRADES, better, SimWorld.QUEST_UPGRADES], false])
+		"magic_ammo":
+			steps.append(["Build an Arcane Ammo Factory", _world.has_finished(SimArmory)])
+			steps.append(["Set a tower to magic ammo", _world.towers.any(func(t: SimTower) -> bool: return t.ammo_pick == 1)])
+			steps.append(["Feed it magic ammo", false])
 		"item_factory": steps.append(["Build an Item Forger", false])
 		"equip_item": steps.append(["Put an item on a tower", false])
-		"sniper": steps.append(["Build a Sniper Tower", false])
+		"sniper":
+			steps.append(["Build a Sniper Tower", _world.count_towers("sniper") > 0])
+			steps.append(["Feed it magic arrows", false])
+		"research":
+			steps.append(["Build a War Academy", _world.has_finished(SimAcademy)])
+			steps.append(["Research an upgrade", false])
 		"aether_miner": steps.append(["Build a Miner on the aether node", false])
 		"pump": steps.append(["Build a Water Pump next to water", false])
-		"water_cannon": steps.append(["Build a Water Cannon and a pipe to it", false])
-		"storm_tower": steps.append(["Build a Storm Tower", false])
+		"water_cannon":
+			steps.append(["Build a Water Cannon", _world.count_towers("water") > 0])
+			steps.append(["Lay a pipe to it", false])
+		"storm_tower":
+			steps.append(["Build a Storm Tower", _world.count_towers("storm") > 0])
+			steps.append(["Feed it aether energy", false])
 		"portal": steps.append(["Build a Portal on the monsters' road", false])
 	var key := "%d|%s" % [_world.quest, str(steps)]
 	if key == _quest_key:
@@ -437,6 +453,20 @@ func _update_quest_panel() -> void:
 		ql.add_theme_constant_override("line_spacing", -4)  # wrapped lines sit close together
 		row.add_child(ql)
 		_quest_box.add_child(row)
+
+
+## A step for each kind of tower in wanted (type: how many), and one for what all of them are fed.
+func _tower_steps(steps: Array, wanted: Dictionary, food := "") -> void:
+	var fed := 0
+	var all := 0
+	for type: String in wanted:
+		var need: int = wanted[type]
+		var n := mini(_world.count_towers(type), need)
+		steps.append(["Build %d %ss: %d / %d" % [need, SimTowerTypes.TYPES[type].name, n, need], n >= need])
+		fed += mini(_world.count_towers(type, true), need)
+		all += need
+	if food != "":
+		steps.append(["Feed them %s: %d / %d" % [food, fed, all], fed >= all])
 
 
 # ------------------------------------------------------------------ inventory

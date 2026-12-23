@@ -496,14 +496,14 @@ oak and bronze with grey text, and red is its only accent.
 
 The road is what the player builds, so a wave is measured by it: **how much of the road does its best
 monster walk before it falls?** `sh tests/balance.sh` plays three kinds of player through 60 waves in about a
-minute and prints just that (`--tougher=1.2` for Hard, `--tougher=1.4` for Brutal). What a player builds, how
+minute and prints just that (`--difficulty=1` for Hard, `--difficulty=2` for Brutal). What a player builds, how
 fast the maze grows and how often the towers have ammo are guesses at the top of `tests/balance.gd`: look at the
 curve, not at single numbers.
 
 - **The goal:** the waves get steadily closer to the village. A casual player's first game ends in the teens, one
   who keeps building a maze and new towers sees the forties, and nobody holds for ever. Before, everybody did:
   from wave 20 the monsters were dead after a tenth of the road.
-- **Waves 1–8 are as they were.** From wave 9 a wave has a third more health in all than the one before, from 20
+- **Waves 1–8 have their own section below.** From wave 9 a wave has a third more health in all than the one before, from 20
   a sixth. Past 30 the last twenty come round again, each as big as its place ten waves earlier times 1.09¹⁰.
 - **A new tower is worth its tier.** On one monster: Arrow 37 damage a second, Volley 60 (120 on two), Ranger 84,
   Sniper 240, Splitshot 3 × 167, Deadeye 533, Storm 600 on each, Thunder 3 × 750, Laser 1350.
@@ -513,10 +513,37 @@ curve, not at single numbers.
 - **The road is foreseen.** With anything that blocks held over the road, or the demolisher over a wall, the red
   arrows show the way the monsters would take, and a number by the mouse how many tiles longer that is
   (`SimWorld.road_if`, one search a tile: 1 ms).
-- **The second quest asks for a maze** as well as towers: twelve tiles more road. Four towers along a straight
-  road lose at wave 3, and nothing in the game said why. It lets go after wave 3.
+- **The second quest asks for a maze** as well as fed towers: twelve tiles more road. Four towers along a
+  straight road lose at wave 3, and nothing in the game said why. It lets go after wave 3.
 - **The Town Hall shows all that a tier gives.** The list comes out of the catalogue (`BuildCatalog.unlocks`).
 - To take pictures of it: `--hold=fence,15,24`, `--hold=demolish,12,25`, `--tier=2`.
+
+## The first waves and the quests (2026-12-23)
+
+The measure is the margin: how many times its health a wave could have before it breaks through
+(`tests/balance.gd -- --player=typical --waves=1-10 --solve=95`).
+
+- **An even start.** Wave 3 (Shell, Armored) was the tightest of the first ten for every kind of player, and
+  waves 5–7 a stroll. Shell went from 320 to 285 health, Beast 720 → 850, Hunter 210 → 235, Colossus 1100 → 1400.
+  The other four stay: Crawler, Runner, Swarm, and Wraith, which is right for a base with one or two Slow Towers.
+- **Hard and Brutal build up over eight waves** (`SimWaves.health`). A step of difficulty is 20 % more health, an
+  eighth of it in the first wave and all of it from the eighth on. With all of it at once, a typical player on
+  Brutal had lost by wave 3: five or six towers have no way to answer 40 %.
+- **Where it ends now** (Normal, Hard, Brutal): a typical player at wave 44, 42 and 38, a good one at 45, 44 and
+  44, a casual one on Normal at 13. From wave 8 on nothing has changed.
+- **The quests ask for what the waves ask for.** Four towers hold wave 1 but let six monsters through in wave 3;
+  without an upgrade nobody holds wave 7; one Slow Tower lets six of the eight Wraiths past, two let none; and from
+  tier 2 on the waves count on magic ammo, from tier 3 on research. No quest said so. Now there are 21, in this
+  order (`SimWorld.QUESTS`):
+  1. Miner, Harvester and both materials in a Storehouse. 2. Two Arrow and two Splash Towers, fed, and a maze.
+  3. Four of each, and wave 3. 4. Town Hall. 5. Tier 2. 6. Mineral miner. 7. Two Slow Towers, fed.
+  8. **Three upgrades.** 9. **Magic ammo:** the factory, a tower set to it, and fed. 10. Tier 3.
+  11. Sniper Tower (before the Item Forger, which needs minutes for its first item). 12. Item Forger. 13. An item
+  on a tower. 14. **Research.** 15. Tier 4. 16. Aether miner. 17. Water Pump. 18. Water Cannon. 19. Tier 5.
+  20. Storm Tower. 21. Portal.
+- A quest is done when its text says so: a tower that shall be fed has to have its ammo. No quest holds back a
+  tier; only the waves and the deliveries do. Saved games go on with the same quest (save format 22).
+- To look at one: `--quest=magic_ammo --tier=2`.
 
 ## Water Cannon, Portal and minerals (2026-12-23)
 

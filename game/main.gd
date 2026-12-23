@@ -178,6 +178,9 @@ func _dev_aids(args: PackedStringArray) -> void:
 			t.kills = 35
 	if _flag("tier") != "":
 		world.tier = int(_flag("tier"))
+	if _flag("quest") != "":  # --quest=slow_tower: that one is next
+		world.quests = true
+		world.quest = SimWorld.QUESTS.find(_flag("quest"))
 	if "--open-build" in args:
 		_hud.open_build_menu(true)
 	if "--open-category" in args or _flag("open-category") != "":

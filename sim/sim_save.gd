@@ -7,8 +7,11 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 21  # 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const FORMAT_VERSION := 22  # 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
 const OLDEST_FORMAT := 18     ## what the older ones lack is given when they are read
+## The quests and their order until format 21.
+const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
+	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
 const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
 const SAVE_DIR := "user://saves/"            ## every save is its own file here
 
@@ -114,8 +117,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		w.fog = false  # an old save without fog data
 	w.quests = d.quests
 	w.quest = d.quest
-	if d.version < 20 and w.quest > SimWorld.QUESTS.find("pump"):
+	if d.version < 20 and w.quest > QUESTS_21.find("pump"):
 		w.quest += 1  # there was no quest for the Water Cannon
+	if d.version < 22:
+		w.quest = SimWorld.QUESTS.find(QUESTS_21[w.quest]) if w.quest < QUESTS_21.size() else SimWorld.QUEST_COUNT
 	w.research = d.research.duplicate()
 	w.reserve = d.reserve.duplicate()
 	for e in d.bridges:
