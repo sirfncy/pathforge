@@ -12,6 +12,9 @@ const GAME := "res://game/main.tscn"
 ## also goes on with the older ones, which have no number.
 const FIRST_NUMBERED := "0.4.0"
 const UNNUMBERED_FORMAT := 18
+## Milliseconds that another copy may take to come up. Two seconds is usual, but a slow computer that has
+## never run the game before has all the shaders to compile first.
+const PATIENCE := 300000
 
 static var _leaving := false  ## another copy of the game is about to take over
 
@@ -161,14 +164,14 @@ static func comes_up(tree: SceneTree, version: String, orders: Array, unseen: bo
 		if arg.begins_with("updates="):  # tests have a list of their own
 			args.append(arg)
 	var copy := OS.create_instance(args)
-	var patience := Time.get_ticks_msec() + 120000
+	var since := Time.get_ticks_msec()
 	var runs := copy > 0
 	while runs:
 		await tree.create_timer(0.1).timeout
 		runs = OS.is_process_running(copy)  # asked first: a rehearsal is up and gone at once
 		if FileAccess.file_exists(up) and FileAccess.get_file_as_string(up) == version:
 			return true
-		if Time.get_ticks_msec() > patience:
+		if Time.get_ticks_msec() - since > PATIENCE:
 			OS.kill(copy)
 			break
 	return false

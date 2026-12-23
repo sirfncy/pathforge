@@ -10,7 +10,8 @@ PACK  a pack to serve as the newer version: build/update.pck
 Every test has a home folder and a list of versions of its own; the player's files are never touched.
 Works on Mac and Windows. Set JOBS for how many tests run at once and LIMIT for how many seconds a step
 may take. For GitHub's machines (tools/test_builds.sh): SEEN=1 for real windows, PICTURES for a folder for
-pictures of the screen, WEB=1 for a download from GitHub."""
+pictures of the screen, WEB=1 for a download from GitHub, and on a Mac DOWNLOADED=1 to open the app as
+Finder does. If it has the mark of a downloaded one, macOS then runs it from a folder that it makes up."""
 import concurrent.futures
 import glob
 import hashlib
@@ -29,6 +30,7 @@ import urllib.request
 
 APP, PACK = (os.path.abspath(p) for p in sys.argv[1:3])
 SEEN = bool(os.environ.get("SEEN"))
+DOWNLOADED = bool(os.environ.get("DOWNLOADED"))
 WINDOWS = os.name == "nt"
 KIND = "4.7"
 NEW = "99.0.0"
@@ -120,7 +122,12 @@ class Home:
         up = os.path.join(self.versions, "up")
         if os.path.exists(up):
             os.remove(up)
-        return subprocess.Popen([APP, *([] if SEEN else ["--headless"]), "--", *orders, "updates=" + self.address + "versions.json"],
+        command = [APP]
+        if DOWNLOADED:
+            command = ["open", "-n", "--env", "HOME=" + self.folder, APP.split("/Contents/")[0], "--args"]
+        elif not SEEN:
+            command.append("--headless")
+        return subprocess.Popen(command + ["--", *orders, "updates=" + self.address + "versions.json"],
                                 env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def has(self, file):
@@ -362,7 +369,9 @@ def tidies_up(home):
 
 def comes_from_github(home):
     """Any large file of a release will do: whether it is a game, nobody knows before it has come."""
-    with urllib.request.urlopen("https://api.github.com/repos/sirfncy/pathforge/releases/tags/v0.3.0") as answer:
+    key = {"Authorization": "Bearer " + os.environ["GH_TOKEN"]} if os.environ.get("GH_TOKEN") else {}
+    with urllib.request.urlopen(urllib.request.Request(
+            "https://api.github.com/repos/sirfncy/pathforge/releases/tags/v0.3.0", headers=key)) as answer:
         file = next(a for a in json.load(answer)["assets"] if a["name"] == "Pathforge-windows.zip")
     checksum = file["digest"].split(":")[1]
     files["/%s/versions.json" % home.name] = json.dumps({NEW: {KIND: {
@@ -380,6 +389,7 @@ def play(test):
         wrong = home.errors() if "broken" not in test.__name__ else []
         return test.__name__, "; ".join(wrong[:3]), time.time() - clock
     except Exception as e:  # noqa: BLE001 - whatever it is, it is a failed test
+        photograph("failed_" + test.__name__)
         return test.__name__, "%s %s %s" % (type(e).__name__, e, home.errors()[:3]), time.time() - clock
     finally:
         home.stop()
@@ -388,8 +398,16 @@ def play(test):
 # The shell's own version: the one that comes up in an empty home.
 first_home = Home("first")
 first_home.start()
-first_home.wait("the app comes up", first_home.up)
+try:
+    first_home.wait("the app comes up", first_home.up)
+except AssertionError:
+    photograph("failed")
+    raise
 OWN = first_home.up()
+if DOWNLOADED:
+    place = subprocess.run(["ps", "-o", "comm=", "-p", str(first_home.running()[0])], capture_output=True, text=True).stdout.strip()
+    print("It runs from", place)
+    assert "/AppTranslocation/" in place
 first_home.stop()
 OLD = "0.0.1"
 print("The app holds version", OWN)
