@@ -133,15 +133,20 @@ static func _hand_over(tree: SceneTree, version: String, orders: Array[String]) 
 	tree.root.add_child(veil)
 	var was_paused := tree.paused
 	var was_quiet := AudioServer.is_bus_mute(0)
+	var was_fast := Engine.max_fps
 	tree.paused = true
 	AudioServer.set_bus_mute(0, true)  # the other copy has music of its own
 	for i in 3:
 		await tree.process_frame  # until the veil shows
+	tree.root.disable_3d = true  # behind it nothing needs drawing: the other copy can use the computer
+	Engine.max_fps = 10
 	if await comes_up(tree, version, ["parent=1"] + orders, DisplayServer.get_name() == "headless"):
 		tree.quit()
 		return true
 	push_warning("Version %s did not start" % version)
 	_leaving = false
+	Engine.max_fps = was_fast
+	tree.root.disable_3d = false
 	AudioServer.set_bus_mute(0, was_quiet)
 	tree.paused = was_paused
 	veil.queue_free()

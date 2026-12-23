@@ -72,7 +72,7 @@ jobs:
         run: |
           xattr -rw com.apple.quarantine "00c1;00000000;Safari;" app/Pathforge.app  # as after "Open Anyway"
           python3 tools/test_updates.py ${{ env.APP }} update.pck a_new_game_starts_in_the_newest a_save_goes_on_in_its_version
-        env: {SEEN: 1, DOWNLOADED: 1, JOBS: 1, LIMIT: 90}
+        env: {SEEN: 1, DOWNLOADED: 1, JOBS: 1, LIMIT: 200}
       - name: Why it failed on a Mac
         if: failure() && runner.os == 'macOS'
         run: |
