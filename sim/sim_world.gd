@@ -232,7 +232,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.PUMP: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.MINERAL: 5}
 		SimGrid.Cell.PIPE: return {SimBuilding.Item.STONE: 1}
-		SimGrid.Cell.PORTAL: return {SimBuilding.Item.STONE: 40, SimBuilding.Item.MINERAL: 60, SimBuilding.Item.AETHER: 40}
+		SimGrid.Cell.PORTAL: return {SimBuilding.Item.STONE: 500, SimBuilding.Item.MINERAL: 500, SimBuilding.Item.AETHER: 300}  # more than one storehouse holds
 		SimGrid.Cell.TOWER:
 			match SimTowerTypes.TYPES.get(tower_type, {}).get("base", ""):
 				"splash": return {SimBuilding.Item.STONE: 5}
@@ -393,7 +393,7 @@ func _pay(cost: Dictionary) -> void:
 				break
 			if b is SimStorehouse:
 				var take := mini(b.stock(item), amount)
-				b.stored[item] -= take
+				b.stored[item] = b.stock(item) - take
 				amount -= take
 
 
@@ -1484,16 +1484,13 @@ func _move_monsters() -> void:
 	monsters = survivors
 
 
-## The Portal: a monster that steps into it while it is charged is back at the start of the road,
+## The Portal: a monster that steps into it while it is open is back at the start of the road,
 ## with the wounds it has.
 func _send_back(m: SimMonster) -> bool:
 	var p := buildings.get(m.target) as SimPortal
-	if p == null or p.construction > 0 or m.sent_back:
+	if p == null or not p.open or m.sent_back:
 		return false
-	var price := SimPortal.cost(m.wave < waves.size() and waves[m.wave].get("boss", false))
-	if p.energy < price and not infinite_ammo:
-		return false
-	p.energy = maxi(p.energy - price, 0)
+	p.close(wave_starts.size())
 	m.sent_back = true
 	m.washed_at = 0
 	m.from_cell = spawn_cell

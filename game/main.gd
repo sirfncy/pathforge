@@ -218,7 +218,7 @@ func _dev_buildings(args: PackedStringArray) -> void:
 		return
 	world.instant_build = not "--slow-build" in args  # --slow-build: watch them go up
 	world.free_towers = true
-	world.tier = maxi(world.tier, 4)  # anything may be placed, whatever its tier
+	world.tier = SimTownHall.MAX_TIER  # anything may be placed, whatever its tier
 	for spec in walls:
 		var p := spec.split(",")
 		world.queue_command({"type": "place_fence", "cell": Vector2i(int(p[0]), int(p[1]))})

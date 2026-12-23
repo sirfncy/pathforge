@@ -5,9 +5,9 @@ extends SimBuilding
 ## the other). Everything stored in storehouses is the player's funds.
 
 const CAPACITY := 100  ## per item type
-const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.IRON, Item.AETHER_GLASS]  ## raw materials and aether powder (it pays for the Laser); bars and steel are for the Item Forger
+const ACCEPTS := [Item.WOOD, Item.STONE, Item.MINERAL, Item.IRON, Item.AETHER, Item.AETHER_GLASS]  ## raw materials and aether powder (it pays for the Laser); bars and steel are for the Item Forger
 
-var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.IRON: 0}
+var stored := {Item.WOOD: 0, Item.STONE: 0, Item.MINERAL: 0, Item.IRON: 0, Item.AETHER: 0, Item.AETHER_GLASS: 0}
 var next_item: int = 0  ## index in ACCEPTS of the kind the output tries first
 
 

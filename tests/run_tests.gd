@@ -91,6 +91,7 @@ func _init() -> void:
 	_test_road_is_foreseen()
 	_test_water_cannon()
 	_test_portal()
+	_test_every_price_can_be_paid()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -2166,7 +2167,9 @@ func _test_portal() -> void:
 	var C := SimGrid.Cell
 	var E := SimBuilding.Item.AETHER_ENERGY
 	var one := {"name": "One", "hp": 1000, "speed": 60, "count": 1, "interval": 30}
-	var w := _w(20, 11, [one] as Array[Dictionary])
+	var three := one.merged({"name": "Three", "count": 3}, true)
+	var w := _w(20, 11, [three, one] as Array[Dictionary])
+	w.infinite_ammo = false
 	w.tier = 4
 	_check(not w.can_build(Vector2i(15, 5), C.PORTAL), "the Portal needs Town Hall tier 5")
 	w.tier = 5
@@ -2177,12 +2180,16 @@ func _test_portal() -> void:
 	var p := w.portal()
 	_check(p != null and w.road_length() == 20 and not w.can_build(Vector2i(10, 5), C.PORTAL), "the road runs over it, and there is only one")
 	_check(not p.accept(SimBuilding.Item.AETHER, Vector2i(15, 6)) and p.accept(E, Vector2i(15, 6)), "it takes aether energy and nothing else")
-	while p.energy < SimPortal.ENERGY_MAX:
-		p.accept(E, Vector2i(15, 6))
-	_check(not p.accept(E, Vector2i(15, 6)), "a belt waits while it is full")
+	p.energy = SimPortal.ENERGY_MAX - 1
+	w.step()
+	_check(not p.open and p.accept(E, Vector2i(15, 6)) and not p.accept(E, Vector2i(15, 6)), "it is closed until it is full, and then a belt waits")
+	w.step()
+	_check(p.open and w.events.any(func(e: Dictionary) -> bool: return e.type == "portal_open"), "full, it opens by itself")
+
+	# The first of the wave's three goes back, and the Portal stays closed for the others.
 	var hurt := false
 	var back := 0
-	for i in 900:
+	while w.waves_cleared == 0 and w.tick < 2000:
 		w.step()
 		if not w.monsters.is_empty() and not hurt and w.monsters[0].cell().x == 10:
 			w.monsters[0].hp = 400
@@ -2191,25 +2198,56 @@ func _test_portal() -> void:
 			if e.type == "sent_back":
 				back += 1
 				_check(w.monsters[0].cell() == w.spawn_cell and w.monsters[0].hp == 400, "the monster stands at the start again, still wounded")
-	_check(back == 1 and w.leaked == 1 and p.energy == 90, "a monster goes back only once (%d), for ten energy (%d left)" % [back, p.energy])
+				_check(not p.open and p.energy == 0, "it closes, and its energy is used up")
+				p.energy = SimPortal.ENERGY_MAX
+		if back > 0 and w.waves_cleared == 0:
+			_check(not p.open, "it stays closed while the wave is there, full or not") if p.open else null
+	_check(back == 1 and w.leaked == 3 and w.waves_cleared == 1, "one monster a wave goes back, and only once (%d, %d leaked)" % [back, w.leaked])
+	w.step()
+	_check(p.open, "it opens by itself for the next wave")
+	w.queue_command({"type": "next_wave_now"})
+	while w.waves_cleared == 1 and w.tick < 4000:
+		w.step()
+		back += w.events.filter(func(e: Dictionary) -> bool: return e.type == "sent_back").size()
+	_check(back == 2 and w.leaked == 4, "and takes one of that one (%d)" % back)
 
-	var few := _w(20, 11, [one.merged({"boss": true})] as Array[Dictionary])
+	# A wave that comes by itself before the last one is over opens it too.
+	var close := _w(20, 11, [one, one] as Array[Dictionary])
+	close.tier = 5
+	close.wave_gap_ticks = 60
+	_build(close, C.PORTAL, Vector2i(15, 5))
+	close.step()
+	close.step()
+	close.portal().close(close.wave_starts.size())
+	close.step()
+	_check(close.wave_starts.size() == 1 and not close.portal().open, "used in this wave, it is closed")
+	for i in 60:
+		close.step()
+	_check(close.wave_starts.size() == 2 and close.waves_cleared == 0 and close.portal().open, "a new wave opens it, though the last one is not over")
+
+	var few := _w(20, 11, [one, one] as Array[Dictionary])
 	few.tier = 5
 	few.infinite_ammo = false
+	few.wave_gap_ticks = 1000
 	_build(few, C.PORTAL, Vector2i(15, 5))
 	few.step()
-	few.portal().energy = 49
+	few.portal().energy = SimPortal.ENERGY_MAX - 1
 	for i in 400:
 		few.step()
-	_check(few.leaked == 1 and few.portal().energy == 49, "a boss takes more than a monster: too little is of no use")
+	_check(few.leaked == 1 and few.portal().energy == SimPortal.ENERGY_MAX - 1, "too little energy is of no use")
 	few.portal().energy = 80
-	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(few))))
-	_check(again.portal() != null and again.portal().energy == 80 and again.road_length() == 20, "the Portal is saved")
-	few.free_towers = false
-	var had := few.minerals()
-	few.queue_command({"type": "remove", "cell": Vector2i(15, 5)})
+	few.portal().used_in = 1
+	var d: Dictionary = str_to_var(var_to_str(SimSave.to_dict(few)))
+	var again := SimSave.from_dict(d)
+	_check(again.portal().energy == 80 and again.portal().used_in == 1 and not again.portal().open and again.road_length() == 20, "the Portal is saved")
+	few.portal().energy = 100
 	few.step()
-	_check(few.portal() == null and few.minerals() == had + few.cost_of(C.PORTAL)[SimBuilding.Item.MINERAL], "demolishing gives back what it cost")
+	_check(few.portal().open and SimSave.from_dict(SimSave.to_dict(few)).portal().open, "an open one is saved open")
+	d.version = 20
+	for e: Dictionary in d.buildings:
+		e.erase("open")
+		e.erase("used_in")
+	_check(SimSave.from_dict(d).portal() != null, "one from version 0.5.0 is read")
 
 	# Belts bring the energy, through a wall beside the road.
 	var line := _w(20, 11, [] as Array[Dictionary])
@@ -2225,3 +2263,60 @@ func _test_portal() -> void:
 		first.accept(E, Vector2i(15, 10))
 		line.step()
 	_check(line.portal().energy >= 3, "belts load it (%d)" % line.portal().energy)
+
+
+## In a game where nothing is free: whatever a price asks for can be put in store.
+func _test_every_price_can_be_paid() -> void:
+	var C := SimGrid.Cell
+	var I := SimBuilding.Item
+	var w := _w(24, 16, [] as Array[Dictionary])
+	w.tier = 5
+	_build(w, C.STOREHOUSE, Vector2i(2, 2))
+	_build(w, C.STOREHOUSE, Vector2i(2, 4))
+	w.step()
+	w.free_towers = false
+	var a: SimStorehouse = w.buildings[Vector2i(2, 2)]
+	var b: SimStorehouse = w.buildings[Vector2i(2, 4)]
+	var prices := {"Mk2 belt": w.cost_of(C.BELT, "t2"), "Mk3 belt": w.cost_of(C.BELT, "t3")}
+	for name: String in C:
+		prices[name] = w.cost_of(C[name])
+	for type: String in SimTowerTypes.TYPES:
+		prices[type + " tower"] = w.cost_of(C.TOWER, type)
+		prices[type] = w.upgrade_cost(type)
+	for name: String in prices:
+		for item: int in prices[name]:
+			_check(SimStorehouse.ACCEPTS.has(item), "a storehouse takes what a %s costs (item %d)" % [name, item])
+	# A price may be spread over storehouses, some of which have none of it.
+	a.stored = {I.WOOD: 5}
+	b.stored = {I.AETHER: 60, I.AETHER_GLASS: 45}
+	w._pay({I.AETHER: 50, I.AETHER_GLASS: 40, I.WOOD: 5})
+	_check(w.stock(I.AETHER) == 10 and w.stock(I.AETHER_GLASS) == 5 and w.stock(I.WOOD) == 0, "all of it is paid")
+
+	# The Portal costs more than a storehouse holds. Storehouses in a row pass on what they get.
+	var price := w.cost_of(C.PORTAL)
+	_check(price.values().max() > SimStorehouse.CAPACITY and not w.can_afford(C.PORTAL), "the Portal is dear")
+	var y := 6
+	for item: int in price:
+		var row: int = ceili(price[item] / float(SimStorehouse.CAPACITY))
+		for x in row:
+			_build(w, C.STOREHOUSE, Vector2i(4 + x, y))
+		w.step()
+		var first: SimStorehouse = w.buildings[Vector2i(4, y)]
+		for i in price[item] + 60:
+			first.accept(item, Vector2i(3, y))
+			w.step()
+		_check(w.stock(item) >= price[item], "%d storehouses in a row hold %d of item %d" % [row, w.stock(item), item])
+		y += 2
+	var had := {}
+	for item: int in price:
+		had[item] = w.stock(item)
+	var spot := w.flow.path_from(w.spawn_cell)[3]
+	_check(w.can_afford(C.PORTAL) and w.can_build(spot, C.PORTAL), "then it can be built")
+	_build(w, C.PORTAL, spot)
+	w.step()
+	for item: int in price:
+		_check(w.portal() != null and w.stock(item) == had[item] - price[item], "and it is paid for (item %d)" % item)
+	w.queue_command({"type": "remove", "cell": spot})
+	w.step()
+	for item: int in price:
+		_check(w.portal() == null and w.stock(item) == had[item], "demolishing gives back what it cost (item %d)" % item)

@@ -496,8 +496,9 @@ oak and bronze with grey text, and red is its only accent.
 
 The road is what the player builds, so a wave is measured by it: **how much of the road does its best
 monster walk before it falls?** `sh tests/balance.sh` plays three kinds of player through 60 waves in about a
-minute and prints just that (`--tougher=1.2` for Hard, `--tougher=1.4` for Brutal). What a player builds, how fast the maze grows and how often the towers have ammo
-are guesses at the top of `tests/balance.gd`: look at the curve, not at single numbers.
+minute and prints just that (`--tougher=1.2` for Hard, `--tougher=1.4` for Brutal). What a player builds, how
+fast the maze grows and how often the towers have ammo are guesses at the top of `tests/balance.gd`: look at the
+curve, not at single numbers.
 
 - **The goal:** the waves get steadily closer to the village. A casual player's first game ends in the teens, one
   who keeps building a maze and new towers sees the forties, and nobody holds for ever. Before, everybody did:
@@ -528,16 +529,24 @@ are guesses at the top of `tests/balance.gd`: look at the curve, not at single n
   Struck once, a monster has to get four tiles further than it was before a jet can take it again: so any number
   of cannons only delays, and never holds one for ever. It does no damage: it pays where many towers can reach.
   Haste, Range and the three spell items work on it.
-- **Portal (tier 5, 40 stone + 60 minerals + 40 aether, one to a game)** lies on the road like a belt, and what
-  walks into it starts again from the rift, once each. It holds 100 aether energy; a monster costs 10, a boss 50.
-  What it can't pay for walks across. At its best against few and heavy ones, and at the end of the maze.
-- **They are worth it, not needed.** With both, a player who keeps building holds a few waves longer from wave 16;
-  waves 21–30 have 1.2 times the health to match, and so have the endless ones, which are made from them.
-- **The jet** is a fifth kind of ribbon (`Fx.JET`), drawn with all the others. A washed monster goes on facing the
-  village and struggles against the water. What the Portal takes spins down into it, and another body climbs out
-  of the rift: nothing slides across the map.
+- **Portal (tier 5, 500 stone + 500 minerals + 300 aether, one to a game)** lies on the road like a belt. The first
+  of a wave that steps into it starts again from the rift, wounds and all, and the Portal closes. It opens by itself
+  when that wave is over (or the next one comes), once belts have brought it 100 aether energy again. It goes to each
+  monster only once. At the end of the maze it takes the first that would have got through, or a boss (save format 21).
+- **Closed, it looks it** (`PortalRig`): the whirl drains away, the crystals go out one by one and settle, and the
+  stones sink until a bare floor is left. The crystals and the arms cut into the floor light up as energy comes.
+- **Its price is more than a storehouse holds.** Storehouses cost nothing, and in a row they pass on what they get:
+  five for the stone, five for the minerals and three for the aether.
+- **Storehouses take raw aether.** They did not from 1 December to version 0.5.0, so nobody could pay for a Belt Mk3,
+  an Aura Tower, a Thunder Spire or the Portal unless building was free. A test now asks it of every price.
+- **They are worth it, not needed.** Waves 21–30 have 1.2 times the health to match them, and so have the endless
+  ones, which are made from them. A player who keeps building sees the middle of the forties.
+- **The jet** is a fifth kind of ribbon (`Fx.JET`), drawn with all the others, and the nozzle follows the monster
+  that it strikes. A washed monster goes on facing the village and struggles against the water. What the Portal takes
+  spins down into it, and another body climbs out of the rift: nothing slides across the map.
 - **Their sounds** are made by `tools/sounds.py`, out of noise and sines.
 - To take pictures of them: the scene `--maze` has a Water Cannon on 12,24 and a Portal on 24,30.
+  `tools/pictures.gd` sends a few monsters at each for the web page and stops the clock at the right moment.
 
 ## Versions (2026-12-23)
 

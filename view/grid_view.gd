@@ -737,9 +737,9 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 		old.queue_free()
 		_rigs.erase(c)
 	var node := _make_building(cell, c, b)
-	if b is SimPortal:  # dark until it gets energy
-		_light_crystals(node, 0)
-		(node.get_node("whirl") as MeshInstance3D).set_instance_shader_parameter("charge", 0.0)
+	var model := node
+	if b is SimPortal and b.construction > 0:  # closed while it is built
+		PortalRig.new(b, model, machinery.fx)
 	if b != null and cell in ROOTED_KINDS:
 		_add_tufts(node, _tiles(b), b.id % 4)
 	MeshBake.flatten(node)
@@ -760,41 +760,19 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 		if not lamp.is_empty():
 			var glow := lamps.hang(node, lamp)
 			if b is SimPortal:
-				_portal = c
-				_portal_lamp = glow
-				_portal_lit = -1
+				_portal = PortalRig.new(b, model, machinery.fx, glow)
 	return true
 
 
-var _portal := Vector2i(-1, -1)  ## where the game's one Portal stands
-var _portal_lamp: Callable       ## turns its lamp up and down
-var _portal_lit := -1            ## how many of its crystals shine
+var _portal: PortalRig  ## opens and closes the game's one Portal
+var _portal_fed := [0, -INF]  ## its energy as last seen, and when that changed
 
 
-func _light_crystals(portal: Node3D, lit: int) -> void:
-	for i in 4:
-		(portal.get_node("crystal%d/lit" % i) as Node3D).visible = i < lit
-
-
-## The Portal's crystals light up one by one as its energy rises, and its whirl with the first.
-func _light_portal() -> void:
-	var p := _world.buildings.get(_portal) as SimPortal
-	if p == null or p.construction > 0:
-		return
-	var lit := 0 if p.energy < SimPortal.COST else 1 + (p.energy - SimPortal.COST) / 25
-	if _world.infinite_ammo:
-		lit = 4
-	if lit == _portal_lit:
-		return
-	var node: Node3D = _cell_nodes[_portal]
-	_light_crystals(node, lit)
-	if _portal_lit <= 0 or lit == 0:
-		var whirl: MeshInstance3D = node.get_node("whirl")
-		create_tween().tween_method(func(share: float) -> void:
-			if is_instance_valid(whirl):
-				whirl.set_instance_shader_parameter("charge", share), minf(maxi(_portal_lit, 0), 1.0), minf(lit, 1.0), 0.6)
-	_portal_lamp.call(0.15 + 0.85 * minf(lit, 1.0))
-	_portal_lit = lit
+## Does the Portal wait for energy that no belt brings?
+func _starves(p: SimPortal) -> bool:
+	if p.energy != _portal_fed[0]:
+		_portal_fed = [p.energy, _clock]
+	return p.energy < SimPortal.ENERGY_MAX and not _world.infinite_ammo and _clock - _portal_fed[1] > 10.0
 
 
 ## Everything the model of a building depends on. The id: a new building gets a new model even if
@@ -975,11 +953,16 @@ func draw(alpha: float, pace: float) -> void:
 		var p := 1.0 - b.construction / float(maxi(b.construction_total, 1))
 		model.scale = Vector3(1.0, maxf(p, 0.04), 1.0)
 	machinery.run(delta * pace, get_viewport().get_camera_3d())
+	if _portal != null:
+		var p := _world.buildings.get(_portal.cell) as SimPortal
+		if p != null and p.construction <= 0:
+			_portal.run(p, delta * pace)
+		else:
+			_portal = null
 	_update_fog()
 	if _world.tick != _drawn_tick:
 		_drawn_tick = _world.tick
 		_aim_towers()
-		_light_portal()
 		_update_warnings()
 	for l: Label3D in _warn_labels.values():
 		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
@@ -1338,7 +1321,7 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 	l.visible = on
 
 
-## Pulsing "!" over towers without ammo, factories without a recipe and an empty Portal; stale
+## Pulsing "!" over towers without ammo, factories without a recipe and a Portal that gets no energy; stale
 ## ones go away.
 func _update_warnings() -> void:
 	var want := {}
@@ -1349,7 +1332,7 @@ func _update_warnings() -> void:
 	for b in _world.buildings.values():
 		if b is SimFactory and b.recipe == "" and b.construction <= 0:
 			want[b.cell] = 1.7
-		elif b is SimPortal and b.energy < SimPortal.COST and b.construction <= 0 and not _world.infinite_ammo:
+		elif b is SimPortal and b.construction <= 0 and _starves(b):
 			want[b.cell] = 1.4
 	for c in _warn_labels.keys():
 		if not want.has(c):

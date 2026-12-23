@@ -800,6 +800,9 @@ func _build_card(e: Dictionary) -> Button:
 	price.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(price)
 	Ui.fill(b, v, 8)
+	var fit := func() -> void: b.custom_minimum_size.x = maxf(120.0, price.get_combined_minimum_size().x + 24.0)  # a long price
+	price.minimum_size_changed.connect(fit)
+	fit.call()
 	if e.key != KEY_NONE:
 		b.add_child(_key_cap(OS.get_keycode_string(e.key)))
 	b.set_meta("price", price)

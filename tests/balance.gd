@@ -21,9 +21,9 @@ const HEIGHT := 14  ## of the maze, in tiles
 ## Each kind of player builds [so many towers, + so many a wave] from what the Town Hall offers by
 ## then, makes the maze one spine longer at the waves listed, and has a Portal from one wave on.
 const PLAYERS := {
-	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "items": 6.0, "portal": 24},
-	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "items": 3.5, "portal": 20},
-	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "items": 2.2, "portal": 18},
+	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "items": 6.0, "portal": 30},
+	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "items": 3.5, "portal": 24},
+	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "items": 2.2, "portal": 20},
 }
 const BUILT_IN_TURN := {  ## at each tier
 	1: ["arrow", "arrow", "splash"],
@@ -37,7 +37,7 @@ const ITEMS := ["power", "haste", "multishot", "crit", "bounce", "wisdom", "stor
 ## There are always more minerals to dig, but only one node of aether, 480 a minute, and the forge
 ## wants some of it too: so much energy it gives, at two thirds of an aether each.
 const ENERGY := 690.0
-const PORTAL_ENERGY := 60.0  ## a minute of that goes to the Portal
+const PORTAL_ENERGY := 40.0  ## a minute of that goes to the Portal: a charge for every wave
 
 var _world: SimWorld
 var _road: Array[Vector2i] = []
@@ -236,6 +236,8 @@ func _send(wave: int, tougher := 1.0, goal := 101.0) -> Dictionary:
 	var portal := _world.portal()
 	if portal != null:
 		portal.energy = SimPortal.ENERGY_MAX
+		portal.open = true
+		portal.used_in = 0
 	_world.waves_begin_tick = _world.tick
 	_world._start_next_wave()
 	var whole := _world.flow.distance(_world.spawn_cell)

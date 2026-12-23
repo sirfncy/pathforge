@@ -313,7 +313,7 @@ static func _storehouse(k: Kit, marks: Kit, root: Node3D, goods: int) -> void:
 		k.rod(Vector3(0.11, 1.05, -0.305), Vector3(0.11 + side, 0.96, -0.305 + side), 0.007, -1.0, 5)
 	k.crate(Vector3(0.11, 0.8, -0.305), 0.16, 0.4)
 	var kinds: Array[int] = []
-	for i in 5:
+	for i in SimStorehouse.ACCEPTS.size():
 		if goods & (1 << i):
 			kinds.append(i)
 	var w := 0.8 / maxi(kinds.size(), 1)
@@ -342,7 +342,11 @@ static func _goods(k: Kit, kind: int, pos: Vector3, w: float) -> void:
 		3:  # iron ore
 			k.use(Kit.RUST)
 			_heap(k, pos + Vector3(0, 0.06, 0), Vector2(w * 0.38, 0.32), 0.17, 0.1, int(12 + w * 24))
-		4:  # aether powder, in jars
+		4:  # aether
+			k.use(Kit.AETHER)
+			for i in 3:
+				k.cluster(pos + Vector3(k.rng.randf_range(-0.2, 0.2) * w, 0, -0.27 + i * 0.27), 0.17, 6)
+		5:  # aether powder, in jars
 			for i in 5:
 				for c in maxi(int(w / 0.16), 1):
 					var p := pos + Vector3((c - (maxi(int(w / 0.16), 1) - 1) * 0.5) * 0.155, 0, -0.32 + i * 0.16)
@@ -950,9 +954,10 @@ static func _eater(k: Kit, marks: Kit, root: Node3D) -> void:
 	_breath(root, "embers", Vector3(0.5, 0.5, 0.5), 0.35)
 
 
+const PORTAL_STONES := [0.27, 0.8, 0.95, 0.86]  ## how high the Portal's stones are
+
 ## Old stones lean in over a whirl in the ground, which the monsters walk into; the one nearest to
-## the eye has broken off. The crystals over them light up one by one as the energy rises (see
-## GridView._light_portal).
+## the eye has broken off. Under the whirl is a floor of worn slabs. PortalRig opens and closes it.
 static func portal() -> Node3D:
 	return _copy("portal", _portal)
 
@@ -977,7 +982,7 @@ static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
 	root.add_child(whirl)
 	for i in 4:
 		var d := PI / 4.0 + i * PI / 2.0
-		var tall: float = [0.27, 0.8, 0.95, 0.86][i]
+		var tall: float = PORTAL_STONES[i]
 		k.at = Transform3D(Basis(Vector3.UP, d) * Basis(Vector3.RIGHT, -0.17) * Basis(Vector3.BACK, [0.05, -0.04, 0.03, 0.06][i]), Kit.round_at(d, 0.575, -0.03))
 		var hewn := PackedVector3Array()  # as it was split from the rock: no two corners alike
 		for c in 8:
@@ -987,28 +992,53 @@ static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
 				half = Vector2(0.115, 0.09)
 			hewn.append(Vector3((half.x if c & 1 else -half.x) + k.rng.randf_range(-0.014, 0.014),
 				(tall + k.rng.randf_range(-0.07, 0.05)) if high else -0.02, (half.y if c & 4 else -half.y) + k.rng.randf_range(-0.014, 0.014)))
-		k.use(STONE, [0.95, 1.05, 0.9, 1.0][i]).block(hewn, 0.035)
 		k.use(STONE, 0.85).rock(Vector3(0.1, 0.04, 0.05), Vector3(0.075, 0.055, 0.065))
 		k.rock(Vector3(-0.115, 0.035, 0.0), Vector3(0.06, 0.05, 0.065))
+		var s := Kit.new(30 + i)
+		s.use(STONE, [0.95, 1.05, 0.9, 1.0][i]).block(hewn, 0.035)
+		var side: Vector3 = [Vector3.ZERO, Vector3.LEFT, Vector3.FORWARD, Vector3.RIGHT][i]
 		if i > 0:
-			_rune(k, i, tall, [Vector3.ZERO, Vector3.LEFT, Vector3.FORWARD, Vector3.RIGHT][i])
-		var place := k.at * Vector3(0, tall + 0.19, 0)
+			_rune(s.use([Color(0.15, 0.12, 0.17), 0.05, 0.7]), i, tall, side)
+		var stone := s.node(root, "stone%d" % i)
+		stone.transform = k.at
+		if i > 0:
+			var r := Kit.new(1)
+			_rune(r.use(Kit.AETHER), i, tall, side * 1.03)
+			r.node(stone, "lit")
+		var hanger := Node3D.new()  # upright, however its stone leans
+		hanger.name = "hanger"
+		hanger.set_meta("moves", true)
+		hanger.transform = k.at.affine_inverse() * Transform3D(Basis.IDENTITY, k.at * Vector3(0, tall + 0.19, 0))
+		stone.add_child(hanger)
 		var c := Kit.new(20 + i)
 		c.use([Color(0.22, 0.15, 0.25), 0.05, 0.25]).crystal(Vector3(0, -0.1, 0), Vector3(0, 0.13, 0), 0.05, true)
-		var crystal := _moving(root, c, "crystal%d" % i, place, Vector3(0, 0.022, 0), 0.32 + 0.03 * i, "bob")
+		var crystal := _moving(hanger, c, "crystal", Vector3.ZERO, Vector3(0, 0.022, 0), 0.32 + 0.03 * i, "bob")
 		var l := Kit.new(20 + i)
 		l.use([Color(0.5, 0.19, 0.53), 0.05, 0.1, 0.0, 0.42]).crystal(Vector3(0, -0.106, 0), Vector3(0, 0.137, 0), 0.054, true)
 		l.node(crystal, "lit")
 	k.at = Transform3D.IDENTITY
+	k.use([Color(0.13, 0.115, 0.125), 0.05, 1.0]).turned([[0, 0.013], [0.372, 0.013], [0.38, -0.01]])  # earth in the joints
+	for ring: Array in [[0.0, 0.095, 1], [0.105, 0.225, 6], [0.235, 0.365, 10]]:  # the floor
+		for i: int in ring[2]:
+			if ring[2] == 1:
+				k.use(STONE, 0.8).turned([[0, 0.031], [ring[1], 0.031], [ring[1], -0.01]])
+				continue
+			var gap: float = 0.007 / ring[1]
+			var a: float = TAU * i / ring[2] + gap + ring[0]
+			var b: float = TAU * (i + 1) / ring[2] - gap + ring[0]
+			var top := k.rng.randf_range(0.024, 0.033)
+			var slab := PackedVector3Array()
+			for c in 8:
+				slab.append(Kit.round_at(b if c & 1 else a, ring[1] if c & 4 else ring[0], top if c & 2 else -0.02))
+			k.use(STONE, k.rng.randf_range(0.74, 0.98)).block(slab, 0.01)
 	k.use(Kit.LEAVES)
 	for d: float in [0.45, 3.4]:
 		k.leaves(Kit.round_at(d, 0.5, 0.02), 0.045, 3)
 	_breath(root, "aether", Vector3(0, 0.08, 0), 0.09)
 
 
-## A sign cut into a standing stone on the side that faces the eye, with aether in the cut.
+## A sign cut into a standing stone on the side that faces the eye.
 static func _rune(k: Kit, which: int, tall: float, side: Vector3) -> void:
-	k.use(Kit.AETHER)
 	var across := side.cross(Vector3.UP)
 	var on := func(x: float, y: float) -> Vector3:  # on the stone, which gets thinner upward
 		var up := y / tall

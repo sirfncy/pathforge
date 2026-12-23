@@ -118,7 +118,8 @@ h1 img { width: clamp(290px, 42vw, 640px); }
 main, footer { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
 section { margin-top: clamp(48px, 7vw, 88px); }
 
-.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--gap) * 1.4) var(--gap); }
+/* minmax: a picture that never arrives is as wide as its words, and must not push the page apart */
+.pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--gap) * 1.4) var(--gap); }
 .wide { grid-column: 1 / -1; }
 
 /* The game's windows: 36 units of frame and 14 of shadow, two pixels to a unit. A picture lies
@@ -152,7 +153,7 @@ footer a { color: var(--text); }
 footer a + a { margin-left: 24px; }
 
 @media (max-width: 760px) {
-	.pictures, .starts { grid-template-columns: 1fr; }
+	.pictures, .starts { grid-template-columns: minmax(0, 1fr); }
 	.panel { padding: 26px 26px 28px; }
 	.frame { padding: 14px; border-image-width: 25px; border-image-outset: 7px; }
 }

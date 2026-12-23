@@ -70,7 +70,7 @@ static func at_work(b: SimBuilding) -> bool:
 	if b is SimEater:
 		return (b as SimEater).chew > 0
 	if b is SimPortal:
-		return (b as SimPortal).energy >= SimPortal.COST
+		return (b as SimPortal).open
 	return true
 
 

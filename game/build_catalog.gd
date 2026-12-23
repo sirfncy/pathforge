@@ -35,7 +35,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "pipe", "name": "Pipe", "kind": SimGrid.Cell.PIPE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 4,
 		"desc": "Carries water. Nearby buildings work faster."},
 	{"id": "storehouse", "name": "Storehouse", "kind": SimGrid.Cell.STOREHOUSE, "tower": "", "key": KEY_NONE, "category": "Logistics",
-		"desc": "Stores resources from belts."},
+		"desc": "Stores 100 of each resource. A row of them stores more."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Makes the monsters' path longer."},
 	{"id": "eater", "name": "Resource Eater", "kind": SimGrid.Cell.EATER, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
@@ -57,7 +57,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "A tornado that hits all in its path."},
 	{"id": "portal", "name": "Portal", "kind": SimGrid.Cell.PORTAL, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 5,
-		"desc": "Sends monsters back to the start, once each. Runs on aether energy."},
+		"desc": "Sends one monster a wave back to the start. Runs on aether energy."},
 ]
 
 ## Build menu sections, in order.

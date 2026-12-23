@@ -16,7 +16,7 @@ const HIGH := {
 ## Who is there in the last two, one tile apart: [the tile of the road where the first one starts,
 ## the waves they come in, seconds from the moment it is struck or swallowed to the picture]
 const ACTORS := {
-	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.16],
+	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.22],
 	"portal": [Vector2i(19, 19), [11, 5, 5, 5], 0.15],
 }
 const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
@@ -152,13 +152,23 @@ func _take(id: String, hud: Control) -> void:
 				part.modulate.a = 0.0
 		root.content_scale_factor = 1.6
 		_main.world.card_offer.assign(OFFER)
+	_open_portal()
 	await create_timer(1.0).timeout
 	if ACTORS.has(id):
 		await _act(ACTORS[id])
+	else:
+		_open_portal()
 	_keep(await _photo(), id, 1600)
 	Engine.time_scale = 1.0
 	root.content_scale_factor = 1.0
 	_main.world.card_offer.clear()  # the game stands still while there are cards to pick from
+
+
+## It stands open, even if one of the wave has gone through it by now.
+func _open_portal() -> void:
+	var p: SimPortal = _main.world.portal()
+	p.open = true
+	_main._grid_view._portal.settle(p)
 
 
 func _enter(at: Vector2i, wave: int, health: float, speed := 0) -> SimMonster:
@@ -182,8 +192,8 @@ func _act(cast: Array) -> void:
 		var m := _enter(road[at - i], cast[1][i], 1.0, PACE)
 		first = m if first == null else first
 	for b: SimBuilding in world.buildings.values():
-		if b is SimTower and b.type == "water":
-			b.cooldown = 2 * SimWorld.UNIT / PACE  # until the first is two tiles further
+		if b is SimTower:  # the jet waits until the first is two tiles further; no other fire hides what it does
+			b.cooldown = 2 * SimWorld.UNIT / PACE if b.type == "water" else 10 * SimWorld.TICK_RATE
 	var limit := world.tick + 12 * SimWorld.TICK_RATE
 	while first.wash == 0 and not first.sent_back and world.tick < limit:
 		await process_frame

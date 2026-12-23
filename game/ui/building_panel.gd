@@ -895,7 +895,7 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 	var labels := {}
 	for item in SimStorehouse.ACCEPTS:
 		var need := 3 if item in [SimBuilding.Item.IRON, SimBuilding.Item.IRON_BAR, SimBuilding.Item.STEEL] \
-			else (2 if item == SimBuilding.Item.MINERAL else (4 if item == SimBuilding.Item.AETHER_GLASS else 1))
+			else (2 if item == SimBuilding.Item.MINERAL else (4 if item in [SimBuilding.Item.AETHER, SimBuilding.Item.AETHER_GLASS] else 1))
 		if _world.tier < need:
 			continue  # only goods the player can get yet
 		var spot := Ui.column(2)
@@ -931,23 +931,19 @@ func _fill_eater(ea: SimEater) -> void:
 			bar.update.call(e2.points / float(SimEater.LIFE_POINTS), "%d / %d" % [e2.points, SimEater.LIFE_POINTS])
 
 
-## Portal: the energy it holds, and what a monster takes of it.
+## Portal: whether it is open, and the energy it holds.
 func _fill_portal(p: SimPortal) -> void:
 	var cell := p.cell
+	var state := Ui.heading("", 26)
+	_box.add_child(Ui.centred(state))
 	_box.add_child(Ui.centred(Ui.caption("AETHER ENERGY", 14)))
 	var bar := Ui.big_bar()
 	_box.add_child(bar.root)
-	var prices := Ui.row(34, true)
-	for price in [["Monster", SimPortal.COST], ["Boss", SimPortal.COST_BOSS]]:
-		var one := Ui.row(6)
-		one.add_child(Ui.text(price[0], UiTheme.TEXT_DIM))
-		one.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.AETHER_ENERGY], 26))
-		one.add_child(Ui.text(str(price[1]), UiTheme.TEXT))
-		prices.add_child(one)
-	_box.add_child(prices)
 	_figures = func() -> void:
 		var now := _world.buildings.get(cell) as SimPortal
 		if now != null:
+			state.text = "OPEN" if now.open else "CLOSED"
+			Ui.paint(state, UiTheme.TEXT if now.open else UiTheme.TEXT_DIM)
 			bar.update.call(now.energy / float(SimPortal.ENERGY_MAX), "%d / %d" % [now.energy, SimPortal.ENERGY_MAX])
 
 

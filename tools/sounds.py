@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The sounds the game makes itself, out of nothing but noise and sines (no recordings, so nobody's
-licence to mind): the Water Cannon's jet and the Portal. Writes assets/audio/sfx/*.wav.
+licence to mind): the Water Cannon's jet, and the Portal closing and opening. Writes assets/audio/sfx/*.wav.
 
     python3 tools/sounds.py
 """
@@ -97,10 +97,30 @@ def jet(seed):
     return room(out, 0.12, 0.35)
 
 
+def stones(rng, start, end, land):
+    """Heavy stones grind through the earth from start to end, and land if they are to."""
+    earth, deep, grit = Band(0.8), Band(0.7), Band(1.3)
+    drag, catch = wander(rng, 5.0, 24), wander(rng, 5.0, 47)
+    turned = [0.0]
+
+    def at(t):
+        x = rng.uniform(-1.0, 1.0)
+        moves = ramp(t, start, start + 0.12) * (1.0 - ramp(t, end - 0.1, end + 0.04)) * (0.62 + 0.38 * drag(t))
+        y = 14.0 * deep.run(earth.run(x, 118.0 + 26.0 * drag(t)), 130.0)
+        y = (y + 0.3 * grit.run(x, 780.0 + 300.0 * catch(t)) * max(catch(t), 0.0)) * moves
+        after = t - end
+        if land and after > 0.0:
+            turned[0] += 2.0 * math.pi * (43.0 + 48.0 * math.exp(-after / 0.05)) / RATE
+            y += (1.5 * math.sin(turned[0]) + 0.6 * x * math.exp(-after / 0.02)) * math.exp(-after / 0.13)
+        return y
+    return at
+
+
 def portal(seed):
-    """Air and light are pulled down a deep well."""
+    """Air and light are pulled down a deep well, and then its stones sink into the ground."""
     rng = random.Random(seed)
-    seconds = 1.7
+    seconds = 3.0
+    ground = stones(rng, 0.98, 2.12, True)
     rush, low = Band(1.7), Band(1.1)
     turn = wander(rng, seconds, 7)
     glow = [(hz * rng.uniform(0.996, 1.004), rng.uniform(2.0, 5.0), rng.uniform(0.0, 6.0), life)
@@ -120,8 +140,37 @@ def portal(seed):
         for k, (f, beat, own, life) in enumerate(glow):  # it sinks as it fades
             phase[k] += 2.0 * math.pi * f * (1.0 - 0.13 * ramp(t, 0.1, 1.1)) / RATE
             y += 0.1 * math.sin(phase[k]) * (0.7 + 0.3 * math.sin(beat * 6.28 * t + own)) * ramp(t, 0.0, 0.07) * math.exp(-t / life)
-        out.append(y)
+        out.append(y + 0.42 * ground(t))
     return room(out, 0.3, 1.1)
+
+
+def portal_open(seed):
+    """The stones rise, and light wells up between them."""
+    rng = random.Random(seed)
+    seconds = 3.6
+    ground = stones(rng, 0.0, 1.3, False)
+    rush = Band(1.5)
+    turn = wander(rng, seconds, 6)
+    glow = [(hz * rng.uniform(0.997, 1.003), rng.uniform(2.0, 4.0), rng.uniform(0.0, 6.0), life)
+        for hz, life in ((155.6, 0.95), (207.7, 0.9), (311.1, 0.8), (415.3, 0.66), (622.3, 0.5))]
+    phase = [0.0] * len(glow)
+    deep = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        open_ = t - 1.34  # the whirl begins
+        y = 0.5 * ground(t)
+        swell = ramp(t, 0.7, 1.4)
+        y += 1.0 * rush.run(x, (260.0 + 700.0 * ramp(open_, -0.2, 0.3) - 420.0 * ramp(open_, 0.3, 1.1)) * (1.0 + 0.08 * turn(t))) * ramp(open_, -0.35, 0.05) * (1.0 - ramp(open_, 0.1, 1.0))
+        if open_ > 0.0:
+            deep += 2.0 * math.pi * (52.0 + 30.0 * math.exp(-open_ / 0.12)) / RATE
+            y += 0.6 * math.sin(deep) * ramp(open_, 0.0, 0.02) * math.exp(-open_ / 0.28)
+        for k, (f, beat, own, life) in enumerate(glow):  # it rises into its chord
+            phase[k] += 2.0 * math.pi * f * (0.89 + 0.11 * ramp(t, 0.7, 1.5)) / RATE
+            y += 0.12 * math.sin(phase[k]) * (0.72 + 0.28 * math.sin(beat * 6.28 * t + own)) * swell * math.exp(-max(open_, 0.0) / life)
+        out.append(y)
+    return room(out, 0.32, 1.3)
 
 
 def save(name, sound):
@@ -141,3 +190,4 @@ if __name__ == "__main__":
         save("shot_water_%d" % n, jet(40 + n))
     for n in (1, 2):
         save("portal_%d" % n, portal(70 + n))
+    save("portal_open", portal_open(75))
