@@ -495,8 +495,8 @@ oak and bronze with grey text, and red is its only accent.
 ## Balance and mazes (2026-12-23)
 
 The road is what the player builds, so a wave is measured by it: **how much of the road does its best
-monster walk before it falls?** `sh tests/balance.sh` plays three kinds of player through 60 waves in under a
-minute and prints just that. What a player builds, how fast the maze grows and how often the towers have ammo
+monster walk before it falls?** `sh tests/balance.sh` plays three kinds of player through 60 waves in about a
+minute and prints just that (`--tougher=1.2` for Hard, `--tougher=1.4` for Brutal). What a player builds, how fast the maze grows and how often the towers have ammo
 are guesses at the top of `tests/balance.gd`: look at the curve, not at single numbers.
 
 - **The goal:** the waves get steadily closer to the village. A casual player's first game ends in the teens, one
@@ -507,7 +507,7 @@ are guesses at the top of `tests/balance.gd`: look at the curve, not at single n
 - **A new tower is worth its tier.** On one monster: Arrow 37 damage a second, Volley 60 (120 on two), Ranger 84,
   Sniper 240, Splitshot 3 × 167, Deadeye 533, Storm 600 on each, Thunder 3 × 750, Laser 1350.
 - **Magic ammo** doubles the damage (it was ×3, which made every new tower a step back), aether ammo × 4.5.
-  One mineral makes two magic boulders, like the arrows. A map has 480 minerals a minute and as much aether.
+  One mineral makes two magic boulders, like the arrows. A map has 480 aether a minute.
 - **Ammo reaches every tower in a line.** A tower that has its round lets the rest pass by to the next.
 - **The road is foreseen.** With anything that blocks held over the road, or the demolisher over a wall, the red
   arrows show the way the monsters would take, and a number by the mouse how many tiles longer that is
@@ -516,6 +516,28 @@ are guesses at the top of `tests/balance.gd`: look at the curve, not at single n
   road lose at wave 3, and nothing in the game said why. It lets go after wave 3.
 - **The Town Hall shows all that a tier gives.** The list comes out of the catalogue (`BuildCatalog.unlocks`).
 - To take pictures of it: `--hold=fence,15,24`, `--hold=demolish,12,25`, `--tier=2`.
+
+## Water Cannon, Portal and minerals (2026-12-23)
+
+- **Minerals never run short.** Nodes never ran dry, but a map had only one mineral node, room for four miners:
+  480 a minute for everything. Now it has five (`SimWorld.add_minerals`), 2400 a minute; the four new ones lie out
+  toward the edges, in the fog, where a miner has to be connected first. Older saves get them too (save format 20).
+- **Water Cannon (tier 4, 20 stone + 20 minerals)** needs no ammo, only a filled pipe beside it: the one exception
+  to water being for the Item Forger. Every 3 seconds its jet (range 4.5) carries a monster and all within two
+  tiles of it five tiles back along the road; Armored ones and bosses half as far, Immune ones not at all.
+  Struck once, a monster has to get four tiles further than it was before a jet can take it again: so any number
+  of cannons only delays, and never holds one for ever. It does no damage: it pays where many towers can reach.
+  Haste, Range and the three spell items work on it.
+- **Portal (tier 5, 40 stone + 60 minerals + 40 aether, one to a game)** lies on the road like a belt, and what
+  walks into it starts again from the rift, once each. It holds 100 aether energy; a monster costs 10, a boss 50.
+  What it can't pay for walks across. At its best against few and heavy ones, and at the end of the maze.
+- **They are worth it, not needed.** With both, a player who keeps building holds a few waves longer from wave 16;
+  waves 21–30 have 1.2 times the health to match, and so have the endless ones, which are made from them.
+- **The jet** is a fifth kind of ribbon (`Fx.JET`), drawn with all the others. A washed monster goes on facing the
+  village and struggles against the water. What the Portal takes spins down into it, and another body climbs out
+  of the rift: nothing slides across the map.
+- **Their sounds** are made by `tools/sounds.py`, out of noise and sines.
+- To take pictures of them: the scene `--maze` has a Water Cannon on 12,24 and a Portal on 24,30.
 
 ## Versions (2026-12-23)
 
@@ -563,5 +585,6 @@ What follows from it:
   publishes the very same files. `site/` is that page; every push that changes it puts it on
   https://sirfncy.github.io/pathforge/, and with it `versions.json`: then the games out there update themselves.
 - `tools/test_builds.sh` lets GitHub build what is pushed and play it on a Mac and a Windows PC, with real
-  windows. A PC with an integrated graphics card starts at low quality.
+  windows, and says how it went. To GitHub such a run never fails, as it sends a mail for each one that does.
+  A PC with an integrated graphics card starts at low quality.
 - The cheat list is hidden in builds; the codes themselves still work.

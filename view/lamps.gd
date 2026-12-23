@@ -42,7 +42,7 @@ const BUILDINGS := {
 	SimGrid.Cell.STOREHOUSE: [FIRE, 1.4, 2.6, Vector2(-0.43, -0.29), 0.4],
 	SimGrid.Cell.EATER: [FIRE, 1.9, 2.8, Vector2(0.5, 0.5), 1.0],
 	SimGrid.Cell.PUMP: [FIRE, 1.4, 2.6, Vector2(0.54, 0.36), 0.5],
-	SimGrid.Cell.PORTAL: [STORM, 1.5, 2.8, Vector2.ZERO, 0.25],
+	SimGrid.Cell.PORTAL: [STORM, 2.6, 3.6, Vector2.ZERO, 0.25],
 	SimGrid.Cell.TOWN_HALL: [FIRE, 2.0, 4.6, Vector2(0.5, 1.2), 0.2],
 }
 const BOWL := [FIRE, 2.2, 3.0, Vector2.ZERO, 1.0]  ## the fire bowl at the end of a wall

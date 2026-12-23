@@ -370,6 +370,7 @@ func _process(delta: float) -> void:
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)
 	_grid_view.draw(alpha, pace)
+	_combat_view.draw_jets(alpha)
 	var t6 := Time.get_ticks_usec()
 	_prof_add("grid_draw", t6 - t5)
 	# A tick sound for every second of the countdown.

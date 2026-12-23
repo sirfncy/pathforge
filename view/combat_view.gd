@@ -83,7 +83,6 @@ func setup(world: SimWorld, lamps: Lamps) -> void:
 func draw(alpha: float, pace: float) -> void:
 	fx.advance(get_process_delta_time(), pace)
 	_draw_pulses()
-	_draw_jets(alpha)
 	var flying := {}
 	var leaving := {}  # tower -> how many shots it lets go now
 	if not _world.projectiles.is_empty():
@@ -463,7 +462,8 @@ const FOAM := Color(0.6, 0.72, 0.77)
 const REACHES := 0.13  ## seconds the jet takes to get there, and to run out in the end
 
 
-func _draw_jets(alpha: float) -> void:
+## After the towers have turned (GridView.draw), or the jets would trail behind their nozzles.
+func draw_jets(alpha: float) -> void:
 	if _jets.is_empty() and _surge.is_empty():
 		return
 	var monsters := {}
