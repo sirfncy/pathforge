@@ -1,7 +1,11 @@
 # Builds the game, and plays it on real Macs and a real Windows PC, with pictures. Tries everything
 # about versions there too, with windows and a download from GitHub. By hand only: tools/test_builds.sh
 name: Test the builds
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      machines:
+        default: '["macos-latest", "macos-15-intel", "windows-latest"]'
 permissions:
   contents: read
 env:
@@ -38,14 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {name: mac, system: mac, machine: macos-latest, app: app/Pathforge.app/Contents/MacOS/Pathforge}
-          - {name: mac-intel, system: mac, machine: macos-15-intel, app: app/Pathforge.app/Contents/MacOS/Pathforge}
-          - {name: windows, system: windows, machine: windows-latest, app: app/Pathforge.exe}
-    name: play on ${{ matrix.name }}
+        machine: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     env:
+      APP: ${{ startsWith(matrix.machine, 'windows') && 'app/Pathforge.exe' || 'app/Pathforge.app/Contents/MacOS/Pathforge' }}
       PICTURES: ${{ github.workspace }}/out
       PYTHONUNBUFFERED: 1
     steps:
@@ -57,23 +58,29 @@ jobs:
         shell: bash
         run: |
           mkdir app out
-          if [ ${{ matrix.system }} = mac ]; then ditto -x -k Pathforge-mac.zip app; else 7z x -oapp Pathforge-windows.zip > /dev/null; fi
+          if [ $RUNNER_OS = macOS ]; then ditto -x -k Pathforge-mac.zip app; else 7z x -oapp Pathforge-windows.zip > /dev/null; fi
           ls app
       - name: Versions, without windows
-        run: python3 tools/test_updates.py ${{ matrix.app }} update.pck
+        run: python3 tools/test_updates.py ${{ env.APP }} update.pck
         env: {WEB: 1, JOBS: 2, LIMIT: 90, GH_TOKEN: "${{ github.token }}"}
       - name: Versions, with windows
         if: always()
-        run: python3 tools/test_updates.py ${{ matrix.app }} update.pck shows_how_far_it_has_come a_new_game_starts_in_the_newest a_save_goes_on_in_its_version a_broken_version_is_put_aside
+        run: python3 tools/test_updates.py ${{ env.APP }} update.pck shows_how_far_it_has_come a_new_game_starts_in_the_newest a_save_goes_on_in_its_version a_broken_version_is_put_aside
         env: {SEEN: 1, JOBS: 1, LIMIT: 200}
       - name: Versions, as a downloaded app
-        if: always() && matrix.system == 'mac'
+        if: always() && runner.os == 'macOS'
         run: |
           xattr -rw com.apple.quarantine "00c1;00000000;Safari;" app/Pathforge.app  # as after "Open Anyway"
-          python3 tools/test_updates.py ${{ matrix.app }} update.pck a_new_game_starts_in_the_newest a_save_goes_on_in_its_version
+          python3 tools/test_updates.py ${{ env.APP }} update.pck a_new_game_starts_in_the_newest a_save_goes_on_in_its_version
         env: {SEEN: 1, DOWNLOADED: 1, JOBS: 1, LIMIT: 90}
+      - name: Why it failed on a Mac
+        if: failure() && runner.os == 'macOS'
+        run: |
+          system_profiler SPDisplaysDataType
+          $APP --quit-after 60 2>&1 | tail -30 || true
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/Pathforge* out/ || true
       - name: Play on Windows
-        if: always() && matrix.system == 'windows'
+        if: always() && runner.os == 'Windows'
         shell: pwsh
         run: |
           (Get-Item app/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
@@ -102,5 +109,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: played-${{ matrix.name }}
+          name: played-${{ matrix.machine }}
           path: out
