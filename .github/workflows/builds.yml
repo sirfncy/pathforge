@@ -39,8 +39,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {system: mac, machine: macos-latest, app: game/Pathforge.app/Contents/MacOS/Pathforge}
-          - {system: windows, machine: windows-latest, app: game/Pathforge.exe}
+          - {system: mac, machine: macos-latest, app: app/Pathforge.app/Contents/MacOS/Pathforge}
+          - {system: windows, machine: windows-latest, app: app/Pathforge.exe}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     env:
@@ -54,9 +54,9 @@ jobs:
       - name: Unpack
         shell: bash
         run: |
-          mkdir game out
-          if [ ${{ matrix.system }} = mac ]; then ditto -x -k Pathforge-mac.zip game; else 7z x -ogame Pathforge-windows.zip > /dev/null; fi
-          ls game
+          mkdir app out
+          if [ ${{ matrix.system }} = mac ]; then ditto -x -k Pathforge-mac.zip app; else 7z x -oapp Pathforge-windows.zip > /dev/null; fi
+          ls app
       - name: Versions, without windows
         run: python3 tools/test_updates.py ${{ matrix.app }} update.pck
         env: {WEB: 1, JOBS: 2, LIMIT: 90}
@@ -68,7 +68,7 @@ jobs:
         if: always() && matrix.system == 'windows'
         shell: pwsh
         run: |
-          (Get-Item game/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
+          (Get-Item app/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
           Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion
           $runs = [ordered]@{
             maze   = @('--maze', '--look=14,26,15', '--quality=low')
@@ -78,7 +78,7 @@ jobs:
           foreach ($name in $runs.Keys) {
             $a = @('--rendering-driver', 'd3d12', '--audio-driver', 'Dummy', '--resolution', '1600x900', '--log-file', "$env:PICTURES\$name.log", '--') + $runs[$name] + "--shot=$env:PICTURES\$name.png"
             $clock = [Diagnostics.Stopwatch]::StartNew()
-            $p = Start-Process game\Pathforge.exe -ArgumentList $a -PassThru
+            $p = Start-Process app\Pathforge.exe -ArgumentList $a -PassThru
             $done = $p.WaitForExit(240000)
             if (-not $done) { $p.Kill() }
             echo "$name finished=$done exit=$($p.ExitCode) seconds=$([int]$clock.Elapsed.TotalSeconds) picture=$(Test-Path "$env:PICTURES\$name.png")"
