@@ -38,6 +38,7 @@ touch build/.gdignore
 for f in build/update.pck build/Pathforge-mac.zip build/windows/Pathforge.exe; do
 	[ -s "$f" ] || { echo "FAILED: $f was not built, see build/log.txt"; exit 1; }
 done
+tools/exe_icon.py build/windows/Pathforge.exe
 cp tools/README-players.txt build/README.txt
 (cd build && zip -qj Pathforge-mac.zip README.txt && zip -qj Pathforge-windows.zip windows/Pathforge.exe README.txt)
 ls -lh build/*.zip build/update.pck

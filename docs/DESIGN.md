@@ -538,6 +538,8 @@ What follows from it:
 - `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon), `build/Pathforge-windows.zip`
   and `build/update.pck`. It needs Godot's export templates. The builds are not notarized or signed by a
   known developer, so players get a warning the first time (see README.txt in the zip).
+  `tools/exe_icon.py` mends the name of the icon in the Windows program, which Godot 4.7.2 exports wrong:
+  without it the taskbar may show a blank icon.
 - `tools/release.sh 0.5.0 "What is new."` builds them, tries the pack in the oldest app that players may have,
   publishes all three as a release on GitHub and writes the version, the sizes and the pack on the web page.
   To try the builds first: `tools/release.sh 0.5.0 --build`, then `BUILT=1 tools/release.sh 0.5.0 "What is new."`

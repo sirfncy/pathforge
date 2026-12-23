@@ -70,6 +70,12 @@ jobs:
         run: |
           (Get-Item app/Pathforge.exe).VersionInfo | Format-List ProductName, FileDescription, FileVersion
           Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion
+          Add-Type -Namespace Win -Name Api -MemberDefinition @'
+          [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string file, IntPtr none, uint how);
+          [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr LoadIcon(IntPtr program, string name);
+          '@
+          $icon = [Win.Api]::LoadIcon([Win.Api]::LoadLibraryEx("$pwd\app\Pathforge.exe", 0, 2), 'GODOT_ICON') -ne 0
+          echo "icon=$icon"
           $runs = [ordered]@{
             maze   = @('--maze', '--look=14,26,15', '--quality=low')
             night  = @('--maze', '--look=14,26,15', '--quality=high', '--weather=night')
@@ -84,6 +90,7 @@ jobs:
             echo "$name finished=$done exit=$($p.ExitCode) seconds=$([int]$clock.Elapsed.TotalSeconds) picture=$(Test-Path "$env:PICTURES\$name.png")"
           }
           Get-ChildItem $env:PICTURES\*.log | ForEach-Object { echo "=== $($_.Name)"; Get-Content $_ -TotalCount 40 }
+          if (-not $icon) { throw "The engine does not find its icon in the program, see tools/exe_icon.py" }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
