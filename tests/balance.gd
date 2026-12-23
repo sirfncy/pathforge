@@ -6,42 +6,42 @@ extends SceneTree
 ##   sh tests/balance.sh                    three players through 60 waves (in under a minute)
 ##   godot --headless --path . --script res://tests/balance.gd -- [options]
 ##     --player=casual|typical|good         whose base (it grows with the waves), or
-##     --army=ranger:6,sniper:2 --spines=3  these towers in a maze with so many spines; --magic
+##     --army=ranger:6,sniper:2 --spines=3  these towers in a maze with so many spines; --magic;
+##                                          --portal=60 with a Portal, and so much energy a minute
 ##     --waves=9-20
 ##     --tougher=1.2                        times the monsters' health (Hard is 1.2, Brutal 1.4)
 ##     --solve=95                           instead: times the health with which they get that far
 ##     --top-tier=3                         as if the Town Hall stopped there
 ##
 ## What it leaves out: belts, factories and the building of them. Instead a tower only fires part
-## of the time ("works"), and not more than one map's minerals and aether can feed.
+## of the time ("works"), and not more than a map's one node of aether can feed.
 
 const HEIGHT := 14  ## of the maze, in tiles
 
 ## Each kind of player builds [so many towers, + so many a wave] from what the Town Hall offers by
-## then, and makes the maze one spine longer at the waves listed.
+## then, makes the maze one spine longer at the waves listed, and has a Portal from one wave on.
 const PLAYERS := {
-	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "items": 6.0},
-	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "items": 3.5},
-	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "items": 2.2},
+	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "items": 6.0, "portal": 24},
+	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "items": 3.5, "portal": 20},
+	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "items": 2.2, "portal": 18},
 }
 const BUILT_IN_TURN := {  ## at each tier
 	1: ["arrow", "arrow", "splash"],
 	2: ["ranger", "slow", "volley", "rockfall", "ranger", "trebuchet"],
 	3: ["sniper", "frost", "ranger", "tremor", "rockfall", "sniper"],
-	4: ["bombard", "deadeye", "frost", "ranger", "tremor", "bombard"],
+	4: ["bombard", "water", "deadeye", "frost", "ranger", "bombard"],
 	5: ["storm", "tempest", "frost", "thunder", "bombard", "storm"],
 }
 const UPGRADES := {"arrow": ["ranger", "volley"], "splash": ["rockfall", "trebuchet"], "slow": ["frost", "tremor"], "sniper": ["deadeye", "bombard"]}
 const ITEMS := ["power", "haste", "multishot", "crit", "bounce", "wisdom", "storm", "range"]
-## A map has one node of minerals and one of aether, 480 a minute each; the forge wants some too.
-const SUPPLY := {"minerals": 440.0, "aether": 460.0}
-const RAW := {  ## what one round of ammo takes of them
-	SimBuilding.Item.FIRE_ARROW: ["minerals", 0.5], SimBuilding.Item.HEAVY_BOULDER: ["minerals", 0.5],
-	SimBuilding.Item.MINERAL: ["minerals", 1.0], SimBuilding.Item.AETHER_ENERGY: ["aether", 0.667],
-}
+## There are always more minerals to dig, but only one node of aether, 480 a minute, and the forge
+## wants some of it too: so much energy it gives, at two thirds of an aether each.
+const ENERGY := 690.0
+const PORTAL_ENERGY := 60.0  ## a minute of that goes to the Portal
 
 var _world: SimWorld
 var _road: Array[Vector2i] = []
+var _portal_energy := 0.0  ## a minute
 
 
 func _init() -> void:
@@ -51,7 +51,7 @@ func _init() -> void:
 		var army := {}
 		for one in _option("army", "arrow:6,splash:3").split(","):
 			army[one.get_slice(":", 0)] = int(one.get_slice(":", 1))
-		_base(army, int(_option("spines", "3")), 0)
+		_base(army, int(_option("spines", "3")), 0, float(_option("portal", "0")))
 		for t in _world.towers:
 			t.special_ammo = int("--magic" in OS.get_cmdline_user_args() and SimRecipes.SPECIAL_OF.has(t.ammo_item))
 	var out: Array[String] = []
@@ -98,7 +98,7 @@ func _maze(spines: int) -> Array[Vector2i]:
 	return slots
 
 
-func _base(army: Dictionary, spines: int, research: int) -> void:
+func _base(army: Dictionary, spines: int, research: int, portal_energy := 0.0) -> void:
 	_world = SimWorld.new(38, 56, SimWaves.default_waves())
 	_world.grid._resources.fill(SimGrid.Ore.NONE)
 	_world.auto_waves = false
@@ -141,6 +141,11 @@ func _base(army: Dictionary, spines: int, research: int) -> void:
 			left[type] -= 1
 			if left[type] == 0:
 				left.erase(type)
+	_portal_energy = portal_energy
+	if portal_energy > 0.0:  # where the road leaves the maze
+		var way_out: Vector2i = _road.filter(func(c: Vector2i) -> bool: return c.x <= spines * 4 + 1)[-1]
+		_world.buildings[way_out] = SimPortal.new(_world._new_id(), way_out)
+		_world.grid.set_cell(way_out, SimGrid.Cell.PORTAL)
 	_world._recompute_flow()
 
 
@@ -174,7 +179,8 @@ func _play(p: Dictionary, wave: int) -> void:
 	for type in built:
 		army[type] = army.get(type, 0) + 1
 	var spines: int = p.maze.filter(func(w: int) -> bool: return wave >= w).size()
-	_base(army, spines, clampi(int((wave - 7) / p.research), 0, SimAcademy.MAX_LEVEL) if tier >= 3 else 0)
+	var portal := PORTAL_ENERGY if tier >= 5 and wave >= p.portal else 0.0
+	_base(army, spines, clampi(int((wave - 7) / p.research), 0, SimAcademy.MAX_LEVEL) if tier >= 3 else 0, portal)
 	# Kills, magic ammo and items: the strongest towers first.
 	var killed := 0
 	for i in wave - 1:
@@ -183,7 +189,7 @@ func _play(p: Dictionary, wave: int) -> void:
 	var items := int((wave - 3) / p.items) if wave > 4 else 0
 	var by_power := _world.towers.duplicate()
 	by_power.sort_custom(func(a: SimTower, b: SimTower) -> bool: return a.dps() * a.most_struck() > b.dps() * b.most_struck())
-	var wanted := {"minerals": 0.0, "aether": 0.0}
+	var wanted := 0.0  # aether energy, a minute
 	for k in by_power.size():
 		var t: SimTower = by_power[k]
 		t.kills = killed / by_power.size()
@@ -195,17 +201,13 @@ func _play(p: Dictionary, wave: int) -> void:
 				items -= 1
 				t.recompute()
 				break
-		var raw: Array = RAW.get(_ammo(t), [])
-		if not raw.is_empty():
-			wanted[raw[0]] += raw[1] * _rounds(t)
+		if t.ammo_item == SimBuilding.Item.AETHER_ENERGY:
+			wanted += _rounds(t)
 	for t in _world.towers:  # they wait for ammo now and then
-		var raw: Array = RAW.get(_ammo(t), [])
-		var works: float = p.works if raw.is_empty() else minf(p.works, SUPPLY[raw[0]] / wanted[raw[0]])
+		if t.wash > 0:
+			continue  # water never stops
+		var works: float = p.works if t.ammo_item != SimBuilding.Item.AETHER_ENERGY else minf(p.works, (ENERGY - portal) / wanted)
 		t.cooldown_ticks = int(t.cooldown_ticks / works)
-
-
-func _ammo(t: SimTower) -> int:
-	return t.special_item() if t.special_ammo > 0 else t.ammo_item
 
 
 ## Rounds of ammo a minute when it never stops firing.
@@ -214,7 +216,9 @@ func _rounds(t: SimTower) -> float:
 	return 60.0 * SimWorld.TICK_RATE * t.burst / (info.cooldown + t.burst_gap * (t.burst - 1)) * t.shot_cost / 12.0
 
 
-func _send(wave: int, tougher := 1.0) -> Dictionary:
+## Sends the wave. "leaked" counts those too that are still alive after a quarter of an hour, or
+## when the best of them has come further than the goal: then it is over at once.
+func _send(wave: int, tougher := 1.0, goal := 101.0) -> Dictionary:
 	var w := SimWaves.endless_wave(wave - 1).duplicate()
 	w.hp = int(w.hp * tougher)
 	_world.monsters.clear()
@@ -229,16 +233,21 @@ func _send(wave: int, tougher := 1.0) -> Dictionary:
 	_world.result = SimWorld.Result.PLAYING
 	for t in _world.towers:
 		t.cooldown = 0
+	var portal := _world.portal()
+	if portal != null:
+		portal.energy = SimPortal.ENERGY_MAX
 	_world.waves_begin_tick = _world.tick
 	_world._start_next_wave()
 	var whole := _world.flow.distance(_world.spawn_cell)
 	var top := 0.0
 	var started := _world.tick
-	while _world.killed + _world.leaked < w.count and _world.tick - started < 15 * 60 * SimWorld.TICK_RATE:
+	while _world.killed + _world.leaked < w.count and top <= goal and _world.tick - started < 15 * 60 * SimWorld.TICK_RATE:
 		for m in _world.monsters:
 			top = maxf(top, 100.0 * (whole - _world.flow.distance(m.target)) / whole)
 		_world.step()
-	return {"leaked": _world.leaked, "top": top}
+		if portal != null and (_world.tick - started) % int(60 * SimWorld.TICK_RATE / _portal_energy) == 0:
+			portal.accept(SimBuilding.Item.AETHER_ENERGY, portal.cell)
+	return {"leaked": w.count - _world.killed, "top": top}
 
 
 ## Times the wave's health with which its best monster gets so many % of the way.
@@ -247,8 +256,7 @@ func _solve(wave: int, goal: float) -> float:
 	var high := 25.0
 	for i in 8:
 		var middle := sqrt(low * high)
-		var end := _send(wave, middle)
-		if end.leaked > 0 or end.top > goal:
+		if _send(wave, middle, goal).leaked > 0:
 			high = middle
 		else:
 			low = middle

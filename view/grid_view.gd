@@ -635,7 +635,7 @@ func set_hover(c: Variant) -> void:
 	var ok := _place_ok
 	_update_ghost(c, ok)
 	_hover_mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35) if ok else Color(1.0, 0.1, 0.1, 0.45)
-	if _building and ok and not _build_kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.BRIDGE] \
+	if _building and ok and not _build_kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.BRIDGE, SimGrid.Cell.PORTAL] \
 			and cells.any(func(f: Vector2i) -> bool: return _path_cells.has(f)):
 		_foresee_road(c, cells)
 	elif demolish_mode and not _bridge_nodes.has(c) and not _world.grid.is_walkable(c) and not _world.grid.is_terrain(c):
@@ -755,8 +755,39 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 		if cell == SimGrid.Cell.FENCE and Stonework.has_bowl(_fence_mask(c)):
 			lamp = Lamps.BOWL
 		if not lamp.is_empty():
-			lamps.hang(node, lamp)
+			var glow := lamps.hang(node, lamp)
+			if b is SimPortal:
+				_portal = c
+				_portal_lamp = glow
+				_portal_lit = -1
 	return true
+
+
+var _portal := Vector2i(-1, -1)  ## where the game's one Portal stands
+var _portal_lamp: Callable       ## turns its lamp up and down
+var _portal_lit := -1            ## how many of its crystals shine
+
+
+## The Portal's crystals light up one by one as its energy rises, and its whirl with the first.
+func _light_portal() -> void:
+	var p := _world.buildings.get(_portal) as SimPortal
+	if p == null or p.construction > 0:
+		return
+	var lit := 0 if p.energy < SimPortal.COST else 1 + (p.energy - SimPortal.COST) / 25
+	if _world.infinite_ammo:
+		lit = 4
+	if lit == _portal_lit:
+		return
+	var node: Node3D = _cell_nodes[_portal]
+	for i in 4:
+		(node.get_node("crystal%d/lit" % i) as Node3D).visible = i < lit
+	if _portal_lit <= 0 or lit == 0:
+		var whirl: MeshInstance3D = node.get_node("whirl")
+		create_tween().tween_method(func(share: float) -> void:
+			if is_instance_valid(whirl):
+				whirl.set_instance_shader_parameter("charge", share), minf(maxi(_portal_lit, 0), 1.0), minf(lit, 1.0), 0.6)
+	_portal_lamp.call(0.15 + 0.85 * minf(lit, 1.0))
+	_portal_lit = lit
 
 
 ## Everything the model of a building depends on. The id: a new building gets a new model even if
@@ -941,6 +972,7 @@ func draw(alpha: float, pace: float) -> void:
 	if _world.tick != _drawn_tick:
 		_drawn_tick = _world.tick
 		_aim_towers()
+		_light_portal()
 		_update_warnings()
 	for l: Label3D in _warn_labels.values():
 		l.scale = Vector3.ONE * (1.0 + 0.15 * sin(Time.get_ticks_msec() / 150.0))
@@ -995,6 +1027,13 @@ func _aim_towers() -> void:
 		var target: SimMonster = _aims.get(c)
 		if turn % 3 != 0 and (target == null or target.hp > 0):
 			continue
+		if t.wash > 0:  # it keeps to the one it washes away, and then to the next it can take
+			if target != null and target.wash > 0 and target.hp > 0:
+				continue
+			target = _world.wash_target(t)
+			if target != null:
+				_aims[c] = target
+				continue
 		var picked := _world._targets_in_range(SimWorld.cell_center(c), t.range_units, 1, t.aim, t.min_range)
 		if picked.is_empty():
 			_aims.erase(c)
@@ -1052,7 +1091,7 @@ func make_preview(id: String, dir: int = 0, for_icon := false) -> Node3D:
 	if for_icon and n.has_node("marks"):
 		n.get_node("marks").free()
 	MeshBake.flatten(n)
-	if e.kind != SimGrid.Cell.TOWER and e.kind != SimGrid.Cell.TOWN_HALL:  # the hall never turns
+	if not e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.TOWN_HALL, SimGrid.Cell.PORTAL]:  # these never turn
 		n.rotation.y = dir_yaw(dir)
 	return n
 
@@ -1105,6 +1144,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.PUMP: return Buildings.pump()
 		SimGrid.Cell.ACADEMY: return Buildings.academy()
 		SimGrid.Cell.EATER: return Buildings.eater()
+		SimGrid.Cell.PORTAL: return Buildings.portal()
 		SimGrid.Cell.TOWN_HALL: return Buildings.town_hall(1 if preview else _world.tier)
 	return Node3D.new()  # rocks are drawn by the static batch, water by the ground
 
@@ -1283,7 +1323,8 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 	l.visible = on
 
 
-## Pulsing "!" over towers without ammo and factories without a recipe; stale ones go away.
+## Pulsing "!" over towers without ammo, factories without a recipe and an empty Portal; stale
+## ones go away.
 func _update_warnings() -> void:
 	var want := {}
 	for c in _rigs:
@@ -1293,6 +1334,8 @@ func _update_warnings() -> void:
 	for b in _world.buildings.values():
 		if b is SimFactory and b.recipe == "" and b.construction <= 0:
 			want[b.cell] = 1.7
+		elif b is SimPortal and b.energy < SimPortal.COST and b.construction <= 0 and not _world.infinite_ammo:
+			want[b.cell] = 1.4
 	for c in _warn_labels.keys():
 		if not want.has(c):
 			_warn_labels[c].queue_free()
@@ -1314,6 +1357,8 @@ func _pipe_mask(c: Vector2i) -> int:
 			m |= 1 << d
 		elif n is SimWorkshop and c == n.cell + SimBuilding.DIRS[(n.dir + 3) % 4]:
 			m |= 1 << d  # the Item Forger's water inlet: the pipe runs right into it
+		elif n is SimTower and (n as SimTower).wash > 0:
+			m |= 1 << d
 	return m
 
 
@@ -1375,7 +1420,7 @@ func _mark_ground(c: Vector2i) -> void:
 		SimGrid.Cell.EMPTY: pass
 		SimGrid.Cell.ROCK: marks[4] = 255
 		SimGrid.Cell.WATER: marks[5] = 255
-		SimGrid.Cell.FENCE, SimGrid.Cell.BELT, SimGrid.Cell.PIPE: marks[6] = 130
+		SimGrid.Cell.FENCE, SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.PORTAL: marks[6] = 130
 		_: marks[6] = 255
 	var first := (c.y * g.width + c.x) * 4
 	for k in 8:

@@ -43,7 +43,7 @@ func generate(grid_view: GridView) -> void:
 			if key.begins_with("monster_"):
 				_frame_portrait(_lanes[i].camera, node, Beast.of(key.trim_prefix("monster_")))
 			else:
-				_frame(_lanes[i].camera, node)
+				_frame(_lanes[i].camera, node, HEIGHT.get(key, 0.9))
 			# Brighter light all round, and more for towers and monsters (dark ones read poorly on the dark UI).
 			var dark: bool = key.begins_with("monster_") or SimTowerTypes.TYPES.has(key) or BuildCatalog.by_id(key).get("kind", -1) == SimGrid.Cell.TOWER
 			_lanes[i].sun.light_energy = 2.4 * ICON_LIGHT.get(key, 1.0) * (1.25 if dark else 1.0)
@@ -163,16 +163,19 @@ func _ingots() -> Node3D:
 
 
 ## Dark icons get more light so they read on the dark UI.
-const ICON_LIGHT := {"item_iron": 1.2, "item_iron_bar": 1.6, "item_steel": 1.2, "item_boulder": 1.2, "factory": 1.3, "academy": 1.3}
+const ICON_LIGHT := {"item_iron": 1.2, "item_iron_bar": 1.6, "item_steel": 1.2, "item_boulder": 1.2, "factory": 1.3, "academy": 1.3, "portal": 1.7}
+
+## What lies flat on the ground is seen from higher up.
+const HEIGHT := {"portal": 2.2}
 
 
 ## Looks at a model from above at an angle, near enough to see all of it.
-static func _frame(camera: Camera3D, node: Node3D) -> void:
+static func _frame(camera: Camera3D, node: Node3D, height := 0.9) -> void:
 	var box := _bounds(node)
 	var center := box.get_center()
 	var radius := box.size.length() * 0.5
 	camera.size = radius * 2.1
-	var dir := Vector3(1.0, 0.9, 1.2).normalized()
+	var dir := Vector3(1.0, height, 1.2).normalized()
 	camera.position = center + dir * 10.0
 	camera.look_at(center, Vector3.UP)
 

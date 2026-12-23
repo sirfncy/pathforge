@@ -48,11 +48,25 @@ class Shot:
 	var next_puff := 0.0
 
 
+## The jet of a Water Cannon while it pours: it follows the monster it carries back.
+class Jet:
+	var cell: Vector2i      ## the tower's tile
+	var target: int         ## a monster's id
+	var to := Vector3.ZERO  ## where it strikes now
+	var born := 0.0
+	var ends := INF         ## when the tower stops pouring
+	var ribbon := 0
+	var next := 0.0         ## when it throws up more spray
+	var next_pool := 0.0
+
+
 var grid_view: GridView  ## for where shots leave each tower's weapon, and its recoil
 var fx: Fx
 
 var _world: SimWorld
 var _shots := {}         ## projectile id -> Shot
+var _jets: Array[Jet] = []
+var _surge := {}         ## monster id -> when the water round its feet foams again
 var _pulses: Array = []  ## frost waves under way: [MeshInstance3D, start, life]
 static var _meshes := {} ## "arrow0", "boulder2" … -> Mesh
 
@@ -69,6 +83,7 @@ func setup(world: SimWorld, lamps: Lamps) -> void:
 func draw(alpha: float, pace: float) -> void:
 	fx.advance(get_process_delta_time(), pace)
 	_draw_pulses()
+	_draw_jets(alpha)
 	var flying := {}
 	var leaving := {}  # tower -> how many shots it lets go now
 	if not _world.projectiles.is_empty():
@@ -353,6 +368,13 @@ func play_events(events: Array[Dictionary]) -> void:
 					_tremor(at, reach)
 				else:
 					_pulse(at, reach, String(e.get("tower", "slow")) == "frost")
+			"jet":
+				var j := Jet.new()
+				j.cell = Vector2i(int(p.x), int(p.y))
+				j.target = e.id
+				j.born = fx.now
+				j.ribbon = fx.take_trail()
+				_jets.append(j)
 			"stun":  # dazed: a ring of little stars spins over the monster for a second
 				for m in _world.monsters:
 					if m.id == e.id:
@@ -361,6 +383,9 @@ func play_events(events: Array[Dictionary]) -> void:
 			"frostwave":
 				var fto := Vector2(e.to) / SimWorld.UNIT
 				_frost_wave(Vector3(p.x, 0.0, p.y), Vector3(fto.x, 0.0, fto.y), e.seconds)
+			"sent_back":
+				var start := Vector2(e.to) / SimWorld.UNIT
+				_send_back(at, Vector3(start.x, 0.35, start.y))
 			"meteor":
 				_meteor_fall(Vector3(p.x, 0.0, p.y), e.seconds)
 			"meteor_hit":
@@ -429,6 +454,99 @@ func _die(at: Vector3, id: int, kind: String) -> void:
 	for i in 4:
 		fx.grain(Fx.PUFF, at, Vector3(randf_range(-0.8, 0.8), randf_range(0.1, 0.8), randf_range(-0.8, 0.8)), BLOOD, 0.4, Vector2(0.14, 0.34), 0.55, 1.0, 3.0)
 	_splat(Vector3(at.x, 0.02, at.z), id)
+
+
+# --- Water Cannon -------------------------------------------------------------------------------
+
+const WATER := Color(0.3, 0.5, 0.58)
+const FOAM := Color(0.6, 0.72, 0.77)
+const REACHES := 0.13  ## seconds the jet takes to get there, and to run out in the end
+
+
+func _draw_jets(alpha: float) -> void:
+	if _jets.is_empty() and _surge.is_empty():
+		return
+	var monsters := {}
+	for m in _world.monsters:
+		monsters[m.id] = m
+		if m.wash > 0:
+			_foam_round(m, alpha)
+		else:
+			_surge.erase(m.id)
+	for id in _surge.keys():
+		if not monsters.has(id):
+			_surge.erase(id)
+	for j: Jet in _jets.duplicate():
+		var from = grid_view.muzzle_point(j.cell, 0) if grid_view != null else null
+		var age := fx.now - j.born
+		var m: SimMonster = monsters.get(j.target)
+		if m != null and j.ends == INF:
+			var at := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
+			j.to = Vector3(at.x, MonsterView.middle_of(m.wave) * 0.8, at.y)
+			if from != null:  # it breaks against the near side of the monster
+				var near := Vector3(from.x - j.to.x, 0, from.z - j.to.z)
+				j.to += near.normalized() * minf(0.2, near.length())
+		if j.ends == INF and (from == null or (age > 0.3 and (m == null or m.wash == 0)) or age > TowerRig.POURS):
+			j.ends = fx.now
+		var tail := clampf((fx.now - j.ends) / REACHES, 0.0, 1.0)
+		if from == null or tail >= 1.0:
+			fx.end_jet(j.ribbon)
+			_jets.erase(j)
+			continue
+		var head := clampf(age / REACHES, 0.0, 1.0)
+		var far: float = from.distance_to(j.to)
+		fx.set_jet(j.ribbon, from, j.to, tail, head, 0.1 * far, 0.15 * clampf(far / 1.8, 0.4, 1.0), WATER)
+		if head >= 1.0 and tail == 0.0 and fx.now >= j.next:
+			_spray(j, (j.to - from).normalized())
+
+
+## Where the jet strikes it bursts into foam and drops, and soaks the ground.
+func _spray(j: Jet, way: Vector3) -> void:
+	j.next = fx.now + 0.028
+	var flat := Vector3(way.x, 0, way.z).normalized()
+	fx.grain(Fx.PUFF, j.to + Fx.any_way() * 0.1, flat * randf_range(0.2, 1.3) + Fx.any_way() * 0.7 + Vector3(0, 0.6, 0), FOAM, randf_range(0.3, 0.55),
+		Vector2(0.1, randf_range(0.26, 0.42)), 0.5, 1.6, 2.0, 0.0, 0.0, randf() * TAU)
+	for i in 2:
+		fx.grain(Fx.SPARK, j.to, Fx.any_way() * 1.7 - way * 0.5 + Vector3(0, 1.5, 0), FOAM, randf_range(0.35, 0.6), Vector2(0.02, 0.01), 0.75, 8.0, 0.4, 0.035)
+	if randf() < 0.3:
+		fx.ring(Vector3(j.to.x, 0, j.to.z) + Fx.any_way() * 0.15, FOAM * 0.55, 0.62, 0.42, 0.3, 0.2)
+	if fx.now >= j.next_pool:
+		j.next_pool = fx.now + 0.2
+		_puddle(j.to, 0.5)
+
+
+func _puddle(at: Vector3, size: float) -> void:
+	fx.grain(Fx.STAIN, Vector3(at.x, 0.05, at.z), Vector3.ZERO, Color(0.05, 0.065, 0.07), 4.5, Vector2(size * 0.7, size), 0.42)
+
+
+## The water that takes a monster with it.
+func _foam_round(m: SimMonster, alpha: float) -> void:
+	if fx.now < _surge.get(m.id, 0.0):
+		return
+	if not _surge.has(m.id):
+		_puddle(Vector3(m.pos.x, 0, m.pos.y) / SimWorld.UNIT, 0.45)
+	_surge[m.id] = fx.now + 0.05
+	var at := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
+	var back := Vector2(m.pos - m.prev_pos).normalized()
+	var foot := Vector3(at.x + back.x * 0.12, 0.08, at.y + back.y * 0.12)
+	fx.grain(Fx.PUFF, foot + Vector3(randf_range(-0.16, 0.16), 0, randf_range(-0.16, 0.16)), Vector3(back.x * 2.6, randf_range(0.2, 0.7), back.y * 2.6) + Fx.any_way() * 0.35,
+		FOAM * 0.95, randf_range(0.35, 0.6), Vector2(0.09, randf_range(0.2, 0.3)), 0.55, 1.0, 2.4, 0.0, 0.0, randf() * TAU)
+	fx.grain(Fx.SPARK, foot, Vector3(back.x * 2.4, randf_range(0.8, 1.8), back.y * 2.4) + Fx.any_way() * 0.8, FOAM, 0.45, Vector2(0.017, 0.009), 0.7, 8.0, 0.4, 0.035)
+
+
+# --- Portal -------------------------------------------------------------------------------------
+
+## A monster is drawn down into the Portal, and the rift gives it up again.
+func _send_back(at: Vector3, to: Vector3) -> void:
+	for end: Vector3 in [at, to]:
+		var ground := Vector3(end.x, 0.05, end.z)
+		fx.flash(ground + Vector3(0, 0.3, 0), ItemView.AETHER * 0.45, 0.8, 0.2)
+		fx.ring(end, ItemView.AETHER * 0.9, 0.95, 0.5, 0.2, 0.1)
+		fx.sparks(ground + Vector3(0, 0.3, 0), ItemView.AETHER * 2.4, 14, 2.0, Vector3.UP * 1.4, 0.3, 0.02, 0.7)
+	for i in 16:  # everything round it is pulled in
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 16.0 + randf() * 0.3)
+		var side := way.cross(Vector3.UP)
+		fx.grain(Fx.SPARK, Vector3(at.x, randf_range(0.1, 0.9), at.z) + way * randf_range(0.5, 0.8), side * 2.4 - way * 1.8 - Vector3(0, 0.7, 0), ItemView.AETHER * 2.0, 0.34, Vector2(0.024, 0.008), 0.25, 0.0, 0.3, 0.07)
 
 
 # --- Slow, Frost and Tremor -------------------------------------------------------------------

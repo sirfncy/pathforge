@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 // Ribbons of light that always face the eye: the trail behind a shot, a beam, a bolt of lightning
-// and its forks (see view/fx.gd). One instance is one ribbon; its transform holds
+// and its forks, and a jet of water (see view/fx.gd). One instance is one ribbon; its transform holds
 //   x = where its path starts, y = where it ends
 //   z = (tail, head, arch): which part of the path shows and how high the path arches
 //       (for a fork: where on the bolt it leaves, its angle, its length)
@@ -11,15 +11,18 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float now;
+global uniform float dark;  // 0 = day, 1 = night
 
 const float TRAIL = 0.0;
 const float BEAM = 1.0;
 const float BOLT = 2.0;
 const float FORK = 3.0;
+const float JET = 4.0;
 
 varying flat vec4 tint;
 varying flat vec4 state;  // age 0…1, kind, seconds, a number of its own
 varying vec3 along;       // 0…1 along it, -1…1 across it, tiles along it
+varying vec2 torn;        // a jet: how far it is to where it runs out, and to its front
 
 float hash(float n) {
 	return fract(sin(n) * 43758.5453);
@@ -60,6 +63,14 @@ void vertex() {
 		p = path(t, a, b, z.z, 0.0, 0.0);
 		q = path(t + 0.01, a, b, z.z, 0.0, 0.0);
 		width *= mix(0.2, 1.0, u);
+	} else if (kind == JET) {  // it leaves the nozzle thin, spreads on its way and sways a little
+		float t = mix(z.x, z.y, u);
+		p = path(t, a, b, z.z, 0.0, 0.0);
+		q = path(t + 0.01, a, b, z.z, 0.0, 0.0);
+		p.y += sin(t * 9.0 - now * 21.0) * 0.035 * t;
+		torn = vec2(z.x > 0.0 ? (t - z.x) * 2.6 : 1.0, (z.y - t) * 3.4) * distance(a, b);
+		width *= mix(0.42, 1.0, sqrt(t)) * (1.0 + 0.14 * sin(t * 17.0 - now * 38.0));
+		u = t;
 	} else if (kind == BEAM) {
 		p = path(u, a, b, 0.0, 0.0, 0.0);
 		q = p + b - a;
@@ -100,7 +111,15 @@ void fragment() {
 	float left = 1.0 - state.x;
 	float shape;
 	vec3 light = tint.rgb;
-	if (state.y == TRAIL) {
+	if (state.y == JET) {  // clear in the middle, with streaks of foam that rush along; torn at the edges
+		float rush = textureLod(noise, vec2(along.z * 0.13 - now * 1.9, along.y * 0.1 + state.w), 0.0).r;
+		float fine = textureLod(noise, vec2(along.z * 0.4 - now * 4.6, along.y * 0.31 - state.w), 0.0).r;
+		float body = 1.0 - x - (0.22 + 0.55 * t) * (rush - 0.3) - 0.2 * (fine - 0.5);
+		shape = smoothstep(0.0, 0.3, body) * smoothstep(0.0, 0.9, torn.x + 1.4 * (fine - 0.55)) * smoothstep(0.0, 1.0, torn.y + 1.2 * (rush - 0.5));
+		float foam = smoothstep(0.52, 0.76, fine * 0.75 + rush * 0.45 + 0.1 * x + 0.14 * t);
+		light = mix(light * (0.55 + 0.6 * smoothstep(0.0, 0.9, body)), vec3(0.7, 0.79, 0.83), foam * 0.8) * (1.0 - 0.68 * dark);
+		shape *= 0.72 + 0.28 * max(foam, x);
+	} else if (state.y == TRAIL) {
 		float soft = (1.0 - x) * (1.0 - x);
 		float core = smoothstep(0.45, 0.0, x);
 		shape = (0.55 * soft + 0.7 * core * t) * t * sqrt(t) * left;

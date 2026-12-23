@@ -69,6 +69,8 @@ static func at_work(b: SimBuilding) -> bool:
 		return (b as SimAcademy).target != ""
 	if b is SimEater:
 		return (b as SimEater).chew > 0
+	if b is SimPortal:
+		return (b as SimPortal).energy >= SimPortal.COST
 	return true
 
 
@@ -166,6 +168,11 @@ func give_off(kind: String, at: Vector3) -> void:
 		"motes":  # magic that is drawn toward a crystal
 			var from := Fx.any_way() * 0.5
 			fx.grain(Fx.SPARK, at + from, -from * 1.5 + from.cross(Vector3.UP) * 0.8, COLD * 2.2, 0.6, Vector2(0.006, 0.014), 0.15, 0.0, 0.2, 0.03)
+		"aether":  # it rises out of the Portal's whirl, turning with it
+			var a := randf() * TAU
+			var out := Vector3(sin(a), 0, cos(a))
+			fx.grain(Fx.SPARK, at + out * randf_range(0.1, 0.33), out.cross(Vector3.UP) * 0.5 + Vector3(0, randf_range(0.35, 0.8), 0), ItemView.AETHER * randf_range(0.7, 1.5),
+				randf_range(0.6, 1.1), Vector2(0.013, 0.004), 0.2, -0.1, 0.5, 0.03)
 		"splash":  # off the paddles of a wheel
 			fx.grain(Fx.CHIP, at + Vector3(randf_range(-0.14, 0.14), 0, randf_range(-0.1, 0.1)), Vector3(randf_range(-0.3, 0.3), randf_range(0.5, 1.1), randf_range(-0.1, 0.5)),
 				Color(0.45, 0.72, 0.8), 0.5, Vector2(0.022, 0.012), 0.8, 4.0)

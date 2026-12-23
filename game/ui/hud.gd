@@ -416,7 +416,9 @@ func _update_quest_panel() -> void:
 		"sniper": steps.append(["Build a Sniper Tower", false])
 		"aether_miner": steps.append(["Build a Miner on the aether node", false])
 		"pump": steps.append(["Build a Water Pump next to water", false])
+		"water_cannon": steps.append(["Build a Water Cannon and a pipe to it", false])
 		"storm_tower": steps.append(["Build a Storm Tower", false])
+		"portal": steps.append(["Build a Portal on the monsters' road", false])
 	var key := "%d|%s" % [_world.quest, str(steps)]
 	if key == _quest_key:
 		return

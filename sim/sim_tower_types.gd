@@ -7,7 +7,7 @@ const ORDER: Array[String] = ["arrow", "splash"]
 
 const TYPES := {
 	# Optional fields: "traits" (SimTraits.TOWER), "hits" (monsters per attack), "aim" ("first" = closest to the exit,
-	# "strongest" = most hit points), "min_range" (dead zone in units), "chain", "pulse".
+	# "strongest" = most hit points), "min_range" (dead zone in units), "chain", "pulse", "wash".
 	"arrow": {
 		"name": "Arrow Tower", "base": "arrow", "upgrades": ["volley", "ranger"], "tier": 1,
 		"desc": "Fast arrows at the monster closest to the exit.",
@@ -47,6 +47,16 @@ const TYPES := {
 		"range": 3000, "damage": 0, "cooldown": 40, "projectile_speed": 0, "splash": 0,
 		"shot_cost": 4,  # 3 pulses per mineral
 		"pulse": true, "slow_pct": 30, "slow_ticks": 60,
+	},
+	# Built directly at tier 4: no damage and no ammo, but a filled water pipe beside it. Its jet
+	# washes monsters back along the road.
+	"water": {
+		"name": "Water Cannon", "base": "water", "upgrades": [], "tier": 4,
+		"desc": "Washes monsters back along the road. Needs a water pipe.",
+		"cost": {},
+		"ammo_item": SimBuilding.Item.NONE,
+		"range": 4500, "damage": 0, "cooldown": 90, "projectile_speed": 0, "splash": 2000,
+		"wash": 5000,  # units back along the road; Armored ones and bosses half as far
 	},
 	# Built directly at tier 5: chain lightning. Ammo: aether.
 	"storm": {

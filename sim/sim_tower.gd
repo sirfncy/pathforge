@@ -37,6 +37,7 @@ var pulse := false           ## Slow Tower: a pulse instead of shots
 var slow_pct: int = 0
 var slow_ticks: int = 0
 var chain: int = 0           ## Storm Tower: lightning through this many monsters
+var wash: int = 0            ## Water Cannon: how far its jet carries monsters back, in units
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
 var aim := "first"           ## "first": furthest along the road; "strongest": most hit points; "nearest": closest to the tower
 var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
@@ -79,6 +80,7 @@ func recompute() -> void:
 	slow_pct = t.get("slow_pct", 0)
 	slow_ticks = t.get("slow_ticks", 0)
 	chain = t.get("chain", 0)
+	wash = t.get("wash", 0)
 	hits = t.get("hits", 1)
 	burst = t.get("burst", 1)
 	burst_gap = t.get("burst_gap", 0)
@@ -113,6 +115,8 @@ func is_aura() -> bool:
 func has_ammo() -> bool:
 	if is_aura():
 		return true  # needs none
+	if wash > 0:
+		return watered  # its ammo comes through a pipe
 	return ammo > 0 or special_ammo > 0 or aether_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost or aether_credit >= shot_cost
 
 

@@ -164,6 +164,8 @@ func _fill(cell: Vector2i) -> void:
 		_fill_miner(b)
 	elif b is SimEater:
 		_fill_eater(b)
+	elif b is SimPortal:
+		_fill_portal(b)
 	elif b is SimStorehouse:
 		_fill_storehouse(b)
 	elif b is SimTownHall:
@@ -368,9 +370,7 @@ func _fill_item_factory(cell: Vector2i) -> void:
 		in_row.add_child(in_cards[item].root)
 	var water_card: Dictionary = {}
 	if r.get("water", false):  # the finest items are quenched: water is an input too
-		water_card = _info_card("pump", "Water", "", "", 96)
-		water_card.sign = GlyphIcon.new("close", 26)
-		Ui.in_middle(water_card.sign, water_card.big)
+		water_card = _water_card(96)
 		in_row.add_child(water_card.root)
 	var mid := _work_column("", r.ticks, "FORGED")
 	var out := Ui.column(4)
@@ -394,8 +394,7 @@ func _fill_item_factory(cell: Vector2i) -> void:
 			Ui.paint(in_cards[item].big, UiTheme.GOOD if have >= r.inputs[item] else UiTheme.TEXT)
 			missing = missing or have < r.inputs[item]
 		if not water_card.is_empty():
-			water_card.sign.kind = "check" if fac.watered else "close"
-			water_card.sign.color = UiTheme.GOOD if fac.watered else UiTheme.BAD
+			water_card.fill.call(fac.watered)
 			missing = missing or not fac.watered
 		out_icon.modulate.a = 1.0 if fac.held != "" else 0.35 + 0.65 * fac.progress / float(r.ticks)
 		var word := "%d s left" % ceili((r.ticks - fac.progress) / float(SimWorld.TICK_RATE) / (1.5 if fac.watered else 1.0))
@@ -522,9 +521,65 @@ func _fill_aura(t: SimTower) -> void:
 				UiTheme.dress(btns[k], "tile_chosen" if k == at.aura_focus else "tile")
 
 
+## Water as an input: there or not.
+func _water_card(wide := 124) -> Dictionary:
+	var card := _info_card("pump", "Water", "", "", wide)
+	var sign := GlyphIcon.new("close", 26)
+	Ui.in_middle(sign, card.big)
+	card.fill = func(wet: bool) -> void:
+		sign.kind = "check" if wet else "close"
+		sign.color = UiTheme.GOOD if wet else UiTheme.BAD
+	return card
+
+
+## Water Cannon: its water, the jet, and how far that carries the monsters.
+func _fill_water_cannon(t: SimTower) -> void:
+	var cell := t.cell
+	var water := _water_card()
+	var mid := _work_column("%.1f s / jet" % (t.cooldown_ticks / float(SimWorld.TICK_RATE)), t.cooldown_ticks)
+	var back := _info_card("", "Washes back", "%d" % (t.wash / 1000), "tiles")
+	back.extra.text = "Armored and bosses: half"
+	_box.add_child(_flow([_framed(water.root, "INPUT"), mid.root, _framed(back.root, "OUTPUT")]))
+	var aim_btns := _aim_row(cell)
+	var slot := Ui.row(12, true)
+	slot.add_child(_item_slot(cell, t.item))
+	_box.add_child(slot)
+	var st := {"prod": 0.0}
+	_figures = func() -> void:
+		var tw := _world.buildings.get(cell) as SimTower
+		if tw == null:
+			return
+		for k in aim_btns:
+			UiTheme.dress(aim_btns[k], "chosen" if k == tw.aim else "button")
+		water.fill.call(tw.watered)
+		var firing := tw.cooldown > 0
+		var dry: bool = not tw.has_ammo() and not _world.infinite_ammo
+		st.prod = lerpf(st.prod, 1.0 if firing else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
+		mid.update.call("Needs water" if dry else ("Firing" if firing else "Ready"),
+			UiTheme.BAD if dry else (UiTheme.GOOD if firing else UiTheme.TEXT_DIM), tw.cooldown_ticks - tw.cooldown if firing else 0, st.prod)
+
+
+## Which monster the tower shoots: three symbols with tooltips, under its name.
+func _aim_row(cell: Vector2i) -> Dictionary:
+	var row := Ui.row(4)
+	row.add_child(Ui.caption("PRIORITY"))
+	var btns := {}
+	for opt in [["first", "Furthest along the road"], ["strongest", "Most health"], ["nearest", "Nearest to the tower"]]:
+		var ab := Ui.glyph_button("aim_" + opt[0], Vector2(34, 28), 15)
+		_hud.tip(ab, func(box: VBoxContainer): box.add_child(Ui.text(opt[1], UiTheme.TEXT)))
+		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": opt[0]}))
+		row.add_child(ab)
+		btns[opt[0]] = ab
+	_title_row.get_parent().add_child(row)
+	return btns
+
+
 ## Like the factory: the ammo it needs on the left, the attack in the middle, what it deals on
 ## the right; under them the item slot and the upgrades.
 func _fill_tower(t: SimTower) -> void:
+	if t.wash > 0:
+		_fill_water_cannon(t)
+		return
 	var cell := t.cell
 	# Which ammo it takes, when it can take more than one kind (plain or magic).
 	var kinds: Array = [t.ammo_item]
@@ -563,17 +618,7 @@ func _fill_tower(t: SimTower) -> void:
 	_title_row.add_child(lvl_bar)
 	var lvl_next := Ui.text("", UiTheme.TEXT_DIM, 12)
 	_title_row.add_child(lvl_next)
-	# Priority: which monster the tower shoots – three symbols with tooltips, under its name.
-	var aim_row := Ui.row(4)
-	aim_row.add_child(Ui.caption("PRIORITY"))
-	var aim_btns := {}
-	for opt in [["first", "Furthest along the road"], ["strongest", "Most health"], ["nearest", "Nearest to the tower"]]:
-		var ab := Ui.glyph_button("aim_" + opt[0], Vector2(34, 28), 15)
-		_hud.tip(ab, func(box: VBoxContainer): box.add_child(Ui.text(opt[1], UiTheme.TEXT)))
-		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": opt[0]}))
-		aim_row.add_child(ab)
-		aim_btns[opt[0]] = ab
-	_title_row.get_parent().add_child(aim_row)
+	var aim_btns := _aim_row(cell)
 	# The item slot, with the upgrade paths to its right. Upgrades the Town Hall has not
 	# unlocked yet are not shown; hovering one shows what it changes.
 	var slot_row := Ui.row(12, true)
@@ -810,7 +855,7 @@ func _fill_town_hall() -> void:
 		in_row.add_child(wave_card.root)
 	var out := Ui.column(8)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 3 if BuildCatalog.unlocks(next).size() <= 9 else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -884,6 +929,26 @@ func _fill_eater(ea: SimEater) -> void:
 		var e2 := _world.buildings.get(cell) as SimEater
 		if e2 != null:
 			bar.update.call(e2.points / float(SimEater.LIFE_POINTS), "%d / %d" % [e2.points, SimEater.LIFE_POINTS])
+
+
+## Portal: the energy it holds, and what a monster takes of it.
+func _fill_portal(p: SimPortal) -> void:
+	var cell := p.cell
+	_box.add_child(Ui.centred(Ui.caption("AETHER ENERGY", 14)))
+	var bar := Ui.big_bar()
+	_box.add_child(bar.root)
+	var prices := Ui.row(34, true)
+	for price in [["Monster", SimPortal.COST], ["Boss", SimPortal.COST_BOSS]]:
+		var one := Ui.row(6)
+		one.add_child(Ui.text(price[0], UiTheme.TEXT_DIM))
+		one.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.AETHER_ENERGY], 26))
+		one.add_child(Ui.text(str(price[1]), UiTheme.TEXT))
+		prices.add_child(one)
+	_box.add_child(prices)
+	_figures = func() -> void:
+		var now := _world.buildings.get(cell) as SimPortal
+		if now != null:
+			bar.update.call(now.energy / float(SimPortal.ENERGY_MAX), "%d / %d" % [now.energy, SimPortal.ENERGY_MAX])
 
 
 ## Miner or harvester: the node on the left, the work in the middle, the output on the right.

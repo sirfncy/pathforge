@@ -84,6 +84,7 @@ class Body:
 	var hp := 1.0
 	var lag := 1.0     ## the pale part of the bar ends here
 	var hit := -10.0   ## when it was last hurt
+	var lean := 0.0    ## the angle at which a Water Cannon's jet pushes it over
 	var hurt := 0.0    ## it still flinches from a heavy blow, 0..1
 	var boss := false
 	var late := 0.0    ## 1 = still deep in the rift though it should be on its way, 0 = where it should be
@@ -207,7 +208,7 @@ func _place(b: Body, p: Vector2, way: Vector2, dt: float) -> void:
 	var deep := Vector2.ZERO
 	if p.x < start.x:
 		deep = Rift.climb(start.x - p.x, (b.beast.height + b.beast.fly) * b.scale)
-	b.model.rotation.x = -deep.y
+	b.model.rotation.x = -deep.y - b.lean
 	b.node.position = Vector3(p.x + cos(turn) * b.aside, deep.x, p.y - sin(turn) * b.aside)
 	if b.under and deep.x > -0.12:
 		rift.break_out(Vector3(p.x + 0.2, 0.05, p.y), b.boss)
@@ -223,6 +224,9 @@ func note_events(events: Array[Dictionary]) -> void:
 			_killed[e.id] = true
 		elif e.type == "leak" and village != null:
 			_through[e.id] = village.send(e.lives)
+		elif e.type == "sent_back" and _bodies.has(e.id):
+			_draw_down(_bodies[e.id], Vector2(e.pos) / SimWorld.UNIT)
+			_bodies.erase(e.id)  # it climbs up out of the rift again
 
 
 ## alpha = how far we've progressed toward the next tick (0..1); pace = game speed, 0 when paused.
@@ -236,7 +240,7 @@ func draw(alpha: float, pace: float) -> void:
 		var b: Body = _bodies.get(m.id)
 		var p := Vector2(m.prev_pos).lerp(Vector2(m.pos), alpha) / SimWorld.UNIT
 		if b == null:
-			b = _of_climber(m.wave)
+			b = _of_climber(m.wave) if not m.sent_back else null
 			if b == null:
 				b = _make_body(m.wave, m.id)
 				b.late = 1.0 if p.distance_to(Vector2(_world.spawn_cell) + Vector2(0.5, 0.5)) < 0.4 and not _world.wave_starts.is_empty() else 0.0
@@ -248,8 +252,11 @@ func draw(alpha: float, pace: float) -> void:
 			b.size = size
 			b.node.scale = Vector3.ONE * size
 		var vel := Vector2(m.pos - m.prev_pos)
+		if m.wash > 0:
+			vel = -vel  # it still wants to get on, and struggles against the water
 		if vel.length_squared() > 0.0:
 			b.going = vel
+		b.lean = move_toward(b.lean, 0.36 + 0.13 * sin(now * 15.0 + m.id) if m.wash > 0 else 0.0, delta * 3.0)
 		_place(b, p, b.going if b.going != Vector2.ZERO else Vector2.RIGHT, delta * pace)
 		if b.hurt > 0.0:
 			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)
@@ -391,6 +398,16 @@ func _near_bridge(p: Vector2) -> bool:
 			if _world.bridges.has(t) and (Vector2(t) + Vector2(0.5, 0.5)).distance_to(p) < 1.6:
 				return true
 	return false
+
+
+## The Portal takes it: it spins down into the ground.
+func _draw_down(b: Body, at: Vector2) -> void:
+	b.bar.visible = false
+	var tw := b.node.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(b.node, "position", Vector3(at.x, -0.35, at.y), 0.36)
+	tw.tween_property(b.node, "scale", Vector3(0.06, 0.4, 0.06), 0.36).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(b.model, "rotation:y", b.model.rotation.y + 8.0, 0.36)
+	tw.chain().tween_callback(b.node.queue_free)
 
 
 ## It falls over and burns away from within.

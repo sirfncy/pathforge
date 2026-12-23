@@ -950,6 +950,78 @@ static func _eater(k: Kit, marks: Kit, root: Node3D) -> void:
 	_breath(root, "embers", Vector3(0.5, 0.5, 0.5), 0.35)
 
 
+## Old stones lean in over a whirl in the ground, which the monsters walk into; the one nearest to
+## the eye has broken off. The crystals over them light up one by one as the energy rises (see
+## GridView._light_portal).
+static func portal() -> Node3D:
+	return _copy("portal", _portal)
+
+
+static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
+	const STONE := [Color(0.41, 0.385, 0.43), 0.1, 0.95, -2.0]
+	for i in 13:  # a kerb of worn stones round it, flush with the road
+		var d := TAU * (i + k.rng.randf_range(-0.12, 0.12)) / 13.0
+		k.use(STONE, k.rng.randf_range(0.75, 1.05)).box(Vector3(k.rng.randf_range(0.14, 0.18), 0.07, k.rng.randf_range(0.08, 0.11)), Kit.round_at(d, 0.39, k.rng.randf_range(0.012, 0.026)),
+			Vector3(k.rng.randf_range(-0.08, 0.08), d + k.rng.randf_range(-0.12, 0.12), k.rng.randf_range(-0.06, 0.06)), 0.028)
+	var whirl := MeshInstance3D.new()
+	whirl.name = "whirl"
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * 0.74
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://view/shaders/whirl.gdshader")
+	mat.set_shader_parameter("noise", MeshBake.soft_noise())
+	disc.material = mat
+	whirl.mesh = disc
+	whirl.position.y = 0.045
+	whirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(whirl)
+	for i in 4:
+		var d := PI / 4.0 + i * PI / 2.0
+		var tall: float = [0.27, 0.8, 0.95, 0.86][i]
+		k.at = Transform3D(Basis(Vector3.UP, d) * Basis(Vector3.RIGHT, -0.17) * Basis(Vector3.BACK, [0.05, -0.04, 0.03, 0.06][i]), Kit.round_at(d, 0.575, -0.03))
+		var hewn := PackedVector3Array()  # as it was split from the rock: no two corners alike
+		for c in 8:
+			var high := c & 2 != 0
+			var half := Vector2(0.075, 0.062) if high else Vector2(0.12, 0.095)
+			if i == 0:
+				half = Vector2(0.115, 0.09)
+			hewn.append(Vector3((half.x if c & 1 else -half.x) + k.rng.randf_range(-0.014, 0.014),
+				(tall + k.rng.randf_range(-0.07, 0.05)) if high else -0.02, (half.y if c & 4 else -half.y) + k.rng.randf_range(-0.014, 0.014)))
+		k.use(STONE, [0.95, 1.05, 0.9, 1.0][i]).block(hewn, 0.035)
+		k.use(STONE, 0.85).rock(Vector3(0.1, 0.04, 0.05), Vector3(0.075, 0.055, 0.065))
+		k.rock(Vector3(-0.115, 0.035, 0.0), Vector3(0.06, 0.05, 0.065))
+		if i > 0:
+			_rune(k, i, tall, [Vector3.ZERO, Vector3.LEFT, Vector3.FORWARD, Vector3.RIGHT][i])
+		var place := k.at * Vector3(0, tall + 0.19, 0)
+		var c := Kit.new(20 + i)
+		c.use([Color(0.22, 0.15, 0.25), 0.05, 0.25]).crystal(Vector3(0, -0.1, 0), Vector3(0, 0.13, 0), 0.05, true)
+		var crystal := _moving(root, c, "crystal%d" % i, place, Vector3(0, 0.022, 0), 0.32 + 0.03 * i, "bob")
+		var l := Kit.new(20 + i)
+		l.use([Color(0.5, 0.19, 0.53), 0.05, 0.1, 0.0, 0.42]).crystal(Vector3(0, -0.106, 0), Vector3(0, 0.137, 0), 0.054, true)
+		l.node(crystal, "lit")
+	k.at = Transform3D.IDENTITY
+	k.use(Kit.LEAVES)
+	for d: float in [0.45, 3.4]:
+		k.leaves(Kit.round_at(d, 0.5, 0.02), 0.045, 3)
+	_breath(root, "aether", Vector3(0, 0.08, 0), 0.09)
+
+
+## A sign cut into a standing stone on the side that faces the eye, with aether in the cut.
+static func _rune(k: Kit, which: int, tall: float, side: Vector3) -> void:
+	k.use(Kit.AETHER)
+	var across := side.cross(Vector3.UP)
+	var on := func(x: float, y: float) -> Vector3:  # on the stone, which gets thinner upward
+		var up := y / tall
+		return side * ((lerpf(0.12, 0.075, up) if side.x != 0.0 else lerpf(0.095, 0.062, up)) + 0.002) + across * x + Vector3(0, y, 0)
+	var mid := tall * 0.5
+	for line: Array in [
+		[[0, -0.13, 0, 0.13], [0, 0.05, 0.05, 0.0], [0, 0.11, 0.045, 0.065]],
+		[[-0.035, -0.12, -0.035, 0.12], [-0.035, 0.12, 0.04, 0.03], [0.04, 0.03, -0.035, -0.03]],
+		[[0, -0.13, 0, 0.12], [0, 0.03, -0.05, 0.1], [0, 0.03, 0.05, 0.1]],
+	][which - 1]:
+		k.beam(on.call(line[0], mid + line[1]), on.call(line[2], mid + line[3]), 0.017, 0.017, 0.004)
+
+
 # --- The two ends of the monsters' path ------------------------------------------------------------
 
 const CHAR := [Color(0.23, 0.2, 0.19), 0.12, 0.9]

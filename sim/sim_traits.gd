@@ -18,7 +18,7 @@ const MONSTER := {
 	"armored": {"name": "Armored", "counter": "pierce", "desc": "Takes half damage."},
 	"stealth": {"name": "Stealth", "counter": "detect", "desc": "Unseen by towers."},
 	"regen": {"name": "Regen", "counter": "burn", "desc": "Heals over time."},
-	"immune": {"name": "Immune", "counter": "arcane", "desc": "Can't be slowed or stunned."},
+	"immune": {"name": "Immune", "counter": "arcane", "desc": "Can't be slowed, stunned or washed back."},
 }
 const MONSTER_ORDER: Array[String] = ["armored", "stealth", "regen", "immune"]
 

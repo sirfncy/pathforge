@@ -7,8 +7,8 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 19  # 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
-const OLDEST_FORMAT := 18     ## 18 is the same but for that
+const FORMAT_VERSION := 20  # 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const OLDEST_FORMAT := 18     ## what these two lack is given when they are read
 const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
 const SAVE_DIR := "user://saves/"            ## every save is its own file here
 
@@ -41,6 +41,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e["kind"] = "pump" if b is SimPump else "pipe"
 		elif b is SimEater:
 			e.merge({"kind": "eater", "points": b.points})
+		elif b is SimPortal:
+			e.merge({"kind": "portal", "energy": b.energy})
 		buildings.append(e)
 	var bridges := []
 	for br in w.bridges.values():
@@ -50,12 +52,13 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
-			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks})
+			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks, "stun_ticks": m.stun_ticks,
+			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
 			"splash": p.splash, "source": p.source_id, "spread": p.spread, "pos": p.pos, "prev": p.prev_pos,
-			"magic": p.magic, "crit": p.crit, "electric": p.electric, "bounces": p.bounces})
+			"magic": p.magic, "crit": p.crit, "electric": p.electric, "stun": p.stun, "bounces": p.bounces})
 	return {
 		"version": FORMAT_VERSION,
 		"width": w.grid.width, "height": w.grid.height,
@@ -111,6 +114,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		w.fog = false  # an old save without fog data
 	w.quests = d.quests
 	w.quest = d.quest
+	if d.version < 20 and w.quest > SimWorld.QUESTS.find("pump"):
+		w.quest += 1  # there was no quest for the Water Cannon
 	w.research = d.research.duplicate()
 	w.reserve = d.reserve.duplicate()
 	for e in d.bridges:
@@ -215,6 +220,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				var ea := SimEater.new(e.id, e.cell, e.dir)
 				ea.points = e.get("points", 0)
 				b = ea
+			"portal":
+				var po := SimPortal.new(e.id, e.cell, e.dir)
+				po.energy = e.energy
+				b = po
 		b.construction = e.construction
 		b.construction_total = e.construction_total
 		w.buildings[e.cell] = b
@@ -230,6 +239,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.slow_ticks = e.slow_ticks
 		m.slow_pct = e.slow_pct
 		m.burn_ticks = e.get("burn_ticks", 0)
+		m.stun_ticks = e.get("stun_ticks", 0)
+		m.wash = e.get("wash", 0)
+		m.washed_at = e.get("washed_at", 0)
+		m.sent_back = e.get("sent_back", false)
 		m.traits = waves[m.wave].get("traits", []) if m.wave < waves.size() else []
 		w.monsters.append(m)
 	w.projectiles = []
@@ -242,10 +255,13 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		p.magic = e.magic
 		p.crit = e.crit
 		p.electric = e.electric
+		p.stun = e.get("stun", false)
 		p.bounces = e.bounces
 		w.projectiles.append(p)
 	w.spells.assign(d.get("spells", []))
 	w.rebuild_footprints()
+	if d.version < 20:
+		w.add_minerals()
 	w._recompute_flow()
 	return w
 

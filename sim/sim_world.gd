@@ -108,13 +108,13 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	exit_cell = Vector2i(grid_width - 1, grid_height / 2)
 	map_seed = terrain_seed
 	_place_default_nodes()
+	add_minerals()
 	if terrain_seed != 0:
 		SimTerrain.generate(self, terrain_seed)
 	_recompute_flow()
 
 
-## Nodes: 2x2 patches spread over the map – wood and stone for ammo, and a single mineral
-## node at the edge of the map (minerals pay for tower upgrades).
+## Nodes: 2x2 patches spread over the map. They never run dry, but each has room for only four mines.
 ## With a map seed every node is nudged to a new spot, so each map lays out differently.
 func _place_default_nodes() -> void:
 	_node_rng = RandomNumberGenerator.new()
@@ -142,6 +142,49 @@ func _place_node(frac: Vector2, ore: int) -> void:
 			var c := o + Vector2i(dx, dy)
 			if grid.in_bounds(c) and c != spawn_cell and c != exit_cell:
 				grid.set_resource(c, ore)
+
+
+## Minerals pay for nearly everything, so there is always another node of them to dig in: these lie
+## out toward the edges, each on the free ground nearest to its spot. A game from before they were
+## there gets them too (SimSave), clear of all that has been built.
+const MORE_MINERALS: Array[Vector2] = [Vector2(0.25, 0.08), Vector2(0.7, 0.92), Vector2(0.1, 0.9), Vector2(0.9, 0.36)]
+
+
+func add_minerals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = map_seed * 19 + 5
+	flow.compute(grid, exit_cell)
+	var road := flow.path_from(spawn_cell)
+	for spot in MORE_MINERALS:
+		if map_seed != 0:
+			spot += Vector2(rng.randf_range(-0.08, 0.08), rng.randf_range(-0.04, 0.04))
+		var at := Vector2i(Vector2(grid.width, grid.height) * spot)
+		var best := Vector2i(-1, -1)
+		var best_d := 1 << 30
+		for y in grid.height:
+			for x in grid.width:
+				var c := Vector2i(x, y)
+				var d := (c - at).length_squared()
+				if d < best_d and _is_open_round(c, road):
+					best = c
+					best_d = d
+		if best.x >= 0:
+			for i in 4:
+				grid.set_resource(best + Vector2i(i % 2, i / 2), SimGrid.Ore.MINERAL)
+
+
+## Is there room for a node on the 2x2 tiles from c, with a free tile all round it for mines and belts?
+func _is_open_round(c: Vector2i, road: Array[Vector2i]) -> bool:
+	for dy in range(-1, 3):
+		for dx in range(-1, 3):
+			var f := c + Vector2i(dx, dy)
+			if not grid.in_bounds(f) or grid.get_cell(f) != SimGrid.Cell.EMPTY or grid.get_resource(f) != SimGrid.Ore.NONE \
+					or road.has(f) or ground_items.has(f) or bridges.has(f):
+				return false
+	for m in monsters:
+		if Rect2i(c - Vector2i(2, 2), Vector2i(6, 6)).has_point(m.cell()):
+			return false
+	return true
 
 
 ## Which item a mine on this node produces.
@@ -189,10 +232,12 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.TOWN_HALL: return {SimBuilding.Item.STONE: 20, SimBuilding.Item.WOOD: 20}
 		SimGrid.Cell.PUMP: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.MINERAL: 5}
 		SimGrid.Cell.PIPE: return {SimBuilding.Item.STONE: 1}
+		SimGrid.Cell.PORTAL: return {SimBuilding.Item.STONE: 40, SimBuilding.Item.MINERAL: 60, SimBuilding.Item.AETHER: 40}
 		SimGrid.Cell.TOWER:
 			match SimTowerTypes.TYPES.get(tower_type, {}).get("base", ""):
 				"splash": return {SimBuilding.Item.STONE: 5}
 				"slow": return {SimBuilding.Item.STONE: 5, SimBuilding.Item.MINERAL: 5}
+				"water": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
 				"storm": return {SimBuilding.Item.STONE: 20, SimBuilding.Item.MINERAL: 20}
 				"aura": return {SimBuilding.Item.AETHER: 20, SimBuilding.Item.MINERAL: 40}
 			return {SimBuilding.Item.WOOD: 5}
@@ -296,6 +341,18 @@ func academy() -> SimAcademy:
 	return null
 
 
+## Is the tile on the road the monsters take now, between its two ends?
+func on_road(c: Vector2i) -> bool:
+	return _came_from.has(c) and c != spawn_cell and c != exit_cell
+
+
+func portal() -> SimPortal:
+	for b in buildings.values():
+		if b is SimPortal:
+			return b
+	return null
+
+
 func has_town_hall() -> bool:
 	return town_hall() != null
 
@@ -358,8 +415,8 @@ func _refund_building(c: Vector2i) -> void:
 			_add_cost(refund, b.upgrade_cost())
 	elif b is SimPump or b is SimPipe:
 		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
-	elif b is SimEater:
-		_add_cost(refund, cost_of(SimGrid.Cell.EATER))
+	elif b is SimEater or b is SimPortal:
+		_add_cost(refund, cost_of(SimGrid.Cell.EATER if b is SimEater else SimGrid.Cell.PORTAL))
 	elif b is SimWorkshop:
 		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
 	elif b is SimSmelter:
@@ -470,8 +527,8 @@ var quests := false
 var quest := 0
 ## The quest line, in order; _quest_done says when each is complete.
 const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
-	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "tier5", "storm_tower"]  # the Item Forger comes with tier 3
-const QUEST_COUNT := 16
+	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
+const QUEST_COUNT := 18
 ## Finished towers of each type that complete the towers quest.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 const QUEST_ROAD := 12  ## ... and the walls: so many tiles longer than on the bare land shall the road be
@@ -544,6 +601,12 @@ func _quest_done(q: int) -> bool:
 		"pump": return has_finished(SimPump)
 		"tier5": return tier >= 5
 		"storm_tower": return has_tower("storm")
+		"water_cannon":  # with its water
+			for t in towers:
+				if t.type == "water" and t.construction <= 0 and t.watered:
+					return true
+			return false
+		"portal": return has_finished(SimPortal)
 	return false
 
 
@@ -712,6 +775,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # under a bridge only a belt or a pipe fits (the monsters still walk there)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
+	if kind == SimGrid.Cell.PORTAL:  # Town Hall tier 5: only one, on the road the monsters take
+		return tier >= 5 and portal() == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and on_road(c)
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
 		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
 		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
@@ -1107,6 +1172,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimPipe.new(_new_id(), c, dir)
 		SimGrid.Cell.EATER:
 			b = SimEater.new(_new_id(), c, dir)
+		SimGrid.Cell.PORTAL:
+			b = SimPortal.new(_new_id(), c, 0)  # nor this one: it looks the same from every side
 	if b != null:
 		buildings[c] = b
 		for f in b.footprint():
@@ -1216,6 +1283,11 @@ func _new_id() -> int:
 func _recompute_flow() -> void:
 	flow.compute(grid, exit_cell)
 	path_version += 1
+	_came_from.clear()
+	var before := spawn_cell
+	for c in flow.path_from(spawn_cell):
+		_came_from[c] = before
+		before = c
 	_recompute_water()
 
 
@@ -1373,6 +1445,10 @@ func _move_monsters() -> void:
 			var boss: bool = m.wave < waves.size() and waves[m.wave].get("boss", false)
 			var heal := SimTraits.REGEN_PERMILLE_BOSS if boss else SimTraits.REGEN_PERMILLE
 			m.hp = mini(m.hp + maxi(m.max_hp * heal / 1000, 1), m.max_hp)
+		if m.wash > 0:
+			_wash_back(m)
+			survivors.append(m)
+			continue
 		if m.stun_ticks > 0:  # stunned: stands still for now
 			m.stun_ticks -= 1
 			survivors.append(m)
@@ -1390,6 +1466,8 @@ func _move_monsters() -> void:
 			if m.target == exit_cell:
 				done = true
 				break
+			if _send_back(m):
+				break
 			var nxt := flow.next_cell(m.target)
 			if nxt == m.target:
 				m.progress = 0
@@ -1404,6 +1482,102 @@ func _move_monsters() -> void:
 		else:
 			survivors.append(m)
 	monsters = survivors
+
+
+## The Portal: a monster that steps into it while it is charged is back at the start of the road,
+## with the wounds it has.
+func _send_back(m: SimMonster) -> bool:
+	var p := buildings.get(m.target) as SimPortal
+	if p == null or p.construction > 0 or m.sent_back:
+		return false
+	var price := SimPortal.cost(m.wave < waves.size() and waves[m.wave].get("boss", false))
+	if p.energy < price and not infinite_ammo:
+		return false
+	p.energy = maxi(p.energy - price, 0)
+	m.sent_back = true
+	m.washed_at = 0
+	m.from_cell = spawn_cell
+	m.target = spawn_cell
+	m.progress = 0
+	m.pos = cell_center(spawn_cell)
+	m.prev_pos = m.pos
+	events.append({"type": "sent_back", "pos": cell_center(p.cell), "to": m.pos, "id": m.id})
+	return true
+
+
+const WASH_SPEED := 170   ## units a tick at which a jet carries monsters back
+const WASH_AGAIN := 4000  ## it carries one back again only when it has got this much further than it was then
+
+
+## The Water Cannon's jet carries a monster back the way it came.
+func _wash_back(m: SimMonster) -> void:
+	var far := mini(m.wash, WASH_SPEED)
+	m.wash -= far
+	m.progress -= far
+	while m.progress < 0:
+		var from := _step_before(m.from_cell)
+		if from == m.from_cell:  # the start of the road, or a wall has come in between
+			m.progress = 0
+			m.wash = 0
+			break
+		m.target = m.from_cell
+		m.from_cell = from
+		m.progress += m.segment_length()
+	m.update_pos()
+
+
+## tile of the road -> the tile the monsters come from to it (the first one: itself)
+var _came_from := {}
+
+
+func _step_before(c: Vector2i) -> Vector2i:
+	if _came_from.has(c):
+		return _came_from[c]
+	for d in SimFlowField.DIRS:  # off the road, since that was moved: any tile that leads here
+		if grid.is_walkable(c + d) and flow.next_cell(c + d) == c:
+			return c + d
+	return c
+
+
+## Can a jet carry it back? Not one that is Immune, and never twice over the same stretch: any
+## number of Water Cannons only delay a monster.
+func _can_wash(m: SimMonster) -> bool:
+	return m.hp > 0 and m.wash == 0 and not m.traits.has("immune") \
+		and (m.washed_at == 0 or remaining_distance(m) <= m.washed_at - WASH_AGAIN)
+
+
+## The monster a Water Cannon's jet would strike now: of those it can carry back, the one its
+## priority asks for. Null if there is none.
+func wash_target(t: SimTower) -> SimMonster:
+	var origin := cell_center(t.cell)
+	var r2 := t.range_units * t.range_units
+	var first: SimMonster = null
+	var least := 1 << 60
+	for m in monsters:
+		var d := m.pos - origin
+		if d.x * d.x + d.y * d.y <= r2 and m.visible() and _can_wash(m):
+			var left := remaining_distance(m) if t.aim == "first" else (d.x * d.x + d.y * d.y if t.aim == "nearest" else -m.hp)
+			if left < least:
+				least = left
+				first = m
+	return first
+
+
+## Its jet strikes that one, and those close round it.
+func _spray(t: SimTower) -> void:
+	var first := wash_target(t)
+	if first == null:
+		return
+	t.cooldown = t.cooldown_ticks
+	t.attacks += 1
+	for m in monsters:
+		var d := m.pos - first.pos
+		if d.x * d.x + d.y * d.y <= t.splash * t.splash and _can_wash(m):
+			m.washed_at = remaining_distance(m)
+			var heavy: bool = m.traits.has("armored") or m.wave < waves.size() and waves[m.wave].get("boss", false)
+			m.wash = t.wash / 2 if heavy else t.wash
+	events.append({"type": "shot", "pos": cell_center(t.cell), "tower": t.type})
+	events.append({"type": "jet", "pos": cell_center(t.cell), "id": first.id})
 
 
 ## Aura Towers boost the towers within their range. Recomputed twice a second; a tower's
@@ -1566,6 +1740,10 @@ func _fire_towers() -> void:
 		if t.cooldown > 0:
 			t.cooldown -= 1
 			continue
+		if t.wash > 0:
+			if t.construction <= 0 and (t.has_ammo() or infinite_ammo):
+				_spray(t)
+			continue
 		if (not t.has_ammo() and not infinite_ammo) or t.ammo_item == SimBuilding.Item.NONE or t.construction > 0:
 			continue  # no ammo, or a plain tower that has not been given a role yet
 		var origin := cell_center(t.cell)
@@ -1634,7 +1812,7 @@ func _cast_spell(t: SimTower) -> void:
 	if t.spell_cd > 0:
 		t.spell_cd -= 1
 		return
-	if t.construction > 0 or t.ammo_item == SimBuilding.Item.NONE:
+	if t.construction > 0 or (t.ammo_item == SimBuilding.Item.NONE and t.wash == 0):
 		return
 	var origin := cell_center(t.cell)
 	var found := _targets_in_range(origin, t.range_units, 1, t.aim, t.min_range)
@@ -1874,7 +2052,7 @@ static func isqrt(n: int) -> int:
 func checksum() -> int:
 	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_starts.size(), waves_cleared, ground_items.size(), auto_waves, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
-		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp])
+		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp, m.wash])
 	for b in buildings.values():
 		parts.append([b.state(), b.construction])
 	for br in bridges.values():

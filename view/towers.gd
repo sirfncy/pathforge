@@ -6,7 +6,7 @@ extends RefCounted
 ## How high a tower reaches: there its item floats, and a warning if it runs out of ammo.
 const TOPS := {"arrow": 2.0, "volley": 1.95, "ranger": 2.35, "splash": 1.75, "trebuchet": 2.2, "rockfall": 1.65,
 	"sniper": 2.75, "deadeye": 3.05, "bombard": 1.95, "slow": 1.95, "frost": 2.75, "tremor": 2.2,
-	"storm": 2.4, "tempest": 2.2, "thunder": 2.95, "aura": 2.3}
+	"storm": 2.4, "tempest": 2.2, "thunder": 2.95, "aura": 2.3, "water": 1.95}
 
 static var _made := {}  ## type -> the finished tower
 
@@ -46,6 +46,7 @@ static func _build(type: String) -> Node3D:
 		"tempest": _laser(k, w)
 		"thunder": _thunder(k, w)
 		"aura": _aura(k, w)
+		"water": _water_cannon(k, w)
 		_: _arrow(k, w)
 	k.node(root)
 	for part: Node3D in w.find_children("*", "Node3D", true, false):
@@ -406,6 +407,79 @@ static func _cannon(k: Kit, w: Node3D) -> void:
 	var barrel := g.node(carriage, "barrel", Vector3(0, 0.31, 0.02))
 	Kit.show(Kit.kept("ember", func(e: Kit) -> void: e.use(Kit.FIRE).ball(Vector3.ZERO, Vector3(0.1, 0.1, 0.05))), barrel, "ember", Vector3(0, 0, 0.45))
 	Kit.show(Kit.kept("fuse", func(e: Kit) -> void: e.use([Color(1.0, 0.75, 0.35), 0.0, 1.0, 0.0, 3.5]).ball(Vector3.ZERO, Vector3.ONE * 0.028, Vector3.ZERO, 8)), barrel, "fuse", Vector3(0.03, 0.245, -0.255))
+
+
+# --- Water Cannon --------------------------------------------------------------------------------
+
+## A basin of water on a stone foot. In it a copper vessel swells as the pressure rises, until the
+## long nozzle in front of it lets go.
+static func _water_cannon(k: Kit, w: Node3D) -> void:
+	k.use(Kit.BLUE, 0.9).turned([[0, 0], [0.49, 0, 0.8], [0.475, 0.1], [0.4, 0.4], [0.385, 0.56], [0.43, 0.68], [0, 0.68]])
+	_foot(k, 0.468, Kit.BLUE)
+	k.use([Kit.FLINT[0], 0.08, 0.95])  # the brim, stone by stone
+	for i in 16:
+		var d := TAU * (i + 0.5) / 16.0
+		k.box(Vector3(0.178, 0.17, 0.085), _round(d, 0.432, 0.765 + k.rng.randf_range(-0.008, 0.008)), Vector3(0, d + k.rng.randf_range(-0.03, 0.03), 0), 0.025)
+	k.use([Color(0.09, 0.25, 0.3), 0.0, 0.1]).turned([[0.4, 0.795], [0, 0.797]], 0, Vector3.ZERO, Vector3.ZERO, 0.0)
+	k.use(Kit.COPPER)
+	var pipe := []
+	for i in 24:  # it climbs from the foot to the basin, and over the brim into it
+		var t := i / 23.0
+		pipe.append(_round(0.5 + t * 4.4, lerpf(0.475, 0.43, minf(t * 2.0, 1.0)) + 0.05 * smoothstep(0.75, 0.95, t), 0.08 + 0.72 * t))
+	pipe.append_array([_round(5.0, 0.485, 0.89), _round(5.1, 0.41, 0.92), _round(5.18, 0.33, 0.88), _round(5.2, 0.31, 0.8)])
+	k.tube(pipe, 0.042, 8)
+	for i: int in [2, 8, 14, 20]:
+		var ahead: Vector3 = (pipe[i + 1] - pipe[i - 1]).normalized() * 0.018
+		k.rod(pipe[i] - ahead, pipe[i] + ahead, 0.062)
+	k.hoop(0.75, 0.474, 0.016)
+	k.lantern(_round(PI / 4.0, 0.43, 0.7), _round(PI / 4.0, 0.56, 0.56))
+
+	w.position.y = 0.78
+	var b := Kit.new(2)
+	b.use(Kit.BRONZE).turned([[0, 0], [0.25, 0], [0.25, 0.05], [0.2, 0.075], [0.09, 0.09], [0.075, 0.2], [0, 0.2]])
+	for side: float in [-1.0, 1.0]:  # the fork that holds the nozzle
+		b.beam(Vector3(side * 0.06, 0.17, 0.05), Vector3(side * 0.125, 0.35, 0.05), 0.045, 0.09, 0.015)
+		b.ball(Vector3(side * 0.135, 0.36, 0.05), Vector3(0.03, 0.045, 0.045), Vector3.ZERO, 8)
+	b.node(w)
+	var v := Kit.new(3)  # the vessel, a pear of copper in bronze bands
+	v.use(Kit.COPPER).turned([[0, 0], [0.13, 0.01], [0.185, 0.09], [0.19, 0.17], [0.145, 0.29], [0.07, 0.36], [0.045, 0.4], [0, 0.4]])
+	v.use(Kit.BRONZE)
+	v.hoop(0.07, 0.176, 0.014)
+	v.hoop(0.2, 0.185, 0.014)
+	v.turned([[0.052, 0.37], [0.07, 0.38], [0.07, 0.42], [0.04, 0.44], [0, 0.44]])
+	for i in 8:
+		v.ball(_round(TAU * i / 8.0, 0.196, 0.135), Vector3.ONE * 0.013, Vector3.ZERO, 6)
+	v.node(w, "tank", Vector3(0, 0.09, -0.19))
+	var r := Kit.new(4)  # it is pushed up out of the vessel by the pressure
+	r.use(Kit.STEEL).rod(Vector3(0, -0.16, 0), Vector3(0, 0.05, 0), 0.016)
+	r.use(Kit.BRONZE).ball(Vector3(0, 0.075, 0), Vector3.ONE * 0.042, Vector3.ZERO, 10)
+	r.node(w, "rod", Vector3(0, 0.53, -0.19))
+	var g := Kit.new(5)
+	g.use(Kit.BRONZE).rod(Vector3(0.215, 0.13, -0.19), Vector3(0.215, 0.16, -0.19), 0.03)
+	g.rod(Vector3(0.215, 0.38, -0.19), Vector3(0.215, 0.41, -0.19), 0.03)
+	g.use([Color(0.13, 0.17, 0.19), 0.0, 0.15]).rod(Vector3(0.215, 0.16, -0.19), Vector3(0.215, 0.38, -0.19), 0.019)
+	g.node(w)
+	Kit.show(Kit.kept("level", func(e: Kit) -> void: e.use([Color(0.3, 0.68, 0.8), 0.0, 0.2, 0.0, 0.7]).rod(Vector3.ZERO, Vector3(0, 0.22, 0), 0.023)), w, "level", Vector3(0.215, 0.16, -0.19))
+	var h := Kit.new(6)  # the valve
+	h.at = Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3.ZERO)
+	h.use(Kit.RED).hoop(0.0, 0.095, 0.015, 1.0)
+	h.at = Transform3D.IDENTITY
+	for i in 3:
+		var d := Vector3(0, cos(PI * i / 3.0), sin(PI * i / 3.0)) * 0.09
+		h.rod(-d, d, 0.01, -1.0, 6)
+	h.use(Kit.IRON).rod(Vector3(-0.03, 0, 0), Vector3(0.1, 0, 0), 0.02)
+	h.node(w, "wheel", Vector3(-0.27, 0.24, -0.19))
+	var n := Kit.new(7)
+	var along := Vector3(PI / 2.0, 0, 0)
+	n.use(Kit.COPPER).turned([[0, -0.16], [0.07, -0.16], [0.085, -0.1], [0.1, -0.03], [0.1, 0.05], [0.075, 0.13], [0.058, 0.38], [0.046, 0.6], [0.046, 0.63], [0, 0.63]], 0, Vector3.ZERO, along)
+	n.use(Kit.BRONZE).turned([[0.044, 0.58], [0.068, 0.6], [0.072, 0.67], [0.052, 0.69], [0.04, 0.66]], 0, Vector3.ZERO, along)
+	for z in [[-0.1, 0.09], [0.06, 0.103], [0.24, 0.072], [0.42, 0.06]]:
+		n.at = Transform3D(Basis.from_euler(along), Vector3(0, 0, z[0]))
+		n.hoop(0.0, z[1], 0.013, 1.1)
+	n.at = Transform3D.IDENTITY
+	n.use(Kit.HOLE).turned([[0, 0.64], [0.042, 0.64], [0.042, 0.65], [0, 0.65]], 0, Vector3.ZERO, along)
+	var barrel := n.node(w, "barrel", Vector3(0, 0.36, 0.05))
+	Kit.show(Kit.kept("bead", func(e: Kit) -> void: e.use([Color(0.42, 0.68, 0.78), 0.0, 0.06, 0.0, 0.25]).ball(Vector3.ZERO, Vector3(0.05, 0.05, 0.06), Vector3.ZERO, 10)), barrel, "bead", Vector3(0, 0, 0.68))
 
 
 # --- Sniper, Deadeye and Splitshot ---------------------------------------------------------------

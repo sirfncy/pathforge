@@ -3,7 +3,7 @@ extends RefCounted
 ## The game board grid. Pure data, no nodes.
 ## Coordinates are integers (Vector2i). Cell (0,0) is in the corner.
 
-enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5, ROCK = 6, WATER = 7, STOREHOUSE = 8, SPLITTER = 9, TOWN_HALL = 10, HARVESTER = 11, ARMORY = 12, ACADEMY = 13, BRIDGE = 14, WORKSHOP = 15, PUMP = 16, PIPE = 17, SMELTER = 18, WALL_HOLE = 19, EATER = 20 }  # WALL_HOLE: a wall with a belt running through it  # BRIDGE is never stored in the grid: it sits on a belt
+enum Cell { EMPTY = 0, FENCE = 1, TOWER = 2, BELT = 3, MINER = 4, FACTORY = 5, ROCK = 6, WATER = 7, STOREHOUSE = 8, SPLITTER = 9, TOWN_HALL = 10, HARVESTER = 11, ARMORY = 12, ACADEMY = 13, BRIDGE = 14, WORKSHOP = 15, PUMP = 16, PIPE = 17, SMELTER = 18, WALL_HOLE = 19, EATER = 20, PORTAL = 21 }  # WALL_HOLE: a wall with a belt running through it  # BRIDGE is never stored in the grid: it sits on a belt
 enum Ore { NONE = 0, MINERAL = 1, WOOD = 3, STONE = 4, AETHER = 5, IRON = 6 }
 
 var width: int
@@ -53,12 +53,12 @@ func is_terrain(c: Vector2i) -> bool:
 	return v == Cell.ROCK or v == Cell.WATER
 
 
-## Monsters walk on empty ground and over belts and pipes (they never block the path).
+## Monsters walk on empty ground and over belts, pipes and the Portal (they never block the path).
 func is_walkable(c: Vector2i) -> bool:
 	var cell := get_cell(c)
 	if get_resource(c) != Ore.NONE:
 		return false  # resource nodes are rough ground: the monsters go around them
-	return cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE
+	return cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE or cell == Cell.PORTAL
 
 
 ## 1 for every tile the monsters can walk on, row by row (is_walkable for the whole map at once).
@@ -67,7 +67,7 @@ func open_ground() -> PackedByteArray:
 	open.resize(_cells.size())
 	for i in _cells.size():
 		var cell := _cells[i]
-		if _resources[i] == Ore.NONE and (cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE):
+		if _resources[i] == Ore.NONE and (cell == Cell.EMPTY or cell == Cell.BELT or cell == Cell.PIPE or cell == Cell.PORTAL):
 			open[i] = 1
 	return open
 

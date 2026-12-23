@@ -723,6 +723,10 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Mining iron requires Tier 3 – upgrade your Town Hall."
 	elif e.kind == SimGrid.Cell.TOWER and SimTowerTypes.TYPES.get(e.tower, {}).get("tier", 1) > world.tier:
 		reason = "%s requires Tier %d – upgrade your Town Hall." % [e.name, SimTowerTypes.TYPES[e.tower].tier]
+	elif e.kind == SimGrid.Cell.PORTAL and world.portal() != null:
+		reason = "You can only have one Portal."
+	elif e.kind == SimGrid.Cell.PORTAL and not world.on_road(c):
+		reason = "The Portal must stand on the monsters' road."
 	elif e.kind == SimGrid.Cell.TOWN_HALL and not world.town_hall_unlocked():
 		reason = "Beat wave 3 before you build the Town Hall."
 	elif e.kind == SimGrid.Cell.TOWN_HALL and world.has_town_hall():
@@ -864,7 +868,7 @@ func _belt_into_input(c: Vector2i) -> int:
 			continue
 		if (b is SimFactory or b is SimAcademy) and c in b.input_cells():
 			return d
-		if b is SimTower or b is SimEater:
+		if b is SimTower or b is SimEater or b is SimPortal:
 			return d
 	return -1
 
@@ -930,7 +934,7 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.building_at(n)
-		if b is SimTower or b is SimEater or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
+		if b is SimTower or b is SimEater or b is SimPortal or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
 				or world.building_at(n) is SimTownHall:
 			return d
 	return -1
@@ -1032,7 +1036,7 @@ func _gap_belt_dir(c: Vector2i) -> int:
 		var score := 0
 		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):
 			score = 3 if b.dir == d else 2   # the start of a line carrying on the same way fits best
-		elif b is SimTower or b is SimEater or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
+		elif b is SimTower or b is SimEater or b is SimPortal or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
 			score = 1
 		if score > best_score:
 			best = d

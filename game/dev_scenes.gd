@@ -186,7 +186,7 @@ const MAZE_WALLS := [  # [from, to], both ends included
 ]
 const MAZE_TOWERS := {
 	Vector2i(9, 29): "slow", Vector2i(12, 21): "frost", Vector2i(20, 21): "tremor", Vector2i(23, 29): "rockfall",
-	Vector2i(9, 20): "arrow", Vector2i(9, 23): "volley", Vector2i(9, 26): "ranger", Vector2i(12, 24): "sniper",
+	Vector2i(9, 20): "arrow", Vector2i(9, 23): "volley", Vector2i(9, 26): "ranger", Vector2i(12, 24): "water",
 	Vector2i(12, 27): "arrow", Vector2i(12, 30): "splash", Vector2i(15, 21): "tempest", Vector2i(20, 24): "thunder",
 	Vector2i(20, 27): "bombard", Vector2i(20, 30): "deadeye", Vector2i(23, 20): "storm", Vector2i(23, 23): "arrow",
 	Vector2i(23, 26): "volley", Vector2i(6, 24): "arrow", Vector2i(6, 28): "trebuchet", Vector2i(6, 32): "splash",
@@ -224,6 +224,8 @@ static func _maze(world: SimWorld) -> void:
 		[C.BELT, 11, 41, 0], [C.BELT, 12, 41, 0], [C.BELT, 13, 41, 0], [C.BELT, 14, 41, 0], [C.BELT, 15, 41, 0],
 		[C.BELT, 16, 41, 3], [C.BELT, 16, 40, 3], [C.BELT, 16, 39, 3],
 		[C.TOWN_HALL, 20, 37, 0], [C.ACADEMY, 10, 37, 0], [C.ARMORY, 20, 41, 0], [C.SMELTER, 11, 43, 0],
+		# Water from the pond to the Water Cannon, and a Portal where the road leaves the maze.
+		[C.PUMP, 14, 24, 3], [C.PIPE, 13, 24, 0], [C.PORTAL, 24, 30, 0],
 	]:
 		world.queue_command({"type": "build", "kind": b[0], "cell": Vector2i(b[1], b[2]), "dir": b[3]})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(10, 35), "recipe": "arrows"})

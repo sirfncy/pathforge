@@ -50,10 +50,14 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Long range. Hits the toughest monster."},
 	{"id": "slow", "name": "Slow Tower", "kind": SimGrid.Cell.TOWER, "tower": "slow", "key": KEY_NONE, "category": "Defense", "tier": 2,
 		"desc": "Slows every monster nearby."},
+	{"id": "water", "name": "Water Cannon", "kind": SimGrid.Cell.TOWER, "tower": "water", "key": KEY_NONE, "category": "Defense", "tier": 4,
+		"desc": "Washes monsters back along the road. Needs a water pipe."},
 	{"id": "aura", "name": "Aura Tower", "kind": SimGrid.Cell.TOWER, "tower": "aura", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "Boosts nearby towers."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "A tornado that hits all in its path."},
+	{"id": "portal", "name": "Portal", "kind": SimGrid.Cell.PORTAL, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 5,
+		"desc": "Sends monsters back to the start, once each. Runs on aether energy."},
 ]
 
 ## Build menu sections, in order.
@@ -145,6 +149,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.WALL_HOLE: return "wall_hole"
 		SimGrid.Cell.EATER: return "eater"
+		SimGrid.Cell.PORTAL: return "portal"
 		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"
 		SimGrid.Cell.MINER: return "miner"
 		SimGrid.Cell.HARVESTER: return "harvester"

@@ -5,7 +5,7 @@ extends RefCounted
 ## loading has come and how long ago the last shot was, so a pause or a faster game just works.
 
 ## Weapons that turn toward their target; the rest strike all round them.
-const TURNS := ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper", "deadeye", "bombard", "tempest"]
+const TURNS := ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper", "deadeye", "bombard", "tempest", "water"]
 ## Weapons that never stand quite still.
 const ALIVE := ["slow", "frost", "storm", "tempest", "thunder", "aura"]
 
@@ -15,11 +15,14 @@ const ARM_UP := 0.12       ## ... and against its bar
 const LONG_DOWN := -2.2    ## the same for the trebuchet
 const LONG_THROWS := -0.14
 const BARREL_UP := -0.13   ## the cannon looks up a little
+const NOZZLE_UP := -0.16   ## and so does the Water Cannon
+const POURS := 0.95        ## seconds that its jet lasts
 
 const COLD := Color(0.35, 0.75, 1.0)
 const HOT := Color(1.0, 0.45, 0.12)
 const PINK := Color(1.0, 0.22, 0.6)
 const VIOLET := Color(0.55, 0.36, 1.0)
+const WET := Color(0.5, 0.72, 0.8)
 
 var type: String
 var weapon: Node3D
@@ -77,6 +80,7 @@ func pose(f: float, since: float, left: float, ready: bool, clock := 0.0, alone 
 		"splash": _catapult(f, since, left, ready, clock)
 		"trebuchet": _trebuchet(f, since, left, ready)
 		"rockfall": _cannon(f, since, ready, clock)
+		"water": _nozzle(f, since, ready, clock)
 		"sniper": _rifle(f, since, clock, 0.09, 0.3)
 		"deadeye": _rifle(f, since, clock, 0.24, 0.16)
 		"slow", "frost": _ice(f, since, clock)
@@ -98,6 +102,7 @@ func muzzle(n := 0) -> Vector3:
 		"splash": return weapon.global_transform * (_rest.arm + Basis(Vector3.RIGHT, ARM_THROWS) * Vector3(0, 0.51, 0.11))
 		"trebuchet": return weapon.global_transform * (_rest.arm + Basis(Vector3.RIGHT, LONG_THROWS) * Vector3(0, 1.05, 0))
 		"rockfall": return _parts.barrel.global_transform * Vector3(0, 0, 0.58)
+		"water": return _parts.barrel.global_transform * Vector3(0, 0, 0.7)
 		"sniper": return _parts.gun.global_transform * Vector3(0, 0.03, 0.9)
 		"deadeye": return _parts.gun.global_transform * Vector3(0, 0.03, 1.34)
 		"tempest": return _parts.barrel.global_transform * Vector3(0, 0, 0.56)
@@ -245,6 +250,28 @@ func _cannon(f: float, since: float, ready: bool, clock: float) -> void:
 		fuse.scale = Vector3.ONE * (0.8 + 0.4 * sin(clock * 63.0))
 
 
+## The pressure in the vessel climbs while it loads and is spent while the jet pours.
+func _nozzle(f: float, since: float, ready: bool, clock: float) -> void:
+	var pours := since < POURS
+	var press := 1.0 - smoothstep(0.0, POURS, since) if pours else smoothstep(0.32, 0.96, f)
+	var strains := ready and f > 0.72 and f < 1.0 and not pours
+	var shiver := sin(clock * 61.0) * (0.007 if pours else (0.005 * smoothstep(0.72, 1.0, f) if strains else 0.0))
+	var tank: Node3D = _parts.tank
+	var swell := press * (1.0 + (0.1 * sin(clock * 23.0) if strains else 0.0))
+	tank.scale = Vector3(1.0 + 0.2 * swell, 1.0 + 0.09 * swell, 1.0 + 0.2 * swell)
+	_parts.rod.position.y = _rest.rod.y + 0.19 * press + shiver
+	_parts.level.scale.y = maxf(press, 0.02)
+	_parts.wheel.rotation.x = 11.0 * (press if not pours else 1.0) + (since * 9.0 if pours else 0.0)
+	var barrel: Node3D = _parts.barrel
+	barrel.position = _rest.barrel + Vector3(0, shiver, -0.1 * _blow(since, 1.9))
+	barrel.rotation.x = NOZZLE_UP - 0.1 * _blow(since, 3.0) + 0.06 * (smoothstep(0.8, 1.0, f) if ready and not pours else 0.0)
+	weapon.rotation.x = -0.05 * _blow(since, 2.6)
+	var bead: Node3D = _parts.bead  # it presses out of the mouth before it bursts
+	var out := smoothstep(0.84, 1.0, f) if ready and not pours else 0.0
+	bead.visible = out > 0.02
+	bead.scale = Vector3(1, 1, 1) * maxf(out * (1.0 + 0.12 * sin(clock * 37.0)), 0.01)
+
+
 func _rifle(f: float, since: float, clock: float, kick: float, dip: float) -> void:
 	var gun: Node3D = _parts.gun
 	var man: Node3D = _parts.man
@@ -343,6 +370,19 @@ func breathe(fx: Fx, f: float, since: float, ready: bool, clock: float) -> void:
 				fx.grain(Fx.SPARK, at, Fx.any_way() * 0.9 + Vector3(0, 0.7, 0), HOT * 5.0, 0.22, Vector2(0.012, 0.006), 0.2, 4.0, 1.0, 0.03)
 			if since > 0.08 and since < 1.1:  # and smoke curls out of the mouth
 				_smoke(fx, muzzle(), 0.5)
+		"water":
+			var mouth := muzzle()
+			if since < POURS:  # spray round the mouth
+				fx.grain(Fx.PUFF, mouth, Fx.any_way() * 0.35 + Vector3(0, 0.2, 0), WET * 1.15, 0.35, Vector2(0.05, 0.17), 0.3, 1.2, 1.5, 0.0, 0.0, randf() * TAU)
+				fx.grain(Fx.SPARK, mouth, Fx.any_way() * 0.9 + Vector3(0, 0.5, 0), WET * 1.2, 0.4, Vector2(0.014, 0.008), 0.7, 6.0, 0.5, 0.03)
+			elif f > 0.35 and f < 1.0:  # the basin's water is sucked in, round and round
+				var a := clock * 9.0 + randf()
+				var side := Vector3(sin(a), 0, cos(a))
+				fx.grain(Fx.SPARK, weapon.global_position + side * 0.34 + Vector3(0, 0.035, 0), side.cross(Vector3.UP) * -1.3 - side * 0.55, WET * (0.7 + 0.7 * f), 0.32, Vector2(0.018, 0.008), 0.5, 0.0, 0.4, 0.09)
+				if f > 0.7 and randf() < 0.35:
+					fx.grain(Fx.CHIP, mouth, Vector3(randf_range(-0.1, 0.1), 0, randf_range(-0.1, 0.1)), WET, 0.45, Vector2(0.018, 0.012), 0.8, 7.0)
+			elif f >= 1.0 and randf() < 0.03:  # full: it drips
+				fx.grain(Fx.CHIP, mouth, Vector3.ZERO, WET, 0.5, Vector2(0.016, 0.012), 0.8, 7.0)
 		"sniper", "deadeye":
 			if since > 0.05 and since < (0.6 if type == "sniper" else 1.2):
 				_smoke(fx, muzzle(), 0.25)

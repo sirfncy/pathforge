@@ -6,7 +6,7 @@ extends Node3D
 ## processor nothing, and a whole battle is drawn in two calls.
 
 enum {SPARK, GLOW, PUFF, RING, POOL, STAR, CHIP, STAIN}  ## as in fx_grain.gdshader
-enum {TRAIL, BEAM, BOLT, FORK}                           ## as in fx_ribbon.gdshader
+enum {TRAIL, BEAM, BOLT, FORK, JET}                           ## as in fx_ribbon.gdshader
 
 const GRAINS := 3072
 const STAINS := 96     ## the first grains: they stay for long and lie under the rest
@@ -170,6 +170,20 @@ func set_trail(i: int, a: Vector3, b: Vector3, tail: float, head: float, arch: f
 	_ribbons.set_instance_color(i, Color(color.r, color.g, color.b, cover))
 	_ribbons.set_instance_custom_data(i, Color(now, FOREVER, TRAIL, 0))
 	_until[1] = maxf(_until[1], now + 0.1)
+
+
+## Water that pours from a to b, on a ribbon got with take_trail(): the part of its way it covers now.
+func set_jet(i: int, a: Vector3, b: Vector3, tail: float, head: float, arch: float, width: float, color: Color) -> void:
+	_ribbons.set_instance_transform(i, Transform3D(a, b, Vector3(tail, head, arch), Vector3(width, 0, i * 0.37)))
+	_ribbons.set_instance_color(i, Color(color.r, color.g, color.b, 0.9))
+	_ribbons.set_instance_custom_data(i, Color(now, FOREVER, JET, 0))
+	_until[1] = maxf(_until[1], now + 0.1)
+
+
+## The jet has run out: its ribbon is free again.
+func end_jet(i: int) -> void:
+	_ribbons.set_instance_custom_data(i, Color(0, 0.001, JET, 0))
+	_busy[i] = now
 
 
 ## The shot is gone; its trail catches up and fades.

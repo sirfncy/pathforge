@@ -4,11 +4,11 @@
 # Options go on to it:  sh tests/balance.sh --tougher=1.2     PLAYERS="typical" for one of them
 cd "$(dirname "$0")/.." || exit 1
 GODOT="${GODOT:-$HOME/Downloads/Godot.app/Contents/MacOS/Godot}"
-PARTS="1-12 13-20 21-26 27-32 33-38 39-44 45-50 51-55 56-60"
+PARTS="1-12 13-18 19-22 23-26 27-29 30-32 33-35 36-38 39-41 42-44 45-47 48-50 51-52 53-54 55-56 57-58 59-60"
 OUT=$(mktemp -d)
-for player in ${PLAYERS:-casual typical good}; do
-	for waves in $PARTS; do echo "$player $waves"; done
-done | xargs -P "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || nproc)" -L 1 sh -c \
+for waves in $PARTS; do
+	for player in ${PLAYERS:-casual typical good}; do echo "$player $waves"; done
+done | sort -t " " -k 2 -rn | xargs -P "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || nproc)" -L 1 sh -c \
 	'"$0" --headless --path . --script res://tests/balance.gd -- --player="$3" --waves="$4" $2 2>/dev/null | tail -1 > "$1/$3.$4"' \
 	"$GODOT" "$OUT" "$*"
 for player in ${PLAYERS:-casual typical good}; do

@@ -67,7 +67,7 @@ static func item_name(id: String) -> String:
 static func works_on(item: String, tower_type: String) -> bool:
 	var t: Dictionary = SimTowerTypes.TYPES.get(tower_type, {})
 	var aura: bool = t.get("base", "") == "aura"
-	var shoots: bool = not aura and not t.get("pulse", false) and t.get("chain", 0) == 0
+	var shoots: bool = not aura and not t.get("pulse", false) and t.get("chain", 0) == 0 and t.get("wash", 0) == 0
 	var hurts: bool = not aura and t.get("damage", 0) > 0
 	match item:
 		"wisdom", "power": return hurts

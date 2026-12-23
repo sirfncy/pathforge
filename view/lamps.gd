@@ -28,6 +28,7 @@ const TOWERS := {
 	"storm": [STORM, 1.15, 3.4, Vector2.ZERO, 0.2],
 	"tempest": [STORM, 1.25, 4.0, Vector2.ZERO, 0.2],
 	"thunder": [STORM, 1.25, 4.0, Vector2.ZERO, 0.5],
+	"water": [FIRE, 1.6, 2.6, Vector2(0.6, 0.6), 0.6],
 }
 ## The same for the other buildings, in the building's own frame: their lanterns and fires.
 const BUILDINGS := {
@@ -41,6 +42,7 @@ const BUILDINGS := {
 	SimGrid.Cell.STOREHOUSE: [FIRE, 1.4, 2.6, Vector2(-0.43, -0.29), 0.4],
 	SimGrid.Cell.EATER: [FIRE, 1.9, 2.8, Vector2(0.5, 0.5), 1.0],
 	SimGrid.Cell.PUMP: [FIRE, 1.4, 2.6, Vector2(0.54, 0.36), 0.5],
+	SimGrid.Cell.PORTAL: [STORM, 1.5, 2.8, Vector2.ZERO, 0.25],
 	SimGrid.Cell.TOWN_HALL: [FIRE, 2.0, 4.6, Vector2(0.5, 1.2), 0.2],
 }
 const BOWL := [FIRE, 2.2, 3.0, Vector2.ZERO, 1.0]  ## the fire bowl at the end of a wall

@@ -89,6 +89,8 @@ func _init() -> void:
 	_test_waves_keep_growing()
 	_test_towers_grow_with_the_tiers()
 	_test_road_is_foreseen()
+	_test_water_cannon()
+	_test_portal()
 	if _checks == 0:
 		_failures += 1
 		print("FAIL: no checks were run (compile error?)")
@@ -540,14 +542,33 @@ func _test_default_map_has_nodes() -> void:
 			var ore := w.grid.get_resource(Vector2i(x, y))
 			if count.has(ore):
 				count[ore] += 1
-	_check(count[SimGrid.Ore.MINERAL] == 4, "exactly one 2x2 mineral node, had %d tiles" % count[SimGrid.Ore.MINERAL])
+	_check(count[SimGrid.Ore.MINERAL] == 20, "five 2x2 mineral nodes, had %d tiles" % count[SimGrid.Ore.MINERAL])
 	_check(count[SimGrid.Ore.WOOD] == 20 and count[SimGrid.Ore.STONE] == 16, "five wood and four stone nodes (%d, %d)" % [count[SimGrid.Ore.WOOD], count[SimGrid.Ore.STONE]])
 	var mineral_near_edge := false
 	for y in w.grid.height / 5:
 		for x in 40:
 			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
 				mineral_near_edge = true
-	_check(mineral_near_edge, "the mineral node sits near the top edge of the map")
+	_check(mineral_near_edge, "a mineral node sits near the top edge of the map")
+	# A game from before there were so many: it gets them too, clear of what stands there.
+	for i in w.grid._resources.size():
+		if w.grid._resources[i] == SimGrid.Ore.MINERAL:
+			w.grid._resources[i] = SimGrid.Ore.NONE
+	w.free_towers = true
+	for at in [Vector2i(10, 2), Vector2i(4, 27)]:
+		w.queue_command({"type": "place_fence", "cell": at})
+	w.step()
+	var old := SimSave.to_dict(w)
+	old.version = 19
+	var road := w.road_length()
+	var now := SimSave.from_dict(old)
+	var tiles := 0
+	for y in 30:
+		for x in 40:
+			if now.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
+				tiles += int(now.grid.get_cell(Vector2i(x, y)) == SimGrid.Cell.EMPTY)
+	_check(tiles == 16 and now.road_length() == road and now.grid.get_cell(Vector2i(10, 2)) == SimGrid.Cell.FENCE,
+		"an old game gets four more mineral nodes on free ground (%d tiles, road %d, was %d)" % [tiles, now.road_length(), road])
 
 
 func _test_miner_only_on_nodes() -> void:
@@ -1376,7 +1397,7 @@ func _test_first_wave_waits_for_towers() -> void:
 	_check(w.quest == 1, "a miner and a harvester: the second quest (quest %d)" % w.quest)
 	_check(w.waves_begin_tick > w.tick and w.waves_begin_tick - w.tick <= SimWaves.START_COUNTDOWN_TICKS,
 		"with Auto on the monsters come a minute after the first quest")
-	for cell in [Vector2i(10, 3), Vector2i(14, 3)]:
+	for cell in [Vector2i(13, 3), Vector2i(15, 3)]:
 		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": cell, "tower": "arrow"})
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 3), "tower": "splash"})
 	w.step()
@@ -2027,3 +2048,180 @@ func _test_road_is_foreseen() -> void:
 	for y in 11:
 		across.append(Vector2i(12, y))
 	_check(w.road_if(across, true).is_empty(), "a wall all the way across leaves no road")
+
+
+## A straight road of 30 tiles, and beside it a Water Cannon with a filled pipe.
+func _cannon_world(wave: Dictionary) -> SimWorld:
+	var w := _w(30, 11, [wave] as Array[Dictionary])
+	w.infinite_ammo = false
+	w.tier = 4
+	w.grid.set_cell(Vector2i(14, 0), SimGrid.Cell.WATER)
+	_build(w, SimGrid.Cell.PUMP, Vector2i(14, 1), 2)  # its wheel to the north, its outlet to the south
+	_build(w, SimGrid.Cell.PIPE, Vector2i(14, 2))
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(14, 3), "tower": "water"})
+	return w
+
+
+## How far the wave's first monster has come at every tick, in tiles.
+func _track(w: SimWorld, ticks: int) -> Array[float]:
+	var out: Array[float] = []
+	for i in ticks:
+		w.step()
+		if not w.monsters.is_empty():
+			out.append(29.0 - w.remaining_distance(w.monsters[0]) / 1000.0)
+	return out
+
+
+## The furthest that a monster is carried back at one go, in tiles, and how often.
+static func _carried(track: Array[float]) -> Array:
+	var most := 0.0
+	var times := 0
+	var top := 0.0
+	var falls := false
+	for i in range(1, track.size()):
+		if track[i] < track[i - 1] - 0.0001:
+			times += int(not falls)
+			top = track[i - 1] if not falls else top
+			falls = true
+			most = maxf(most, top - track[i])
+		else:
+			falls = false
+	return [most, times]
+
+
+func _test_water_cannon() -> void:
+	var one := {"name": "One", "hp": 1000, "speed": 60, "count": 1, "interval": 30}
+	var w := _cannon_world(one)
+	w.step()
+	var t := w.buildings.get(Vector2i(14, 3)) as SimTower
+	_check(t != null and t.type == "water" and t.watered and t.has_ammo(), "a Water Cannon beside a filled pipe is loaded")
+	var washed := _carried(_track(w, 1300))
+	_check(absf(washed[0] - 5.0) < 0.2, "its jet carries a monster five tiles back (%.2f)" % washed[0])
+	_check(washed[1] >= 2 and washed[1] <= 5 and w.leaked == 1, "a few times on its way, and then it gets past (%d)" % washed[1])
+
+	var dry := _cannon_world(one)
+	dry.step()
+	dry.queue_command({"type": "remove", "cell": Vector2i(14, 2)})
+	_check(_carried(_track(dry, 700))[1] == 0 and not (dry.buildings[Vector2i(14, 3)] as SimTower).has_ammo(), "without water nothing happens")
+
+	var immune := _cannon_world(one.merged({"traits": ["immune"]}))
+	_check(_carried(_track(immune, 700))[1] == 0, "an Immune monster walks on through it")
+	for heavy in [{"boss": true}, {"traits": ["armored"]}]:
+		var half := _carried(_track(_cannon_world(one.merged(heavy)), 700))
+		_check(half[1] >= 1 and absf(half[0] - 2.5) < 0.2, "%s gives way half as far (%.2f)" % [heavy, half[0]])
+
+	# Any number of them only delays: ten in a row, a slow monster, and still it comes out at the end.
+	var many := _cannon_world(one.merged({"speed": 25}))
+	for x in 10:
+		many.queue_command({"type": "build", "kind": SimGrid.Cell.PIPE, "cell": Vector2i(9 + x, 2)})
+		many.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(9 + x, 3), "tower": "water"})
+	var walked := _track(many, 30 * 240)
+	_check(many.leaked == 1 and many.towers.size() == 10, "ten Water Cannons cannot hold a slow monster for ever (%d s)" % (walked.size() / 30))
+
+	# Round corners it goes back the way it came, never through a wall, and not beyond the start.
+	var bend := _cannon_world(one.merged({"count": 6, "interval": 12}))
+	for y in range(1, 11):
+		bend.queue_command({"type": "place_fence", "cell": Vector2i(17, y)})
+	for y in range(4, 10):
+		bend.queue_command({"type": "place_fence", "cell": Vector2i(11, y)})
+	var strayed := 0
+	var backward := 0
+	for i in 900:
+		bend.step()
+		for m in bend.monsters:
+			strayed += int(not bend.grid.is_walkable(m.cell()) or (m.target - m.from_cell).length_squared() > 1)
+			backward += int(m.wash > 0)
+	_check(strayed == 0 and backward > 50, "washed back round corners it stays on the road (%d ticks)" % backward)
+
+	# Saved in the middle of it, the game goes on just the same.
+	var a := _cannon_world(one.merged({"count": 5, "interval": 20}))
+	while a.monsters.is_empty() or a.monsters[0].wash == 0:
+		a.step()
+	var b := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(a))))
+	for i in 300:
+		a.step()
+		b.step()
+	_check(a.checksum() == b.checksum() and b.monsters.size() == a.monsters.size(), "a save goes on while a monster is washed back")
+
+	var low := _cannon_world(one)
+	low.tier = 3
+	low.step()
+	_check(low.towers.is_empty(), "the Water Cannon needs Town Hall tier 4")
+	for item in SimItems.ORDER:
+		var works: bool = item in ["haste", "range", "frostwave", "meteor", "plague"]
+		_check(SimItems.works_on(item, "water") == works, "%s on a Water Cannon" % item)
+		if not SimItems.is_spell(item):
+			continue
+		var spell := _cannon_world(one)
+		spell.step()
+		(spell.buildings[Vector2i(14, 3)] as SimTower).item = item
+		var cast := 0
+		for i in 700:
+			spell.step()
+			cast += spell.events.filter(func(e: Dictionary) -> bool: return e.type == item).size()
+		_check(cast > 0, "%s is cast from a Water Cannon (%d)" % [item, cast])
+
+
+func _test_portal() -> void:
+	var C := SimGrid.Cell
+	var E := SimBuilding.Item.AETHER_ENERGY
+	var one := {"name": "One", "hp": 1000, "speed": 60, "count": 1, "interval": 30}
+	var w := _w(20, 11, [one] as Array[Dictionary])
+	w.tier = 4
+	_check(not w.can_build(Vector2i(15, 5), C.PORTAL), "the Portal needs Town Hall tier 5")
+	w.tier = 5
+	_check(w.can_build(Vector2i(15, 5), C.PORTAL) and not w.can_build(Vector2i(15, 7), C.PORTAL)
+		and not w.can_build(w.spawn_cell, C.PORTAL) and not w.can_build(w.exit_cell, C.PORTAL), "it stands on the road, between its ends")
+	_build(w, C.PORTAL, Vector2i(15, 5))
+	w.step()
+	var p := w.portal()
+	_check(p != null and w.road_length() == 20 and not w.can_build(Vector2i(10, 5), C.PORTAL), "the road runs over it, and there is only one")
+	_check(not p.accept(SimBuilding.Item.AETHER, Vector2i(15, 6)) and p.accept(E, Vector2i(15, 6)), "it takes aether energy and nothing else")
+	while p.energy < SimPortal.ENERGY_MAX:
+		p.accept(E, Vector2i(15, 6))
+	_check(not p.accept(E, Vector2i(15, 6)), "a belt waits while it is full")
+	var hurt := false
+	var back := 0
+	for i in 900:
+		w.step()
+		if not w.monsters.is_empty() and not hurt and w.monsters[0].cell().x == 10:
+			w.monsters[0].hp = 400
+			hurt = true
+		for e in w.events:
+			if e.type == "sent_back":
+				back += 1
+				_check(w.monsters[0].cell() == w.spawn_cell and w.monsters[0].hp == 400, "the monster stands at the start again, still wounded")
+	_check(back == 1 and w.leaked == 1 and p.energy == 90, "a monster goes back only once (%d), for ten energy (%d left)" % [back, p.energy])
+
+	var few := _w(20, 11, [one.merged({"boss": true})] as Array[Dictionary])
+	few.tier = 5
+	few.infinite_ammo = false
+	_build(few, C.PORTAL, Vector2i(15, 5))
+	few.step()
+	few.portal().energy = 49
+	for i in 400:
+		few.step()
+	_check(few.leaked == 1 and few.portal().energy == 49, "a boss takes more than a monster: too little is of no use")
+	few.portal().energy = 80
+	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(few))))
+	_check(again.portal() != null and again.portal().energy == 80 and again.road_length() == 20, "the Portal is saved")
+	few.free_towers = false
+	var had := few.minerals()
+	few.queue_command({"type": "remove", "cell": Vector2i(15, 5)})
+	few.step()
+	_check(few.portal() == null and few.minerals() == had + few.cost_of(C.PORTAL)[SimBuilding.Item.MINERAL], "demolishing gives back what it cost")
+
+	# Belts bring the energy, through a wall beside the road.
+	var line := _w(20, 11, [] as Array[Dictionary])
+	line.tier = 5
+	line.infinite_ammo = false
+	_build(line, C.PORTAL, Vector2i(15, 5))
+	for y in range(6, 10):
+		_build(line, C.BELT, Vector2i(15, y), 3)
+	line.queue_command({"type": "build", "kind": C.WALL_HOLE, "cell": Vector2i(15, 6), "dir": 3})
+	line.step()
+	for i in 200:
+		var first: SimBelt = line.buildings[Vector2i(15, 9)]
+		first.accept(E, Vector2i(15, 10))
+		line.step()
+	_check(line.portal().energy >= 3, "belts load it (%d)" % line.portal().energy)
