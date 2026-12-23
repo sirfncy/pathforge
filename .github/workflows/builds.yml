@@ -1,4 +1,4 @@
-# Builds the game, and plays it on a real Mac and a real Windows PC, with pictures. Tries everything
+# Builds the game, and plays it on real Macs and a real Windows PC, with pictures. Tries everything
 # about versions there too, with windows and a download from GitHub. By hand only: tools/test_builds.sh
 name: Test the builds
 on: workflow_dispatch
@@ -39,8 +39,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {system: mac, machine: macos-latest, app: app/Pathforge.app/Contents/MacOS/Pathforge}
-          - {system: windows, machine: windows-latest, app: app/Pathforge.exe}
+          - {name: mac, system: mac, machine: macos-latest, app: app/Pathforge.app/Contents/MacOS/Pathforge}
+          - {name: mac-intel, system: mac, machine: macos-15-intel, app: app/Pathforge.app/Contents/MacOS/Pathforge}
+          - {name: windows, system: windows, machine: windows-latest, app: app/Pathforge.exe}
+    name: play on ${{ matrix.name }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     env:
@@ -100,5 +102,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: played-${{ matrix.system }}
+          name: played-${{ matrix.name }}
           path: out

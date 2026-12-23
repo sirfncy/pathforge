@@ -293,7 +293,7 @@ def a_save_goes_on_in_its_version(home):
     home.wait("the newest first", lambda: home.up() == NEW)
     home.wait("then the save's own", lambda: home.up() == OWN)
     home.gives_way("the new one")
-    time.sleep(1.0)
+    time.sleep(8.0 if SEEN else 1.0)
     photograph("save")
     home.stop()
     # And it is that game which goes on, not a new one: saved again it is the same.
