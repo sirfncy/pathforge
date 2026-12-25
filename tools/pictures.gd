@@ -12,6 +12,7 @@ const HIGH := {
 	"cards": [Vector2(14.0, 24.0), 11.0, 205.0],
 	"water": [Vector2(11.9, 26.1), 5.6, 180.0],
 	"portal": [Vector2(20.6, 19.6), 4.8, 180.0],
+	"twins": [Vector2(13.6, 28.0), 9.4, 205.0],
 	"rift": [Vector2(9.6, 1.7), 7.8, 206.0],  # the last one: what stood there is gone by then
 }
 ## Who is there in two of them, one tile apart: [the tile of the road where the first one starts,
@@ -20,6 +21,9 @@ const ACTORS := {
 	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.22],
 	"portal": [Vector2i(19, 19), [11, 5, 5, 5], 0.15],
 }
+## Arrows go in beside the works, and come out at a tower in the middle of the maze.
+const TWINS := [[CELL.SPLITTER, Vector2i(12, 33), 2], [CELL.TWINSTONE, Vector2i(11, 33), 0], [CELL.TWINSTONE, Vector2i(15, 23), 0]]
+const FED_BY_THEM := {Vector2i(15, 22): "volley"}
 const FROM_SECOND_RIFT := [27, 8.2]  ## the wave that comes out of it, and how many seconds ago it was called
 const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
 ## Those who have come furthest through the maze: [tile, wave, how much of its health it has left]
@@ -148,6 +152,8 @@ func _take(id: String, hud: Control) -> void:
 	_main._rig.fit_depth()
 	_main._light.show_time(HIGH[id][2])
 	_main.world.lives = LIVES
+	if id == "twins":
+		_link_twins()
 	if id == "rift":
 		_late_in_the_game()
 		await create_timer(5.0).timeout  # until the dust has settled and the grass is back
@@ -167,6 +173,29 @@ func _take(id: String, hud: Control) -> void:
 	Engine.time_scale = 1.0
 	root.content_scale_factor = 1.0
 	_main.world.card_offer.clear()  # the game stands still while there are cards to pick from
+
+
+func _link_twins() -> void:
+	var world: SimWorld = _main.world
+	var there := world.monsters.duplicate()
+	world.monsters.clear()  # nothing may be built round those that were put down in the maze
+	for c: Vector2i in TWINS.map(func(what: Array) -> Vector2i: return what[1]) + FED_BY_THEM.keys():
+		if world.grid.get_cell(c) == CELL.FENCE:
+			world.queue_command({"type": "remove", "cell": c})
+	world.instant_build = true
+	world.free_towers = true
+	for what: Array in TWINS:
+		_put(what[0], what[1], what[2])
+	for c: Vector2i in FED_BY_THEM:
+		_put(CELL.TOWER, c, 0, {"tower": FED_BY_THEM[c]})
+	world.step()
+	world.monsters.assign(there)
+	for i in 10 * SimWorld.TICK_RATE:
+		world.step()
+	world.instant_build = false
+	world.free_towers = false
+	world.card_offer.clear()  # the game would stand still
+	_main._select(TWINS[1][1])
 
 
 ## The second rift has opened, and a wave is on its way out of it.

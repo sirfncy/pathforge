@@ -954,6 +954,7 @@ static func _eater(k: Kit, marks: Kit, root: Node3D) -> void:
 	_breath(root, "embers", Vector3(0.5, 0.5, 0.5), 0.35)
 
 
+const OLD_STONE := [Color(0.41, 0.385, 0.43), 0.1, 0.95, -2.0]  ## what the Portal and the Twinstones are made of
 const PORTAL_STONES := [0.27, 0.8, 0.95, 0.86]  ## how high the Portal's stones are
 
 ## Old stones lean in over a whirl in the ground, which the monsters walk into; the one nearest to
@@ -963,19 +964,16 @@ static func portal() -> Node3D:
 
 
 static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
-	const STONE := [Color(0.41, 0.385, 0.43), 0.1, 0.95, -2.0]
 	for i in 13:  # a kerb of worn stones round it, flush with the road
 		var d := TAU * (i + k.rng.randf_range(-0.12, 0.12)) / 13.0
-		k.use(STONE, k.rng.randf_range(0.75, 1.05)).box(Vector3(k.rng.randf_range(0.14, 0.18), 0.07, k.rng.randf_range(0.08, 0.11)), Kit.round_at(d, 0.39, k.rng.randf_range(0.012, 0.026)),
+		k.use(OLD_STONE, k.rng.randf_range(0.75, 1.05)).box(Vector3(k.rng.randf_range(0.14, 0.18), 0.07, k.rng.randf_range(0.08, 0.11)), Kit.round_at(d, 0.39, k.rng.randf_range(0.012, 0.026)),
 			Vector3(k.rng.randf_range(-0.08, 0.08), d + k.rng.randf_range(-0.12, 0.12), k.rng.randf_range(-0.06, 0.06)), 0.028)
 	var whirl := MeshInstance3D.new()
 	whirl.name = "whirl"
 	var disc := PlaneMesh.new()
 	disc.size = Vector2.ONE * 0.74
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://view/shaders/whirl.gdshader")
-	mat.set_shader_parameter("noise", MeshBake.soft_noise())
-	disc.material = mat
+	disc.material = _whirl()
+	(disc.material as ShaderMaterial).set_shader_parameter("arms", 1.0)
 	whirl.mesh = disc
 	whirl.position.y = 0.045
 	whirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -992,10 +990,10 @@ static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
 				half = Vector2(0.115, 0.09)
 			hewn.append(Vector3((half.x if c & 1 else -half.x) + k.rng.randf_range(-0.014, 0.014),
 				(tall + k.rng.randf_range(-0.07, 0.05)) if high else -0.02, (half.y if c & 4 else -half.y) + k.rng.randf_range(-0.014, 0.014)))
-		k.use(STONE, 0.85).rock(Vector3(0.1, 0.04, 0.05), Vector3(0.075, 0.055, 0.065))
+		k.use(OLD_STONE, 0.85).rock(Vector3(0.1, 0.04, 0.05), Vector3(0.075, 0.055, 0.065))
 		k.rock(Vector3(-0.115, 0.035, 0.0), Vector3(0.06, 0.05, 0.065))
 		var s := Kit.new(30 + i)
-		s.use(STONE, [0.95, 1.05, 0.9, 1.0][i]).block(hewn, 0.035)
+		s.use(OLD_STONE, [0.95, 1.05, 0.9, 1.0][i]).block(hewn, 0.035)
 		var side: Vector3 = [Vector3.ZERO, Vector3.LEFT, Vector3.FORWARD, Vector3.RIGHT][i]
 		if i > 0:
 			_rune(s.use([Color(0.15, 0.12, 0.17), 0.05, 0.7]), i, tall, side)
@@ -1018,23 +1016,95 @@ static func _portal(k: Kit, _marks: Kit, root: Node3D) -> void:
 		l.node(crystal, "lit")
 	k.at = Transform3D.IDENTITY
 	k.use([Color(0.13, 0.115, 0.125), 0.05, 1.0]).turned([[0, 0.013], [0.372, 0.013], [0.38, -0.01]])  # earth in the joints
-	for ring: Array in [[0.0, 0.095, 1], [0.105, 0.225, 6], [0.235, 0.365, 10]]:  # the floor
-		for i: int in ring[2]:
-			if ring[2] == 1:
-				k.use(STONE, 0.8).turned([[0, 0.031], [ring[1], 0.031], [ring[1], -0.01]])
-				continue
-			var gap: float = 0.007 / ring[1]
-			var a: float = TAU * i / ring[2] + gap + ring[0]
-			var b: float = TAU * (i + 1) / ring[2] - gap + ring[0]
-			var top := k.rng.randf_range(0.024, 0.033)
-			var slab := PackedVector3Array()
-			for c in 8:
-				slab.append(Kit.round_at(b if c & 1 else a, ring[1] if c & 4 else ring[0], top if c & 2 else -0.02))
-			k.use(STONE, k.rng.randf_range(0.74, 0.98)).block(slab, 0.01)
+	k.use(OLD_STONE, 0.8).turned([[0, 0.031], [0.095, 0.031], [0.095, -0.01]])  # the floor
+	_paving(k, 0.105, 0.225, 6, 0.028)
+	_paving(k, 0.235, 0.365, 10, 0.028)
 	k.use(Kit.LEAVES)
 	for d: float in [0.45, 3.4]:
 		k.leaves(Kit.round_at(d, 0.5, 0.02), 0.045, 3)
 	_breath(root, "aether", Vector3(0, 0.08, 0), 0.09)
+
+
+static func _whirl() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://view/shaders/whirl.gdshader")
+	mat.set_shader_parameter("noise", MeshBake.soft_noise())
+	return mat
+
+
+## A ring of worn slabs that lie round the middle, from a to b; high = about where their tops are.
+static func _paving(k: Kit, a: float, b: float, count: int, high: float) -> void:
+	var gap := 0.007 / b
+	for i in count:
+		var from := TAU * i / count + gap + a
+		var to := TAU * (i + 1) / count - gap + a
+		var top := high + k.rng.randf_range(-0.004, 0.005)
+		var slab := PackedVector3Array()
+		for c in 8:
+			slab.append(Kit.round_at(to if c & 1 else from, b if c & 4 else a, top if c & 2 else -0.02))
+		k.use(OLD_STONE, k.rng.randf_range(0.74, 0.98)).block(slab, 0.01)
+
+
+const TWIN_HOLE := 0.2                       ## how wide the hole in a Twinstone is
+const TWIN_EYE := Vector3(-0.09, 0.5, -0.09) ## and where its middle is
+const TWIN_LEAN := 0.52                      ## how far the stone leans back
+
+## A slab with a hole worn through it leans back toward the eye on a round of old paving. In the
+## hole is the whirl of the Portal, and the signs round it shine, while it has a twin (TwinRig).
+static func twinstone() -> Node3D:
+	return _copy("twinstone", _twinstone)
+
+
+static func _twinstone(k: Kit, _marks: Kit, root: Node3D) -> void:
+	k.use([Color(0.13, 0.115, 0.125), 0.05, 1.0]).turned([[0, 0.03], [0.44, 0.026], [0.45, -0.01]])
+	_paving(k, 0.02, 0.25, 6, 0.05)
+	_paving(k, 0.26, 0.46, 11, 0.042)
+	var stands := Transform3D(Basis(Vector3.UP, PI / 4.0) * Basis(Vector3.RIGHT, -TWIN_LEAN), TWIN_EYE)
+	k.at = stands
+	k.use(OLD_STONE, 1.08).holed(TWIN_HOLE, [[0.42, 0.35], [1.15, 0.355], [1.8, 0.335], [2.5, 0.43], [PI, 0.6], [3.85, 0.42], [4.55, 0.35], [5.3, 0.395], [5.95, 0.41]], 0.085)
+	for i in 7:
+		_twin_sign(k.use([Color(0.15, 0.12, 0.17), 0.05, 0.7]), i)
+	var signs := Kit.new(1)
+	signs.at = stands
+	for i in 7:
+		_twin_sign(signs.use(Kit.AETHER), i, 0.003)
+	signs.node(root, "signs")
+	k.at = Transform3D(Basis(Vector3.UP, PI / 4.0), Vector3.ZERO)
+	k.use(OLD_STONE, 0.85)  # what it leans on, and what holds its foot
+	k.rock(Vector3(-0.15, 0.1, -0.33), Vector3(0.12, 0.17, 0.11))
+	k.rock(Vector3(0.14, 0.09, -0.34), Vector3(0.13, 0.14, 0.1))
+	k.rock(Vector3(-0.2, 0.05, 0.22), Vector3(0.085, 0.07, 0.07))
+	k.rock(Vector3(0.21, 0.045, 0.2), Vector3(0.07, 0.06, 0.08))
+	for side: float in [-1.0, 1.0]:
+		k.use(Kit.AETHER).cluster(Vector3(side * 0.47, 0.0, 0.0), 0.15 - side * 0.02, 5)
+	k.at = Transform3D.IDENTITY
+	var whirl := MeshInstance3D.new()
+	whirl.name = "whirl"
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * TWIN_HOLE * 2.3
+	disc.orientation = PlaneMesh.FACE_Z
+	disc.material = _whirl()
+	whirl.mesh = disc
+	whirl.transform = stands
+	whirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(whirl)
+
+
+## One of the signs cut into the face of a Twinstone, round its hole.
+static func _twin_sign(k: Kit, which: int, out := 0.0) -> void:
+	var turn := (which - 3) * 0.72
+	var on := func(x: float, y: float) -> Vector3:
+		return Vector3(x * 1.2, 0.272 + y * 1.2, 0.0855 + out).rotated(Vector3.BACK, -turn)
+	for line: Array in [
+		[[-0.02, -0.03, -0.02, 0.03], [-0.02, 0.03, 0.022, 0.0]],
+		[[0.0, -0.032, 0.0, 0.032], [0.0, 0.0, 0.026, 0.024]],
+		[[-0.022, -0.028, 0.022, 0.028], [-0.022, 0.028, 0.022, -0.028]],
+		[[0.0, -0.034, 0.0, 0.034], [-0.024, 0.012, 0.0, 0.034], [0.024, 0.012, 0.0, 0.034]],
+		[[-0.022, -0.03, 0.0, 0.03], [0.0, 0.03, 0.022, -0.03]],
+		[[0.0, -0.032, 0.0, 0.032], [0.0, 0.0, -0.026, -0.024]],
+		[[0.02, -0.03, 0.02, 0.03], [0.02, -0.03, -0.022, 0.0]],
+	][which]:
+		k.beam(on.call(line[0], line[1]), on.call(line[2], line[3]), 0.014, 0.012, 0.003)
 
 
 ## A sign cut into a standing stone on the side that faces the eye.

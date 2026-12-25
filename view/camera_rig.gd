@@ -31,9 +31,14 @@ func _ready() -> void:
 ## Lets the camera see only the slice of depth where there is something. The sun's shadow map
 ## covers exactly what the camera can see, so a thin slice gives sharp shadows from one map.
 func fit_depth() -> void:
-	var reach := camera.size * 0.5 / tan(deg_to_rad(PITCH_DEG))  # from the middle to the screen edge
-	camera.near = maxf(DISTANCE - reach - TALLEST, 0.1)
-	camera.far = DISTANCE + reach + 3.0
+	fit(camera)
+
+
+## The same for any camera that looks the same way from as far.
+static func fit(eye: Camera3D) -> void:
+	var reach := eye.size * 0.5 / tan(deg_to_rad(PITCH_DEG))  # from the middle to the screen edge
+	eye.near = maxf(DISTANCE - reach - TALLEST, 0.1)
+	eye.far = DISTANCE + reach + 3.0
 
 
 ## Moves over to a place on the map, closer if it is far away, and stays there for good.

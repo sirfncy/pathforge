@@ -16,6 +16,8 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Splits a belt three ways."},
 	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 2,
 		"desc": "A raised belt. Monsters walk under it."},
+	{"id": "twinstone", "name": "Twinstone", "kind": SimGrid.Cell.TWINSTONE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 5,
+		"desc": "What goes in at one comes out at its twin."},
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Cuts wood on a wood node."},
 	{"id": "miner", "name": "Miner", "kind": SimGrid.Cell.MINER, "tower": "", "key": KEY_NONE, "category": "Production",
@@ -150,6 +152,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.WALL_HOLE: return "wall_hole"
 		SimGrid.Cell.EATER: return "eater"
 		SimGrid.Cell.PORTAL: return "portal"
+		SimGrid.Cell.TWINSTONE: return "twinstone"
 		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"
 		SimGrid.Cell.MINER: return "miner"
 		SimGrid.Cell.HARVESTER: return "harvester"

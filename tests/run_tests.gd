@@ -92,6 +92,7 @@ func _init() -> void:
 	_test_road_is_foreseen()
 	_test_water_cannon()
 	_test_portal()
+	_test_twinstones()
 	_test_every_price_can_be_paid()
 	_test_early_start_pays()
 	_test_hungry_towers_are_told()
@@ -1514,6 +1515,8 @@ func _test_quest_line() -> void:
 		["tier5", func(): w.tier = 5],
 		["", func(): tower.call("storm", 10)],
 		["storm_tower", func(): w.towers[-1].set_type("thunder"); w.towers[-1].ammo = 1],
+		["", func(): for x in [22, 26]: put.call(SimTwinstone.new(w._new_id(), Vector2i(x, 15), 0))],
+		["twinstones", func(): w._pair(w.buildings[Vector2i(22, 15)], w.buildings[Vector2i(26, 15)])],
 		["portal", func(): put.call(SimPortal.new(w._new_id(), Vector2i(20, 15)))],
 	]
 	var done := 0
@@ -1532,6 +1535,13 @@ func _test_quest_line() -> void:
 		old.quest = i
 		var goes_on := SimSave.from_dict(old).quest
 		_check(goes_on == (Q.find(SimSave.QUESTS_21[i]) if i < SimSave.QUESTS_21.size() else Q.size()), "quest %d of a saved game goes on as %d" % [i, goes_on])
+	var before := Q.duplicate()
+	before.erase("twinstones")
+	for i in before.size() + 1:
+		old.version = 23
+		old.quest = i
+		var goes_on := SimSave.from_dict(old).quest
+		_check(goes_on == (Q.find(before[i]) if i < before.size() else Q.size()), "quest %d of a game from before the Twinstones goes on as %d" % [i, goes_on])
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south
@@ -2356,6 +2366,191 @@ func _test_portal() -> void:
 		first.accept(E, Vector2i(15, 10))
 		line.step()
 	_check(line.portal().energy >= 3, "belts load it (%d)" % line.portal().energy)
+
+
+## Two stones far apart: what goes in at one comes out at the other.
+func _test_twinstones() -> void:
+	var C := SimGrid.Cell
+	var I := SimBuilding.Item
+	var w := _w(30, 16, [] as Array[Dictionary])
+	w.infinite_ammo = false
+	w.tier = 4
+	_check(not w.can_build(Vector2i(6, 3), C.TWINSTONE), "Twinstones need Town Hall tier 5")
+	w.tier = 5
+	# A belt runs into the first; the second stands between two towers.
+	var at := Vector2i(6, 3)
+	var to := Vector2i(24, 12)
+	for x in range(2, 6):
+		_build(w, C.BELT, Vector2i(x, 3), E)
+	_build(w, C.TWINSTONE, at)
+	w.step()
+	var a: SimTwinstone = w.buildings[at]
+	_check(a.twin == SimTwinstone.NOWHERE and w.lone_twinstone() == a and not a.accept(I.ARROW, Vector2i(5, 3)), "alone it takes nothing")
+	_check(not w.grid.is_walkable(at), "it stands in the monsters' way, as a wall does")
+	for y in [11, 13]:
+		w.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, y), "tower": "arrow"})
+	_build(w, C.TWINSTONE, to)
+	w.step()
+	var b: SimTwinstone = w.buildings[to]
+	_check(a.twin == to and b.twin == at and w.lone_twinstone() == null, "the next one built is its twin")
+	_check(w.events.any(func(e: Dictionary) -> bool: return e.type == "paired"), "and that can be seen")
+	_check(w.gives_out(b) and not w.gives_out(a), "a belt ends at the first, so goods will come out at the second")
+	for i in 600:
+		(w.buildings[Vector2i(2, 3)] as SimBelt).accept(I.ARROW, Vector2i(1, 3))
+		w.step()
+	var fed := w.towers.map(func(t: SimTower) -> int: return t.ammo + t.credit)
+	_check(fed.min() > 0, "both towers beside it get arrows (%s)" % [fed])
+	_check(a.coming == I.NONE and a.going != I.BOULDER, "nothing comes back")
+
+	# The best mine's 180 a minute go through, whichever of the stones is older.
+	for old_first in [true, false]:
+		var m := _w(30, 16, [] as Array[Dictionary])
+		m.tier = 5
+		for c: Vector2i in ([at, to] if old_first else [to, at]):
+			_build(m, C.TWINSTONE, c)
+		_build(m, C.STOREHOUSE, to + Vector2i(1, 0))
+		m.step()
+		var mine := SimMiner.new(m._new_id(), at + Vector2i(0, 1), 0)
+		mine.item = I.STONE
+		mine.level = 2
+		m.buildings[mine.cell] = mine
+		for i in 100:
+			m.step()
+		var before := m.stock(I.STONE)
+		for i in 900:
+			m.step()
+		_check(m.stock(I.STONE) - before == mini(90, SimStorehouse.CAPACITY - before), "a mine's 180 a minute go through (%d in half a minute)" % (m.stock(I.STONE) - before))
+		_check(m.gives_out(m.buildings[to]), "the mine beside the first shows which way")
+
+	# A splitter shares out what comes, and goods go both ways at once.
+	var s := _w(30, 16, [] as Array[Dictionary])
+	s.tier = 5
+	s.infinite_ammo = false
+	_build(s, C.TWINSTONE, at)
+	_build(s, C.TWINSTONE, to)
+	_build(s, C.SPLITTER, to + Vector2i(1, 0))
+	for d in [Vector2i(1, -1), Vector2i(1, 1), Vector2i(0, 1)]:
+		s.queue_command({"type": "build", "kind": C.TOWER, "cell": to + d, "tower": "arrow"})
+	_build(s, C.STOREHOUSE, at + Vector2i(0, -1))
+	s.step()
+	var near: SimTwinstone = s.buildings[at]
+	var far: SimTwinstone = s.buildings[to]
+	for i in 400:
+		near.accept(I.ARROW, at + Vector2i(-1, 0))
+		far.accept(I.WOOD, to + Vector2i(-1, 0))
+		s.step()
+	fed = s.towers.map(func(t: SimTower) -> int: return t.ammo + t.credit)
+	_check(fed.min() > 0, "two towers at the splitter and one at the stone are fed (%s)" % [fed])
+	_check(s.stock(I.WOOD) > 30, "wood goes the other way meanwhile (%d)" % s.stock(I.WOOD))
+	_check(s.gives_out(near) and s.gives_out(far), "goods come out at both")
+	_check(w.gives_out(b) and s.checksum() == SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(s)))).checksum(), "a pair is saved with what is under way")
+	var d := SimSave.to_dict(s)
+	var again := SimSave.from_dict(d)
+	for i in 200:
+		s.step()
+		again.step()
+	_check(s.checksum() == again.checksum(), "and goes on as if nothing had happened")
+
+	# One to one: a third stone takes over, and the one left alone waits for the next.
+	var third := Vector2i(12, 12)
+	_build(w, C.TWINSTONE, third)
+	w.step()
+	var c3: SimTwinstone = w.buildings[third]
+	_check(c3.twin == SimTwinstone.NOWHERE, "a third has nobody")
+	b.coming = I.ARROW
+	w.queue_command({"type": "pair", "cell": at, "with": third})
+	w.step()
+	_check(a.twin == third and c3.twin == at and b.twin == SimTwinstone.NOWHERE, "it can be paired with the first, and the second is alone")
+	_check(b.coming == I.NONE and w.lone_twinstone() == b, "nothing is left between the old pair")
+	w.queue_command({"type": "pair", "cell": at, "with": at})
+	w.queue_command({"type": "pair", "cell": at, "with": Vector2i(24, 11)})
+	w.step()
+	_check(a.twin == third, "neither with itself nor with a tower")
+	w.queue_command({"type": "remove", "cell": third})
+	w.step()
+	_check(a.twin == SimTwinstone.NOWHERE and not a.accept(I.ARROW, Vector2i(5, 3)), "when one is demolished the other is alone")
+	_build(w, C.TWINSTONE, third)
+	w.step()
+	_check((w.buildings[third] as SimTwinstone).twin == to and a.twin == SimTwinstone.NOWHERE, "a new one takes the last built of those that wait")
+
+	# Side by side they do not pass the same thing to and fro.
+	var n := _w(30, 16, [] as Array[Dictionary])
+	n.tier = 5
+	_build(n, C.TWINSTONE, at)
+	_build(n, C.TWINSTONE, at + Vector2i(1, 0))
+	n.step()
+	(n.buildings[at] as SimTwinstone).accept(I.WOOD, at + Vector2i(-1, 0))
+	for i in 60:
+		n.step()
+	var next_to: SimTwinstone = n.buildings[at + Vector2i(1, 0)]
+	_check(next_to.coming == I.WOOD and next_to.going == I.NONE, "a stone never hands back to its own twin")
+
+	# Not finished: nothing goes through yet.
+	var slow := _w(30, 16, [] as Array[Dictionary])
+	slow.tier = 5
+	slow.instant_build = false
+	_build(slow, C.TWINSTONE, at)
+	for i in 100:
+		slow.step()
+	_build(slow, C.TWINSTONE, to)
+	slow.step()
+	var ready: SimTwinstone = slow.buildings[at]
+	_check(ready.twin == to and ready.accept(I.WOOD, at + Vector2i(-1, 0)), "one that is still being built is paired already")
+	for i in 60:
+		slow.step()
+	_check(ready.going == I.WOOD and not ready.accept(I.WOOD, at + Vector2i(-1, 0)), "but goods wait until it stands")
+	for i in 60:
+		slow.step()
+	_check((slow.buildings[to] as SimTwinstone).coming == I.WOOD, "then they come")
+
+	# What the player gets to see: which way it goes, what and how much, where from and where to.
+	var v := _w(30, 16, [] as Array[Dictionary])
+	v.tier = 5
+	v.infinite_ammo = false
+	_build(v, C.TWINSTONE, at)
+	_build(v, C.TWINSTONE, to)
+	_build(v, C.SPLITTER, to + Vector2i(1, 0), E)
+	v.queue_command({"type": "build", "kind": C.TOWER, "cell": to + Vector2i(1, 1), "tower": "arrow"})
+	v.queue_command({"type": "build", "kind": C.TOWER, "cell": to + Vector2i(3, 0), "tower": "arrow"})
+	_build(v, C.BELT, to + Vector2i(2, 0), E)
+	_build(v, C.STOREHOUSE, to + Vector2i(0, -1), N)
+	_build(v, C.FACTORY, at + Vector2i(-4, 0), E)  # two tiles long
+	for x in [-2, -1]:
+		_build(v, C.BELT, at + Vector2i(x, 0), E)
+	v.step()
+	var from: SimTwinstone = v.buildings[at]
+	var into: SimTwinstone = v.buildings[to]
+	_check(v.flow_from(from) == 1 and v.flow_from(into) == -1, "it goes from the stone at the belt's end to the other")
+	_check(from.traffic(v.tick) == {"goods": [], "rate": 0.0}, "nothing has gone yet")
+	var names := func(list: Array[SimBuilding]) -> Array: return list.map(func(x: SimBuilding) -> Vector2i: return x.cell - to if x.cell.x > 15 else x.cell - at)
+	_check(names.call(from.ends(v, false)) == [Vector2i(-4, 0)], "it comes from the factory at the start of the belt")
+	var reached: Array = names.call(into.ends(v, true))
+	reached.sort()
+	_check(reached == [Vector2i(0, -1), Vector2i(1, 1), Vector2i(3, 0)], "and reaches the storehouse and both towers, one of them along a belt (%s)" % [reached])
+	for i in 600:
+		if i % 60 == 0:
+			(v.buildings[at + Vector2i(-2, 0)] as SimBelt).accept(I.ARROW, at + Vector2i(-3, 0))
+		v.step()
+	var seen := from.traffic(v.tick)
+	_check(seen.goods == [I.ARROW] and absf(seen.rate - 30.0) < 1.5, "one arrow every other second is thirty a minute (%s)" % [seen])
+	_check(into.traffic(v.tick).goods.is_empty(), "nothing the other way")
+	for i in 300:
+		v.step()
+	_check(from.traffic(v.tick).rate < 24.0, "when it stops the figure sinks (%.1f)" % from.traffic(v.tick).rate)
+	for i in 900:
+		v.step()
+	_check(from.traffic(v.tick) == {"goods": [], "rate": 0.0} and from.sent.size() < 40, "until nothing is left of it")
+
+	# The Portal has no outlet either: a splitter feeds it from the side it "faces" too.
+	var p := _w(20, 11, [] as Array[Dictionary])
+	p.tier = 5
+	_build(p, C.PORTAL, Vector2i(15, 5))
+	_build(p, C.SPLITTER, Vector2i(16, 5))
+	p.step()
+	for i in 200:
+		(p.buildings[Vector2i(16, 5)] as SimSplitter).accept(I.AETHER_ENERGY, Vector2i(17, 5))
+		p.step()
+	_check(p.portal().energy > 2, "a splitter feeds the Portal from the east (%d)" % p.portal().energy)
 
 
 ## In a game where nothing is free: whatever a price asks for can be put in store.

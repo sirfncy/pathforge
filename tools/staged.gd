@@ -139,6 +139,8 @@ func _try_supplies() -> void:
 	for b: SimBuilding in world.buildings.values():
 		if b is SimTower and (not b.has_ammo() if b.ammo_item != ITEM.NONE else b.type == "water" and not b.watered):
 			push_error("no ammunition for the %s on %s" % [b.type, b.cell])
+		elif b is SimTwinstone and b.sent.is_empty() and (not world.buildings.has(b.twin) or world.buildings[b.twin].sent.is_empty()):
+			push_error("nothing goes through the Twinstone on %s" % b.cell)
 		elif b is SimPortal and b.energy == 0:
 			push_error("no energy for the Portal on %s" % b.cell)
 	world.infinite_ammo = true
@@ -151,7 +153,7 @@ func _photo() -> Image:
 		await process_frame
 	var view: GridView = _main._grid_view
 	view.set_hover(null)  # wherever the mouse pointer happens to be
-	for sign: Node3D in view._warn_labels.values():
+	for sign: Node3D in view._warn_labels.values() + ([view._selection] if view._selection != null else []):
 		sign.hide()
 	RenderingServer.force_draw(false)
 	return root.get_texture().get_image()

@@ -210,10 +210,10 @@ func _dev_aids(args: PackedStringArray) -> void:
 				get_viewport().get_texture().get_image().save_png(_flag("shot") if i == 0 else "%s-%d.png" % [_flag("shot").get_basename(), i + 1])
 				if i == delays.size() - 1:
 					get_tree().quit())
-	if _flag("hold") != "":  # as if the mouse held it there: --hold=fence,15,24 or --hold=demolish,12,25
+	if _flag("hold") != "":  # as if the mouse held it there: --hold=fence,15,24 or --hold=demolish,12,25 (or none, link)
 		var at := _flag("hold").split(",")
-		if at[0] == "demolish":
-			_mode = "demolish"
+		if at[0] in ["demolish", "link"]:
+			_mode = at[0]
 		else:
 			_choose_build(at[0])
 		_held_at = Vector2i(int(at[1]), int(at[2]))
@@ -287,6 +287,10 @@ func _connect_hud() -> void:
 		if world.building_at(cell) != null:
 			_set_mode("none")
 			_select(cell))
+	panel.link_pressed.connect(func():
+		_set_mode("link")
+		_audio.play("click"))
+	panel.twin_wanted.connect(func(): _choose_build("twinstone"))
 	panel.item_take.connect(_take_item)
 	panel.item_drag_start.connect(func(where: String, cell: Vector2i): _start_carry(where, cell))
 	panel.item_slot_clicked.connect(func(cell: Vector2i):
@@ -420,6 +424,9 @@ func _process(delta: float) -> void:
 	_upgrade_line = _belt_line_to_upgrade(_hover_cell) if _mode == "build" and not _dragging else []
 	_grid_view.set_line_marks(_upgrade_line)
 	_grid_view.demolish_mode = _mode == "demolish"
+	if _mode == "link" and (_selected == null or not world.buildings.get(_selected) is SimTwinstone):
+		_set_mode("none")  # it is gone
+	_grid_view.linking = _selected if _mode == "link" else null
 	GameSettings.set_demolish_cursor(_mode == "demolish")
 	_grid_view.set_hover(_hover_cell)
 	_grid_view.set_selected(_selected)
@@ -772,8 +779,10 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			_hud.show_toast(reason)
 			_audio.play("error")
 		return false
+	var lone := world.lone_twinstone()  # the one that a new Twinstone is paired with
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
-	if e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.SPLITTER]:
+	if e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.SPLITTER] \
+			or (e.kind == SimGrid.Cell.TWINSTONE and (lone == null or not _is_fed(lone))):
 		# A belt line that ends next to the new building turns to feed it.
 		for d in 4:
 			var n: SimBuilding = world.building_at(c + SimBuilding.DIRS[d])
@@ -799,6 +808,15 @@ func _demolish(c: Vector2i) -> void:
 	if world.grid.in_bounds(c) and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c):
 		world.queue_command({"type": "remove", "cell": c})
 		_audio.play("demolish")
+
+
+## The chosen Twinstone gets the one at c for its twin.
+func _link_with(c: Vector2i) -> void:
+	if c == _selected or not world.buildings.get(c) is SimTwinstone:
+		_hud.show_toast("Choose another Twinstone.")
+		return
+	world.queue_command({"type": "pair", "cell": _selected, "with": c})
+	_set_mode("none")
 
 
 ## Mouse drag. Demolish: everything the mouse passes is removed. Belts and fences: the line
@@ -885,20 +903,40 @@ func _drag_to(c: Vector2i) -> void:
 	_drag_head = head
 
 
+## Of two Twinstones, is this the one where goods come out? Before anything leads to either of them it
+## is the one that has something to give them to, or else the one that was built last.
+func _is_exit(s: SimTwinstone) -> bool:
+	var other := world.buildings.get(s.twin) as SimTwinstone
+	if other == null:
+		return false
+	var flow := world.flow_from(s)
+	if flow != 0:
+		return flow != 1
+	var here := not SimTwinstone.takers(world, s).is_empty()
+	var there := not SimTwinstone.takers(world, other).is_empty()
+	return here if here != there else s.id > other.id
+
+
+## Does it hand goods to c, although it does not face that way: a mine, a splitter, a Twinstone?
+func _gives_to(b: SimBuilding, c: Vector2i) -> bool:
+	return b is SimMiner or (b is SimSplitter and c in b.outputs()) or (b is SimTwinstone and _is_exit(b))
+
+
+## Does it take goods from c?
+func _takes_from(b: SimBuilding, c: Vector2i) -> bool:
+	return b is SimTower or b is SimEater or b is SimPortal or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
+		or (b is SimTwinstone and not _is_exit(b))
+
+
 ## Direction from c into a building that takes items from c (a factory's input, a tower),
 ## or -1. A belt drag that starts there runs towards that input.
 func _belt_into_input(c: Vector2i) -> int:
 	for d in 4:  # something feeds c (a mine, a factory's output): the line flows away instead
 		var src := world.building_at(c + SimBuilding.DIRS[d])
-		if src is SimMiner or src is SimHarvester or (src is SimFactory and src.front() == c):
+		if src is SimMiner or (src is SimFactory and src.front() == c) or (src is SimTwinstone and _is_exit(src)):
 			return -1
 	for d in 4:
-		var b := world.building_at(c + SimBuilding.DIRS[d])
-		if b == null or b.construction < 0:
-			continue
-		if (b is SimFactory or b is SimAcademy) and c in b.input_cells():
-			return d
-		if b is SimTower or b is SimEater or b is SimPortal:
+		if _takes_from(world.building_at(c + SimBuilding.DIRS[d]), c):
 			return d
 	return -1
 
@@ -953,8 +991,8 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 			if came_from != null and n == came_from:
 				continue
 			var b: SimBuilding = world.building_at(n)
-			if b is SimMiner or (b is SimSplitter and c in b.outputs()):
-				var away := (d + 2) % 4  # mines and splitters output to several sides: point away
+			if _gives_to(b, c):
+				var away := (d + 2) % 4  # they output to several sides: point away
 				if not world.belt_faces_belt(c, away):
 					return away
 			elif b != null and not (b is SimTower) and b.front() == c and not world.belt_faces_belt(c, b.dir):
@@ -964,8 +1002,7 @@ func _auto_belt_dir(c: Vector2i, came_from: Variant = null, sources := true) -> 
 		if came_from != null and n == came_from:
 			continue
 		var b: SimBuilding = world.building_at(n)
-		if b is SimTower or b is SimEater or b is SimPortal or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
-				or world.building_at(n) is SimTownHall:
+		if _takes_from(b, c) or b is SimTownHall:
 			return d
 	return -1
 
@@ -1014,9 +1051,9 @@ func _reverse_line_into_splitter() -> void:
 	var last: Vector2i = line[-1]
 	var ahead: Vector2i = last + (last - line[-2])
 	var target: SimBuilding = world.building_at(ahead)
-	# Into a splitter, or into a factory's output port: the line must lead away instead –
-	# unless it was drawn from a source (e.g. a factory's output) to feed that splitter.
-	if not (target is SimSplitter or (target is SimFactory and target.front() == last)):
+	# Into a splitter, a factory's output port or a Twinstone that gives goods: the line must lead
+	# away instead – unless it was drawn from a source (e.g. a factory's output) to feed that splitter.
+	if not (target is SimSplitter or (target is SimFactory and target.front() == last) or (target is SimTwinstone and _is_exit(target))):
 		return
 	if _source_feeds(line[0], line[1]):
 		return
@@ -1037,7 +1074,7 @@ func _source_feeds(c: Vector2i, except: Vector2i) -> bool:
 		var b: SimBuilding = world.building_at(n)
 		if b == null or b is SimTower:
 			continue
-		if b is SimMiner or (b is SimSplitter and c in b.outputs()) or b.front() == c:
+		if _gives_to(b, c) or b.front() == c:
 			return true
 	return false
 
@@ -1052,8 +1089,7 @@ func _gap_belt_dir(c: Vector2i) -> int:
 			var b: SimBuilding = world.building_at(c + SimBuilding.DIRS[d])
 			if b == null or b is SimTower or feeder >= 0:
 				continue
-			if (pass_i == 0 and not (b is SimSplitter) and not (b is SimMiner) and b.front() == c) \
-					or (pass_i == 1 and (b is SimMiner or (b is SimSplitter and c in b.outputs()))):
+			if (pass_i == 0 and not (b is SimSplitter) and not (b is SimMiner) and b.front() == c) or (pass_i == 1 and _gives_to(b, c)):
 				feeder = d
 	if feeder < 0:
 		return -1
@@ -1066,7 +1102,7 @@ func _gap_belt_dir(c: Vector2i) -> int:
 		var score := 0
 		if b is SimBelt and b.front() != c and not _is_fed(b) and not world.belt_faces_belt(c, d):
 			score = 3 if b.dir == d else 2   # the start of a line carrying on the same way fits best
-		elif b is SimTower or b is SimEater or b is SimPortal or (b is SimFactory and c in b.input_cells()) or b is SimSplitter:
+		elif _takes_from(b, c) or b is SimSplitter:
 			score = 1
 		if score > best_score:
 			best = d
@@ -1095,7 +1131,7 @@ func _is_fed(b: SimBuilding) -> bool:
 		var n: SimBuilding = world.building_at(b.cell + SimBuilding.DIRS[d])
 		if n == null or n is SimTower:
 			continue
-		if n.front() == b.cell or n is SimMiner or (n is SimSplitter and b.cell in n.outputs()):
+		if n.front() == b.cell or _gives_to(n, b.cell):
 			return true
 	return false
 
@@ -1114,7 +1150,7 @@ func _auto_output_dir(c: Vector2i, kind: int) -> int:
 			score = 3 if b.dir == d else 2
 		elif kind == SimGrid.Cell.MINER and b is SimFactory and b.front() != c:
 			score = 1
-		elif kind == SimGrid.Cell.FACTORY and b is SimTower:
+		elif (kind == SimGrid.Cell.FACTORY and b is SimTower) or (b is SimTwinstone and not _is_exit(b)):
 			score = 1
 		if score > best_score:
 			best = d
@@ -1137,23 +1173,25 @@ func _auto_bridge_dir(c: Vector2i) -> int:
 	return (under.dir + 1) % 4
 
 
-## Direction that puts a building's back to a belt ending at c (the belt's own direction), or -1.
+## Direction that puts a building's back to a belt ending at c (the belt's own direction) or to a
+## Twinstone that gives goods, or -1.
 func _auto_intake_dir(c: Vector2i) -> int:
 	for d in 4:
 		var b: SimBuilding = world.building_at(c + SimBuilding.DIRS[d])
-		if b is SimBelt and not b.elevated and b.front() == c:
-			return b.dir
+		if (b is SimBelt and not b.elevated and b.front() == c) or (b is SimTwinstone and _is_exit(b)):
+			return (d + 2) % 4
 	return -1
 
 
-## A splitter follows the belt it is built on, or the belt that ends at c.
+## A splitter follows the belt it is built on, or the belt that ends at c, or turns its back to a
+## Twinstone that gives goods.
 func _auto_splitter_dir(c: Vector2i) -> int:
 	var here: SimBuilding = world.building_at(c)
 	if here is SimBelt:
 		return posmod(here.dir + _splitter_turn, 4)  # R turns it from the belt's direction
 	for d in 4:
 		var b: SimBuilding = world.building_at(c - SimBuilding.DIRS[d])
-		if b is SimBelt and b.front() == c:
+		if (b is SimBelt and b.front() == c) or (b is SimTwinstone and _is_exit(b)):
 			return d
 	return -1
 
@@ -1311,6 +1349,8 @@ func _on_left_click() -> void:
 			_drag_last = c
 		"carry":
 			_drop_carry(c)
+		"link":
+			_link_with(c)
 		_:
 			if world.ground_items.has(c):
 				_take_item("ground", c)  # pick up an item lying here

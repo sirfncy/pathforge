@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 23  # 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const FORMAT_VERSION := 24  # 24: Twinstones and their quest; 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
 const OLDEST_FORMAT := 18     ## what the older ones lack is given when they are read
 ## The quests and their order until format 21.
 const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
@@ -46,6 +46,9 @@ static func to_dict(w: SimWorld) -> Dictionary:
 			e.merge({"kind": "eater", "points": b.points})
 		elif b is SimPortal:
 			e.merge({"kind": "portal", "energy": b.energy, "open": b.open, "used_in": b.used_in})
+		elif b is SimTwinstone:
+			e.merge({"kind": "twinstone", "twin": b.twin, "going": b.going, "sunk": b.sunk, "from_side": b.from_side, "coming": b.coming, "risen": b.risen,
+				"next_side": b.next_side, "fed": b.fed})
 		buildings.append(e)
 	var bridges := []
 	for br in w.bridges.values():
@@ -122,6 +125,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		w.quest += 1  # there was no quest for the Water Cannon
 	if d.version < 22:
 		w.quest = SimWorld.QUESTS.find(QUESTS_21[w.quest]) if w.quest < QUESTS_21.size() else SimWorld.QUEST_COUNT
+	elif d.version < 24 and w.quest >= SimWorld.QUESTS.find("twinstones"):
+		w.quest += 1  # nor one for the Twinstones
 	w.research = d.research.duplicate()
 	w.reserve = d.reserve.duplicate()
 	for e in d.bridges:
@@ -233,6 +238,11 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				po.open = e.get("open", false)
 				po.used_in = e.get("used_in", 0)
 				b = po
+			"twinstone":
+				var ts := SimTwinstone.new(e.id, e.cell, e.dir)
+				for field: String in ["twin", "going", "sunk", "from_side", "coming", "risen", "next_side", "fed"]:
+					ts.set(field, e[field])
+				b = ts
 		b.construction = e.construction
 		b.construction_total = e.construction_total
 		w.buildings[e.cell] = b

@@ -12,6 +12,11 @@ var open := false
 var used_in := 0  ## how many waves had come when it last took a monster
 
 
+## It has no outlet: a splitter on any side feeds it.
+func front() -> Vector2i:
+	return cell
+
+
 func accept(item: int, _from_cell: Vector2i) -> bool:
 	if construction > 0 or item != Item.AETHER_ENERGY or energy >= ENERGY_MAX:
 		return false

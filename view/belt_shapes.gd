@@ -55,6 +55,8 @@ static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
 	var b: SimBuilding = world.building_at(from)
 	if b is SimMiner:
 		return true  # mines output to every side
+	if b is SimTwinstone:
+		return world.gives_out(b)
 	if b is SimSplitter:
 		var t: SimBuilding = world.building_at(into)
 		return t != null and t.front() != from  # splitters feed every side that leads away

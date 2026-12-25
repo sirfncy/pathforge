@@ -148,6 +148,11 @@ func framed_icon(key: String, px: float, plate := "slot") -> PanelContainer:
 	return p
 
 
+## Are the pictures made? It takes the first few seconds.
+func has_icons() -> bool:
+	return _thumbs.get_icon("belt") != null
+
+
 func icon_rect(key: String, size: float) -> TextureRect:
 	var t := TextureRect.new()
 	t.custom_minimum_size = Vector2(size, size)
@@ -454,6 +459,10 @@ func _update_quest_panel() -> void:
 		"storm_tower":
 			steps.append(["Build a Storm Tower", _world.count_towers("storm") > 0])
 			steps.append(["Feed it aether energy", false])
+		"twinstones":
+			var stones := _world.buildings.values().filter(func(b: SimBuilding) -> bool: return b is SimTwinstone).size()
+			steps.append(["Build 2 Twinstones: %d / 2" % mini(stones, 2), stones >= 2])
+			steps.append(["Link them", false])
 		"portal": steps.append(["Build a Portal on the monsters' road", false])
 	var key := "%d|%s" % [_world.quest, str(steps)]
 	if key == _quest_key:
@@ -561,6 +570,72 @@ func _update_road_note(state: Dictionary) -> void:
 		_road_note.text = "%+d" % gain[0] if gain.size() == 1 or gain[0] == gain[1] else "%+d / %+d" % gain
 		var at := get_viewport().get_camera_3d().unproject_position(GridView.cell_to_world(state.hover) + Vector3(0.7, 0, 0))
 		_road_note.position = at - Vector2(0, _road_note.size.y / 2.0)
+
+
+## While a twin is picked for a Twinstone, or built for the one that lacks it: which it will be.
+var _twin_card: PanelContainer
+var _twin_word: Label
+var _twin_view: TwinView
+
+
+func _update_twin_card(state: Dictionary, bottom: float) -> void:
+	var with := SimTwinstone.NOWHERE
+	var word := ""
+	if state.mode == "link":
+		word = "LINK WITH"
+		if state.hover != null and state.hover != state.selected and _world.buildings.get(state.hover) is SimTwinstone:
+			with = state.hover
+	elif state.mode == "build" and state.build_id == "twinstone":
+		var lone := _world.lone_twinstone()
+		if lone != null:
+			word = "LINKS WITH"
+			with = lone.cell
+	if word == "":
+		if _twin_card != null:
+			_twin_card.queue_free()
+			_twin_card = null
+		return
+	if _twin_card == null:
+		_twin_card = _bottom_panel(bottom)
+		_twin_word = Ui.centred(Ui.caption("", 14))
+		_twin_view = TwinView.new(_world, self, Vector2(270, 160))
+		var parts := Ui.column(6)
+		parts.add_child(_twin_word)
+		parts.add_child(_twin_view)
+		_twin_card.add_child(parts)
+	_twin_card.offset_bottom = bottom
+	_twin_word.text = word
+	if _twin_view.stone != with:
+		_twin_view.show_stone(with)
+
+
+## Pointing at a Twinstone tells which its twin is.
+var _twin_wait := 0.0
+var _twin_tipped: Variant = null
+
+
+func _update_twin_tip(state: Dictionary, delta: float) -> void:
+	var at: Variant = state.hover if state.mode == "none" else null
+	var s: SimTwinstone = null
+	if at != null and at != state.selected:
+		s = _world.buildings.get(at) as SimTwinstone
+	if s == null or s.construction > 0 or (state.selected != null and s.twin == state.selected):  # the panel tells it already
+		_twin_wait = 0.0
+		_twin_tipped = null
+		if _tip_owner == self:
+			_hide_tip()
+		return
+	_twin_wait += delta
+	if _twin_wait > 0.12 and _twin_tipped != [at, s.twin]:
+		_twin_tipped = [at, s.twin]
+		_show_tip(self, func(box: VBoxContainer) -> void:
+			if s.twin == SimTwinstone.NOWHERE:
+				box.add_child(Ui.centred(Ui.heading("NO TWIN", 20, UiTheme.BAD)))
+				return
+			box.add_child(Ui.centred(Ui.caption("LINKED WITH", 14)))
+			var there := TwinView.new(_world, self, Vector2(270, 160))
+			box.add_child(there)
+			there.show_stone(s.twin))
 
 
 ## Shows the items held, and the carried one following the mouse.
@@ -1104,7 +1179,9 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if not is_equal_approx(building_panel.offset_bottom, panel_bottom):
 		building_panel.offset_bottom = panel_bottom
 		building_panel.offset_top = panel_bottom
-	building_panel.show_building(state.selected)
+	building_panel.show_building(state.selected if state.mode != "link" else null)
+	_update_twin_card(state, panel_bottom)
+	_update_twin_tip(state, delta)
 
 	# The toast fades out.
 	_toast_time = maxf(_toast_time - delta, 0.0)

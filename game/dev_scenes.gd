@@ -193,6 +193,8 @@ const MAZE_TOWERS := {
 	Vector2i(8, 32): "arrow", Vector2i(11, 32): "arrow", Vector2i(14, 32): "volley", Vector2i(17, 32): "slow",
 	Vector2i(8, 18): "arrow", Vector2i(13, 18): "sniper", Vector2i(18, 18): "frost", Vector2i(22, 32): "splash",
 }
+## Twinstones, each before its twin: at a splitter or a factory outside, and in a wall beside the tower it feeds.
+const MAZE_STONES: Array[Vector2i] = [Vector2i(14, 34), Vector2i(23, 24), Vector2i(6, 35), Vector2i(12, 29)]
 
 
 static func _maze(world: SimWorld) -> void:
@@ -204,7 +206,7 @@ static func _maze(world: SimWorld) -> void:
 		var step: Vector2i = (run[1] - run[0]).sign()
 		var c: Vector2i = run[0]
 		while true:
-			if not MAZE_TOWERS.has(c):
+			if not MAZE_TOWERS.has(c) and not c in MAZE_STONES:
 				world.queue_command({"type": "place_fence", "cell": c})
 			if c == run[1]:
 				break
@@ -215,9 +217,8 @@ static func _maze(world: SimWorld) -> void:
 		[C.HARVESTER, 12, 35, 2], [C.BELT, 11, 35, 2], [C.FACTORY, 10, 35, 2], [C.BELT, 8, 35, 3], [C.BELT, 8, 34, 3],
 		[C.SPLITTER, 8, 33, 3], [C.BELT, 9, 33, 0], [C.BELT, 10, 33, 0], [C.SPLITTER, 11, 33, 0], [C.BELT, 12, 33, 0],
 		[C.BELT, 13, 33, 0], [C.SPLITTER, 14, 33, 0], [C.BELT, 15, 33, 0], [C.BELT, 16, 33, 0], [C.BELT, 17, 33, 3],
-		# Stone -> boulders -> the splash tower in the corner.
-		[C.MINER, 6, 40, 3], [C.BELT, 6, 39, 3], [C.BELT, 6, 38, 3], [C.FACTORY, 6, 37, 3], [C.BELT, 6, 35, 3],
-		[C.BELT, 6, 34, 3], [C.BELT, 6, 33, 3],
+		# Stone -> boulders, which a Twinstone sends into the maze.
+		[C.MINER, 6, 40, 3], [C.BELT, 6, 39, 3], [C.BELT, 6, 38, 3], [C.FACTORY, 6, 37, 3],
 		# Wood and stone to a storehouse, and the base round it.
 		[C.HARVESTER, 13, 36, 0], [C.BELT, 14, 36, 0], [C.BELT, 15, 36, 0], [C.BELT, 16, 36, 1], [C.BELT, 16, 37, 1],
 		[C.STOREHOUSE, 16, 38, 1], [C.MINER, 7, 41, 0], [C.BELT, 8, 41, 0], [C.BELT, 9, 41, 0], [C.BELT, 10, 41, 0],
@@ -228,6 +229,8 @@ static func _maze(world: SimWorld) -> void:
 		[C.PUMP, 14, 24, 3], [C.PIPE, 13, 24, 0], [C.PORTAL, 24, 30, 0],
 	]:
 		world.queue_command({"type": "build", "kind": b[0], "cell": Vector2i(b[1], b[2]), "dir": b[3]})
+	for c in MAZE_STONES:
+		world.queue_command({"type": "build", "kind": C.TWINSTONE, "cell": c})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(10, 35), "recipe": "arrows"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(6, 37), "recipe": "boulders"})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(20, 41), "recipe": "fire_arrows"})

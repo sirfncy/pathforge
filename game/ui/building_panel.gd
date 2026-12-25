@@ -13,6 +13,8 @@ signal close_selected
 signal item_take(where: String, cell: Vector2i)
 signal item_slot_clicked(cell: Vector2i)  ## the tower's empty item slot was clicked
 signal item_drag_start(where: String, cell: Vector2i)  ## an item pressed in its slot: carry it
+signal link_pressed  ## the Twinstone is to get another twin, one that stands already
+signal twin_wanted   ## ... or one that is to be built
 
 const PIPE_WATER := preload("res://game/ui/shaders/pipe_water.gdshader")
 const SIZE := Vector2(720, 450)  ## for every building (the largest one's), so small ones feel roomy
@@ -83,6 +85,8 @@ func show_building(selected: Variant) -> void:
 			key += ":%s" % b.held
 		elif b is SimTownHall:
 			key += ":%d" % _world.tier
+		elif b is SimTwinstone:
+			key += ":%s:%d:%s" % [b.twin, _world.flow_from(b), _has_others(b)]
 	if key != _key:
 		_key = key
 		_clear()
@@ -166,6 +170,8 @@ func _fill(cell: Vector2i) -> void:
 		_fill_eater(b)
 	elif b is SimPortal:
 		_fill_portal(b)
+	elif b is SimTwinstone:
+		_fill_twinstone(b)
 	elif b is SimStorehouse:
 		_fill_storehouse(b)
 	elif b is SimTownHall:
@@ -946,6 +952,72 @@ func _fill_portal(p: SimPortal) -> void:
 			state.text = "OPEN" if now.open else "CLOSED"
 			Ui.paint(state, UiTheme.TEXT if now.open else UiTheme.TEXT_DIM)
 			bar.update.call(now.energy / float(SimPortal.ENERGY_MAX), "%d / %d" % [now.energy, SimPortal.ENERGY_MAX])
+
+
+func _has_others(s: SimTwinstone) -> bool:
+	return _world.buildings.values().any(func(b: SimBuilding) -> bool: return b is SimTwinstone and b != s and b.cell != s.twin)
+
+
+## Twinstone: what goes through it and which way, and the place where its twin stands.
+func _fill_twinstone(s: SimTwinstone) -> void:
+	var cell := s.cell
+	var twin := s.twin
+	var relink := func(word: String, side: Vector2, px: int) -> Button:
+		return Ui.word_button(word, func(): link_pressed.emit(), side, px)
+	if twin == SimTwinstone.NOWHERE:
+		_box.add_child(Ui.centred(Ui.heading("NO TWIN", 26, UiTheme.BAD)))
+		var ways := Ui.row(12, true)
+		if _has_others(s):
+			ways.add_child(relink.call("Link", Vector2(180, 48), 24))
+		var build := Ui.word_button("Build twin", func(): twin_wanted.emit(), Vector2(180, 48))
+		_hud.tip(build, func(box: VBoxContainer): box.add_child(_hud.cost_row(_world.cost_of(SimGrid.Cell.TWINSTONE))))
+		ways.add_child(build)
+		_box.add_child(ways)
+		return
+	var flow := _world.flow_from(s)
+	var goods := Ui.row(4, true)
+	goods.custom_minimum_size = Vector2(124, 66)
+	goods.visible = false
+	var rate := Ui.centred(Ui.heading("", 30))
+	var card := Ui.column(1)
+	for part: Control in [goods, rate, Ui.centred(Ui.text("per minute", UiTheme.TEXT_DIM, 12))]:
+		card.add_child(part)
+	var ways := Ui.column(4)
+	for way: String in [["arrow_right"], ["arrow_right", "arrow_left"], ["arrow_left"]][[1, 2, -1, 0].find(flow) % 3]:
+		var a := GlyphIcon.new(way, 34)
+		a.color = UiTheme.BRONZE if flow != 0 else UiTheme.TEXT_DIM
+		ways.add_child(a)
+	var there := TwinView.new(_world, _hud, Vector2(330, 196), true)
+	there.pressed.connect(func(): _hud.place_chosen.emit(twin))
+	there.show_stone(twin)
+	var other := Ui.column(6)
+	other.add_child(there)
+	if _has_others(s):
+		var again: Button = relink.call("Relink", Vector2(110, 32), 17)
+		again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		other.add_child(again)
+	var row := Ui.row(14, true)
+	for part: Control in [_framed(card, {1: "INPUT", -1: "OUTPUT", 2: "BOTH WAYS"}.get(flow, "INPUT")), ways, _framed(other, "LINKED WITH")]:
+		row.add_child(part)
+	_box.add_child(row)
+	var shown := []
+	_figures = func() -> void:
+		var here := _world.buildings.get(cell) as SimTwinstone
+		var its := _world.buildings.get(twin) as SimTwinstone
+		if here == null or its == null:
+			return
+		var out := here.traffic(_world.tick)
+		var back := its.traffic(_world.tick)
+		var through: Array = out.goods + back.goods.filter(func(g: int) -> bool: return not out.goods.has(g))
+		rate.text = str(roundi(out.rate + back.rate))
+		Ui.paint(rate, UiTheme.TEXT if out.rate + back.rate > 0.0 else UiTheme.TEXT_DIM)
+		if through != shown:
+			shown.assign(through)
+			for pic in goods.get_children():
+				pic.free()
+			goods.visible = not through.is_empty()
+			for g: int in through.slice(0, 3):
+				goods.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[g], 66 if through.size() == 1 else 40))
 
 
 ## Miner or harvester: the node on the left, the work in the middle, the output on the right.

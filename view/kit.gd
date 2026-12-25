@@ -220,6 +220,45 @@ func block(corners: PackedVector3Array, edge: float) -> void:
 	_add([v, n, MeshBake.box_triangles(v, n)], Transform3D.IDENTITY)
 
 
+## A slab with a round hole through it, which has its middle at the origin and faces +Z.
+## sides = [[which way from straight up, how far from the middle], ...]: the lines it was hewn along.
+func holed(hole: float, sides: Array, thick: float) -> void:
+	const ROUND := 40
+	const OVER := 14
+	const SHARP := 11.0
+	var v := PackedVector3Array()
+	var shade := PackedFloat32Array()
+	for i in ROUND:
+		var a := TAU * i / ROUND
+		var out := Vector3(sin(a), cos(a), 0)
+		var sum := 0.0
+		for s: Array in sides:
+			sum += pow(maxf(cos(a - s[0]), 0.0) / s[1], SHARP)
+		var far := pow(sum, -1.0 / SHARP) * (1.0 + 0.012 * sin(a * 7.0 + 1.3))
+		var near := hole * (1.0 + 0.022 * sin(a * 3.0 + 0.6) + 0.014 * sin(a * 5.0))
+		for j in OVER:
+			var b := TAU * j / OVER
+			var x := signf(cos(b)) * pow(absf(cos(b)), 0.5)
+			var z := signf(sin(b)) * pow(absf(sin(b)), 0.5)
+			v.append(out * lerpf(near, far, 0.5 + 0.5 * x) + Vector3(0, 0, z * thick * (1.0 - 0.18 * maxf(x, 0.0) * (1.0 + sin(a * 4.0)) * 0.5)))
+			shade.append(lerpf(0.72, 1.06, smoothstep(-1.0, 0.1, x)))
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in ROUND:
+		for j in OVER:
+			var on := func(di: int, dj: int) -> int: return posmod(i + di, ROUND) * OVER + posmod(j + dj, OVER)
+			n.append((v[on.call(0, 1)] - v[on.call(0, -1)]).cross(v[on.call(1, 0)] - v[on.call(-1, 0)]).normalized())
+	for i in ROUND:
+		for j in OVER:
+			var a := i * OVER + j
+			var b := i * OVER + (j + 1) % OVER
+			var c := (i + 1) % ROUND * OVER + (j + 1) % OVER
+			var d := (i + 1) % ROUND * OVER + j
+			MeshBake.tri(idx, v, n, a, b, c)
+			MeshBake.tri(idx, v, n, a, c, d)
+	_add([v, n, idx], Transform3D.IDENTITY, shade)
+
+
 ## A body turned round the Y axis: corners = [half width, height] from the foot up, with a third
 ## number for a shade of its own. sides = 0: round, otherwise so many softly rounded sides (the
 ## first faces +Z). Sharp corners get a bevel, gentle bends are smooth.

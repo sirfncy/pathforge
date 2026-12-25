@@ -140,6 +140,28 @@ static func has_chute(world: SimWorld, belt: SimBelt) -> bool:
 		and not (into is SimBelt or into is SimSplitter or into is SimPipe)
 
 
+## What goes into a Twinstone is drawn up into the whirl and shrinks to nothing; out of the other it
+## comes the same way back, to the side where something takes it. On the sides behind the stone it hops
+## over its head.
+func _through(s: SimTwinstone, alpha: float, per_item: Dictionary) -> void:
+	var middle := Vector3(s.cell.x + 0.5, 0, s.cell.y + 0.5)
+	for goes_in in [true, false]:
+		var item := s.going if goes_in else s.coming
+		var ticks := s.sunk if goes_in else s.risen
+		if item == SimBuilding.Item.NONE or (goes_in and ticks >= SimTwinstone.SINK):
+			continue
+		var t := minf(ticks + alpha, SimTwinstone.SINK) / SimTwinstone.SINK
+		var side := s.from_side if goes_in else s.way_out(_world)
+		var near := t * t if goes_in else (1.0 - t) * (1.0 - t)  # to the whirl: 0 = at the edge of the tile
+		var behind := side >= 2
+		var edge := middle + Vector3(SimBuilding.DIRS[side].x * 0.5, LIES, SimBuilding.DIRS[side].y * 0.5)
+		var at := edge.lerp(middle + Buildings.TWIN_EYE, smoothstep(0.35, 1.0, near) if behind else near)
+		at.y = lerpf(LIES, Buildings.TWIN_EYE.y, near) + (0.62 if behind else 0.16) * sin(near * PI)
+		var heading := GridView.dir_yaw((side + 2) % 4 if goes_in else side)
+		var size := lerpf(1.0, 0.12, smoothstep(0.35, 1.0, near) if behind else near)
+		per_item[item].append(Transform3D(Basis(Vector3.UP, heading + near * 2.5).scaled(Vector3.ONE * size), at))
+
+
 ## alpha = how far we've progressed toward the next tick (0..1), for smooth motion.
 func draw(alpha: float) -> void:
 	var per_item := {}
@@ -148,6 +170,9 @@ func draw(alpha: float) -> void:
 	var all: Array = _world.buildings.values()
 	all.append_array(_world.bridges.values())
 	for b in all:
+		if b is SimTwinstone:
+			_through(b, alpha, per_item)
+			continue
 		if b is SimSplitter and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# In from the input edge to the centre, then out toward the side it will leave by.
 			var t := minf(b.progress + alpha * b.pace, SimWorld.UNIT) / float(SimWorld.UNIT)

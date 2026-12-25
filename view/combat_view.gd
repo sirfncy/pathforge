@@ -419,6 +419,9 @@ func play_events(events: Array[Dictionary]) -> void:
 			"level_up":
 				_rise(at, GOLD, 2.6, 0.2)
 				_float_text(at + Vector3(0, 2.2, 0), "LEVEL %d" % e.level, UiTheme.TEXT)
+			"paired":
+				for end: Vector2i in [e.pos, e.to]:
+					fx.ring(Vector3(end.x, 0, end.y) / SimWorld.UNIT, ItemView.AETHER * 0.8, 1.0, 0.6, 0.2, 0.1)
 			"upgraded":
 				_rise(at, CRYSTAL, 6.0, 0.55)
 				fx.ring(at, GOLD * 1.6, 2.0, 0.55)

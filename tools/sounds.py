@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The sounds the game makes itself, out of nothing but noise and sines (no recordings, so nobody's
-licence to mind): the Water Cannon's jet, the Portal closing and opening, a monster that bursts and one
-that heals the others. Writes assets/audio/sfx/*.wav.
+licence to mind): the Water Cannon's jet, the Portal closing and opening, two Twinstones that are linked,
+a monster that bursts and one that heals the others. Writes assets/audio/sfx/*.wav.
 
     python3 tools/sounds.py
 """
@@ -174,6 +174,25 @@ def portal_open(seed):
     return room(out, 0.32, 1.3)
 
 
+def link(seed):
+    """A stone rings, a breath of air runs over to its twin, and that answers a fifth higher."""
+    rng = random.Random(seed)
+    seconds = 1.8
+    air = Band(1.4)
+    rings = [(start, hz * ratio * rng.uniform(0.998, 1.002), size, life, rng.uniform(0.0, 6.0))
+        for start, hz in ((0.0, 207.7), (0.24, 311.1))
+        for ratio, size, life in ((0.5, 0.5, 0.5), (1.0, 1.0, 0.6), (2.01, 0.42, 0.36), (2.74, 0.2, 0.17), (5.2, 0.06, 0.05))]
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        y = 0.9 * air.run(rng.uniform(-1.0, 1.0), 420.0 + 900.0 * ramp(t, 0.02, 0.26) - 560.0 * ramp(t, 0.26, 0.8)) * ramp(t, 0.0, 0.2) * (1.0 - ramp(t, 0.22, 0.8))
+        for start, hz, size, life, own in rings:
+            if t > start:
+                y += 0.3 * size * math.sin(2.0 * math.pi * hz * (t - start) + own) * ramp(t - start, 0.0, 0.012) * math.exp(-(t - start) / life)
+        out.append(y)
+    return room(out, 0.34, 1.2)
+
+
 def burst(seed):
     """A taut skin gives way: a dull thump, a wet tear, and what was in it patters down."""
     rng = random.Random(seed)
@@ -251,6 +270,7 @@ if __name__ == "__main__":
     for n in (1, 2):
         save("portal_%d" % n, portal(70 + n))
     save("portal_open", portal_open(75))
+    save("link", link(77))
     for n in (1, 2):
         save("split_%d" % n, burst(80 + n))
     for n in (1, 2):

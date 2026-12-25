@@ -10,7 +10,7 @@ const VOICES := 12           ## simultaneous sound effects
 const MIN_GAP := {"shot_gun": 0.06, "shot_cannon": 0.12, "hit": 0.05, "death": 0.05, "shot_water": 0.2, "portal": 0.15, "split": 0.08, "mend": 1.1}
 const VOLUME := {"shot_gun": -10.0, "shot_cannon": -6.0, "hit": -12.0, "explosion": -5.0,
 	"death": -8.0, "leak": -2.0, "build": -6.0, "demolish": -6.0, "click": -8.0, "error": -6.0,
-	"wave": -2.0, "shot_water": -15.0, "portal": -9.0, "portal_open": -13.0, "split": -9.0, "mend": -19.0}
+	"wave": -2.0, "shot_water": -15.0, "portal": -9.0, "portal_open": -13.0, "link": -11.0, "split": -9.0, "mend": -19.0}
 
 var muted := false
 var _sounds := {}     # name -> Array[AudioStream]
@@ -92,6 +92,7 @@ func play_events(events: Array[Dictionary]) -> void:
 			"leak": play("leak")
 			"sent_back": play("portal")  # and it closes
 			"portal_open": play("portal_open")
+			"paired": play("link")
 			"level_up", "tier_up": play("build")
 
 

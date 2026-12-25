@@ -534,14 +534,14 @@ The measure is the margin: how many times its health a wave could have before it
   44, a casual one on Normal at 13. From wave 8 on nothing has changed.
 - **The quests ask for what the waves ask for.** Four towers hold wave 1 but let six monsters through in wave 3;
   without an upgrade nobody holds wave 7; one Slow Tower lets six of the eight Wraiths past, two let none; and from
-  tier 2 on the waves count on magic ammo, from tier 3 on research. No quest said so. Now there are 21, in this
+  tier 2 on the waves count on magic ammo, from tier 3 on research. No quest said so. Now there are 22, in this
   order (`SimWorld.QUESTS`):
   1. Miner, Harvester and both materials in a Storehouse. 2. Two Arrow and two Splash Towers, fed, and a maze.
   3. Four of each, and wave 3. 4. Town Hall. 5. Tier 2. 6. Mineral miner. 7. Two Slow Towers, fed.
   8. **Three upgrades.** 9. **Magic ammo:** the factory, a tower set to it, and fed. 10. Tier 3.
   11. Sniper Tower (before the Item Forger, which needs minutes for its first item). 12. Item Forger. 13. An item
   on a tower. 14. **Research.** 15. Tier 4. 16. Aether miner. 17. Water Pump. 18. Water Cannon. 19. Tier 5.
-  20. Storm Tower. 21. Portal.
+  20. Storm Tower. 21. Two Twinstones, linked (since 0.7.0). 22. Portal.
 - A quest is done when its text says so: a tower that shall be fed has to have its ammo. No quest holds back a
   tier; only the waves and the deliveries do. Saved games go on with the same quest (save format 22).
 - To look at one: `--quest=magic_ammo --tier=2`.
@@ -629,6 +629,33 @@ To look at it: `--maze --wave=21 --run=5 --look=10,3,8` (as if the wave had been
 - **Their sounds** are made by `tools/sounds.py`, out of noise and sines.
 - To take pictures of them: the scene `--maze` has a Water Cannon on 12,24 and a Portal on 24,30.
   `tools/pictures.gd` sends a few monsters at each for the web page and stops the clock at the right moment.
+
+## Twinstones (2026-12-25)
+
+- **What goes in at one comes out at its twin** (tier 5, 50 stone + 50 aether each): a belt, a mine, a splitter or a
+  factory hands goods to one standing stone, and they rise out of the other, however far away it stands. So a tower
+  deep in the maze gets ammo without a line across the monsters' road. A pair costs what a storehouse holds of both.
+- **One to one.** A new stone is linked with the one that waits for a twin; "Relink" gives a stone another, and those
+  the two had before stand alone again (one that is alone takes nothing). To feed several towers, let a stone stand
+  between them, or put a splitter after it: its sides take turns, and a loaded tower is passed by.
+- **It has no direction.** Whatever stands beside it may give to it or take from it, goods can go both ways at once,
+  and the best mine's 180 a minute get through. A stone stands in the monsters' way like a wall, and walls join it.
+- **You see which one it is linked with.** While a stone is selected or pointed at, a bow of light runs over the map
+  from the end where goods go in to the one where they come out, with a ring round both (`Bonds`, drawn over
+  everything). The dialog and the card that hangs at the mouse show the place where the twin stands, live
+  (`TwinView`, a small second camera, 15 pictures a second: at the full rate it cost 2.5 ms a frame), and what its
+  goods reach. A click on that picture goes there. While linking, every stone that can be picked has a ring, and the
+  links that would break turn red.
+- **How it is drawn.** Two whirls like the Portal's (`whirl.gdshader`), closed until both stones stand; signs and
+  lamp light up with them (`TwinRig`), and the whirl flares when something passes. On the frozen scene `--maze` a
+  frame takes as long with its four stones as without them (15.7 and 15.8 ms on a busy computer).
+- **Belts know which end is which** (`_is_exit` in `main.gd`): a line drawn up to the stone where goods come out leads
+  away from it, one drawn to the other goes into it, and a splitter turns its back to the first.
+- Pairs are saved from format 24 on. The sound of a new link is `link` in `tools/sounds.py`.
+- Found on the way: a splitter east of the Portal never fed it, as the Portal had a front like a belt; and of two
+  splitters side by side the second had an arrow back to the first, though goods never go back.
+- To look at it: `--maze` has pairs on 14,34 and 23,24 (arrows) and on 6,35 and 12,29 (boulders);
+  `--maze --select=14,34`, `--hold=none,14,34` (pointed at), `--select=14,34 --hold=link,6,35` (linking).
 
 ## Versions (2026-12-23)
 

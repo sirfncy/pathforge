@@ -240,6 +240,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 		SimGrid.Cell.PUMP: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.MINERAL: 5}
 		SimGrid.Cell.PIPE: return {SimBuilding.Item.STONE: 1}
 		SimGrid.Cell.PORTAL: return {SimBuilding.Item.STONE: 500, SimBuilding.Item.MINERAL: 500, SimBuilding.Item.AETHER: 300}  # more than one storehouse holds
+		SimGrid.Cell.TWINSTONE: return {SimBuilding.Item.STONE: 50, SimBuilding.Item.AETHER: 50}  # a pair: a full storehouse of both
 		SimGrid.Cell.TOWER:
 			match SimTowerTypes.TYPES.get(tower_type, {}).get("base", ""):
 				"splash": return {SimBuilding.Item.STONE: 5}
@@ -410,6 +411,57 @@ func portal() -> SimPortal:
 	return null
 
 
+## The Twinstone that waits for a twin, the last built if there are several: the next one is paired with it.
+func lone_twinstone() -> SimTwinstone:
+	var found: SimTwinstone = null
+	for b in buildings.values():
+		if b is SimTwinstone and b.twin == SimTwinstone.NOWHERE:
+			found = b
+	return found
+
+
+## Makes two Twinstones a pair. Those they had before stand alone again.
+func _pair(a: SimTwinstone, b: SimTwinstone) -> void:
+	if a == b or a.twin == b.cell:
+		return
+	_part(a)
+	_part(b)
+	a.join(b.cell)
+	b.join(a.cell)
+	events.append({"type": "paired", "pos": cell_center(a.cell), "to": cell_center(b.cell)})
+
+
+func _part(s: SimTwinstone) -> void:
+	var other := buildings.get(s.twin) as SimTwinstone
+	if other != null:
+		other.join(SimTwinstone.NOWHERE)
+	s.join(SimTwinstone.NOWHERE)
+
+
+## Do goods come out at that Twinstone, does its twin get any? Before the first has gone through,
+## what stands beside the twin tells: a mine, or something with its outlet there.
+func gives_out(s: SimTwinstone) -> bool:
+	var other := buildings.get(s.twin) as SimTwinstone
+	return other != null and (other.fed > 0 or SimBuilding.DIRS.any(func(d: Vector2i) -> bool: return _hands_to(other.cell + d, other.cell)))
+
+
+## Which way the goods go from that Twinstone's side: 1 = to its twin, -1 = from it, 2 = both, 0 = nothing yet.
+func flow_from(s: SimTwinstone) -> int:
+	var other := buildings.get(s.twin) as SimTwinstone
+	if other == null:
+		return 0
+	var back := gives_out(s)
+	var out := gives_out(other)
+	return 2 if back and out else int(out) - int(back)
+
+
+func _hands_to(from: Vector2i, into: Vector2i) -> bool:
+	var up: SimBelt = bridges.get(from)
+	var b := building_at(from)
+	return (up != null and up.front() == into) or b is SimMiner \
+		or ((b is SimBelt or b is SimFactory or b is SimStorehouse) and b.front() == into)
+
+
 func has_town_hall() -> bool:
 	return town_hall() != null
 
@@ -474,6 +526,8 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
 	elif b is SimEater or b is SimPortal:
 		_add_cost(refund, cost_of(SimGrid.Cell.EATER if b is SimEater else SimGrid.Cell.PORTAL))
+	elif b is SimTwinstone:
+		_add_cost(refund, cost_of(SimGrid.Cell.TWINSTONE))
 	elif b is SimWorkshop:
 		_add_cost(refund, cost_of(SimGrid.Cell.WORKSHOP))
 	elif b is SimSmelter:
@@ -587,8 +641,8 @@ var quest := 0
 const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall",
 	"tier2", "mineral_miner", "slow_tower", "upgrade", "magic_ammo",
 	"tier3", "sniper", "item_factory", "equip_item", "research",
-	"tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
-const QUEST_COUNT := 21
+	"tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "twinstones", "portal"]
+const QUEST_COUNT := 22
 ## Finished towers of each type that complete the towers quest, all of them with ammo.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 const QUEST_ROAD := 12  ## ... and the walls: so many tiles longer than on the bare land shall the road be
@@ -684,6 +738,9 @@ func _quest_done(q: int) -> bool:
 		"tier5": return tier >= 5
 		"storm_tower": return has_fed({"storm": 1})
 		"water_cannon": return has_fed({"water": 1})
+		"twinstones":
+			return buildings.values().any(func(b: SimBuilding) -> bool:
+				return b is SimTwinstone and b.construction <= 0 and b.twin != SimTwinstone.NOWHERE and buildings[b.twin].construction <= 0)
 		"portal": return has_finished(SimPortal)
 	return false
 
@@ -932,6 +989,8 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # water needs Town Hall tier 4
 	if kind == SimGrid.Cell.PUMP and not _next_to_water(c):
 		return false
+	if kind == SimGrid.Cell.TWINSTONE and tier < 5:
+		return false
 	if kind == SimGrid.Cell.TOWN_HALL and has_town_hall():
 		return false  # only one Town Hall
 	if _is_end(c):
@@ -1099,6 +1158,11 @@ func _apply(cmd: Dictionary) -> void:
 			var sp: SimBuilding = buildings.get(cmd.cell)
 			if sp is SimSplitter:
 				sp.closed ^= 1 << SimSplitter.side_of(sp.dir, cmd.get("side", "front"))
+		"pair":  # two Twinstones
+			var one := buildings.get(cmd.cell) as SimTwinstone
+			var other := buildings.get(cmd.with) as SimTwinstone
+			if one != null and other != null:
+				_pair(one, other)
 		"place_fence":
 			_build(cmd.cell, SimGrid.Cell.FENCE)
 		"place_tower":
@@ -1110,6 +1174,8 @@ func _apply(cmd: Dictionary) -> void:
 				_deposit(cost_of(SimGrid.Cell.BRIDGE))
 				return
 			_refund_building(c)
+			if buildings.get(c) is SimTwinstone:
+				_part(buildings[c])
 			var big := building_at(c) if grid.in_bounds(c) else null
 			# A tower's item, or one waiting in an Item Forger, falls to the ground.
 			var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
@@ -1156,7 +1222,7 @@ func _feeds_belt(from: Vector2i, into: Vector2i) -> bool:
 		return false
 	if b is SimMiner or b is SimSplitter:
 		return true
-	return b.front() == into
+	return gives_out(b) if b is SimTwinstone else b.front() == into
 
 
 ## Would a belt at c pointing in dir face a belt that points straight back at c?
@@ -1292,7 +1358,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimEater.new(_new_id(), c, dir)
 		SimGrid.Cell.PORTAL:
 			b = SimPortal.new(_new_id(), c, 0)  # nor this one: it looks the same from every side
+		SimGrid.Cell.TWINSTONE:
+			b = SimTwinstone.new(_new_id(), c, 0)
 	if b != null:
+		var lone := lone_twinstone() if b is SimTwinstone else null
 		buildings[c] = b
 		for f in b.footprint():
 			if not (b is SimPump and f != c):  # the pump's wheel tile stays water
@@ -1300,6 +1369,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 
 		_register_footprint(b)
 		_start_construction(b, kind)
+		if lone != null:
+			_pair(lone, b)
 	_recompute_flow()
 	_match_line_tiers(c)
 

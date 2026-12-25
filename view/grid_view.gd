@@ -66,6 +66,7 @@ func setup(world: SimWorld) -> void:
 	_add_grass()
 	lamps = Lamps.new(Vector2i(g.width, g.height))
 	add_child(lamps)
+	add_child(bonds)
 
 	_tower_empty_mat = StandardMaterial3D.new()  # overlay on the weapon when ammo runs out
 	_tower_empty_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -582,6 +583,11 @@ func _update_demolish_highlight(c: Variant) -> void:
 
 
 func set_hover(c: Variant) -> void:
+	_show_hover(c)
+	_show_bonds(c)
+
+
+func _show_hover(c: Variant) -> void:
 	_update_demolish_highlight(c)
 	_path_mm.visible = _building or demolish_mode
 	if c == null or not _world.grid.in_bounds(c):
@@ -760,6 +766,8 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 	var model := node
 	if b is SimPortal and b.construction > 0:  # closed while it is built
 		PortalRig.new(b, model, machinery.fx)
+	elif b is SimTwinstone and b.construction > 0:
+		TwinRig.new(model, false, machinery.fx)
 	if b != null and cell in ROOTED_KINDS:
 		_add_tufts(node, _tiles(b), b.id % 4)
 	MeshBake.flatten(node)
@@ -781,7 +789,81 @@ func _show_building(c: Vector2i, cell: int, b: SimBuilding) -> bool:
 			var glow := lamps.hang(node, lamp)
 			if b is SimPortal:
 				_portal = PortalRig.new(b, model, machinery.fx, glow)
+			elif b is SimTwinstone:
+				_twins[c] = TwinRig.new(model, _is_joined(b), machinery.fx, glow)
 	return true
+
+
+var _twins := {}  ## cell -> TwinRig, for every Twinstone that stands
+var bonds := Bonds.new()
+var linking: Variant = null  ## set by main: the Twinstone that is about to get another twin
+
+
+## Has a Twinstone a twin, and are both finished?
+func _is_joined(s: SimTwinstone) -> bool:
+	var other := _world.buildings.get(s.twin) as SimTwinstone
+	return other != null and s.construction <= 0 and other.construction <= 0
+
+
+func _turn_twins(dt: float) -> void:
+	for c: Vector2i in _twins.keys():
+		var s := _world.buildings.get(c) as SimTwinstone
+		if s == null or _twins[c].is_gone():
+			_twins.erase(c)
+		else:
+			_twins[c].run(s, _is_joined(s), _world.gives_out(s), dt)
+
+
+static func _eye_of(c: Vector2i) -> Vector3:
+	return cell_to_world(c) + Buildings.TWIN_EYE
+
+
+func _all_twinstones() -> Array[SimTwinstone]:
+	var all: Array[SimTwinstone] = []
+	for b in _world.buildings.values():
+		if b is SimTwinstone:
+			all.append(b)
+	return all
+
+
+func _show_bond(s: SimTwinstone, light: float, color := Bonds.LIGHT) -> void:
+	if s != null and s.twin != SimTwinstone.NOWHERE:
+		var first := s if s.cell < s.twin else _world.buildings[s.twin] as SimTwinstone  # the same bond, whichever is asked
+		bonds.want(first.cell, _eye_of(first.cell), _eye_of(first.twin), light, _world.flow_from(first), 3, color)
+
+
+## Which Twinstones belong together, while the player points at one, has chosen one, holds one to be
+## built or picks a twin for one. c = the tile under the mouse.
+func _show_bonds(c: Variant) -> void:
+	var under: SimTwinstone = null
+	if c != null:
+		under = _world.buildings.get(c) as SimTwinstone
+	var chosen: SimTwinstone = null
+	if _selected != null:
+		chosen = _world.buildings.get(_selected) as SimTwinstone
+	if linking != null and _world.buildings.get(linking) is SimTwinstone:
+		var one: SimTwinstone = _world.buildings[linking]
+		var new := under != null and under != one and under.cell != one.twin
+		for s in _all_twinstones():  # those it can have, and what will be broken for the one under the mouse
+			if s != one:
+				bonds.want([s.cell], _eye_of(s.cell), _eye_of(s.cell), 0.55, 0, 1)
+		_show_bond(one, 0.5 if new else 1.0, Bonds.WRONG if new else Bonds.LIGHT)
+		if new:
+			_show_bond(under, 0.5, Bonds.WRONG)
+		if c != null and (new or under == null):
+			bonds.want("new", _eye_of(linking), _eye_of(c) if new else cell_to_world(c) + Vector3(0, 0.1, 0), 1.0 if new else 0.6, 0, 3 if new else 1)
+	elif _building and _build_kind == SimGrid.Cell.TWINSTONE:
+		for s in _all_twinstones():
+			_show_bond(s, 0.4)
+		var lone := _world.lone_twinstone()
+		if lone != null and c != null and _ghost != null and _ghost.visible:
+			bonds.want("new", _eye_of(lone.cell), _eye_of(c), 1.0, 0, 3, Bonds.LIGHT if _place_ok else Bonds.WRONG)
+	else:
+		if chosen != null:
+			_show_bond(chosen, 1.0 if under == null or under == chosen or under.cell == chosen.twin else 0.4)
+		if not _building:
+			_show_bond(under, 1.0, Bonds.WRONG if demolish_mode else Bonds.LIGHT)
+	bonds.draw(get_process_delta_time())
 
 
 var _portal: PortalRig  ## opens and closes the game's one Portal
@@ -834,6 +916,8 @@ func _signature() -> int:
 			n = n * 31 + b.recipe.hash()
 		elif b is SimPipe:
 			n = n * 31 + int(_world.water.has(b.cell))
+		elif b is SimTwinstone:  # belts and splitters beside it show whether goods come out of it
+			n = n * 31 + int(_world.gives_out(b))
 		elif b is SimStorehouse:
 			n = n * 31 + _store_mask(b)
 	for br: SimBelt in _world.bridges.values():
@@ -981,6 +1065,7 @@ func draw(alpha: float, pace: float) -> void:
 			_portal.run(p, delta * pace)
 		else:
 			_portal = null
+	_turn_twins(delta * pace)
 	_update_fog()
 	if _world.tick != _drawn_tick:
 		_drawn_tick = _world.tick
@@ -1072,7 +1157,7 @@ func _fence_mask(c: Vector2i) -> int:
 		match g.get_cell(n):
 			SimGrid.Cell.FENCE:
 				mask |= 1 << d
-			SimGrid.Cell.TOWER:
+			SimGrid.Cell.TOWER, SimGrid.Cell.TWINSTONE:
 				mask |= 0b100000001 << d
 			SimGrid.Cell.WALL_HOLE:  # joins walls that meet its wall (across its belt)
 				if _world.building_at(n) is SimBelt and (_world.building_at(n) as SimBelt).dir % 2 != d % 2:
@@ -1083,7 +1168,7 @@ func _fence_mask(c: Vector2i) -> int:
 		match g.get_cell(c + SimBuilding.DIRS[k] + SimBuilding.DIRS[(k + 1) % 4]):
 			SimGrid.Cell.FENCE:
 				mask |= 0b10000 << k
-			SimGrid.Cell.TOWER:
+			SimGrid.Cell.TOWER, SimGrid.Cell.TWINSTONE:
 				mask |= 0b1000000010000 << k
 	for d in 4:  # a straight line that ends here: straight on first, then to the sides
 		if mask & 255 == 1 << d:
@@ -1111,7 +1196,7 @@ func make_preview(id: String, dir: int = 0, for_icon := false) -> Node3D:
 	if for_icon and n.has_node("marks"):
 		n.get_node("marks").free()
 	MeshBake.flatten(n)
-	if not e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.TOWN_HALL, SimGrid.Cell.PORTAL]:  # these never turn
+	if not e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.TOWN_HALL, SimGrid.Cell.PORTAL, SimGrid.Cell.TWINSTONE]:  # these never turn
 		n.rotation.y = dir_yaw(dir)
 	return n
 
@@ -1165,6 +1250,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.ACADEMY: return Buildings.academy()
 		SimGrid.Cell.EATER: return Buildings.eater()
 		SimGrid.Cell.PORTAL: return Buildings.portal()
+		SimGrid.Cell.TWINSTONE: return Buildings.twinstone()
 		SimGrid.Cell.TOWN_HALL: return Buildings.town_hall(1 if preview else _world.tier)
 	return Node3D.new()  # rocks are drawn by the static batch, water by the ground
 
@@ -1297,7 +1383,7 @@ func splitter_mask(sp: SimSplitter) -> int:
 	for d in 4:
 		var n: SimBuilding = _world.building_at(sp.cell + SimBuilding.DIRS[d])
 		var kind := 0
-		if n != null and (n is SimMiner or (not (n is SimTower) and n.front() == sp.cell)):
+		if _feeds(n, sp.cell) or (n is SimSplitter and _splitters_before(n) < _splitters_before(sp)):
 			kind = 2
 		elif sp.is_closed(d):
 			kind = 3  # shut by the player: always shown, connected or not
@@ -1307,6 +1393,31 @@ func splitter_mask(sp: SimSplitter) -> int:
 		if ItemView.falls_into(_world, sp, d):
 			mask |= 256 << d
 	return mask
+
+
+## Does it hand goods to that tile? (Of splitters side by side it takes more to tell: see below.)
+func _feeds(b: SimBuilding, into: Vector2i) -> bool:
+	return b is SimMiner or (b is SimTwinstone and _world.gives_out(b)) \
+		or (b != null and not (b is SimTower) and not (b is SimSplitter) and b.front() == into)
+
+
+## Goods never go back to the splitter they came from: how many splitters they pass, at least, before
+## they get to this one.
+func _splitters_before(sp: SimSplitter) -> int:
+	var passed := {sp: 0}
+	var todo: Array[SimSplitter] = [sp]
+	while not todo.is_empty():
+		var s: SimSplitter = todo.pop_front()
+		for d in 4:
+			var c := s.cell + SimBuilding.DIRS[d]
+			var n := _world.building_at(c)
+			var up: SimBelt = _world.bridges.get(c)
+			if _feeds(n, s.cell) or (up != null and up.front() == s.cell):
+				return passed[s]
+			if n is SimSplitter and not passed.has(n):
+				passed[n] = passed[s] + 1
+				todo.append(n)
+	return passed.size()
 
 
 ## Is a splitter joined to wooden (Mk1) belts? Then its floor and belt stubs are wooden too.
@@ -1344,8 +1455,8 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 	l.visible = on
 
 
-## Pulsing "!" over towers without ammo, factories without a recipe and a Portal that gets no energy; stale
-## ones go away. Between two waves a still one over towers that lacked ammo in the last.
+## Pulsing "!" over towers without ammo, factories without a recipe, a Portal that gets no energy and a
+## Twinstone without a twin; stale ones go away. Between two waves a still one over towers that lacked ammo in the last.
 func _update_warnings() -> void:
 	var want := {}
 	_went_hungry.clear()
@@ -1362,6 +1473,8 @@ func _update_warnings() -> void:
 			want[b.cell] = 1.7
 		elif b is SimPortal and b.construction <= 0 and _starves(b):
 			want[b.cell] = 1.4
+		elif b is SimTwinstone and b.construction <= 0 and b.twin == SimTwinstone.NOWHERE:
+			want[b.cell] = 1.3
 	for c in _warn_labels.keys():
 		if not want.has(c):
 			_warn_labels[c].queue_free()
