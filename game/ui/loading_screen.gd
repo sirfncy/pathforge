@@ -1,8 +1,8 @@
 class_name LoadingScreen
 extends CanvasLayer
-## The logo, and a bar of metal that fills with fire while a game is made ready. When another version
-## takes over (Versions), the old copy shows it until the new one is there, and that one goes on where
-## the bar had come.
+## Night over the maze, the logo, and a bar of metal that fills with fire while a game is made ready.
+## When another version takes over (Versions), the old copy shows it until the new one is there, and
+## that one goes on where the bar had come.
 ##
 ## Most of the work is done in one go, between two frames. There the bar draws itself at once (work);
 ## where the frames run it glides (glide). It is the first thing to show, so it needs nothing that
@@ -15,6 +15,7 @@ const RIM := 5.0      ## between the edge of the bar and the fire in it
 const EMBER := Color(0.45, 0.13, 0.04)
 const FIRE := Color(1.0, 0.62, 0.2)
 const HEAT := Color(1.0, 0.93, 0.74)
+const DAWN := 0.3     ## seconds until the picture has come out of the dark that the system shows first
 const FADE := 0.35
 const REST := 4       ## frames that are drawn behind it before it goes: the first ones stutter
 
@@ -26,8 +27,10 @@ var _from := 0.0      ## where the bar began
 var _share := 0.0
 var _shown := 0.0
 var _drawn := 0
+var _born := Time.get_ticks_msec()
 var _rest := -1
 var _board := ColorRect.new()
+var _picture := TextureRect.new()  ## tools/poster.gd; the bar lies in its sky
 var _bar := Control.new()
 var _glow := GradientTexture2D.new()
 var _fire := RenderingServer.canvas_item_create()
@@ -41,6 +44,11 @@ func _init(version: String, since := 0.0) -> void:
 	_board.color = ProjectSettings.get_setting("application/boot_splash/bg_color")
 	add_child(_board)
 	_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picture.texture = load("res://assets/ui/loading_backdrop.webp")
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_board.add_child(_picture)
+	_picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var middle := CenterContainer.new()
 	_board.add_child(middle)
 	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -65,7 +73,8 @@ func _init(version: String, since := 0.0) -> void:
 	number.text = version
 	number.add_theme_font_override("font", UiTheme.title_font())
 	number.add_theme_font_size_override("font_size", 22)
-	number.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	number.add_theme_color_override("font_color", UiTheme.TEXT)
+	number.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_board.add_child(number)
 	number.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
@@ -185,6 +194,7 @@ func _draw_mould() -> void:
 
 ## Straight to the RenderingServer: a node would not draw before the next frame.
 func _pour() -> void:
+	_picture.modulate.a = smoothstep(0.0, DAWN * 1000.0, Time.get_ticks_msec() - _born)
 	RenderingServer.canvas_item_clear(_fire)
 	var room := Rect2(Vector2.ZERO, BAR).grow(-RIM)
 	room.size.x = maxf(room.size.x * _shown, room.size.y)

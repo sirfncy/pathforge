@@ -369,8 +369,8 @@ def rubbish_that_is_asked_for_is_put_aside(home):
 def a_new_game_starts_even_if_the_newest_is_broken(home):
     home.put(NEW, spoiled(read(PACK), "game/main.gd"))
     first = home.start("version=" + OWN, "--maze", "--then=restart")
-    home.wait("tried", lambda: home.has("starting"))
-    home.wait("it gives up", lambda: len(home.running()) == 1)
+    home.wait("tried, again and again, and put aside", lambda: home.has(NEW + ".bad"))
+    home.wait("only the first one is left", lambda: len(home.running()) == 1)
     time.sleep(2.0)
     assert first.poll() is None and home.running() == [first.pid], "the first one goes on"
 

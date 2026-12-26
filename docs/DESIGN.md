@@ -746,6 +746,10 @@ show their own still picture until a newer one has taken over.
   (`since=`, which older shells ignore) and goes on from there.
 - `force_draw` also wakes everything that waits for a drawn frame: nothing may call `LoadingScreen.work` once the
   icons are being photographed.
+- **Behind it, from 0.8.2 on: night over the maze** (`assets/ui/loading_backdrop.webp`, the picture "loading" in
+  `tools/poster.gd`). The logo stays in the middle of the screen, where the system's own first picture has it, so the
+  picture is aimed high: the bar and the number lie in its sky in windows from 4:3 to 21:9. It is imported lossy (250 kB,
+  20 ms to load) and comes out of the dark in 0.3 s, as that first picture is black.
 - Developer flags and headless runs start without it. The Windows and Mac machines at GitHub photograph it (`loading-*.png`).
 
 ## Builds and the web page (2026-12-22)

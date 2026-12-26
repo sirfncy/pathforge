@@ -1,10 +1,10 @@
 extends "res://tools/staged.gd"
-## The posters: the picture behind the title screen (assets/ui/title_backdrop.png) and those at the
-## top of the web page (site/img: title, tall). They are staged on the small map with the game's own
+## The posters: the pictures behind the title screen and the loading screen (assets/ui/title_backdrop.png,
+## loading_backdrop.webp) and those at the top of the web page (site/img: title, tall). They are staged on the small map with the game's own
 ## pieces: works that feed every tower, a wall whose towers shoot for real, and creatures that stand
 ## where they are told to. tools/pictures.sh makes them all.
 ## Trying things out: … --script tools/poster.gd -- --monster-gallery --try=<file.jpg>
-## [--only=title|web|tall] [--moments=<how many, three ticks apart>]
+## [--only=title|web|tall|loading] [--moments=<how many, three ticks apart>]
 
 const DUSK := preload("res://tools/dusk_sky.gdshader")
 const SIZE := Vector2i(2560, 1440)
@@ -43,7 +43,8 @@ const CLEARED := [Rect2i(24, 12, 2, 2), Rect2i(24, 19, 2, 2), Rect2i(17, 25, 2, 
 
 ## Every picture: the camera, what it looks at, its field of view, how long the battle has gone
 ## on (ticks), and the creatures: [wave, place, the way it faces (degrees, 0 = to the camera),
-## moment of its stride, size, and for those in the air how they dive and bank].
+## moment of its stride, size, and for those in the air how they dive and bank]. And if it is not
+## dusk: the second of the day, and how much of the last light there is on the land.
 const PICTURES := {
 	# Behind the title screen, whose menu covers the left third.
 	"title": {
@@ -84,9 +85,23 @@ const PICTURES := {
 			[9, Vector3(23.3, 8.5, 17.4), -50.0, 0.8, 0.6, Vector2(4, 14)],
 		],
 	},
+	# While a game is loaded: at night on the monsters' road, looking the way they come from. The logo
+	# and the bar stand in the sky. The last one, as it changes the light.
+	"loading": {
+		"camera": Vector3(28.1, 1.8, 14.75), "at": Vector3(12.0, 8.45, 15.3), "fov": 69.0, "wait": 69, "time": 250.0, "last_light": 0.6,
+		"cast": [
+			[8, Vector3(19.9, 0, 15.0), 0.0, 2.1, 1.4],
+			[6, Vector3(16.8, 0, 15.9), -8.0, 0.0, 1.1],
+			[6, Vector3(15.8, 0, 14.3), 6.0, 2.0, 1.1],
+			[7, Vector3(13.6, 0, 15.4), 0.0, 0.4, 1.1],
+			[4, Vector3(18.6, 0, 13.7), -4.0, 1.2, 1.1],
+			[9, Vector3(13.5, 12.6, 3.4), -58.0, 0.8, 1.15, Vector2(8, 14)],
+		],
+	},
 }
 
 var _camera := Camera3D.new()
+var _last_light: DirectionalLight3D
 var _actors: Array[Node3D] = []
 
 
@@ -112,6 +127,8 @@ func _run() -> void:
 		_cast([])
 		await _ticks(90)  # every tower is loaded again
 		_cast(PICTURES[id].cast)
+		_main._light.show_time(PICTURES[id].get("time", 0.0))
+		_last_light.light_energy = PICTURES[id].get("last_light", 1.25)
 		_aim(PICTURES[id])
 		await _ticks(PICTURES[id].wait)
 		for i in maxi(int(_arg("moments")), 1):
@@ -127,6 +144,9 @@ func _hang(img: Image, id: String, moment: int) -> void:
 		push_error("%s is %s, not %s" % [id, img.get_size(), SIZE])
 	elif id == "title":
 		print("title_backdrop ", error_string(img.save_png("res://assets/ui/title_backdrop.png")))
+	elif id == "loading":  # the first thing to show, so it is a small file
+		img.convert(Image.FORMAT_RGB8)
+		print("loading_backdrop ", error_string(img.save_webp("res://assets/ui/loading_backdrop.webp", true, 0.92)))
 	elif id == "web":
 		save(img, "title", 2560)
 		save(img, "title-small", 1280)
@@ -159,9 +179,9 @@ func _light_up() -> void:
 	low.light_cull_mask = LAND
 	low.rotation_degrees = Vector3(-9.0, -78.0, 0)
 	low.light_color = Color(1.0, 0.6, 0.32)
-	low.light_energy = 1.25
 	low.light_volumetric_fog_energy = 0.0
 	_main.add_child(low)
+	_last_light = low
 	var sky := Sky.new()
 	sky.sky_material = ShaderMaterial.new()
 	sky.sky_material.shader = DUSK
