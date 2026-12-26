@@ -75,19 +75,28 @@ static func healers(w: Dictionary) -> int:
 	return many
 
 
-## The traits of one monster of a wave: only the healers heal, and the young, that came out of one
-## that split, do not split again.
+## The traits of one monster of a wave: only the healers heal, the young that came out of one that
+## split do not split again, and those that a boss calls have none.
 static func traits_of(w: Dictionary, healer: bool, young: bool) -> Array:
+	if young and w.get("boss", false):
+		return []
 	return w.get("traits", []).filter(func(t: String) -> bool: return (t != "mend" or healer) and (t != "split" or not young))
 
 
 const MEND_WORTH := 1.3  ## what the healers' work adds to a wave (measured with tests/balance.gd)
 
 
+## What a boss's tricks add to it (measured likewise).
+const TRICK_WORTH := {"roar": 1.25, "brood": 1.4, "ward": 1.1}
+
+
 ## All the health there is to beat in a wave, in hit points as written: with what comes out of those
-## that split, and what healers give back.
+## that split, and what healers and a boss's tricks add.
 static func whole(w: Dictionary) -> float:
 	var all: float = w.hp * (w.count + healers(w) * (SimTraits.HEALER_HP - 100) / 100.0)
+	for trick: String in TRICK_WORTH:
+		if trick in w.get("traits", []):
+			all *= TRICK_WORTH[trick]
 	if "split" in w.get("traits", []):
 		all *= 1.0 + SimTraits.SPLIT_INTO * SimTraits.SPLIT_HP / 100.0
 	return all * MEND_WORTH if "mend" in w.get("traits", []) else all
@@ -99,8 +108,11 @@ static func endless_wave(i: int) -> Dictionary:
 		return base[i]
 	var w: Dictionary = base[10 + (i - 30) % 20].duplicate()
 	var like: Dictionary = base[20 + i % 10]
-	w.hp = int(whole(like) * w.hp / whole(w) * pow(GROWTH, i / 10 * 10 - 20))
 	var lap := (i - 30) / 20 + 1
+	if w.get("boss", false):  # it has learnt the trick of the one before it too, and in the end all three
+		var own: int = SimTraits.TRICKS.find(w.traits[-1])
+		w.traits = w.traits.slice(0, -1) + SimTraits.TRICKS.slice(0 if lap > 1 else own - 1, 3 if lap > 1 else own + 1)
+	w.hp = int(whole(like) * w.hp / whole(w) * pow(GROWTH, i / 10 * 10 - 20))
 	if not w.get("boss", false):
 		w.count += 2 * lap
 	w.name = "%s %s" % [w.name, ["", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][mini(lap, 9)]]
@@ -108,7 +120,7 @@ static func endless_wave(i: int) -> Dictionary:
 
 
 static func default_waves() -> Array[Dictionary]:
-	# 30 waves. Every 10th is a boss: one huge monster; letting it through costs 5 lives.
+	# 30 waves. Every 10th is a boss: one huge monster with a trick of its own; letting it through costs 5 lives.
 	return [
 		{"name": "Crawler", "hp": 160, "speed": 42, "count": 12, "interval": 26},
 		{"name": "Runner", "hp": 140, "speed": 68, "count": 14, "interval": 17},
@@ -119,7 +131,7 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Colossus", "hp": 1400, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
 		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
-		{"name": "Warlord", "hp": 24000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored"]},
+		{"name": "Warlord", "hp": 18500, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
 		{"name": "Ravager", "hp": 720, "speed": 65, "count": 22, "interval": 22, "traits": ["split"]},
 		{"name": "Behemoth", "hp": 10000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
 		{"name": "Phantom", "hp": 2800, "speed": 75, "count": 22, "interval": 20, "traits": ["stealth"]},
@@ -129,7 +141,7 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Brute", "hp": 26000, "speed": 35, "count": 7, "interval": 80, "traits": ["armored", "mend"]},
 		{"name": "Shade", "hp": 11000, "speed": 85, "count": 22, "interval": 16, "traits": ["stealth"]},
 		{"name": "Ravenous", "hp": 23000, "speed": 55, "count": 16, "interval": 35, "traits": ["regen", "immune"]},
-		{"name": "Overlord", "hp": 240000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "regen"]},
+		{"name": "Overlord", "hp": 220000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "regen", "brood"]},
 		{"name": "Marauder", "hp": 30000, "speed": 70, "count": 22, "interval": 20, "traits": ["immune"]},
 		{"name": "Gorger", "hp": 135000, "speed": 36, "count": 7, "interval": 80, "traits": ["armored", "regen"]},
 		{"name": "Revenant", "hp": 31000, "speed": 85, "count": 24, "interval": 16, "traits": ["stealth", "regen"]},
@@ -139,5 +151,5 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Abomination", "hp": 150000, "speed": 34, "count": 7, "interval": 85, "traits": ["armored", "regen", "split"]},
 		{"name": "Nightstalker", "hp": 67000, "speed": 90, "count": 26, "interval": 15, "traits": ["stealth"]},
 		{"name": "Doombringer", "hp": 150000, "speed": 45, "count": 12, "interval": 55, "traits": ["armored", "immune", "mend"]},
-		{"name": "Archfiend", "hp": 2150000, "speed": 24, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "immune", "regen"]},
+		{"name": "Archfiend", "hp": 2150000, "speed": 24, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "immune", "regen", "ward"]},  # a boss's trick comes last
 	]

@@ -13,6 +13,7 @@ const HIGH := {
 	"water": [Vector2(11.9, 26.1), 5.6, 180.0],
 	"portal": [Vector2(20.6, 19.6), 4.8, 180.0],
 	"twins": [Vector2(13.6, 28.0), 9.4, 205.0],
+	"boss": [Vector2(16.7, 29.7), 7.8, 180.0],
 	"rift": [Vector2(9.6, 1.7), 7.8, 206.0],  # the last one: what stood there is gone by then
 }
 ## Who is there in two of them, one tile apart: [the tile of the road where the first one starts,
@@ -24,6 +25,7 @@ const ACTORS := {
 ## Arrows go in beside the works, and come out at a tower in the middle of the maze.
 const TWINS := [[CELL.SPLITTER, Vector2i(12, 33), 2], [CELL.TWINSTONE, Vector2i(11, 33), 0], [CELL.TWINSTONE, Vector2i(15, 23), 0]]
 const FED_BY_THEM := {Vector2i(15, 22): "volley"}
+const BOSS := [Vector2i(17, 29), 30, 54, 120]  ## where it is, its wave, the hits its shell still takes and took at first
 const FROM_SECOND_RIFT := [27, 8.2]  ## the wave that comes out of it, and how many seconds ago it was called
 const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
 ## Those who have come furthest through the maze: [tile, wave, how much of its health it has left]
@@ -154,6 +156,8 @@ func _take(id: String, hud: Control) -> void:
 	_main.world.lives = LIVES
 	if id == "twins":
 		_link_twins()
+	if id == "boss":
+		_wounded_boss(BOSS[0])
 	if id == "rift":
 		_late_in_the_game()
 		await create_timer(5.0).timeout  # until the dust has settled and the grass is back
@@ -196,6 +200,19 @@ func _link_twins() -> void:
 	world.free_towers = false
 	world.card_offer.clear()  # the game would stand still
 	_main._select(TWINS[1][1])
+
+
+## Alone on the road, in a shell that has taken some.
+func _wounded_boss(at: Vector2i) -> void:
+	var world: SimWorld = _main.world
+	_main._select(null)
+	world.monsters.clear()
+	world.wave_starts.clear()
+	var m := _enter(at, BOSS[1] - 1, 0.74, PACE / 4)
+	m.boss = true
+	m.wards = SimTraits.WARD_TIMES
+	m.ward = BOSS[2]
+	m.ward_full = BOSS[3]
 
 
 ## The second rift has opened, and a wave is on its way out of it.

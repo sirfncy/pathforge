@@ -743,10 +743,10 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 
 
 ## War Academy: a research tree. The academy is the root; a branch of five levels grows from it
-## for each stat. Click the next node of a branch to research it; the academy then takes exactly
-## what that node costs, and it completes once everything is delivered.
+## for each stat, and some go on for ever: their last node always stands for the level to come. Click
+## the next node of a branch to research it; the academy then takes exactly what that node costs, and
+## it completes once everything is delivered.
 func _fill_academy() -> void:
-	const NUMERALS := ["I", "II", "III", "IV", "V"]
 	var tree := Ui.row(0)
 	tree.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # not stretched: the trunk ends at the last branch
 	var root_node := Ui.glyph_button("star", Vector2(42, 42), 25)
@@ -772,14 +772,15 @@ func _fill_academy() -> void:
 		name_l.mouse_filter = Control.MOUSE_FILTER_STOP
 		row.add_child(name_l)
 		var list := []
-		for lv in SimAcademy.MAX_LEVEL:
+		for lv in SimAcademy.MAX_LEVEL + int(SimAcademy.ENDLESS.has(stat)):
 			if lv > 0:
 				row.add_child(_tree_line(Vector2(10, 2)))
-			var n := _tree_node(NUMERALS[lv])
+			var n := _tree_node(Ui.roman(lv + 1))
 			_hud.tip(n, func(box: VBoxContainer):
-				box.add_child(Ui.heading("%s %s" % [info.name, NUMERALS[lv]], 22))
+				var level := lv + 1 if lv < SimAcademy.MAX_LEVEL else maxi(lv, _world.research[stat]) + 1
+				box.add_child(Ui.heading("%s %s" % [info.name, Ui.roman(level)], 22))
 				box.add_child(Ui.text(info.desc, UiTheme.TEXT))
-				box.add_child(_hud.cost_row(SimAcademy.cost(lv + 1))))
+				box.add_child(_hud.cost_row(SimAcademy.cost(stat, level))))
 			n.pressed.connect(func(): research_chosen.emit(stat))
 			row.add_child(n)
 			list.append(n)
@@ -794,8 +795,7 @@ func _fill_academy() -> void:
 	for item in SimAcademy.ACCEPTS:
 		have[item] = _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], "0", "of 0", 84)
 		req.add_child(have[item].root)
-	var deliver := _framed(req, "NEEDED")
-	layout.add_child(deliver)
+	layout.add_child(_framed(req, "NEEDED"))
 	_box.add_child(layout)
 	_figures = func() -> void:
 		var ac := _world.academy()
@@ -804,14 +804,18 @@ func _fill_academy() -> void:
 		for stat in nodes:
 			var level: int = _world.research.get(stat, 0)
 			for lv in nodes[stat].size():
-				var state := "done" if lv < level else ("button" if lv == level else "locked")
-				if lv == level and ac.target == stat:
+				var node: Button = nodes[stat][lv]
+				var next: bool = lv == level or lv == SimAcademy.MAX_LEVEL and level > lv
+				var state := "button" if next else ("done" if lv < level else "locked")
+				if next and ac.target == stat:
 					state = "target"
-				UiTheme.dress(nodes[stat][lv], state)
-				(nodes[stat][lv] as Button).disabled = state != "button"
-		deliver.visible = ac.target != ""
+				UiTheme.dress(node, state)
+				node.disabled = state != "button"
+				if lv == SimAcademy.MAX_LEVEL:
+					node.text = Ui.roman(maxi(lv, level) + 1)
 		for item in have:
-			var need: int = ac.target_cost.get(item, 0) if deliver.visible else 0
+			var need: int = ac.target_cost.get(item, 0)
+			have[item].root.visible = need > 0
 			have[item].big.text = str(mini(ac.stock(item), need))
 			Ui.paint(have[item].big, UiTheme.GOOD if ac.stock(item) >= need else UiTheme.TEXT)
 			have[item].cap.text = "of %d" % need

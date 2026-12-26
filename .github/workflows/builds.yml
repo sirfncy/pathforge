@@ -104,6 +104,7 @@ jobs:
             build  = @('--open-build')
             rift   = @('--maze', '--wave=21', '--run=5', '--look=10,3,8', '--quality=high')
             twins  = @('--maze', '--select=14,34', '--quality=high')
+            boss   = @('--maze', '--wave=60', '--run=14', '--wounded=74', '--look=6,19,10', '--quality=high')
           }
           foreach ($name in $runs.Keys) {
             $a = @('--rendering-driver', 'd3d12', '--audio-driver', 'Dummy', '--resolution', '1600x900', '--log-file', "$env:PICTURES\$name.log", '--') + $runs[$name] + "--shot=$env:PICTURES\$name.png"

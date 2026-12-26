@@ -164,7 +164,7 @@ Mac first. Single player now, multiplayer later.
   4 fire arrows, minerals + 2 stone → 2 heavy boulders. Towers hold up to 10 special shots
   besides their normal ammo, fire them first, and they deal 170 % damage.
   **War Academy** (Special): global research for all towers – damage +10 %/level, attack
-  speed +8 %/level, range +0.3 tiles/level, 5 levels each, costing wood, stone and minerals.
+  speed +8 %/level, range +0.3 tiles/level, 5 levels each (the first two go on since 0.8.0), costing wood, stone and minerals.
   Early waves have less HP; fresh damage on HP bars fades after 0.35 s.
 - **Costs, miner levels, 20 waves (2026-11-27):** walls cost 1 stone (2 from 2026-11-30, no wall limit), towers 3 stone + 1 wood
   (from storehouses). Mines and harvesters store 20 and can be upgraded to level 2 (40 stone /
@@ -209,8 +209,7 @@ Mac first. Single player now, multiplayer later.
 - Factories and armories start without a recipe and take nothing until one is chosen.
 
 ### War Academy store
-- The academy has two intakes at the back (one per tile) and its own store (200 of each of
-  wood, stone and minerals). Research is paid only from that store, so resources must be
+- The academy has two intakes at the back (one per tile) and its own store. Research is paid only from that store, so resources must be
   belted in first. Demolishing it returns the store to the storehouses. Save v11.
 - Selecting a large building rings its whole footprint.
 
@@ -246,6 +245,7 @@ Mac first. Single player now, multiplayer later.
 - War Academy works like the MAM: pick the next node of a branch (damage / speed / range,
   five levels each, from a root node). The academy then takes only what that node costs and
   completes it by itself once everything is delivered. Nothing is taken without a target.
+  Two of the branches go on after the fifth level: see "Bosses with tricks, research that goes on".
 - The Town Hall takes only what the next tier needs, up to the amount; nothing at the top
   tier. Reaching tier 2 gives 1 mineral (for a mineral miner).
 - Towers: arrow 1 shot/s, 37 damage, 30 arrows a minute; splash a 3-boulder volley every 5 s,
@@ -424,6 +424,7 @@ Mac first. Single player now, multiplayer later.
   the end. Wave 13 is the real exam.
 - Regen is 2 % a second, 0.5 % for bosses. Detect towers only reveal while supplied with ammo.
 - Splits and Healers came later: see "Early starts, hungry towers, two kinds of monster and a second rift".
+  So did the tricks of the bosses: see "Bosses with tricks, research that goes on".
 
 ## How it looks (2026-12-22)
 
@@ -502,7 +503,7 @@ fast the maze grows and how often the towers have ammo are guesses at the top of
 curve, not at single numbers.
 
 - **The goal:** the waves get steadily closer to the village. A casual player's first game ends in the teens, one
-  who keeps building a maze and new towers sees the forties, and nobody holds for ever. Before, everybody did:
+  who keeps building a maze and new towers sees the end of the forties, and nobody holds for ever. Before, everybody did:
   from wave 20 the monsters were dead after a tenth of the road.
 - **Waves 1–8 have their own section below.** From wave 9 a wave has a third more health in all than the one before, from 20
   a sixth. Past 30 the last twenty come round again, each as big as its place ten waves earlier times 1.09¹⁰.
@@ -593,7 +594,7 @@ tower keeps a small still "!" until the next wave; the one that pulses still mea
 
 **Balance.** With the second road led in, waves 22, 25 and 26 had become easier, as those who come by two roads
 never stand in one crowd: Gorger went from 115 000 to 135 000 health, Banshee 50 000 → 53 000, Hellhound
-66 000 → 70 000. A typical player now loses at wave 45, 42 and 38 (Normal, Hard, Brutal), a good one at 45, 45 and 44:
+66 000 → 70 000. A typical player then lost at wave 45, 42 and 38 (Normal, Hard, Brutal), a good one at 45, 45 and 44:
 as before, or one wave later. A casual one on Normal gets to 17 instead of 13: the young of wave 11 are kills too,
 and kills make towers better (without them waves 12 to 16 go exactly as before).
 
@@ -622,7 +623,7 @@ To look at it: `--maze --wave=21 --run=5 --look=10,3,8` (as if the wave had been
 - **Storehouses take raw aether.** They did not from 1 December to version 0.5.0, so nobody could pay for a Belt Mk3,
   an Aura Tower, a Thunder Spire or the Portal unless building was free. A test now asks it of every price.
 - **They are worth it, not needed.** Waves 21–30 have 1.2 times the health to match them, and so have the endless
-  ones, which are made from them. A player who keeps building sees the middle of the forties.
+  ones, which are made from them. A player who keeps building saw the middle of the forties.
 - **The jet** is a fifth kind of ribbon (`Fx.JET`), drawn with all the others, and the nozzle follows the monster
   that it strikes. A washed monster goes on facing the village and struggles against the water. What the Portal takes
   spins down into it, and another body climbs out of the rift: nothing slides across the map.
@@ -656,6 +657,44 @@ To look at it: `--maze --wave=21 --run=5 --look=10,3,8` (as if the wave had been
   splitters side by side the second had an arrow back to the first, though goods never go back.
 - To look at it: `--maze` has pairs on 14,34 and 23,24 (arrows) and on 6,35 and 12,29 (boulders);
   `--maze --select=14,34`, `--hold=none,14,34` (pointed at), `--select=14,34 --hold=link,6,35` (linking).
+
+## Bosses with tricks, research that goes on (2026-12-26)
+
+**A boss was one large monster and nothing more**, and the one in wave 40 walked alone for five to seven minutes. Now
+each has a trick (`SimTraits.TRICKS`, `SimWorld._do_tricks`), and none of them touches a wall. They are there in games
+begun with 0.8.0 and later (save format 25).
+- *Roar* (Warlord, wave 10): every 8 seconds all towers within 3.5 tiles fall silent for 3: no shot, no spell, no
+  boost from an Aura Tower. For 1.2 seconds before it rears up and draws breath. Stunned or washed back by a Water
+  Cannon it does not roar. So it pays to have towers that reach the road from further off.
+- *Brood* (Overlord, wave 20): each time another fifth of its health is gone it calls six young, more than twice as
+  fast as itself, each with 3 % of its health. One that gets through costs one life. The Portal lets them pass and waits for the boss.
+- *Ward* (Archfiend, wave 30): each time another quarter of its health is gone a shell closes round it. Only hits count
+  against it, four for every wave there has been, large or small: quick towers break it, heavy ones waste their blow.
+- Brood and ward go by its wounds, not by a clock: slowing a boss down brings no more young to live off.
+- **They learn.** The boss of wave 40 roars and calls young, the one of wave 50 calls young and has a ward, and from
+  wave 60 on they do all three.
+- Their health is lowered by about what the trick adds (`SimWaves.TRICK_WORTH`): Warlord 24 000 → 18 500, Overlord 240 000 →
+  220 000. The margin of a typical player (`--solve=95`) in waves 10, 20 and 30 was 1.9, 3.3 and 2.7 and is 2.1, 3.3 and
+  2.6. The boss of wave 40 now takes a typical player 3.5 minutes instead of 7, a good one 2.5 instead of 5.
+- **How it looks.** The fire in it swells as it draws breath, dust runs out as far as the roar reaches, and silent towers
+  stand grey in a wisp of dust, their weapons still. The ward is smoky glass over a fire (`ward.gdshader`): every hit
+  opens its cracks further. The health bar shows it as a strip of steel over the red. The young are small ones of its own kind.
+- While a boss lives the meter in the wave bar is its health; when it is dead the number is the young that are left.
+
+**Research ended at level V**, by wave 25 for most, and with it the reason to build a bigger factory: a typical and a
+good player lost in the same wave. Now *Sharper Steel* and *Drilled Crews* go on for ever (`SimAcademy.ENDLESS`).
+- They are paid with what the Smelter makes, three melts and 80 minerals for level VI: 180 steel or 135 iron bars.
+  Each level costs 1.35 times the last, and gives as much as the ones before it. The monsters' health grows by a
+  fixed share, so nobody holds for ever; the better factory gets further.
+- *Watchtowers* stops at V, or every tower would reach the whole map in the end.
+- The last node of such a branch always stands for the level to come (VI, VII …). When a branch reaches V the academy
+  goes on with one that is not that far, if there is one.
+- **Where it ends now** (Normal, Hard, Brutal): a typical player at wave 49, 45 and 45, a good one at 58, 57 and
+  54; before, it was 45, 42 and 38, and 45, 45 and 44. A casual one on Normal at 17, as before. The simulated players
+  put half a minute, two and six minutes of one Smelter's work a wave into research (`forge` in `tests/balance.gd`): a guess.
+
+To look at it: `--maze --wave=60 --run=14 --wounded=74 --look=6,19,10`, `--fx-test=breath`, `roar`, `brood` and `ward`
+(the shell breaking).
 
 ## Versions (2026-12-23)
 

@@ -35,6 +35,7 @@ var aether_ammo: int = 0     ## aether arrows / boulders: fired before everythin
 var aether_credit: int = 0
 var item := ""               ## the tower item it carries (SimItems), "" = none
 var attacks: int = 0         ## attacks made (the Storm Shiv strikes on every 3rd)
+var silent: int = 0          ## ticks left in which a boss's roar keeps it from doing anything
 var hungry := 0              ## ticks of the last wave in which it had monsters in range and no ammo
 var spell_cd: int = 0        ## ticks until a spell item (SimItems.SPELLS) can be cast again
 var pulse := false           ## Slow Tower: a pulse instead of shots
@@ -212,7 +213,7 @@ func accept(p_item: int, _from_cell: Vector2i) -> bool:
 
 
 func state() -> Array:
-	return [id, cell, type, cooldown, ammo, special_ammo, kills, credit, special_credit, aether_ammo, aether_credit, item, attacks, spell_cd]
+	return [id, cell, type, cooldown, ammo, special_ammo, kills, credit, special_credit, aether_ammo, aether_credit, item, attacks, spell_cd, silent]
 
 
 ## Damage of a spell item's hit: a multiple of the tower's own hit, never below the floor.

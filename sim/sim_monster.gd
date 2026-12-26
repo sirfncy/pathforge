@@ -29,6 +29,12 @@ var sent_back := false   ## it has been through the Portal: that works only once
 var traits: Array = []   ## SimTraits.MONSTER keys, from its wave
 var burn_ticks: int = 0  ## ticks left in which a burning hit stops its Regen
 var revealed := false    ## Stealth: inside a Detect tower's range this tick
+var boss := false        ## the boss of its wave (not the young it calls), with these tricks (SimTraits.TRICKS):
+var roar_in: int = SimTraits.ROAR_EVERY  ## ticks before it roars
+var broods: int = 0      ## how many times it has called its young
+var wards: int = 0       ## how many shells it has had
+var ward: int = 0        ## hits that the one it has now still takes, 0 = it has none ...
+var ward_full: int = 0   ## ... and how many it took when it closed
 
 
 ## Can towers aim at it? A Stealth monster only inside a Detect tower's range.

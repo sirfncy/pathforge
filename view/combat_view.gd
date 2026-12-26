@@ -63,6 +63,8 @@ class Jet:
 
 var grid_view: GridView  ## for where shots leave each tower's weapon, and its recoil
 var fx: Fx
+var tremor := 0.0  ## how much a boss shakes the ground, 0..1 …
+var tremor_at := Vector3.ZERO  ## … and where
 
 var _world: SimWorld
 var _shots := {}         ## projectile id -> Shot
@@ -83,6 +85,7 @@ func setup(world: SimWorld, lamps: Lamps) -> void:
 
 func draw(alpha: float, pace: float) -> void:
 	fx.advance(get_process_delta_time(), pace)
+	tremor = move_toward(tremor, 0.0, get_process_delta_time() * pace * 1.1)
 	_draw_pulses()
 	var flying := {}
 	var leaving := {}  # tower -> how many shots it lets go now
@@ -399,6 +402,21 @@ func play_events(events: Array[Dictionary]) -> void:
 				_plague_cloud(Vector3(p.x, 0.0, p.y), e.radius / float(SimWorld.UNIT), e.seconds)
 			"mend":
 				_mend(at, e.healed)
+			"breath":
+				_breath(at)
+			"roar":
+				_roar(at)
+				for cell: Vector2i in e.towers:
+					_hush(cell, Vector2(cell).distance_to(p - Vector2(0.5, 0.5)))
+			"brood":
+				_brood(at, e.into)
+			"ward":
+				_shake(at, 0.5)
+				fx.flash(at + Vector3(0, 0.6, 0), EMBER * 0.6, 1.6, 0.5)
+				fx.ring(at, EMBER * 0.7, 1.9, 0.6, 0.18, 0.2)
+				fx.dust(at, DUST, 9, 0.9, 0.32, 0.45)
+			"ward_broken":
+				_break_ward(at)
 			"belt_broken":  # a monster smashed a ground belt: wood splinters
 				fx.chips(at, Color(0.5, 0.29, 0.13), 14, 2.6, 0.07)
 				fx.dust(at, DUST, 5, 0.4, 0.22, 0.4)
@@ -469,6 +487,89 @@ func _die(at: Vector3, id: int, kind: String) -> void:
 	for i in 4:
 		fx.grain(Fx.PUFF, at, Vector3(randf_range(-0.8, 0.8), randf_range(0.1, 0.8), randf_range(-0.8, 0.8)), BLOOD, 0.4, Vector2(0.14, 0.34), 0.55, 1.0, 3.0)
 	_splat(Vector3(at.x, 0.02, at.z), id)
+
+
+## Something heavy: the ground shakes (see CameraRig.tremble).
+func _shake(at: Vector3, strength: float) -> void:
+	if strength >= tremor:
+		tremor = strength
+		tremor_at = at
+
+
+## Before it roars: air and embers are drawn in to its chest.
+func _breath(at: Vector3) -> void:
+	var chest := at + Vector3(0, 0.75, 0)
+	for i in 30:
+		fx.later = i * 0.034
+		var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(1.2, 2.1) + Vector3(0, randf_range(-0.6, 0.9), 0)
+		var life := randf_range(0.38, 0.55)
+		if i % 3 == 0:
+			fx.grain(Fx.PUFF, chest + out, -out / life * 0.85, DUST, life, Vector2(0.3, 0.1), 0.3)
+		else:
+			fx.grain(Fx.SPARK, chest + out, -out / life * 0.9, EMBER * 1.2, life, Vector2(0.03, 0.014), 0.6, 0.0, 0.0, 0.06)
+	fx.later = 0.0
+
+
+## The roar: dust runs out over the ground as far as it is heard.
+func _roar(at: Vector3) -> void:
+	var reach := SimTraits.ROAR_RANGE / float(SimWorld.UNIT)
+	_shake(at, 1.0)
+	fx.flash(at + Vector3(0, 0.9, 0), EMBER * 0.55, 1.5, 0.35)
+	for k in 4:
+		fx.later = k * 0.11
+		fx.ring(at, DUST * (1.15 - k * 0.12), reach * (1.0 - k * 0.09), 0.7, 0.24, 0.5)
+		fx.dust(at - Vector3(0, 0.25, 0), DUST, 9, reach * (0.62 - k * 0.1), 0.42, 0.42)
+	for i in 18:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(0.2, 0.95) * reach
+		fx.later = way.length() / reach * 0.35
+		fx.chips(Vector3(at.x, 0.05, at.z) + way, ROCK if i % 3 > 0 else EARTH * 1.6, 1, 2.0, 0.07)
+	fx.later = 0.0
+
+
+## A tower that a roar has silenced: dust is shaken off it, and then hangs round its weapon.
+func _hush(cell: Vector2i, far: float) -> void:
+	var top := Vector3(cell.x + 0.5, 1.9, cell.y + 0.5)
+	var muzzle: Variant = grid_view.muzzle_point(cell) if grid_view != null else null
+	if muzzle != null:
+		top.y = muzzle.y
+	fx.later = far * SimWorld.UNIT / SimTraits.ROAR_RANGE * 0.4
+	fx.dust(top - Vector3(0, 0.35, 0), DUST, 6, 0.24, 0.22, 0.5)
+	fx.chips(top - Vector3(0, 0.5, 0), ROCK, 4, 1.4, 0.05)
+	var seconds := SimTraits.ROAR_TICKS / float(SimWorld.TICK_RATE)
+	var turn := randf() * TAU
+	for i in int(seconds * 5.0):
+		fx.later += 0.2 * randf_range(0.8, 1.1)
+		var way := Vector3.RIGHT.rotated(Vector3.UP, turn + i * 1.9)
+		fx.grain(Fx.PUFF, top + way * 0.34, way.cross(Vector3.UP) * 0.5 + Vector3(0, 0.12, 0), SMOKE * 1.5, 1.0, Vector2(0.12, 0.26), 0.5, 0.0, 0.6)
+	fx.later = 0.0
+
+
+## The young break out of the ground round their mother.
+func _brood(at: Vector3, into: Array) -> void:
+	_shake(at, 0.45)
+	fx.flash(at + Vector3(0, 0.5, 0), FIRE * 0.45, 1.5, 0.4)
+	fx.ring(at, EMBER * 0.8, 1.7, 0.5, 0.2, 0.2)
+	for m in _world.monsters:
+		if m.id in into:
+			var spot := Vector3(m.pos.x / float(SimWorld.UNIT), 0.05, m.pos.y / float(SimWorld.UNIT))
+			fx.dust(spot, DUST, 4, 0.3, 0.26, 0.5)
+			fx.chips(spot, EARTH * 1.5, 4, 2.4, 0.07)
+			fx.sparks(spot, FIRE * 3.0, 6, 2.0, Vector3.UP * 1.3, 0.3, 0.022, 0.7)
+
+
+## The shell bursts: dark glass flies, and the fire behind it goes out.
+func _break_ward(at: Vector3) -> void:
+	var middle := at + Vector3(0, 0.7, 0)
+	_shake(at, 0.6)
+	fx.star(middle + Vector3(0, 0.9, 0), EMBER * 0.9, 1.9, 0.16)
+	fx.flash(middle + Vector3(0, 0.6, 0), EMBER * 0.7, 2.0, 0.3)
+	fx.ring(at, EMBER * 0.9, 2.1, 0.45, 0.16, 0.2)
+	for i in 34:
+		var way := Fx.any_way()
+		way.y = absf(way.y)
+		fx.grain(Fx.CHIP, middle + way * Vector3(1.0, 0.7, 1.0), way * randf_range(1.6, 3.8) + Vector3(0, 1.0, 0), Color(0.1, 0.085, 0.08) * randf_range(0.7, 1.8), randf_range(0.6, 1.0),
+			Vector2(0.13, 0.05) * randf_range(0.6, 1.3), 1.0, 9.0, 0.5, 0.0, 0.0, randf_range(-9.0, 9.0))
+	fx.sparks(middle, EMBER * 3.0, 26, 3.6, Vector3.UP * 0.7, 0.3, 0.026, 0.7)
 
 
 ## A healer lifts its crook: embers stream from it to those round it, and rise in them. (What glows
@@ -955,6 +1056,10 @@ func show_off(kind: String, at: Vector3) -> void:
 		"spirit": _die(at + Vector3(0, 0.35, 0), 0, "wraith")
 		"rubble": _die(at + Vector3(0, 0.6, 0), 0, "golem")
 		"burst": _die(at + Vector3(0, 0.4, 0), randi() % 97, "brood")
+		"breath": _breath(at + Vector3(0, 0.35, 0))
+		"roar": _roar(at + Vector3(0, 0.35, 0))
+		"brood": _brood(at + Vector3(0, 0.35, 0), [])
+		"ward": _break_ward(at + Vector3(0, 0.35, 0))
 		"mend": _embers(at + Vector3(0, 1.3, 0), [at + Vector3(1.6, 0.6, 1.2), at + Vector3(-1.2, 0.6, 1.8)] as Array[Vector3])
 		"level": _rise(at, GOLD, 2.6, 0.2)
 		"upgrade": _rise(at, CRYSTAL, 6.0, 0.55)

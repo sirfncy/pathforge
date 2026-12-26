@@ -7,7 +7,7 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 24  # 24: Twinstones and their quest; 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const FORMAT_VERSION := 25  # 25: bosses with tricks, research that goes on; 24: Twinstones and their quest; 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
 const OLDEST_FORMAT := 18     ## what the older ones lack is given when they are read
 ## The quests and their order until format 21.
 const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
@@ -22,7 +22,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry, "silent": b.silent})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
@@ -59,7 +59,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
 			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks, "stun_ticks": m.stun_ticks,
-			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back, "gate": m.gate, "healer": m.healer, "young": m.young, "mended": m.mended})
+			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back, "gate": m.gate, "healer": m.healer, "young": m.young, "mended": m.mended,
+			"boss": m.boss, "roar_in": m.roar_in, "broods": m.broods, "wards": m.wards, "ward": m.ward, "ward_full": m.ward_full})
 	var projectiles := []
 	for p in w.projectiles:
 		projectiles.append({"id": p.id, "target": p.target_id, "damage": p.damage, "speed": p.speed,
@@ -168,6 +169,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.aim_choice = e.get("aim_choice", "")
 				t.ammo_pick = e.get("ammo_pick", 0)
 				t.hungry = e.get("hungry", 0)
+				t.silent = e.get("silent", 0)
 				t.research = w.research
 				t.recompute()
 				w.towers.append(t)
@@ -266,6 +268,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.healer = e.get("healer", false)
 		m.young = e.get("young", false)
 		m.mended = e.get("mended", m.mended)
+		m.boss = e.get("boss", m.wave < waves.size() and waves[m.wave].get("boss", false))
+		for field: String in ["roar_in", "broods", "wards", "ward", "ward_full"]:
+			m.set(field, e.get(field, m.get(field)))
 		m.traits = SimWaves.traits_of(waves[m.wave], m.healer, m.young) if m.wave < waves.size() else []
 		w.monsters.append(m)
 	w.projectiles = []

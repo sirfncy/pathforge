@@ -42,9 +42,12 @@ const LOOKS := [
 ]
 const HEALER := ["mender", 1.05]  ## a healer looks the same in every wave, so that one knows it at once
 const YOUNG := ["crawler", 0.7]   ## what comes out of one that splits; its size by its mother's
+const BOSS := "drake"
+const BROOD := 0.31               ## the young that a boss calls are like itself: how big, by its size
 const DEATH_SECONDS := 1.5
 const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
 const MEND_SHOWS := 1.3
+const WARD_CLOSES := 0.7  ## seconds
 
 var _world: SimWorld
 var _bodies := {}    # monster id -> Body
@@ -52,6 +55,7 @@ var _killed := {}    # monster id -> true, from events; decides whether to play 
 var _through := {}   # monster id -> the houses it will strike, for one that got through
 var _raids: Array[Raid] = []
 var _bar: QuadMesh
+var _shell: SphereMesh  ## a boss's ward
 ## Health bars can be hidden (e.g. for the title-screen still).
 var show_bars := true
 var fx: Fx
@@ -91,6 +95,14 @@ class Body:
 	var hurt := 0.0    ## it still flinches from a heavy blow, 0..1
 	var mended := 0.0  ## seconds left in which the fire in it flares up: a healer has healed it
 	var boss := false
+	var breath := 0.0  ## before a roar it draws breath: 0..1, the fire in it swells
+	var roared := -9.0 ## when it last roared, in seconds of its own time
+	var time := 0.0
+	var rear := 0.0    ## the angle at which it rears up for that; below 0 it throws itself forward
+	var ward: MeshInstance3D  ## its shell, while it has one
+	var ward_left := 0
+	var ward_age := 0.0
+	var ward_struck := 0.0
 	var gate := 0      ## which rift it comes out of
 	var late := 0.0    ## 1 = still deep in the rift though it should be on its way, 0 = where it should be
 	var under := false ## not yet over the brink
@@ -104,6 +116,15 @@ func setup(world: SimWorld) -> void:
 	mat.shader = load("res://view/shaders/hp_bar.gdshader")
 	mat.render_priority = 1
 	_bar.material = mat
+	_shell = SphereMesh.new()
+	_shell.radius = 1.0
+	_shell.height = 2.0
+	_shell.radial_segments = 40
+	_shell.rings = 20
+	var glass := ShaderMaterial.new()
+	glass.shader = preload("res://view/shaders/ward.gdshader")
+	glass.set_shader_parameter("noise", MeshBake.soft_noise())
+	_shell.material = glass
 
 
 ## The creature of a wave (the thirty begin again when the game goes on).
@@ -122,7 +143,9 @@ static func look_of(m: Variant) -> Array:
 	if m.healer:
 		return HEALER
 	var look: Array = LOOKS[m.wave % LOOKS.size()]
-	return [YOUNG[0], look[1] * YOUNG[1]] if m.young else look
+	if m.young:
+		return [BOSS, look[1] * BROOD] if look[0] == BOSS else [YOUNG[0], look[1] * YOUNG[1]]
+	return look
 
 
 ## How high over the ground its middle is: there the shots strike.
@@ -157,6 +180,8 @@ func _make_body(m: Variant, number: int) -> Body:
 	body.node.add_child(body.model)
 	var room := clampf(0.45 - body.beast.mesh.get_aabb().size.x * body.scale * 0.5, 0.0, 0.15)
 	body.aside = (0.4 + 0.6 * fposmod(number * 0.618, 1.0)) * (room if number % 2 == 0 else -room)
+	if m.young and look[0] == BOSS:  # they fan out over the road
+		body.aside = 0.32 * sin(number * 2.4)
 	var top := top_of(m)
 	# Small enough to pass under a belt bridge without bumping its head (and its health bar).
 	body.low = minf(0.72, (BeltShapes.BRIDGE_Y - 0.12) / (top + 0.1))
@@ -168,9 +193,9 @@ func _make_body(m: Variant, number: int) -> Body:
 	# Tough monsters (few but heavy waves) have a health bar in a bronze rim, bosses a big one,
 	# so the player sees at a glance which ones need a lot of damage.
 	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
-	body.boss = wd.get("boss", false)
+	body.boss = wd.get("boss", false) and not m.young
 	_show_ghost(body, wd.get("traits", []).has("stealth"))
-	body.bar.set_instance_shader_parameter("rank", 2.0 if body.boss else (1.0 if wd.get("count", 99) <= 10 else 0.0))
+	body.bar.set_instance_shader_parameter("rank", 2.0 if body.boss else (1.0 if wd.get("count", 99) <= 10 and not m.young else 0.0))
 	body.bar.visible = false
 	body.node.add_child(body.bar)
 	if m.young:  # it wriggles out of its mother
@@ -237,7 +262,7 @@ func _place(b: Body, p: Vector2, way: Vector2, dt: float) -> void:
 	var back := (rift.start - p).dot(rift.way)
 	if back > 0.0:
 		deep = Rift.climb(back, (b.beast.height + b.beast.fly) * b.scale)
-	b.model.rotation.x = -deep.y - b.lean
+	b.model.rotation.x = -deep.y - b.lean - b.rear
 	b.node.position = Vector3(p.x + cos(turn) * b.aside, deep.x, p.y - sin(turn) * b.aside)
 	if b.under and deep.x > -0.12:
 		rift.break_out(Vector3(p.x + 0.2 * rift.way.x, 0.05, p.y + 0.2 * rift.way.y), b.boss)
@@ -257,6 +282,8 @@ func note_events(events: Array[Dictionary]) -> void:
 			for id: int in e.healed + [e.id]:
 				if _bodies.has(id):
 					_bodies[id].mended = MEND_SHOWS
+		elif e.type == "roar" and _bodies.has(e.id):
+			_bodies[e.id].roared = _bodies[e.id].time
 		elif e.type == "sent_back" and _bodies.has(e.id):
 			_draw_down(_bodies[e.id], Vector2(e.pos) / SimWorld.UNIT)
 			_bodies.erase(e.id)  # it climbs up out of the rift again
@@ -290,11 +317,13 @@ func draw(alpha: float, pace: float) -> void:
 		if vel.length_squared() > 0.0:
 			b.going = vel
 		b.lean = move_toward(b.lean, 0.36 + 0.13 * sin(now * 15.0 + m.id) if m.wash > 0 else 0.0, delta * 3.0)
+		if m.boss:
+			_show_tricks(b, m, delta * pace)
 		_place(b, p, b.going if b.going != Vector2.ZERO else Vector2.RIGHT, delta * pace)
-		if b.hurt > 0.0 or b.mended > 0.0:
+		if b.hurt > 0.0 or b.mended > 0.0 or b.breath > 0.0:
 			b.hurt = maxf(b.hurt - delta * 7.0, 0.0)
 			b.mended = maxf(b.mended - delta * pace, 0.0)
-			var glow := smoothstep(MEND_SHOWS, MEND_SHOWS - 0.5, b.mended) * smoothstep(0.0, 0.6, b.mended)
+			var glow := maxf(smoothstep(MEND_SHOWS, MEND_SHOWS - 0.5, b.mended) * smoothstep(0.0, 0.6, b.mended), b.breath)
 			b.model.set_instance_shader_parameter("hurt", b.hurt if b.hurt > glow else -glow)
 		# Stealth: see-through while no Detect tower has it in range.
 		if b.ghost == m.visible():
@@ -339,6 +368,47 @@ func draw(alpha: float, pace: float) -> void:
 			village.strike(house)
 	_through.clear()
 	_run_raids(delta * pace)
+
+
+## What a boss can do (see SimTraits.TRICKS): it rears up before it roars, and has its shell.
+func _show_tricks(b: Body, m: SimMonster, dt: float) -> void:
+	b.time += dt
+	var since := b.time - b.roared
+	var draws := clampf(1.0 - m.roar_in / float(SimTraits.ROAR_BREATH), 0.0, 1.0) if m.traits.has("roar") else 0.0
+	b.breath = maxf(smoothstep(0.0, 1.0, draws), move_toward(b.breath, 0.0, dt * 1.6))
+	var rear := 0.42 * smoothstep(0.0, 0.8, draws)
+	if since < 1.0:
+		rear = -0.24 * (1.0 - smoothstep(0.35, 1.0, since))
+	b.rear = lerpf(b.rear, rear, 1.0 - exp(-(16.0 if since < 0.4 else 7.0) * dt))
+	b.model.position.y = b.beast.fly + maxf(b.rear, 0.0) * 0.7 * b.scale
+	if m.ward <= 0:
+		if b.ward != null:
+			b.ward.queue_free()
+			b.ward = null
+			b.bar.set_instance_shader_parameter("ward", 0.0)
+		return
+	if b.ward == null:
+		b.ward = MeshInstance3D.new()
+		b.ward.mesh = _shell
+		b.ward.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tall := b.beast.height * b.scale
+		b.ward.position.y = b.beast.fly + tall * 0.44
+		b.ward.scale = Vector3(0.78 * b.scale, tall * 0.66, 0.78 * b.scale)
+		b.node.add_child(b.ward)
+		b.ward_left = 0
+		b.ward_age = 0.0
+	b.ward_age += dt
+	if b.ward_age - dt < WARD_CLOSES:
+		b.ward.set_instance_shader_parameter("closed", smoothstep(0.0, 1.0, b.ward_age / WARD_CLOSES))
+	if m.ward != b.ward_left:
+		b.ward_struck = 1.0 if m.ward < b.ward_left else 0.0
+		b.ward_left = m.ward
+		b.ward.set_instance_shader_parameter("left", m.ward / float(m.ward_full))
+		b.bar.set_instance_shader_parameter("ward", m.ward / float(m.ward_full))
+	elif b.ward_struck <= 0.0:
+		return
+	b.ward.set_instance_shader_parameter("struck", b.ward_struck)
+	b.ward_struck = maxf(b.ward_struck - dt * 6.0, 0.0)
 
 
 static func _show_ghost(b: Body, ghost: bool) -> void:

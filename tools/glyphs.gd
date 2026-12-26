@@ -330,6 +330,40 @@ func _gates() -> void:
 	_steel(Forge.unite(ways, Forge.shape([Vector2(24, 66), Vector2(76, 66), Vector2(50, 98)])), 1.4, 6.5)
 
 
+## Roar: a maw thrown open, and the sound that comes out of it.
+func _roar() -> void:
+	for side: float in [-1.0, 1.0]:
+		var jaw: Array[Vector2] = []
+		for at: Vector2 in [Vector2(1, 2), Vector2(3, 32), Vector2(20, 47), Vector2(59, 47), Vector2(54, 18), Vector2(43, 31), Vector2(35, 13), Vector2(26, 24), Vector2(17, 2)]:
+			jaw.append(Vector2(at.x, 50 + at.y * side))
+		_steel(Forge.shape(jaw), 0.8, 7.0, 0.0)
+	for k in 2:
+		var arc: Array[Vector2] = []
+		for i in 25:
+			arc.append(Vector2(24, 50) + Vector2.from_angle(lerpf(-0.42, 0.42, i / 24.0) * (1.0 + 0.25 * k)) * (47.0 + 23.0 * k))
+		_steel(Forge.stroke(arc, 11.5), 1.2, 5.0)
+
+
+## Brood: a large egg behind two small ones.
+func _brood() -> void:
+	for egg: Array in [[Vector2(50, 40), 30.0], [Vector2(25, 74), 19.0], [Vector2(75, 74), 19.0]]:
+		var out: Array[Vector2] = []
+		for i in 40:
+			var way := Vector2.from_angle(TAU * i / 40)
+			out.append(egg[0] + Vector2(way.x * (1.0 + 0.16 * way.y), way.y * (1.3 if way.y < 0.0 else 1.12)) * egg[1])
+		_steel(Forge.shape(out), 0.6, 13.0 if egg[1] > 20.0 else 9.0)
+
+
+## Ward: a shell closed round what it keeps from harm.
+func _ward() -> void:
+	for k in 3:
+		var arc: Array[Vector2] = []
+		for i in 25:
+			arc.append(Vector2(50, 50) + Vector2.from_angle(-PI / 2 + TAU * k / 3 + lerpf(-0.86, 0.86, i / 24.0)) * 41.0)
+		_steel(Forge.stroke(arc, 13.0), 1.2, 6.0)
+	_steel(Forge.shape([Vector2(50, 27), Vector2(69, 50), Vector2(50, 73), Vector2(31, 50)]), 1.0, 12.0)
+
+
 ## Boss: a skull.
 func _boss() -> void:
 	var head := Forge.unite(Forge.disc(Vector2(50, 42), 44, 40), Forge.shape([Vector2(20, 60), Vector2(80, 60), Vector2(70, 78), Vector2(70, 98), Vector2(30, 98), Vector2(30, 78)]))

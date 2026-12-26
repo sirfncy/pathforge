@@ -98,6 +98,11 @@ func _init() -> void:
 	_test_hungry_towers_are_told()
 	_test_some_split()
 	_test_some_heal()
+	_test_boss_roars()
+	_test_boss_calls_its_young()
+	_test_boss_is_warded()
+	_test_bosses_learn()
+	_test_research_goes_on()
 	_test_second_gate()
 	_test_second_gate_on_every_map()
 	_test_old_saves_have_one_gate()
@@ -411,6 +416,7 @@ func _test_monster_traits() -> void:
 		rw.waves = [{"name": "X", "hp": 10000, "speed": 0, "count": 1, "interval": 30, "boss": boss}] as Array[Dictionary]
 		var rm := SimMonster.new(700, Vector2i(9, 5), 0, 10000)
 		rm.traits = ["regen"]
+		rm.boss = boss
 		rm.hp = 5000
 		rw.monsters = [rm]
 		for i in SimTraits.REGEN_EVERY:
@@ -1356,7 +1362,7 @@ func _test_academy_research() -> void:
 	w.step()
 	_check(ac.accept(SimBuilding.Item.WOOD, intake) and not ac.accept(SimBuilding.Item.WOOD, ac.cell + SimBuilding.DIRS[ac.dir]),
 		"the academy takes what its research needs, through its intakes at the back only")
-	ac.stored = SimAcademy.cost(1).duplicate()
+	ac.stored = SimAcademy.cost("speed", 1).duplicate()
 	w.step()
 	_check(w.research.speed == 1 and ac.target == "speed" and ac.stock(SimBuilding.Item.WOOD) == 0,
 		"the research completes by itself and the branch goes on to its next level")
@@ -2741,6 +2747,224 @@ func _test_some_split() -> void:
 	for wv in SimWaves.default_waves():
 		if "split" in wv.get("traits", []):
 			_check(wv.hp * SimTraits.SPLIT_HP / 100 > 120 * 2 and not wv.get("boss", false), "one stone kills neither the old nor the young (%s)" % wv.name)
+
+
+func _boss_world(tricks: Array, more := {}) -> SimWorld:
+	var w := _w(30, 11, [TEST_WAVE.merged({"count": 1, "hp": 100000, "speed": 20, "boss": true, "lives": 5, "traits": tricks}, true).merged(more, true)] as Array[Dictionary])
+	w.auto_waves = false
+	return w
+
+
+func _again(w: SimWorld) -> SimWorld:
+	return SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+
+
+func _count(w: SimWorld, type: String) -> int:
+	return w.events.filter(func(e: Dictionary) -> bool: return e.type == type).size()
+
+
+## A roar silences the towers near the boss for a while, and no others.
+func _test_boss_roars() -> void:
+	var w := _boss_world(["armored", "roar"])
+	_build(w, SimGrid.Cell.TOWER, Vector2i(4, 4))
+	_build(w, SimGrid.Cell.TOWER, Vector2i(16, 4))
+	w.step()
+	var near: SimTower = w.buildings[Vector2i(4, 4)]
+	var far: SimTower = w.buildings[Vector2i(16, 4)]
+	near.item = "haste"
+	near.recompute()
+	_call_wave(w)
+	var breath := -1
+	for i in SimTraits.ROAR_EVERY + 5:
+		w.events.clear()
+		w.step()
+		if _count(w, "breath") == 1:
+			breath = w.tick
+		if _count(w, "roar") == 1:
+			break
+	_check(breath > 0 and w.tick - breath == SimTraits.ROAR_BREATH, "it draws breath before it roars (%d ticks)" % (w.tick - breath))
+	_check(near.silent > 0 and far.silent == 0, "the tower near it falls silent, the one far off does not")
+	var shots := near.attacks
+	var a := _again(w)
+	for i in SimTraits.ROAR_TICKS - 2:
+		w.step()
+		a.step()
+	_check(near.attacks == shots and near.silent > 0, "it does not shoot until that is over")
+	_check(a.checksum() == w.checksum(), "a saved game goes on just the same")
+	for i in 30:
+		w.step()
+	_check(near.silent == 0 and near.attacks > shots, "then it shoots again")
+	var horn := SimTower.new(901, Vector2i(5, 4), 0, "aura")  # what helps others falls silent too
+	w.towers.append(horn)
+	for i in 16:
+		w.step()
+	var helped := not near.boost.is_empty()
+	horn.silent = 60
+	for i in 16:
+		w.step()
+	_check(helped and near.boost.is_empty(), "a silent Aura Tower helps nobody (%s, %s)" % [helped, near.boost])
+	w.towers.erase(horn)
+	w.monsters[0].roar_in = 5
+	w.monsters[0].stun_ticks = 20
+	var early := 0
+	for i in 15:
+		w.step()
+		early += _count(w, "roar")
+	_check(early == 0, "stunned it does not roar")
+	var roars := 0
+	for i in 20:
+		w.step()
+		roars += _count(w, "roar")
+	_check(roars == 1, "but as soon as it can")
+
+
+## It calls its young by its wounds. They are weak, cost one life each and leave the Portal alone.
+func _test_boss_calls_its_young() -> void:
+	var w := _boss_world(["regen", "brood"], {"speed": 40})
+	_call_wave(w)
+	while w.monsters.is_empty() or w.monsters[0].cell().x < 6:
+		w.step()
+	var boss := w.monsters[0]
+	_check(boss.boss and w.monsters.size() == 1, "at first it is alone")
+	boss.hp = 79000
+	w.step()
+	var young := w.monsters.filter(func(m: SimMonster) -> bool: return m.young)
+	_check(young.size() == SimTraits.BROOD_SIZE and boss.broods == 1, "wounded it calls them (%d)" % young.size())
+	for m: SimMonster in young:
+		_check(m.max_hp == 1000 * SimTraits.BROOD_HP and m.speed >= 40 * 2 and m.speed <= 40 * 3 and m.traits.is_empty() and not m.boss
+			and (m.pos - boss.pos).length() < 1000, "small, fast and with no trait of their own (%s, %d hp, speed %d)" % [m.traits, m.max_hp, m.speed])
+	boss.hp = 100000
+	w.step()
+	boss.hp = 79000
+	for i in 5:
+		w.step()
+	_check(boss.broods == 1, "healed and wounded again it does not call more")
+	var a := _again(w)
+	_check(a.monsters.filter(func(m: SimMonster) -> bool: return m.young and m.traits.is_empty()).size() == SimTraits.BROOD_SIZE, "saved, they are still young")
+	for i in 60:
+		w.step()
+		a.step()
+	_check(a.checksum() == w.checksum(), "and the game goes on just the same")
+	boss.hp = 1000
+	for i in 6:
+		w.step()
+	_check(boss.broods == SimTraits.BROOD_TIMES and w.monsters.size() == 1 + SimTraits.BROOD_TIMES * SimTraits.BROOD_SIZE, "all of them, once (%d)" % w.monsters.size())
+	boss.hp = 0
+	w.step()
+	_check(w.waves_cleared == 0 and not w.monsters.is_empty(), "the wave is not beaten before the young are")
+	w.lives = 100
+	var many := w.monsters.size()
+	while w.waves_cleared == 0 and w.tick < 6000:
+		w.step()
+	_check(w.lives == 100 - many and w.leaked == many, "each that gets through costs one life (%d for %d)" % [100 - w.lives, many])
+
+	var p := _boss_world(["brood"], {"speed": 40})
+	p.grid.set_cell(Vector2i(12, 5), SimGrid.Cell.PORTAL)
+	var portal := SimPortal.new(900, Vector2i(12, 5))
+	portal.energy = SimPortal.ENERGY_MAX
+	portal.open = true
+	p.buildings[Vector2i(12, 5)] = portal
+	p._recompute_flow()
+	_call_wave(p)
+	while p.monsters.is_empty() or p.monsters[0].cell().x < 6:
+		p.step()
+	p.monsters[0].hp = 70000
+	while p.tick < 3000 and portal.open:
+		p.step()
+	var passed := p.monsters.filter(func(m: SimMonster) -> bool: return m.young and m.cell().x > 12 and not m.sent_back).size()
+	_check(passed == SimTraits.BROOD_SIZE and p.monsters[0].boss and p.monsters[0].sent_back, "the Portal lets the young pass and takes the boss (%d passed)" % passed)
+
+
+## A shell on which only the number of hits counts.
+func _test_boss_is_warded() -> void:
+	var w := _boss_world(["regen", "ward"])
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 9))
+	_call_wave(w)
+	while w.monsters.is_empty() or w.monsters[0].cell().x < 2:
+		w.step()
+	var tower: SimTower = w.towers[0]
+	tower.silent = 100000
+	var boss := w.monsters[0]
+	w._damage(boss, 24000, tower.id)
+	w.step()
+	_check(boss.ward == 0 and boss.wards == 0, "it has none before a quarter is gone")
+	w._damage(boss, 30000, tower.id)
+	w.step()
+	_check(boss.ward == SimTraits.WARD_HITS and boss.ward_full == boss.ward and boss.wards == 1, "then one closes round it (%d hits)" % boss.ward)
+	var hp := boss.hp
+	for i in SimTraits.WARD_HITS - 1:
+		w._damage(boss, 90000 if i == 0 else 1, tower.id)
+	_check(boss.ward == 1 and boss.hp == hp, "big or small, a hit is a hit, and does no harm")
+	_check(_again(w).monsters[0].ward == 1, "a saved game knows how many are left")
+	w._damage(boss, 1, tower.id)
+	_check(boss.ward == 0 and _count(w, "ward_broken") == 1, "the last breaks it")
+	w._damage(boss, 100, tower.id)
+	_check(boss.hp == hp - 100, "and now it can be hurt")
+	w.step()
+	_check(boss.ward > 0 and boss.wards == 2, "one blow over two quarters: the second shell comes after the first")
+	for i in 3:
+		for k in SimTraits.WARD_HITS:
+			w._damage(boss, 1, tower.id)
+		boss.hp = 20000
+		w.step()
+	_check(boss.wards == SimTraits.WARD_TIMES and boss.ward == 0, "it has %d in all" % SimTraits.WARD_TIMES)
+
+
+## Every boss has a trick, and those that come back have more.
+func _test_bosses_learn() -> void:
+	var tricks := func(n: int) -> Array: return SimWaves.endless_wave(n - 1).traits.filter(func(t: String) -> bool: return t in SimTraits.TRICKS)
+	_check([10, 20, 30, 40, 50, 60, 70, 90].map(tricks) == [["roar"], ["brood"], ["ward"], ["roar", "brood"], ["brood", "ward"],
+		["roar", "brood", "ward"], ["roar", "brood", "ward"], ["roar", "brood", "ward"]], "the tricks of the bosses (%s)" % [[10, 20, 30, 40, 50, 60, 70, 90].map(tricks)])
+	for i in 70:
+		var wv := SimWaves.endless_wave(i)
+		if not wv.get("boss", false):
+			_check(not wv.get("traits", []).any(func(t: String) -> bool: return t in SimTraits.TRICKS), "only bosses have tricks (%s)" % wv.name)
+		elif i >= 39:
+			_check(SimWaves.whole(wv) > SimWaves.whole(SimWaves.endless_wave(i - 10)), "a boss is more than the last one was (%s)" % wv.name)
+	_check(SimWaves.default_waves()[19].traits == ["armored", "regen", "brood"], "and learning changes nothing for the first ones")
+
+
+## Two branches of the research never end; each level costs more, in what the Smelter makes.
+func _test_research_goes_on() -> void:
+	var item := SimBuilding.Item
+	_check(SimAcademy.goes_on("damage", 5) and SimAcademy.goes_on("speed", 40) and SimAcademy.goes_on("range", 4) and not SimAcademy.goes_on("range", 5),
+		"damage and speed go on, range ends")
+	for stat: String in SimAcademy.ENDLESS:
+		_check(SimAcademy.cost(stat, 5) == {item.WOOD: 200, item.STONE: 200, item.MINERAL: 40}, "the first five cost what they did")
+		_check(SimAcademy.cost(stat, 6).size() == 2, "two materials, for the two intakes")
+		for level in range(6, 30):
+			for i: int in SimAcademy.cost(stat, level):
+				var much: int = SimAcademy.cost(stat, level)[i]
+				var next: int = SimAcademy.cost(stat, level + 1)[i]
+				_check(much % 10 == 0 and next > much * 1.25 and next < much * 1.45, "%s %d: %d, then %d" % [stat, level, much, next])
+	var w := _w(20, 11)
+	w.tier = 3
+	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
+	_build(w, SimGrid.Cell.ACADEMY, Vector2i(14, 8))
+	w.step()
+	var ac := w.academy()
+	var intake: Vector2i = ac.input_cells()[0]
+	w.research.merge({"damage": 4, "speed": 5, "range": 3}, true)
+	w.queue_command({"type": "research_target", "stat": "damage"})
+	w.step()
+	ac.stored = SimAcademy.cost("damage", 5).duplicate()
+	w.step()
+	_check(w.research.damage == 5 and ac.target == "range", "the last of the first five: on to a branch that is not that far (%s)" % ac.target)
+	w.research.range = 5
+	w.queue_command({"type": "research_target", "stat": "range"})
+	ac.target = ""
+	w.step()
+	_check(ac.target == "damage" and ac.target_cost == SimAcademy.cost("damage", 6), "when all are, the one that goes on (%s)" % ac.target)
+	ac.stored[item.IRON_BAR] = 7
+	var kept := _again(w).academy()
+	_check(kept.stored == ac.stored and kept.state() == ac.state(), "a saved game keeps what it holds, bars too")
+	_check(ac.accept(item.STEEL, intake) and not ac.accept(item.WOOD, intake) and not ac.accept(item.IRON_BAR, intake), "it takes steel now")
+	var before: int = w.towers[0].damage
+	ac.stored = SimAcademy.cost("damage", 6).duplicate()
+	w.step()
+	_check(w.research.damage == 6 and w.towers[0].damage > before and ac.target == "damage" and ac.target_cost == SimAcademy.cost("damage", 7), "and goes on with the next")
+	var a := _again(w)
+	_check(a.research.damage == 6 and a.academy().target_cost == ac.target_cost and a.towers[0].damage == w.towers[0].damage, "also in a saved game")
 
 
 ## Healers heal those around them, but not each other, nor what burns.

@@ -24,6 +24,24 @@ const HEALER_HP := 80
 const MEND_EVERY := 45
 const MEND_PCT := 5
 const MEND_RANGE := 3200
+## Bosses have a trick each, and from the fourth on more than one (SimWaves.endless_wave).
+const TRICKS: Array[String] = ["roar", "brood", "ward"]
+## Roar: every ROAR_EVERY ticks all towers within ROAR_RANGE fall silent for ROAR_TICKS: no shot, no
+## spell, no boost. It draws breath for ROAR_BREATH ticks first. Stunned or washed away it does not roar.
+const ROAR_EVERY := 240
+const ROAR_BREATH := 36
+const ROAR_RANGE := 3500
+const ROAR_TICKS := 90
+## Brood: each time it has lost another fifth of its health it calls BROOD_SIZE young, each with BROOD_HP %
+## of its health. By its wounds and not by the clock: nobody can slow it down to live off its young.
+const BROOD_TIMES := 4
+const BROOD_SIZE := 6
+const BROOD_HP := 3
+const BROOD_SPEED := [200, 266]  ## % of its own, the last and the first of them: they string out
+## Ward: each time it has lost another quarter a shell closes round it, on which only the number of
+## hits counts: WARD_HITS for every wave there has been. Nothing hurts it until that breaks.
+const WARD_TIMES := 3
+const WARD_HITS := 4
 
 ## Monster trait -> name, the tower trait that beats it, and a short line for tips.
 const MONSTER := {
@@ -33,8 +51,11 @@ const MONSTER := {
 	"immune": {"name": "Immune", "counter": "arcane", "desc": "Can't be slowed, stunned or washed back."},
 	"split": {"name": "Splits", "counter": "", "desc": "Two smaller ones go on when it dies."},
 	"mend": {"name": "Healers", "counter": "burn", "desc": "Some heal those around them."},
+	"roar": {"name": "Roar", "counter": "", "desc": "Silences the towers near it."},
+	"brood": {"name": "Brood", "counter": "", "desc": "Calls its young when wounded."},
+	"ward": {"name": "Ward", "counter": "", "desc": "A shell that only many hits break."},
 }
-const MONSTER_ORDER: Array[String] = ["armored", "stealth", "regen", "immune", "split", "mend"]
+const MONSTER_ORDER: Array[String] = ["armored", "stealth", "regen", "immune", "split", "mend", "roar", "brood", "ward"]
 
 ## Tower trait -> name and a short line for tips.
 const TOWER := {

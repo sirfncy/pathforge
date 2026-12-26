@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The sounds the game makes itself, out of nothing but noise and sines (no recordings, so nobody's
 licence to mind): the Water Cannon's jet, the Portal closing and opening, two Twinstones that are linked,
-a monster that bursts and one that heals the others. Writes assets/audio/sfx/*.wav.
+a monster that bursts and one that heals the others, a boss that draws breath and roars, and the shell
+that closes round it and breaks. Writes assets/audio/sfx/*.wav.
 
     python3 tools/sounds.py
 """
@@ -252,6 +253,109 @@ def mend(seed):
     return room(out, 0.3, 0.9)
 
 
+def growl(rng, seconds, low, high, force):
+    """A huge throat: slow, uneven pulses of air through three cavities, and breath between them."""
+    throat = [Band(3.0), Band(3.6), Band(3.2)]
+    air, chest = Band(0.8), Band(1.4)
+    rough, drift = wander(rng, seconds, 46), wander(rng, seconds, 6)
+    phase = 0.0
+    last = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        push = force(t)
+        phase += (low + (high - low) * push) * (1.0 + 0.16 * rough(t) + 0.05 * drift(t)) / RATE
+        cycle = phase % 1.0
+        pulse = math.exp(-cycle * 7.0) * (1.0 - 0.45 * (int(phase) % 2)) - 0.14
+        x = 1.6 * (pulse - 0.45 * last)
+        last = pulse
+        noise = rng.uniform(-1.0, 1.0)
+        x += noise * (0.03 + 0.14 * math.exp(-cycle * 5.0)) * push
+        open_ = 0.6 + 0.6 * push
+        y = 1.0 * throat[0].run(x, 190.0 * open_) + 0.85 * throat[1].run(x, 470.0 * open_) + 0.3 * throat[2].run(x, 1050.0 * open_)
+        y += 1.1 * chest.run(x, 88.0) + 0.04 * air.run(noise, 1700.0) * push
+        out.append(math.tanh(3.4 * y * push) * 0.8)
+    return out
+
+
+def roar(seed):
+    """It opens its jaws, bellows, and lets it die away in a rattle."""
+    rng = random.Random(seed)
+    slack = wander(rng, 2.1, 9)
+
+    def force(t):
+        return ramp(t, 0.0, 0.13) * (1.0 - ramp(t, 0.75, 1.95)) * (0.86 + 0.14 * slack(t))
+    out = growl(rng, 2.1, 34.0, 74.0, force)
+    for i in range(int(0.6 * RATE)):  # the ground answers
+        t = i / RATE
+        out[i] += 0.3 * math.sin(2.0 * math.pi * (30.0 * t + 1.6 * (1.0 - math.exp(-t * 14.0)))) * ramp(t, 0.0, 0.03) * math.exp(-t / 0.16)
+    return room(out, 0.36, 1.5)
+
+
+def breath(seed):
+    """The air it draws in first."""
+    rng = random.Random(seed)
+    seconds = 1.35
+    wind, hiss, low = Band(1.5), Band(1.1), Band(2.0)
+    flutter = wander(rng, seconds, 24)
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        swell = ramp(t, 0.0, 1.0) ** 1.5 * (1.0 - ramp(t, 1.05, 1.25))
+        y = wind.run(x, 260.0 + 520.0 * swell) + 0.35 * hiss.run(x, 1300.0 + 900.0 * swell) + 0.8 * low.run(x, 95.0)
+        out.append(y * swell * (0.8 + 0.2 * flutter(t)))
+    return room(out, 0.3, 1.0)
+
+
+def ward(seed):
+    """Glass that sets: a low hum swells, and small cracks run through it."""
+    rng = random.Random(seed)
+    seconds = 1.3
+    grit = Band(1.6)
+    tones = [(98.0, 1.0), (147.5, 0.7), (233.0, 0.4), (392.6, 0.22), (631.0, 0.1)]
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        swell = ramp(t, 0.0, 0.5) * math.exp(-max(t - 0.5, 0.0) / 0.22)
+        y = 0.9 * grit.run(rng.uniform(-1.0, 1.0), 300.0 + 700.0 * swell) * swell
+        for hz, size in tones:
+            y += 0.2 * size * math.sin(2.0 * math.pi * hz * t * (0.97 + 0.03 * ramp(t, 0.0, 0.5))) * swell
+        out.append(y)
+    for _ in range(12):
+        shard(out, rng, rng.uniform(0.1, 0.62), rng.uniform(900.0, 2300.0), rng.uniform(0.02, 0.06), 0.006)
+    return room(out, 0.34, 1.1)
+
+
+def shard(out, rng, at, hz, loud, ring):
+    """One splinter of glass rings: two tones that do not quite agree."""
+    first = int(at * RATE)
+    own = rng.uniform(1.4, 1.9)
+    for i in range(min(int(ring * 7.0 * RATE), len(out) - first)):
+        t = i / RATE
+        out[first + i] += loud * (math.sin(2.0 * math.pi * hz * t) + 0.5 * math.sin(2.0 * math.pi * hz * own * t)) * math.exp(-t / ring) * min(t / 0.0006, 1.0)
+
+
+def ward_broken(seed):
+    """Thick glass gives way: a dull blow, and splinters that rain down."""
+    rng = random.Random(seed)
+    seconds = 1.5
+    crunch, body = Band(0.8), Band(1.2)
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        y = 1.1 * crunch.run(x, 1500.0 * math.exp(-t * 3.0) + 500.0) * math.exp(-t / 0.07)
+        y += 1.2 * body.run(x, 170.0) * math.exp(-t / 0.11)
+        y += 0.6 * math.sin(2.0 * math.pi * (56.0 * t + 1.2 * (1.0 - math.exp(-t * 22.0)))) * math.exp(-t / 0.12)
+        out.append(y * ramp(t, 0.0, 0.003))
+    for _ in range(46):
+        at = 0.01 + rng.expovariate(4.2)
+        if at < seconds - 0.1:
+            shard(out, rng, at, rng.uniform(850.0, 3400.0), rng.uniform(0.03, 0.13) * math.exp(-at * 1.6), rng.uniform(0.01, 0.045))
+    return room(out, 0.3, 1.0)
+
+
 def save(name, sound):
     end = len(sound) - 1
     fade = int(0.06 * RATE)
@@ -275,3 +379,9 @@ if __name__ == "__main__":
         save("split_%d" % n, burst(80 + n))
     for n in (1, 2):
         save("mend_%d" % n, mend(90 + n))
+    for n in (1, 2):
+        save("roar_%d" % n, roar(100 + n))
+    save("breath", breath(105))
+    save("ward", ward(107))
+    for n in (1, 2):
+        save("shatter_%d" % n, ward_broken(110 + n))

@@ -604,6 +604,7 @@ func step() -> void:
 		_tick_spells()
 		_apply_auras()
 		_mend()
+		_do_tricks()
 		_reveal_stealth()
 		_fire_towers()
 		_remove_dead()
@@ -824,9 +825,9 @@ func early_bonus() -> int:
 
 ## For trying things out: as if every wave before number n had come and been beaten.
 func skip_to_wave(n: int) -> void:
+	while waves.size() < n:
+		waves.append(SimWaves.endless_wave(waves.size()))
 	while wave_starts.size() < n - 1:
-		if wave_starts.size() >= waves.size():
-			waves.append(SimWaves.endless_wave(waves.size()))
 		wave_starts.append(tick - 1000000)
 	waves_begin_tick = tick
 	waves_cleared = wave_starts.size()
@@ -1034,8 +1035,8 @@ func _apply(cmd: Dictionary) -> void:
 			var stat: String = cmd.get("stat", "")
 			var lvl: int = research.get(stat, -1)
 			var ac := academy()
-			if ac != null and ac.construction <= 0 and lvl >= 0 and lvl < SimAcademy.MAX_LEVEL:
-				var rc := SimAcademy.cost(lvl + 1)
+			if ac != null and ac.construction <= 0 and lvl >= 0 and SimAcademy.goes_on(stat, lvl):
+				var rc := SimAcademy.cost(stat, lvl + 1)
 				if ac.can_pay(rc):  # paid from what has been delivered to the academy
 					ac.pay(rc)
 					research[stat] = lvl + 1
@@ -1045,9 +1046,9 @@ func _apply(cmd: Dictionary) -> void:
 			var at := academy()
 			var ts: String = cmd.get("stat", "")
 			var tl: int = research.get(ts, -1)
-			if at != null and tl >= 0 and tl < SimAcademy.MAX_LEVEL:
+			if at != null and tl >= 0 and SimAcademy.goes_on(ts, tl):
 				at.target = ts
-				at.target_cost = SimAcademy.cost(tl + 1)
+				at.target_cost = SimAcademy.cost(ts, tl + 1)
 		"upgrade_miner":
 			var mu: SimBuilding = buildings.get(cmd.cell)
 			if mu is SimMiner and mu.level < 2 and tier >= 2 and can_pay(mu.upgrade_cost()):  # needs Town Hall tier 2
@@ -1439,22 +1440,24 @@ func _finish_research() -> void:
 	var done_stat: String = ac.target
 	ac.target = ""
 	ac.target_cost = {}
-	if research.get(done_stat, 0) < SimAcademy.MAX_LEVEL:
+	if research[done_stat] != SimAcademy.MAX_LEVEL and SimAcademy.goes_on(done_stat, research[done_stat]):
 		ac.target = done_stat
-		ac.target_cost = SimAcademy.cost(research[done_stat] + 1)
+		ac.target_cost = SimAcademy.cost(done_stat, research[done_stat] + 1)
 	_ensure_research_target(ac)
 
 
-## The academy always has a research chosen: the first branch not yet at its last level.
+## The academy always has a research chosen: the first branch whose first levels are not done, and
+## after those the first that never ends.
 func _ensure_research_target(ac: SimAcademy) -> void:
 	if ac.target != "":
 		return
-	for stat in SimAcademy.ORDER:
-		var lv: int = research.get(stat, 0)
-		if lv < SimAcademy.MAX_LEVEL:
-			ac.target = stat
-			ac.target_cost = SimAcademy.cost(lv + 1)
-			return
+	for endless_too in [false, true]:
+		for stat in SimAcademy.ORDER:
+			var lv: int = research.get(stat, 0)
+			if lv < SimAcademy.MAX_LEVEL or endless_too and SimAcademy.goes_on(stat, lv):
+				ac.target = stat
+				ac.target_cost = SimAcademy.cost(stat, lv + 1)
+				return
 
 
 func _start_construction(b: SimBuilding, kind: int) -> void:
@@ -1621,6 +1624,7 @@ func _spawn_waves() -> void:
 			m.wave = i
 			m.gate = gate
 			m.healer = healer
+			m.boss = w.get("boss", false)
 			m.traits = SimWaves.traits_of(w, healer, false)
 			monsters.append(m)
 			spawned += 1
@@ -1640,8 +1644,7 @@ func _move_monsters() -> void:
 		if m.burn_ticks > 0:
 			m.burn_ticks -= 1
 		elif m.traits.has("regen") and m.hp > 0 and m.hp < m.max_hp and (tick + m.id) % SimTraits.REGEN_EVERY == 0:
-			var boss: bool = m.wave < waves.size() and waves[m.wave].get("boss", false)
-			var heal := SimTraits.REGEN_PERMILLE_BOSS if boss else SimTraits.REGEN_PERMILLE
+			var heal := SimTraits.REGEN_PERMILLE_BOSS if m.boss else SimTraits.REGEN_PERMILLE
 			m.hp = mini(m.hp + maxi(m.max_hp * heal / 1000, 1), m.max_hp)
 		if m.wash > 0:
 			_wash_back(m)
@@ -1674,7 +1677,7 @@ func _move_monsters() -> void:
 		m.update_pos()
 		if done:
 			leaked += 1
-			var cost: int = waves[m.wave].get("lives", 1) if m.wave < waves.size() else 1  # a boss costs more
+			var cost: int = waves[m.wave].get("lives", 1) if m.boss else 1  # a boss costs more
 			lives = maxi(lives - cost, 0)
 			events.append({"type": "leak", "pos": m.pos, "id": m.id, "lives": cost})
 		else:
@@ -1683,10 +1686,10 @@ func _move_monsters() -> void:
 
 
 ## The Portal: a monster that steps into it while it is open is back at the start of the road,
-## with the wounds it has.
+## with the wounds it has. The young run over it: it waits for a whole one.
 func _send_back(m: SimMonster) -> bool:
 	var p := buildings.get(m.target) as SimPortal
-	if p == null or not p.open or m.sent_back:
+	if p == null or not p.open or m.sent_back or m.young:
 		return false
 	p.close(wave_starts.size())
 	m.sent_back = true
@@ -1770,8 +1773,7 @@ func _spray(t: SimTower) -> void:
 		var d := m.pos - first.pos
 		if d.x * d.x + d.y * d.y <= t.splash * t.splash and _can_wash(m):
 			m.washed_at = remaining_distance(m)
-			var heavy: bool = m.traits.has("armored") or m.wave < waves.size() and waves[m.wave].get("boss", false)
-			m.wash = t.wash / 2 if heavy else t.wash
+			m.wash = t.wash / 2 if m.boss or m.traits.has("armored") else t.wash
 	events.append({"type": "shot", "pos": cell_center(t.cell), "tower": t.type})
 	events.append({"type": "jet", "pos": cell_center(t.cell), "id": first.id})
 
@@ -1783,7 +1785,7 @@ func _apply_auras() -> void:
 		return
 	var auras: Array[SimTower] = []
 	for t in towers:
-		if t.is_aura() and t.construction <= 0:
+		if t.is_aura() and t.construction <= 0 and t.silent <= 0:
 			auras.append(t)
 	for t in towers:
 		var want := {}
@@ -1931,6 +1933,9 @@ func _move_projectiles() -> void:
 
 func _fire_towers() -> void:
 	for t in towers:
+		if t.silent > 0:
+			t.silent -= 1
+			continue
 		if SimItems.is_spell(t.item):
 			_cast_spell(t)
 		if t.cooldown > 0:
@@ -2224,6 +2229,11 @@ func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 			amount = maxi(amount * (100 - SimTraits.ARMOR_PCT) / 100, 1)
 		if m.traits.has("regen") and SimTraits.tower_has(type, "burn"):
 			m.burn_ticks = SimTraits.BURN_TICKS
+	if m.ward > 0:
+		m.ward -= 1
+		if m.ward == 0:
+			events.append({"type": "ward_broken", "pos": m.pos, "id": m.id})
+		return
 	m.hp -= amount
 	if m.hp <= 0:
 		for t in towers:
@@ -2256,7 +2266,7 @@ func _can_slow(m: SimMonster, source_id: int) -> bool:
 func _reveal_stealth() -> void:
 	var detectors: Array[SimTower] = []
 	for t in towers:
-		if t.construction <= 0 and (infinite_ammo or t.has_ammo() or t.cooldown > 0) \
+		if t.construction <= 0 and t.silent <= 0 and (infinite_ammo or t.has_ammo() or t.cooldown > 0) \
 				and SimTraits.tower_has(t.type, "detect"):
 			detectors.append(t)
 	for m in monsters:
@@ -2289,6 +2299,72 @@ func _mend() -> void:
 			events.append({"type": "mend", "pos": h.pos, "id": h.id, "healed": healed})
 
 
+## What the bosses can do (see SimTraits.TRICKS).
+func _do_tricks() -> void:
+	var called: Array[SimMonster] = []
+	for m in monsters:
+		if not m.boss or m.hp <= 0:
+			continue
+		if m.ward == 0 and m.wards < SimTraits.WARD_TIMES and m.traits.has("ward") and _has_lost(m, m.wards + 1, SimTraits.WARD_TIMES + 1):
+			m.wards += 1
+			m.ward_full = SimTraits.WARD_HITS * (m.wave + 1)
+			m.ward = m.ward_full
+			events.append({"type": "ward", "pos": m.pos, "id": m.id})
+		if m.broods < SimTraits.BROOD_TIMES and m.traits.has("brood") and _has_lost(m, m.broods + 1, SimTraits.BROOD_TIMES + 1):
+			m.broods += 1
+			called.append_array(_call_young(m))
+		if m.traits.has("roar") and m.stun_ticks <= 0 and m.wash <= 0:
+			m.roar_in -= 1
+			if m.roar_in == SimTraits.ROAR_BREATH:
+				events.append({"type": "breath", "pos": m.pos, "id": m.id})
+			elif m.roar_in <= 0:
+				m.roar_in = SimTraits.ROAR_EVERY
+				_roar(m)
+	monsters.append_array(called)
+
+
+## Is so much of its health gone?
+static func _has_lost(m: SimMonster, parts: int, of: int) -> bool:
+	return m.hp * of <= m.max_hp * (of - parts)
+
+
+func _roar(m: SimMonster) -> void:
+	var struck: Array[Vector2i] = []
+	for t in towers:
+		var d := cell_center(t.cell) - m.pos
+		if t.construction <= 0 and d.x * d.x + d.y * d.y <= SimTraits.ROAR_RANGE * SimTraits.ROAR_RANGE:
+			t.silent = SimTraits.ROAR_TICKS
+			struck.append(t.cell)
+	events.append({"type": "roar", "pos": m.pos, "id": m.id, "towers": struck})
+
+
+## They come out of the ground round it, one after the other along the road.
+func _call_young(m: SimMonster) -> Array[SimMonster]:
+	var out: Array[SimMonster] = []
+	var ids: Array[int] = []
+	for i in SimTraits.BROOD_SIZE:
+		var pace: int = SimTraits.BROOD_SPEED[0] + (SimTraits.BROOD_SPEED[1] - SimTraits.BROOD_SPEED[0]) * i / (SimTraits.BROOD_SIZE - 1)
+		var y := _young_of(m, m.speed * pace / 100, m.max_hp * SimTraits.BROOD_HP / 100, (i * 2 - SimTraits.BROOD_SIZE + 1) * 90)
+		out.append(y)
+		ids.append(y.id)
+	events.append({"type": "brood", "pos": m.pos, "id": m.id, "into": ids, "wave": m.wave})
+	return out
+
+
+## A small one that goes on from where that one is, so much further along.
+func _young_of(m: SimMonster, speed: int, hp: int, ahead: int) -> SimMonster:
+	var y := SimMonster.new(_new_id(), m.from_cell, speed, hp)
+	y.target = m.target
+	y.progress = clampi(m.progress + ahead, 0, maxi(m.segment_length() - 1, 0))
+	y.update_pos()
+	y.prev_pos = m.pos
+	y.wave = m.wave
+	y.gate = m.gate
+	y.young = true
+	y.traits = SimWaves.traits_of(waves[m.wave], false, true) if m.wave < waves.size() else []
+	return y
+
+
 func _remove_dead() -> void:
 	var alive: Array[SimMonster] = []
 	for m in monsters:
@@ -2307,16 +2383,7 @@ func _split(m: SimMonster) -> Array[SimMonster]:
 	var out: Array[SimMonster] = []
 	var ids: Array[int] = []
 	for i in SimTraits.SPLIT_INTO:
-		var y := SimMonster.new(_new_id(), m.from_cell, m.speed * SimTraits.SPLIT_SPEED / 100, m.max_hp * SimTraits.SPLIT_HP / 100)
-		y.target = m.target
-		y.progress = clampi(m.progress + 500 * i - 250, 0, maxi(m.segment_length() - 1, 0))
-		y.update_pos()
-		y.prev_pos = m.pos
-		y.wave = m.wave
-		y.gate = m.gate
-		y.young = true
-		y.traits = SimWaves.traits_of(waves[m.wave], false, true) if m.wave < waves.size() else []
-		y.sent_back = m.sent_back
+		var y := _young_of(m, m.speed * SimTraits.SPLIT_SPEED / 100, m.max_hp * SimTraits.SPLIT_HP / 100, 500 * i - 250)
 		out.append(y)
 		ids.append(y.id)
 	events.append({"type": "split", "pos": m.pos, "id": m.id, "into": ids, "wave": m.wave})
@@ -2338,7 +2405,7 @@ static func isqrt(n: int) -> int:
 func checksum() -> int:
 	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_starts.size(), waves_cleared, ground_items.size(), auto_waves, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
-		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp, m.wash])
+		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp, m.wash, m.roar_in, m.ward])
 	for b in buildings.values():
 		parts.append([b.state(), b.construction])
 	for br in bridges.values():

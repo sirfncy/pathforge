@@ -45,6 +45,11 @@ static func short(n: int) -> String:
 	return "%dk" % roundi(n / 1000.0) if n < 999500 else ("%.1fM" % (n / 1000000.0)).replace(".0M", "M")
 
 
+## 1 … 39 in Roman numerals: I, IV, XVIII.
+static func roman(n: int) -> String:
+	return "X".repeat(n / 10) + ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][n % 10]
+
+
 ## Text in the font of headings and figures.
 static func heading(words: String, px: int, color := UiTheme.TEXT) -> Label:
 	var l := text(words, color, px)

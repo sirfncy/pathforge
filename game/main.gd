@@ -144,7 +144,7 @@ func _ready() -> void:
 ## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
 ## --look=x,y[,zoom], --overview, --quality=low|medium|high, --profile, --weather=night|rain|…,
 ## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4,4.3,…],
-## --seed=n, --lives=n, --wave=n [--run=seconds], --tier=n, --veteran, --force-defeat, --force-victory,
+## --seed=n, --lives=n, --wave=n [--run=seconds] [--wounded=percent], --tier=n, --veteran, --force-defeat, --force-victory,
 ## --fast-waves, --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
 ## --demolish-at=x,y, --fx-test=storm|fire|frost|…
 func _dev_aids(args: PackedStringArray) -> void:
@@ -190,6 +190,9 @@ func _dev_aids(args: PackedStringArray) -> void:
 		world.queue_command({"type": "next_wave_now"})
 		for i in int(float(_flag("run")) * SimWorld.TICK_RATE):
 			world.step()
+	if _flag("wounded") != "":  # --wounded=74: all of them have so much of their health left (a boss: its tricks)
+		for m in world.monsters:
+			m.hp = m.max_hp * int(_flag("wounded")) / 100
 	if _flag("wave") != "":
 		_grid_view.sync()
 		_grid_view.rifts.back().settle()
@@ -311,7 +314,7 @@ func _connect_hud() -> void:
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
 	panel.research_chosen.connect(func(stat: String):
-		if world.research.get(stat, 0) >= SimAcademy.MAX_LEVEL:
+		if not SimAcademy.goes_on(stat, world.research.get(stat, 0)):
 			return
 		world.queue_command({"type": "research_target", "stat": stat})
 		_hud.show_toast("Researching %s – deliver the resources to the academy" % SimAcademy.STATS[stat].name, false)
@@ -398,7 +401,10 @@ func _process(delta: float) -> void:
 		rift.draw(delta * pace)
 		if rift.tremor > quake.tremor:
 			quake = rift
-	_rig.tremble(quake.tremor * pace, Vector3(quake.start.x, 0, quake.start.y))
+	if _combat_view.tremor > quake.tremor:
+		_rig.tremble(_combat_view.tremor * pace, _combat_view.tremor_at)
+	else:
+		_rig.tremble(quake.tremor * pace, Vector3(quake.start.x, 0, quake.start.y))
 	_item_view.draw(alpha)
 	var t5 := Time.get_ticks_usec()
 	_prof_add("items", t5 - t4)

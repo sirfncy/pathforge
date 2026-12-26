@@ -1118,11 +1118,11 @@ func _aim_towers() -> void:
 			continue
 		_update_rank(c, t)
 		var loaded := t.has_ammo() or _world.infinite_ammo or t.cooldown > 0
-		var empty := not loaded and t.construction <= 0
+		var empty := t.construction <= 0 and (not loaded or t.silent > 0)  # a boss's roar silences it too
 		if rig.empty != empty:
 			rig.empty = empty
 			Models.overlay(rig.weapon, _tower_empty_mat if empty else null)
-		if not loaded or t.is_aura():
+		if not loaded or t.silent > 0 or t.is_aura():
 			_aims.erase(c)
 			continue
 		# A third of them look for a target in each tick; the others keep theirs while it lives.

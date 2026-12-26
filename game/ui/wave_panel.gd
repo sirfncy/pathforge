@@ -5,6 +5,7 @@ extends PanelContainer
 ## symbols (with their names while you can prepare). Red, the game's accent, is the only colour.
 
 const MARK := Color(0.86, 0.84, 0.8)  ## symbols
+const NAMES := 4  ## so many traits have room for their names
 
 var _world: SimWorld
 var _thumbs: Thumbnails
@@ -146,7 +147,7 @@ func _build(running: bool, over: bool) -> void:
 		_meter.jump(1.0)
 		_add_marks(_marks, _wave, false)
 	else:
-		_add_marks(_named, _wave, true)
+		_add_marks(_named, _wave, wv.get("traits", []).size() + int(wv.get("boss", false)) <= NAMES)
 		_named.visible = _named.get_child_count() > 0
 	if _next.visible:
 		_add_marks(_next_marks, _wave + 1, false)
@@ -157,26 +158,38 @@ func _picture(wave: int) -> Texture2D:
 	return _thumbs.get_icon(MonsterView.portrait_of(wave))
 
 
-## How much of the wave under way is left, 0…1: its monsters, or a boss's health. One that splits
+## How much of the wave under way is left, 0…1: its monsters, or a boss's health, and when it is dead
+## the young it called. One that splits
 ## stands for those that will come out of it too, so the meter never goes back up.
 func _strength() -> float:
 	var wv: Dictionary = _world.waves[_wave]
+	if wv.get("boss", false):
+		return _boss_strength()
 	var young := SimTraits.SPLIT_HP / 100.0
 	var whole := 1.0 + (SimTraits.SPLIT_INTO * young if wv.get("traits", []).has("split") else 0.0)
 	var alive := 0
-	var health := 1.0
 	var worth := 0.0
 	for m in _world.monsters:
 		if m.wave == _wave:
 			alive += 1
-			health = float(m.hp) / m.max_hp
 			worth += young if m.young else whole
 	var to_come: int = wv.count - mini(int((_world.tick - _world.wave_starts[_wave]) / wv.interval) + 1, wv.count)
-	if wv.count == 1:
-		_left.text = "%d%%" % ceili(health * 100.0) if alive > 0 else ""
-		return health
 	_left.text = str(to_come + alive)
 	return (to_come * whole + worth) / (wv.count * whole)
+
+
+func _boss_strength() -> float:
+	var young := 0
+	for m in _world.monsters:
+		if m.wave != _wave:
+			continue
+		if m.boss:
+			var health := float(m.hp) / m.max_hp
+			_left.text = "%d%%" % ceili(health * 100.0)
+			return health
+		young += 1
+	_left.text = str(young) if young > 0 else ""
+	return 1.0 if _world.tick <= _world.wave_starts[_wave] + 1 else 0.0
 
 
 ## A wave's traits as symbols, with or without their names; a boss has a skull first.

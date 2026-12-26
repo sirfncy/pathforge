@@ -1,12 +1,14 @@
 // Monster health bar, always facing the camera: a slim pill. Red = health left, pale = damage
 // taken in the last moment (it drains away quickly), dark = lost earlier. Tough monsters have
-// a rim of bronze round theirs, a boss a big one.
+// a rim of bronze round theirs, a boss a big one. While a ward keeps it from harm the red is dimmed,
+// and a strip of steel over it shows how much of the ward is left.
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
 
 instance uniform float hp = 1.0;    // 0..1
 instance uniform float lag = 1.0;   // 0..1, >= hp: the pale part
 instance uniform float rank = 0.0;  // 1 = tough, 2 = boss
+instance uniform float ward = 0.0;  // 0..1, 0 = it has none
 
 varying flat vec2 half_size;  // in tiles
 varying vec2 p;               // from the middle of the bar, in tiles
@@ -25,6 +27,9 @@ void fragment() {
 	float soft = px / half_size.x * 0.5;
 	vec3 col = mix(vec3(0.02, 0.016, 0.013), vec3(0.9, 0.72, 0.5), smoothstep(-soft, soft, lag - x));
 	col = mix(col, vec3(0.62, 0.045, 0.03), smoothstep(-soft, soft, hp - x));
+	if (ward > 0.0) {
+		col = mix(col * 0.3, vec3(0.66, 0.66, 0.64), smoothstep(-soft, soft, ward - x) * smoothstep(-px, px, half_size.y * 0.55 - abs(p.y)));
+	}
 	col *= 1.0 + 0.4 * p.y / half_size.y;  // light from above: it looks round
 	float a = mix(0.72, 0.95, smoothstep(-soft, soft, lag - x));
 	float inside = smoothstep(px * 0.5, -px * 0.5, bar);
