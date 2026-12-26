@@ -61,5 +61,12 @@
 			"size": 15624496,
 			"sha256": "f5bd2de2f73d0ab0e88a5668f2e159e7beb55cf3ee813cc26d5aa83bd7fd2b35"
 		}
+	},
+	"0.8.2": {
+		"4.7": {
+			"url": "https://github.com/sirfncy/pathforge/releases/download/v0.8.2/update.pck",
+			"size": 15874084,
+			"sha256": "2cc90fd01051e9693d7ad16aeaac500b05636f2966f351779d625ee9dfdd5b70"
+		}
 	}
 }
