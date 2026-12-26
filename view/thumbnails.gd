@@ -6,6 +6,7 @@ extends Node
 ## text instead. The icons are kept while the program runs: the next game has them at once.
 
 signal ready_all
+signal came(share: float)  ## so much of them is there
 
 const SIZE := 256
 const LANES := 8  ## photos taken in the same frame
@@ -58,10 +59,15 @@ func generate(grid_view: GridView) -> void:
 			img.generate_mipmaps()  # shown at many sizes, most of them small
 			_icons[now[i][0]] = ImageTexture.create_from_image(img)
 			nodes[i].free()
+		came.emit(minf(float(first + LANES) / jobs.size(), 1.0))
 	for lane in _lanes:
 		lane.viewport.queue_free()
 	_lanes.clear()
 	ready_all.emit()
+
+
+func working() -> bool:
+	return not _lanes.is_empty()
 
 
 static func _photo(lane: Dictionary) -> Image:

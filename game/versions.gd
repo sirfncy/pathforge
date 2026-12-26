@@ -129,7 +129,8 @@ static func _hand_over(tree: SceneTree, version: String, orders: Array[String]) 
 	if _leaving:
 		return true
 	_leaving = true
-	var veil := _veil(version)
+	var since := Time.get_unix_time_from_system()
+	var veil := LoadingScreen.new(version, since)
 	tree.root.add_child(veil)
 	var was_paused := tree.paused
 	var was_quiet := AudioServer.is_bus_mute(0)
@@ -139,8 +140,8 @@ static func _hand_over(tree: SceneTree, version: String, orders: Array[String]) 
 	for i in 3:
 		await tree.process_frame  # until the veil shows
 	tree.root.disable_3d = true  # behind it nothing needs drawing: the other copy can use the computer
-	Engine.max_fps = 10
-	if await comes_up(tree, version, ["parent=1"] + orders, DisplayServer.get_name() == "headless"):
+	Engine.max_fps = 30
+	if await comes_up(tree, version, ["parent=1", "since=%.2f" % since] + orders, DisplayServer.get_name() == "headless"):
 		tree.quit()
 		return true
 	push_warning("Version %s did not start" % version)
@@ -182,26 +183,6 @@ static func comes_up(tree: SceneTree, version: String, orders: Array, unseen: bo
 			OS.kill(copy)
 			break
 	return false
-
-
-## What the old copy shows until the new one is up: the splash that the new one begins with.
-static func _veil(version: String) -> CanvasLayer:
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	var dark := ColorRect.new()
-	dark.theme = UiTheme.build()
-	dark.color = ProjectSettings.get_setting("application/boot_splash/bg_color")
-	layer.add_child(dark)
-	dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var middle := CenterContainer.new()
-	dark.add_child(middle)
-	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	middle.add_child(PathforgeLogo.new(158))
-	var number := Ui.centred(Ui.heading(version, 26, UiTheme.TEXT_DIM))
-	dark.add_child(number)
-	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	number.offset_top = 270
-	return layer
 
 
 # ------------------------------------------------------------ the folder

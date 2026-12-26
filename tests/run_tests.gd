@@ -59,6 +59,7 @@ func _init() -> void:
 	_test_save_and_load_continue_identically()
 	_test_saves_know_their_version()
 	_test_versions()
+	_test_loading_bar()
 	_test_shell_and_game_fit()
 	_test_miner_outputs_to_every_side()
 	_test_splitter_shares_three_ways()
@@ -1025,6 +1026,25 @@ func _test_versions() -> void:
 	var list := {"0.4.0": {"4.7": {}}, "0.10.0": {"4.7": {}, "4.8": {}}, "0.11.0": {"4.8": {}}}
 	_check(Updater.newest_in(list, "4.7") == {"fits": "0.10.0", "any": "0.11.0"}, "the newest version is the one that fits the shell")
 	_check(Updater.newest_in({}, "4.7") == {"fits": "", "any": ""}, "an empty list has nothing")
+
+
+func _test_loading_bar() -> void:
+	var last := -1.0
+	for tenths in [0, 5, 20, 100, 3000]:
+		var share := LoadingScreen.guess(tenths / 10.0)
+		_check(share > last and share <= 0.5, "waiting for another copy the bar never stands still, and leaves it half")
+		last = share
+	_check(is_zero_approx(LoadingScreen.guess(-5.0)), "a clock that was set back does no harm")
+	var from := func(args: Array) -> float: return LoadingScreen._went_before(PackedStringArray(args), 1002.0)
+	_check(is_equal_approx(from.call(["version=0.9.0", "parent=1", "since=1000.00", "seed=5"]), LoadingScreen.guess(2.0)), "the new copy goes on where the bar had come")
+	_check(from.call(["version=0.9.0", "parent=1", "since=1000.00"]) == 0.0, "not when it only shows the title screen")
+	_check(from.call(["version=0.9.0", "since=1000.00", "seed=5"]) == 0.0 and from.call([]) == 0.0, "nor when it was started by hand")
+	var loading: GDScript = load("res://game/loading.gd")
+	var done := 0.0
+	for part: Array in loading.PARTS:
+		_check(ResourceLoader.exists(part[0]) and part[1] > done, "%s is there to load, in order" % part[0])
+		done = part[1]
+	_check(ResourceLoader.exists(loading.PLAY) and done < load("res://game/main.gd").LOADED, "and then the game itself")
 
 
 ## Players keep the shell they once downloaded, so what it relies on in the game must stay:

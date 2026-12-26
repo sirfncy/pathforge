@@ -271,6 +271,11 @@ def leaves_other_shells_alone(home):
 def a_new_game_starts_in_the_newest(home):
     home.put(NEW, read(PACK))
     home.start("version=" + OWN, "--maze", "--then=restart")
+    if SEEN and os.environ.get("PICTURES"):  # the bar goes on from one copy to the other
+        home.wait("the next one is started", lambda: len(home.running()) == 2)
+        for i in range(8):
+            photograph("loading-%d" % i)
+            time.sleep(0.2)
     home.wait("the new one", lambda: home.up() == NEW)
     home.gives_way("the old one")
 

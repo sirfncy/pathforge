@@ -5,6 +5,7 @@ extends Node3D
 const MAX_TICKS_PER_FRAME := 15  # guard against the "spiral of death" when lagging
 const MAP_SIZE := Vector2i(38, 56)
 const MAP_SEED := 1337
+const LOADED := 0.62  ## of the wait is over when the game stands there; its icons and first pictures are left
 
 var world: SimWorld
 var _accum := 0.0
@@ -66,6 +67,7 @@ func _ready() -> void:
 		world.enable_fog()
 		world.quests = true  # the quests lead the game
 		world.auto_waves = false  # the player starts each wave
+	LoadingScreen.work(0.43)
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
 
@@ -73,6 +75,7 @@ func _ready() -> void:
 	add_child(_grid_view)
 	_grid_view.setup(world)
 	_grid_view.sync()
+	LoadingScreen.work(0.56)
 	add_child(Wildlife.new(world.grid))
 
 	_monster_view = MonsterView.new()
@@ -98,6 +101,7 @@ func _ready() -> void:
 	charms.setup(world)
 	_grid_view.set_build_kind(SimGrid.Cell.EMPTY)
 
+	LoadingScreen.work(0.58)
 	_audio = GameAudio.new()
 	add_child(_audio)
 	_grid_view.village.struck.connect(func(): _audio.play("demolish"))
@@ -111,6 +115,7 @@ func _ready() -> void:
 	layer.add_child(_hud)
 	_hud.setup(world, _thumbs)
 	_connect_hud()
+	LoadingScreen.work(LOADED)
 	_thumbs.generate(_grid_view)
 
 	_dev_aids(args)
@@ -139,6 +144,11 @@ func _ready() -> void:
 		_paused = true  # resume when the player is ready
 		_hud.show_toast("Game loaded – press Space to continue", false)
 	_audio.play_music("build")
+	if _thumbs.working():
+		_thumbs.came.connect(func(share: float): LoadingScreen.glide(lerpf(LOADED, 1.0, share)))
+		_thumbs.ready_all.connect(LoadingScreen.finish)
+	else:
+		LoadingScreen.finish()
 
 
 ## Developer aids, after `--` on the command line: a ready-made scene (DevScenes.ALL), and
@@ -549,7 +559,7 @@ func _load_game() -> void:
 		_hud.show_toast("There is no saved game yet")
 		return
 	GameSession.load_on_start = true
-	get_tree().reload_current_scene()
+	get_tree().change_scene_to_file(Versions.GAME)
 
 
 ## The same map again.

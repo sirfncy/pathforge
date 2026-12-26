@@ -708,7 +708,7 @@ in the newest.
   checks the pack's SHA-256 and starts it once out of sight. Only then may it be used; one that does not come
   up is put aside (`.bad`) and the version before it goes on. `UpdateCorner` shows it all on the title screen.
 - **`Versions`** knows which version runs, which are at hand and which one a save belongs to. Another version is
-  another copy of the app: the old one shows the splash until the new one is up, and quits. A version that no
+  another copy of the app: the old one shows the loading screen until the new one is up, and quits. A version that no
   save needs is removed. Saves from before 0.4.0 have no number; the rules are the same, so 0.4.0 plays them.
 - Run from source (`tools/start.sh`, "0.3.0+") there is no shell: no updates, and this code plays every save.
 
@@ -717,7 +717,7 @@ What follows from it:
 - **Rules may change freely** between versions. No save has to be converted, but a fix does not reach a game
   that is already going on. `SimSave.FORMAT_VERSION` is raised when the layout changes, as before.
 - **The shell can never be updated**, so what the two rely on in each other must stay. The game: `title.tscn`,
-  `main.tscn` and the four variables of `GameSession`; both scenes have children at once. The shell: the
+  `main.tscn` and the four variables of `GameSession`; both scenes have children within 20 frames. The shell: the
   orders, the files `up` and `starting`, and the settings `application/config/shell` and `shell_version`.
   All versions share `settings.cfg` and `saves/`, and list each other's saves (`version`, `game`, `saved_at`,
   `summary`).
@@ -729,6 +729,24 @@ What follows from it:
   old app get a DOWNLOAD button. The scripts are packed as text so that older packs may run in it too: when
   that has been tried, they can be listed under both.
 - `tools/test_updates.py` plays through all of it with the finished app, in home folders of its own.
+
+### The loading screen (2026-12-26)
+
+Another version takes four to six seconds to take over on a fast Mac, and much longer on a slow computer the first
+time; all that while there was a picture that did not move. Now a bar fills with fire under the logo (`LoadingScreen`),
+from the START button until the game can be seen with all its icons. It is there from 0.8.1 on: 0.8.0 and older still
+show their own still picture until a newer one has taken over.
+- **`main.tscn` is only a loader now** (`game/loading.gd`). It shows the screen, loads the scripts part by part, and
+  puts `play.tscn`, the game itself, in its own place as the current scene. All of it runs within one frame, as the shell
+  counts frames to see whether a version works; so the bar is drawn past the nodes (`RenderingServer.force_draw`).
+- **What it shows is work that is done:** the scripts are 40 % of it, the world and its models 62 %, the rest are the
+  icons, eight at a time (`Thumbnails.came`). The shares are measured on a Mac. Four more frames are drawn behind it.
+- **From one copy to the other.** The old one cannot know how far the new one has come, so until that has a window its
+  bar is a guess: by the clock, never standing still, never past half. The new one is told when it was started
+  (`since=`, which older shells ignore) and goes on from there.
+- `force_draw` also wakes everything that waits for a drawn frame: nothing may call `LoadingScreen.work` once the
+  icons are being photographed.
+- Developer flags and headless runs start without it. The Windows and Mac machines at GitHub photograph it (`loading-*.png`).
 
 ## Builds and the web page (2026-12-22)
 
