@@ -565,8 +565,9 @@ are there in games begun with 0.6.0 and later.
 **Calling a wave early pays** (`SimWorld.early_bonus`). Waiting cost nothing, so it was always right. For the
 first 10 seconds after the last monster has fallen the button brings the full sum, then less and less, and
 nothing after 90 seconds (`EARLY_FULL_TICKS`, `EARLY_GONE_TICKS`). The sum is 2 + n² / 3 minerals for wave n up
-to 30: a miner at first, an upgrade by wave 8, 87 by wave 16. It is paid out of nothing into the store, never lost
-when that is full. With AUTO on the next wave comes at once, and pays in full. `StartButton` shows the sum and a
+to 30: a miner at first, an upgrade by wave 8, 87 by wave 16. The Town Hall keeps it (`SimWorld.reserve`,
+"Stored" in its panel; since 0.8.9, before that the storehouses did), free to spend on anything and apart from what
+the next tier needs. Without a finished Town Hall there is no bonus. With AUTO on the next wave comes at once, and pays in full. `StartButton` shows the sum and a
 line that shrinks.
 
 **Which towers had no ammunition** (`SimWorld.hungry_towers`). A tower that has a monster in range, is ready and

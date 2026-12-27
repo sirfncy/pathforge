@@ -2752,11 +2752,18 @@ func _test_early_start_pays() -> void:
 	_call_wave(w)
 	_check(w.stock(M) == before and w.early_paid == 0, "however soon it is called")
 	_beat_wave(w)
+	_check(w.early_bonus() == 0, "without a Town Hall there is nothing to get")
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(2, 2))
+	_build(w, SimGrid.Cell.TOWN_HALL, Vector2i(5, 2))
+	w.step()
+	w.beaten_tick = w.tick
 	var most := SimWaves.early_minerals(2)
 	_check(most > 0 and w.early_bonus() == most, "just after a wave the next one brings the most (%d)" % w.early_bonus())
 	_call_wave(w)
 	_check(w.stock(M) == before + most and w.early_paid == most and w.events.any(func(e: Dictionary) -> bool: return e.type == "early"),
 		"the minerals are in store at once (%d)" % (w.stock(M) - before))
+	_check((w.buildings[Vector2i(2, 2)] as SimStorehouse).stock(M) == 0 and w.reserve[M] == before + most and w.town_hall().stock(M) == 0,
+		"the Town Hall keeps them, not the Storehouse, and they are free to spend")
 	_beat_wave(w)
 	for i in SimWaves.EARLY_FULL_TICKS - 1:
 		w.step()

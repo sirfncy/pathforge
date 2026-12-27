@@ -74,7 +74,8 @@ var waves_begin_tick: int = -1
 var fences_built: int = 0
 var belts_built: int = 0
 var lives: int = START_LIVES
-## Starting funds that are not in any storehouse; spent before the storehouses.
+## Funds that are not in any storehouse, spent first: what the player starts with, and what early
+## waves bring. The Town Hall keeps them (its panel shows them), whatever it needs for its next tier.
 var reserve := {SimBuilding.Item.MINERAL: START_MINERALS}
 ## Raised belts (bridges), cell -> SimBelt with elevated = true. Each stands over a ground belt,
 ## so two lines of items can cross. Ticked after the buildings, in build order.
@@ -810,10 +811,12 @@ func ticks_to_next_wave() -> int:
 	return due - tick if due >= 0 else -1
 
 
-## The minerals that the next wave brings if it starts now (see SimWaves.early_minerals).
+## The minerals that the next wave brings if it starts now (see SimWaves.early_minerals). The Town Hall
+## keeps them, so without one there are none.
 func early_bonus() -> int:
 	var n := wave_starts.size() + 1
-	if n > waves.size():
+	var hall := town_hall()
+	if n > waves.size() or hall == null or hall.construction > 0:
 		return 0
 	var most := SimWaves.early_minerals(n)
 	if wave_running():
@@ -848,7 +851,7 @@ func _start_next_wave() -> void:
 			t.hungry = 0
 	early_paid = early_bonus()
 	if early_paid > 0:
-		_deposit({SimBuilding.Item.MINERAL: early_paid})
+		reserve[SimBuilding.Item.MINERAL] = reserve.get(SimBuilding.Item.MINERAL, 0) + early_paid
 		events.append({"type": "early", "minerals": early_paid})
 	wave_starts.append(tick)
 

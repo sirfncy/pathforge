@@ -852,6 +852,7 @@ func _tree_line(size: Vector2) -> Control:
 
 ## Town Hall: what has to be delivered on the left, what the next tier gives on the right.
 func _fill_town_hall() -> void:
+	var kept := _kept_in_hall()
 	var next := _world.tier + 1
 	if _world.tier >= SimTownHall.MAX_TIER:
 		var done := Ui.row(10, true)
@@ -860,6 +861,8 @@ func _fill_town_hall() -> void:
 		done.add_child(tick)
 		done.add_child(Ui.text("Everything is unlocked", UiTheme.TEXT, 17))
 		_box.add_child(done)
+		_box.add_child(kept.root)
+		_figures = kept.update
 		return
 	var cost := _world.next_tier_cost()
 	var in_row := Ui.row(6, true)
@@ -888,8 +891,10 @@ func _fill_town_hall() -> void:
 	_box.add_child(_flow([_framed(in_row, "NEEDED"), _framed(out, "TIER %d" % next)]))
 	var btn := Ui.word_button("UPGRADE TO TIER %d" % next, func(): tier_up_pressed.emit(), Vector2(300, 48), 24, "red")
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(kept.root)
 	_box.add_child(btn)
 	_figures = func() -> void:
+		kept.update.call()
 		var hall := _world.town_hall()
 		if hall == null:
 			return
@@ -902,6 +907,19 @@ func _fill_town_hall() -> void:
 			wave_card.big.text = str(mini(_world.waves_cleared, need_wave))
 			Ui.paint(wave_card.big, UiTheme.GOOD if waved else UiTheme.TEXT)
 		btn.disabled = not hall.can_pay(cost) or not waved
+
+
+## The minerals that the hall keeps for the player (SimWorld.reserve), to spend on anything.
+func _kept_in_hall() -> Dictionary:
+	var row := Ui.row(6, true)
+	row.add_child(Ui.caption("STORED", 14))
+	row.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 28))
+	var number := Ui.heading("", 21)
+	row.add_child(number)
+	return {"root": row, "update": func() -> void:
+		var n: int = _world.reserve.get(SimBuilding.Item.MINERAL, 0)
+		row.visible = n > 0
+		number.text = str(n)}
 
 
 ## Storehouse: how much of everything, and how full it is.
