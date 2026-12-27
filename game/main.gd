@@ -37,6 +37,10 @@ var _dragging := false
 var _drag_last: Variant = null   ## last tile in a drag
 var _drag_reverse := -1  ## belt drag from an input: direction into it, else -1
 var _drag_head: Variant = null   ## last tile the current belt/fence drag placed
+var _run := ""                    ## which game this is: its saves belong together
+var _beaten := 0                  ## waves beaten when it was last looked at
+var _saved_tick := 0
+var _autosaves := true            ## not in developer runs
 var _drag_cells := {}             ## tiles placed by the current drag
 
 
@@ -67,6 +71,10 @@ func _ready() -> void:
 		world.enable_fog()
 		world.quests = true  # the quests lead the game
 		world.auto_waves = false  # the player starts each wave
+	_run = SimSave.run_of(loaded) if not loaded.is_empty() else "%08x%04x" % [int(Time.get_unix_time_from_system()), randi() % 0x10000]
+	_beaten = world.waves_cleared
+	_saved_tick = world.tick
+	_autosaves = "--autosave" in args or not Array(args).any(func(arg: String) -> bool: return arg.begins_with("--"))
 	LoadingScreen.work(0.43)
 	_setup_environment()
 	GameSettings.apply_graphics.call_deferred(get_tree())  # once the scene is current
@@ -156,7 +164,7 @@ func _ready() -> void:
 ## --select=x,y, --open-build, --open-category[=Defense], --shot=file.png [--shot-delay=4,4.3,…],
 ## --seed=n, --lives=n, --wave=n [--run=seconds] [--wounded=percent], --tier=n, --veteran, --force-defeat, --force-victory,
 ## --fast-waves, --walls=x,y;…, --belts=x,y,dir,tier;…, --place=KIND,x,y,dir;… [--slow-build] [--fill=wood],
-## --demolish-at=x,y, --fx-test=storm|fire|frost|…
+## --demolish-at=x,y, --autosave (developer runs do not save by themselves otherwise), --fx-test=storm|fire|frost|…
 func _dev_aids(args: PackedStringArray) -> void:
 	for scene: String in DevScenes.ALL:
 		if "--" + scene in args:
@@ -377,6 +385,9 @@ func _process(delta: float) -> void:
 		ticks += 1
 	if ticks == MAX_TICKS_PER_FRAME:
 		_accum = 0.0
+	if world.waves_cleared != _beaten:
+		_beaten = world.waves_cleared
+		_autosave()
 	# In a pause you can still build, upgrade and demolish, and see it happen.
 	var ordered := ticks == 0 and world.has_commands() and world.result == SimWorld.Result.PLAYING
 	if ordered:
@@ -545,9 +556,30 @@ func _rotate(step: int) -> void:
 	_grid_view.set_build_dir(_build_dir)
 
 
+## What a save holds beside the world: where the camera was, and which game this is.
+func _extra() -> Dictionary:
+	return {"camera": [_rig.position.x, _rig.position.z, _rig.camera.size], "run": _run}
+
+
+## The game saves by itself when a wave is beaten and when the player leaves, if anything has happened.
+func _autosave() -> void:
+	if not _autosaves or world.tick == _saved_tick or world.result != SimWorld.Result.PLAYING \
+			or (world.waves_started() == 0 and world.belts_built == 0 and world.fences_built == 0):
+		return
+	if SimSave.save_file(world, _extra(), "", Versions.stamp(), _run):
+		_saved_tick = world.tick
+		SimSave.tidy(_run)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		_autosave()
+
+
 func _save_game() -> void:
-	var extra := {"camera": [_rig.position.x, _rig.position.z, _rig.camera.size]}
-	if SimSave.save_file(world, extra, "", Versions.stamp()):
+	if SimSave.save_file(world, _extra(), "", Versions.stamp()):
+		_saved_tick = world.tick
+		SimSave.tidy(_run)
 		_hud.show_toast("Game saved", false)
 		_audio.play("click")
 	else:
@@ -555,19 +587,23 @@ func _save_game() -> void:
 
 
 func _load_game() -> void:
-	if Versions.saves_here().is_empty():
+	var save := Versions.save_to_load(_run, world.result != SimWorld.Result.PLAYING)
+	if save.is_empty():
 		_hud.show_toast("There is no saved game yet")
 		return
+	GameSession.load_path = save.path
 	GameSession.load_on_start = true
 	get_tree().change_scene_to_file(Versions.GAME)
 
 
 ## The same map again.
 func _restart() -> void:
+	_autosave()
 	Versions.new_game(get_tree(), world.map_seed, world.difficulty)
 
 
 func _quit_to_title() -> void:
+	_autosave()
 	Versions.to_title(get_tree())
 
 

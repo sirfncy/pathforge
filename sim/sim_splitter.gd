@@ -14,6 +14,9 @@ var progress: int = 0       ## items cross the splitter at belt speed: 0 = enter
 var pace: int = SimBelt.SPEED  ## units per tick for the item on it: as fast as the line it stands in
 var waited: int = 0         ## ticks spent waiting for the output whose turn it is
 var closed: int = 0         ## bit d set: no items leave by side DIRS[d] (the player shut it)
+## What has left by each side (index in DIRS), and all of it.
+var flows: Array[SimFlow] = [SimFlow.new(), SimFlow.new(), SimFlow.new(), SimFlow.new()]
+var flow := SimFlow.new()
 const MAX_WAIT := 45        ## then that output is skipped (it is jammed)
 
 
@@ -100,6 +103,7 @@ func tick(world: SimWorld) -> void:
 			item = Item.NONE
 			next_out = (side + 1) % 4
 			waited = 0
+			_count(world, side)
 			return
 		# Its turn, but it can't take the item. If its belt is still moving, wait for it so
 		# the turns stay even; if it has stopped (full and jammed), overflow to the next one.
@@ -111,6 +115,13 @@ func tick(world: SimWorld) -> void:
 		next_out = (side + 1) % 4
 	if loaded != null and loaded.accept(item, cell):  # the end of the line: the belts never stop
 		item = Item.NONE
+		_count(world, DIRS.find(loaded.cell - cell))
+
+
+func _count(world: SimWorld, side: int) -> void:
+	flow.note(world.tick)
+	if side >= 0:  # a tower that is larger than a tile may stand with its corner elsewhere
+		flows[side].note(world.tick)
 
 
 ## The speed of the fastest belt that runs into it or away from it, or of the splitter before it.

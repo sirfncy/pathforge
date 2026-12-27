@@ -770,6 +770,25 @@ show their own still picture until a newer one has taken over.
   20 ms to load) and comes out of the dark in 0.3 s, as that first picture is black.
 - Developer flags and headless runs start without it. The Windows and Mac machines at GitHub photograph it (`loading-*.png`).
 
+### Saves the game makes by itself (2026-12-27, from 0.8.6 on)
+
+- `main.gd` saves when a wave is beaten, and when the player goes to the title screen, starts again or closes the
+  window, if anything has happened since the last save. Developer runs do not, unless they are told to (`--autosave`).
+  It takes some 13 ms with 1,900 buildings (352 kB): one frame. A file is written whole beside its place first.
+- **Every game has a name** (`run`, in what a save holds beside the world), so its saves belong together. Older saves
+  have none: their map and difficulty stand in for it.
+- **Old ones go by themselves** (`SimSave.outdated`): three automatic saves of the game that is played stay, the last
+  one of each of the seven other games played last, and the thirty newest of the player's own. The time in the file's name tells.
+- **F9 and LOAD in a game** go back to the player's own last save of that very game, then to an automatic one. After a
+  defeat simply to the last of that game. The title screen lists them all, the automatic ones marked "Auto".
+
+### Volume and flow (0.8.6)
+
+- Music and Sound have a bus each, made in code (`GameSettings.apply_volume`), as a bus layout would be the shell's.
+  80 % is how the sounds are mixed; a limiter holds what goes over the top at 100 %. M still mutes everything.
+- `SimFlow` counts what a belt or a splitter hands on, over the last twelve gaps between items, so the figure is there
+  as soon as the panel opens. The splitter's panel shows it for each side. It is no part of the game's state.
+
 ## Builds and the web page (2026-12-22)
 
 - `tools/build.sh` makes `build/Pathforge-mac.zip` (Intel and Apple Silicon), `build/Pathforge-windows.zip`

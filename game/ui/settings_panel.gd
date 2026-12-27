@@ -1,9 +1,12 @@
 class_name SettingsPanel
 extends PanelContainer
-## Settings dialog: window mode, window resolution, interface size and graphics quality. Changes apply at once
+## Settings dialog: window mode, window resolution, interface size, volume and graphics quality. Changes apply at once
 ## and are saved.
 
 signal closed
+
+var _music: VolumeBar
+var _sound: VolumeBar
 
 
 func _ready() -> void:
@@ -30,13 +33,8 @@ func _ready() -> void:
 	for s in GameSettings.UI_SCALES:
 		scale_names.append("%d %%" % roundi(s * 100))
 	var ui := _option(v, "Interface size", scale_names, GameSettings.UI_SCALES.find(GameSettings.ui_scale))
-	var snd := _option(v, "Sound", ["On", "Off"], 1 if GameSettings.muted else 0)
-	snd.item_selected.connect(func(i: int):
-		GameSettings.muted = i == 1
-		for a in get_tree().get_nodes_in_group("game_audio"):
-			if a.muted != GameSettings.muted:
-				a.toggle_mute()
-		GameSettings.save_settings())
+	_music = _volume(v, "Music", GameSettings.music, func(p: int): GameSettings.music = p)
+	_sound = _volume(v, "Sound", GameSettings.sound, func(p: int): GameSettings.sound = p)
 	var gfx := _option(v, "Graphics", GameSettings.QUALITY_NAMES, GameSettings.QUALITIES.find(GameSettings.quality))
 	gfx.item_selected.connect(func(i: int):
 		GameSettings.quality = GameSettings.QUALITIES[i]
@@ -56,11 +54,36 @@ func _ready() -> void:
 		_apply())
 
 
-func _option(parent: Control, label: String, items: Array, selected: int) -> OptionButton:
+func _row(label: String) -> HBoxContainer:
 	var row := Ui.row(4)
 	var l := Ui.text(label, UiTheme.TEXT, 17)
 	l.custom_minimum_size.x = 170
 	row.add_child(l)
+	return row
+
+
+## A volume to drag. When everything is muted (M) both are off, and touching one brings the sound back.
+func _volume(parent: Control, label: String, percent: int, set_it: Callable) -> VolumeBar:
+	var row := _row(label)
+	var bar := VolumeBar.new(0 if GameSettings.muted else percent)
+	row.add_child(bar)
+	parent.add_child(row)
+	bar.changed.connect(func(p: int) -> void:
+		set_it.call(p)
+		GameSettings.apply_volume()
+		if GameSettings.muted:
+			for a in get_tree().get_nodes_in_group("game_audio"):
+				a.toggle_mute()
+			_music.show_percent(GameSettings.music)
+			_sound.show_percent(GameSettings.sound))
+	bar.chosen.connect(func() -> void:
+		GameSettings.save_settings()
+		get_tree().call_group("game_audio", "play", "click"))  # how loud that is
+	return bar
+
+
+func _option(parent: Control, label: String, items: Array, selected: int) -> OptionButton:
+	var row := _row(label)
 	var o := OptionButton.new()
 	o.custom_minimum_size = Vector2(240, 40)
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL

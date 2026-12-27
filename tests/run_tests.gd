@@ -59,6 +59,9 @@ func _init() -> void:
 	_test_save_and_load_continue_identically()
 	_test_saves_know_their_version()
 	_test_versions()
+	_test_old_saves_go()
+	_test_flow_is_measured()
+	_test_volume()
 	_test_loading_bar()
 	_test_shell_and_game_fit()
 	_test_miner_outputs_to_every_side()
@@ -1033,6 +1036,88 @@ func _test_versions() -> void:
 	var list := {"0.4.0": {"4.7": {}}, "0.10.0": {"4.7": {}, "4.8": {}}, "0.11.0": {"4.8": {}}}
 	_check(Updater.newest_in(list, "4.7") == {"fits": "0.10.0", "any": "0.11.0"}, "the newest version is the one that fits the shell")
 	_check(Updater.newest_in({}, "4.7") == {"fits": "", "any": ""}, "an empty list has nothing")
+
+
+## The game saves by itself, and cleans up after itself (SimSave.outdated).
+func _test_old_saves_go() -> void:
+	var at := func(i: int) -> String: return "2026-12-%02dT12-00-00.save" % i
+	var files := PackedStringArray(["notes.txt", "mine.save", "auto_a_%s.part" % at.call(1)])
+	for i in range(1, 6):
+		files.append("auto_a_" + at.call(i))
+		files.append("auto_map7-1_" + at.call(i))
+	files.append("save_" + at.call(1))
+	var gone := SimSave.outdated(files, "a")
+	gone.sort()
+	var expected := []
+	for i in [1, 2]:
+		expected.append("auto_a_" + at.call(i))
+	for i in [1, 2, 3, 4]:
+		expected.append("auto_map7-1_" + at.call(i))
+	_check(gone == expected, "three of this game stay, one of the other, and nothing else is touched: %s" % [gone])
+	var many := PackedStringArray()
+	for i in range(1, 29):
+		many.append("auto_g%d_" % i + at.call(i))
+		many.append("save_" + at.call(i))
+		many.append("save_" + at.call(i).replace("2026", "2025"))
+	gone = SimSave.outdated(many, "g1")
+	var left := Array(many).filter(func(f: String) -> bool: return f not in gone)
+	_check("auto_g1_" + at.call(1) in left and left.filter(func(f: String) -> bool: return f.begins_with("auto_")).size() == 1 + SimSave.KEEP_OTHER_GAMES, "the game that is played stays, however old, and the last few others")
+	_check(left.filter(func(f: String) -> bool: return f.begins_with("save_")).size() == SimSave.KEEP_OWN and "save_" + at.call(28) in left, "the newest of the player's own stay")
+	var w := _w()
+	w.map_seed = 7
+	var path := "user://test_run.save"
+	_check(SimSave.save_file(w, {"run": "abc"}, path) and SimSave.run_of(SimSave.read_file(path)) == "abc" and SimSave.run_of({"map_seed": 7}) == "map7-0", "a save knows which game it is of")
+	_check(not FileAccess.file_exists(path + ".part") and SimSave.save_file(w, {}, path), "and is written whole, also over another")
+	DirAccess.remove_absolute(path)
+
+
+func _test_flow_is_measured() -> void:
+	var flow := SimFlow.new()
+	_check(is_zero_approx(flow.per_minute(5)), "nothing has passed yet")
+	for i in 30:
+		flow.note(i / 2 * 120 + i % 2 * 15)  # by twos, 30 a minute
+	_check(is_equal_approx(flow.per_minute(1755), 30.0), "items that come by twos are counted evenly: %f" % flow.per_minute(1755))
+	_check(flow.per_minute(2400) < 20.0 and is_zero_approx(flow.per_minute(1755 + SimFlow.MEMORY)), "it sinks when they stop coming")
+	# A full Mk3 belt into a splitter with three ways out: 120 in, 40 each way.
+	var w := _factory_world()  # no monsters: they would trample it
+	w.tier = 5
+	var mid := Vector2i(10, 5)
+	for i in 4:
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(6 + i, 5), "dir": 0, "tower": "t3"})
+	w.queue_command({"type": "build", "kind": SimGrid.Cell.SPLITTER, "cell": mid, "dir": 0})
+	for d in [3, 0, 1]:
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": mid + SimBuilding.DIRS[d], "dir": d, "tower": "t3"})
+	w.step()
+	var sp := w.buildings.get(mid) as SimSplitter
+	_check(sp != null, "the splitter stands")
+	if sp == null:
+		return
+	for i in 1200:
+		(w.buildings[Vector2i(6, 5)] as SimBelt).accept(SimBuilding.Item.STONE, Vector2i(5, 5))
+		for d in [3, 0, 1]:  # their ends are emptied
+			var end := w.buildings[mid + SimBuilding.DIRS[d]] as SimBelt
+			if end.progress >= SimWorld.UNIT:
+				end.item = SimBuilding.Item.NONE
+		w.step()
+	var out := [3, 0, 1].map(func(d: int) -> int: return roundi(sp.flows[d].per_minute(w.tick)))
+	var all := roundi(sp.flow.per_minute(w.tick))
+	_check(out[0] == out[1] and out[1] == out[2] and absi(out[0] * 3 - all) <= 2 and all > 100, "a splitter says what leaves by each side: %s of %d" % [out, all])
+
+
+func _test_volume() -> void:
+	_check(is_zero_approx(GameSettings.volume_db(GameSettings.NORMAL)) and GameSettings.volume_db(100) < 4.0 and GameSettings.volume_db(40) < -11.0, "80 % is as mixed")
+	_check(VolumeBar.percent_at(0, 240) == 0 and VolumeBar.percent_at(240, 240) == 100 and VolumeBar.percent_at(120, 240) == 50 and VolumeBar.percent_at(-50, 240) == 0, "the bar follows the mouse")
+	var before := [GameSettings.music, GameSettings.sound]
+	GameSettings.load_settings()
+	GameSettings.music = 0
+	GameSettings.sound = 40
+	GameSettings.apply_volume()
+	var music := AudioServer.get_bus_index("Music")
+	var sound := AudioServer.get_bus_index("Sound")
+	_check(music > 0 and sound > 0 and AudioServer.is_bus_mute(music) and not AudioServer.is_bus_mute(sound) and AudioServer.get_bus_volume_db(sound) < -11.0, "music and sound each have a volume")
+	GameSettings.music = before[0]
+	GameSettings.sound = before[1]
+	GameSettings.apply_volume()
 
 
 func _test_loading_bar() -> void:

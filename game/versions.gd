@@ -108,6 +108,18 @@ static func saves_here() -> Array:
 		return save.ok and (of_save(save) == running() or takes(running(), save.game)))
 
 
+## The one that LOAD in a game goes back to: the player's own last save of this very game, else what the
+## game saved by itself. After a defeat (`last`) simply the last one of this game. {} if there is none.
+static func save_to_load(run: String, last := false) -> Dictionary:
+	var saves := saves_here()
+	var same := saves.filter(func(save: Dictionary) -> bool: return save.run == run)
+	var own := same.filter(func(save: Dictionary) -> bool: return not save.auto)
+	for some: Array in ([same, saves] if last else [own, same, saves]):
+		if not some.is_empty():
+			return some[0]
+	return {}
+
+
 ## What a save notes about where it was made. Run from source the rules may be any, so nothing.
 static func stamp() -> String:
 	return running() if in_shell() else ""

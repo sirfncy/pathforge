@@ -185,7 +185,7 @@ func _seed_from(text: String) -> int:
 	return v if v != 0 else 1
 
 
-## The saved games, newest first: when it was saved, the wave and tier, and the version it goes on in.
+## The saved games, newest first: when it was saved, the wave and tier, whether the game did it by itself, and the version it goes on in.
 ## A save that is older than all versions there are is shown dimmed, saying so.
 func _open_load() -> void:
 	var col := _window("LOAD", 540)
@@ -208,6 +208,8 @@ func _open_load() -> void:
 		when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		when.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		line.add_child(when)
+		if sv.auto:
+			line.add_child(Ui.text("Auto", UiTheme.TEXT_DIM, 13))
 		line.add_child(Ui.text(version if version != "" else "old version", UiTheme.TEXT_DIM, 13))
 		Ui.fill(b, line, 14)
 		b.disabled = version == ""

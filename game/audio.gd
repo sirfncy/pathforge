@@ -25,13 +25,16 @@ var _music := {}      # "build"/"wave" -> AudioStream
 
 func _ready() -> void:
 	add_to_group("game_audio")
+	GameSettings.apply_volume()
 	muted = GameSettings.muted
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Sound"
 		add_child(p)
 		_players.append(p)
 	_music_a = AudioStreamPlayer.new()
 	_music_a.volume_db = -14.0
+	_music_a.bus = "Music"
 	add_child(_music_a)
 	_load_all()
 

@@ -8,7 +8,7 @@ const SPEED := 34  ## units per tick: a cell in ~1 s, about 60 items a minute (M
 var walled := false  ## a Wall hole: the belt runs through a wall here, and monsters cannot pass
 var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
-var passed: int = 0    ## items handed on so far (for throughput stats; not part of the game state)
+var flow := SimFlow.new()  ## what it hands on
 var tier := 1  ## 1 wood, 2 stone and wood, 3 iron: each tier runs faster
 var elevated := false  ## a raised belt (bridge) standing over a ground belt; see SimWorld.bridges
 
@@ -36,7 +36,7 @@ func tick(world: SimWorld) -> void:
 	if progress >= SimWorld.UNIT and push_front(world, item):
 		item = Item.NONE
 		progress = 0
-		passed += 1
+		flow.note(world.tick)
 
 
 ## Raised belts pass to the raised belt in front, else down onto whatever is there (a ramp

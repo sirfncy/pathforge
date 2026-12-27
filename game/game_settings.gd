@@ -1,6 +1,6 @@
 class_name GameSettings
 extends RefCounted
-## Display settings, stored in user://settings.cfg and applied at startup.
+## Display and sound settings, stored in user://settings.cfg and applied at startup.
 ## The interface scales with the window (stretch mode canvas_items); ui_scale adjusts it further.
 
 const PATH := "user://settings.cfg"
@@ -12,11 +12,15 @@ const UI_SCALES := [0.85, 1.0, 1.15, 1.3, 1.5]
 const QUALITIES := ["low", "medium", "high"]
 const QUALITY_NAMES := ["Low (fastest)", "Medium", "High"]
 
+const NORMAL := 80  ## the volume as the sounds are mixed; there is some more above it
+
 static var window_mode := "maximized"
 static var resolution := Vector2i(1920, 1080)
 static var ui_scale := 1.0
 static var quality := "medium"
 static var muted := false
+static var music := NORMAL  ## percent
+static var sound := NORMAL
 static var _resize_hooked := false
 static var _loaded := false
 
@@ -34,6 +38,8 @@ static func load_settings() -> void:
 	ui_scale = cfg.get_value("display", "ui_scale", ui_scale)
 	quality = cfg.get_value("graphics", "quality", quality)
 	muted = cfg.get_value("audio", "muted", muted)
+	music = clampi(cfg.get_value("audio", "music", music), 0, 100)
+	sound = clampi(cfg.get_value("audio", "sound", sound), 0, 100)
 
 
 ## Before anyone has chosen: the graphics built into an ordinary PC get the light version.
@@ -50,7 +56,29 @@ static func save_settings() -> void:
 	cfg.set_value("display", "ui_scale", ui_scale)
 	cfg.set_value("graphics", "quality", quality)
 	cfg.set_value("audio", "muted", muted)
+	cfg.set_value("audio", "music", music)
+	cfg.set_value("audio", "sound", sound)
 	cfg.save(PATH)
+
+
+## Music and Sound each have a bus of their own. They are made here: a bus layout in the project would be the
+## shell's, which updates never reach. Louder than mixed, the sounds could go over the top: a limiter holds them.
+static func apply_volume() -> void:
+	load_settings()
+	for bus: Array in [["Music", music], ["Sound", sound]]:
+		var at := AudioServer.get_bus_index(bus[0])
+		if at < 0:
+			at = AudioServer.bus_count
+			AudioServer.add_bus(at)
+			AudioServer.set_bus_name(at, bus[0])
+			AudioServer.add_bus_effect(at, AudioEffectHardLimiter.new())
+		AudioServer.set_bus_mute(at, bus[1] == 0)
+		AudioServer.set_bus_volume_db(at, volume_db(bus[1]))
+
+
+## Squared, so that every step sounds about as large.
+static func volume_db(percent: int) -> float:
+	return linear_to_db(maxf(pow(percent / float(NORMAL), 2.0), 0.0001))
 
 
 ## Applies the settings to the window. Skipped for developer runs (they pass their own --resolution).

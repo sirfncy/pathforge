@@ -212,9 +212,9 @@ func _fill_pipe(b: SimBuilding) -> void:
 
 
 ## A little map of the splitter: items come in at the bottom; the three outputs sit round it.
-## Click one to shut it (a red cross) or open it again.
+## Click one to shut it (a red cross) or open it again. At each stands how many items a minute take that way.
 func _fill_splitter(cell: Vector2i) -> void:
-	const SIDE := Vector2(58, 58)
+	const SIDE := Vector2(72, 72)
 	const ARROW := {"front": "arrow", "left": "arrow_left", "right": "arrow_right"}
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -222,32 +222,51 @@ func _fill_splitter(cell: Vector2i) -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var toggles := {}
+	var rates := {}
 	for slot in ["", "front", "", "left", "core", "right", "", "in", ""]:
 		var piece: Control
 		match slot:
 			"": piece = Control.new()
 			"core": piece = _hud.icon_rect("splitter", SIDE.x)
 			"in":
-				piece = CenterContainer.new()
+				piece = Control.new()
 				var way_in := GlyphIcon.new("arrow", 24)
 				way_in.color = UiTheme.TEXT_DIM
-				piece.add_child(way_in)
+				Ui.in_middle(way_in, piece)
+				rates[slot] = _rate_below(piece, way_in)
 			_:
 				var tb := Ui.glyph_button(ARROW[slot], SIDE, 24)
 				tb.tooltip_text = "Open or shut"
 				tb.pressed.connect(func(): _world.queue_command({"type": "splitter_toggle", "cell": cell, "side": slot}))
 				toggles[slot] = tb
+				rates[slot] = _rate_below(tb, tb.get_child(0))
 				piece = tb
 		piece.custom_minimum_size = SIDE
 		grid.add_child(piece)
 	_box.add_child(grid)
+	_box.add_child(Ui.centred(Ui.text("per minute", UiTheme.TEXT_DIM, 12)))
 	_figures = func() -> void:
 		var sp := _world.buildings.get(cell) as SimSplitter
 		if sp != null:
+			rates["in"].text = "%d" % roundi(sp.flow.per_minute(_world.tick))
 			for which in toggles:
-				var open := not sp.is_closed(SimSplitter.side_of(sp.dir, which))
+				var side := SimSplitter.side_of(sp.dir, which)
+				var open := not sp.is_closed(side)
+				rates[which].text = "%d" % roundi(sp.flows[side].per_minute(_world.tick)) if open and sp.linked(_world, side) else ""
 				((toggles[which] as Button).get_child(0) as GlyphIcon).kind = ARROW[which] if open else "close"
 				UiTheme.dress(toggles[which], "button" if open else "chosen")
+
+
+## Moves a sign up a little and puts a number under it.
+func _rate_below(on: Control, sign: Control) -> Label:
+	sign.position.y -= 11
+	var l := Ui.centred(Ui.heading("", 20))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	on.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	l.offset_top = -31
+	l.offset_bottom = -6
+	return l
 
 
 ## How much of the belt's capacity is in use, in items per minute; red when it is full.
@@ -257,24 +276,13 @@ func _fill_belt(b: SimBelt) -> void:
 	var gauge := Ui.big_bar()
 	var fill := (gauge.root as ProgressBar).get_theme_stylebox("fill") as StyleBoxTexture
 	_box.add_child(gauge.root)
-	# Measured in game ticks (right at any game speed, and while paused) over a sliding
-	# window of about ten seconds, so the reading settles on a steady value.
-	var samples: Array = []  # [tick, items passed so far]
-	var st := {"rate": 0.0}
 	_figures = func() -> void:
 		var belt := _world.buildings.get(cell) as SimBelt
 		if belt == null:
 			return
-		if samples.is_empty() or samples[-1][0] != _world.tick:
-			samples.append([_world.tick, belt.passed])
-		while samples.size() > 2 and _world.tick - samples[1][0] >= 10 * SimWorld.TICK_RATE:
-			samples.pop_front()
-		var span: int = _world.tick - samples[0][0]
-		if span >= SimWorld.TICK_RATE:  # at least a second of data
-			var per_min: float = (belt.passed - samples[0][1]) * 60.0 * SimWorld.TICK_RATE / span
-			st.rate = cap if per_min >= cap * 0.95 else per_min  # a full belt: exactly its capacity
-		var share: float = st.rate / cap
-		gauge.update.call(share, "%.0f / %.0f per min" % [st.rate, cap])
+		var rate := minf(belt.flow.per_minute(_world.tick), cap)
+		var share := rate / cap
+		gauge.update.call(share, "%.0f / %.0f per min" % [rate, cap])
 		var tint := Color.WHITE.lerp(Color(1.25, 0.42, 0.38), clampf((share - 0.6) / 0.4, 0.0, 1.0))
 		if fill.modulate_color != tint:
 			fill.modulate_color = tint

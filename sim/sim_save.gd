@@ -14,6 +14,13 @@ const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_ha
 	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
 const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
 const SAVE_DIR := "user://saves/"            ## every save is its own file here
+## The game saves by itself too: "auto_<which game>_<when>.save". Of the game that is played the last few are
+## kept, of each other game the last one, and of the player's own saves the newest.
+const AUTO := "auto_"
+const TIME := len("2026-12-27T12-00-00.save")
+const KEEP_AUTO := 3
+const KEEP_OTHER_GAMES := 7
+const KEEP_OWN := 30
 
 
 static func to_dict(w: SimWorld) -> Dictionary:
@@ -295,12 +302,13 @@ static func from_dict(d: Dictionary) -> SimWorld:
 
 
 ## Writes the world (plus optional view data such as the camera) to a file. `game` is the version of
-## the game it was made in: a save goes on in that one (Versions).
-static func save_file(w: SimWorld, extra := {}, path := "", game := "") -> bool:
+## the game it was made in: a save goes on in that one (Versions). `run` names a game that saves by itself.
+static func save_file(w: SimWorld, extra := {}, path := "", game := "", run := "") -> bool:
 	if path == "":  # a new file each time, named after the moment
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVE_DIR))
-		path = SAVE_DIR + "save_%s.save" % Time.get_datetime_string_from_system().replace(":", "-")
-	var f := FileAccess.open(path, FileAccess.WRITE)
+		path = SAVE_DIR + "%s%s.save" % ["save_" if run == "" else AUTO + run + "_", Time.get_datetime_string_from_system().replace(":", "-")]
+	# Written beside it first: if the computer stops halfway there is no broken save.
+	var f := FileAccess.open(path + ".part", FileAccess.WRITE)
 	if f == null:
 		return false
 	var d := to_dict(w)
@@ -308,8 +316,42 @@ static func save_file(w: SimWorld, extra := {}, path := "", game := "") -> bool:
 	d["game"] = game
 	d["saved_at"] = Time.get_datetime_string_from_system()
 	d["summary"] = {"wave": w.waves_started(), "tier": w.tier, "seed": w.map_seed}
-	f.store_string(var_to_str(d))
-	return true
+	var whole := f.store_string(var_to_str(d))
+	f.close()
+	if whole and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return whole and DirAccess.rename_absolute(path + ".part", path) == OK
+
+
+## Removes the saves that are too old to keep. `run` is the game that is played now.
+static func tidy(run: String) -> void:
+	for file in outdated(DirAccess.get_files_at(SAVE_DIR), run):
+		DirAccess.remove_absolute(SAVE_DIR + file)
+
+
+## Which of these files may go. Told by their names alone, which end with the time.
+static func outdated(files: PackedStringArray, run: String) -> Array[String]:
+	var saves := Array(files).filter(func(f: String) -> bool:
+		return f.ends_with(".save") and (f.begins_with(AUTO) or f.begins_with("save_")))
+	saves.sort_custom(func(a: String, b: String) -> bool: return a.right(TIME) > b.right(TIME))
+	var out: Array[String] = []
+	var own := 0
+	var games := {}
+	for f: String in saves:
+		var keep := false
+		if f.begins_with(AUTO):
+			var which := f.trim_prefix(AUTO).left(-TIME - 1)
+			games[which] = games.get(which, 0) + 1
+			if which == run:
+				keep = games[which] <= KEEP_AUTO
+			else:
+				keep = games[which] == 1 and games.size() - int(games.has(run)) <= KEEP_OTHER_GAMES
+		else:
+			own += 1
+			keep = own <= KEEP_OWN
+		if not keep:
+			out.append(f)
+	return out
 
 
 ## Reads a save; returns {} if there is none or it can't be read.
@@ -323,12 +365,18 @@ static func read_file(path := DEFAULT_PATH) -> Dictionary:
 	return d if d is Dictionary and _readable(d) else {}
 
 
+## Which game a save belongs to. Those from before 0.8.6 do not say: then the map tells.
+static func run_of(d: Dictionary) -> String:
+	return str(d.get("extra", {}).get("run", "map%d-%d" % [d.get("map_seed", 0), d.get("difficulty", 0)]))
+
+
 static func _readable(d: Dictionary) -> bool:
 	return d.get("version", 0) >= OLDEST_FORMAT and d.get("version", 0) <= FORMAT_VERSION
 
 
 ## Every save file, newest first: {path, version (of the format), ok (this code can read it),
-## game (the version it was made in, "" if unknown), saved_at, wave, tier}.
+## game (the version it was made in, "" if unknown), saved_at, wave, tier, auto (the game saved it by itself),
+## run (which game it is)}.
 static func list_saves() -> Array:
 	var paths: Array = []
 	var dir := DirAccess.open(SAVE_DIR)
@@ -348,6 +396,7 @@ static func list_saves() -> Array:
 			continue
 		var sm: Dictionary = d.get("summary", {})
 		out.append({"path": p, "version": int(d.get("version", 0)), "ok": _readable(d), "game": str(d.get("game", "")),
-			"saved_at": str(d.get("saved_at", "")), "wave": int(sm.get("wave", d.get("waves_cleared", 0))), "tier": int(sm.get("tier", d.get("tier", 1)))})
+			"saved_at": str(d.get("saved_at", "")), "wave": int(sm.get("wave", d.get("waves_cleared", 0))), "tier": int(sm.get("tier", d.get("tier", 1))),
+			"auto": p.get_file().begins_with(AUTO), "run": run_of(d)})
 	out.sort_custom(func(a, b): return a.saved_at > b.saved_at)
 	return out
