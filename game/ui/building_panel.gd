@@ -480,10 +480,10 @@ func _flow(parts: Array) -> HBoxContainer:
 
 ## Card for one item: large picture, name, rate per minute and what is stored.
 ## Returns {"root": Control, "fill": Callable(amount)}.
-func _rate_card(item: int, rate: float, cap: int) -> Dictionary:
+func _rate_card(item: int, rate: float, cap := 0) -> Dictionary:
 	var card := _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], ("%.1f" % rate).trim_suffix(".0"), "per minute")
 	card.fill = func(n: int) -> void:
-		card.extra.text = "" if cap <= 1 else "%d / %d stored" % [n, cap]  # towers store nothing
+		card.extra.text = "" if cap <= 1 else "%d / %d stored" % [n, cap]  # towers are no stores
 	return card
 
 
@@ -593,7 +593,7 @@ func _fill_tower(t: SimTower) -> void:
 	if t.special_item() != SimBuilding.Item.NONE and _world.tier >= 2:
 		kinds.append(t.special_item())
 	var picked := clampi(t.ammo_pick, 0, kinds.size() - 1)
-	var ammo_card := _rate_card(kinds[picked], t.ammo_per_minute(), SimTower.AMMO_MAX)
+	var ammo_card := _rate_card(kinds[picked], t.ammo_per_minute())
 	var ammo_box := Ui.column(6)
 	ammo_box.add_child(ammo_card.root)
 	if kinds.size() > 1:

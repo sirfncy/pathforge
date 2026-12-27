@@ -384,7 +384,7 @@ Mac first. Single player now, multiplayer later.
   belt over a slower one to upgrade it.
 - **Aura Tower** (tier 5): no attack; +25 % damage, +25 % attack speed or +15 % range to towers
   in range (stacks).
-- Towers store no ammo (one round at a time). Splitters feed only belts that start at them.
+- Towers are no stores (one round at a time; since 0.8.3 up to four, see below). Splitters feed only belts that start at them.
   Monsters smash ground belts they walk over (bridges are safe). Resource nodes move with the seed.
 - Victory screen with statistics; seed shown in the top-left corner; New Game card with a map
   preview, seed dice and a ‹ difficulty › selector.
@@ -512,6 +512,11 @@ curve, not at single numbers.
 - **Magic ammo** doubles the damage (it was ×3, which made every new tower a step back), aether ammo × 4.5.
   One mineral makes two magic boulders, like the arrows. A map has 480 aether a minute.
 - **Ammo reaches every tower in a line.** A tower that has its round lets the rest pass by to the next.
+- **Just enough is enough (2026-12-27).** A tower that gets what its panel says never misses a shot. With a single
+  round in the breech it did, as rounds do not come evenly: a factory makes them by twos, a splitter hands them out by
+  turns, and what came to a loaded tower was used up. Measured with rounds by twos, up to a quarter of the time was lost,
+  with 4 at once half. `SimTower.AMMO_MAX` is 4, the least with which every kind of tower keeps firing. The red "!"
+  is for a tower that would shoot and has had nothing to shoot with for 1.5 s, not for one between two shots.
 - **The road is foreseen.** With anything that blocks held over the road, or the demolisher over a wall, the red
   arrows show the way the monsters would take, and a number by the mouse how many tiles longer that is
   (`SimWorld.road_if`, one search a tile: 1 ms).

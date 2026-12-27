@@ -5,7 +5,9 @@ extends SimBuilding
 ## Without ammo it does not fire. It can be upgraded (keeping its ammo and kills) and it
 ## levels up from kills: every level adds LEVEL_DAMAGE_PCT % damage.
 
-const AMMO_MAX := 1  ## towers store no ammo: one round in the breech, the rest waits on the belt
+## Towers are no stores: they keep only the few rounds that even out how ammo comes, by twos from a factory
+## or by turns from a splitter. With fewer, one that gets just what it uses would still miss shots.
+const AMMO_MAX := 4
 ## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
 ## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
 const CHARGE := 12
@@ -123,6 +125,11 @@ func has_ammo() -> bool:
 	if wash > 0:
 		return watered  # its ammo comes through a pipe
 	return ammo > 0 or special_ammo > 0 or aether_ammo > 0 or credit >= shot_cost or special_credit >= shot_cost or aether_credit >= shot_cost
+
+
+## Would it shoot now if it had something to shoot with? Between two shots it lacks nothing.
+func out_of_ammo() -> bool:
+	return construction <= 0 and cooldown <= 0 and not has_ammo()
 
 
 ## Ammo items used per minute when firing non-stop.

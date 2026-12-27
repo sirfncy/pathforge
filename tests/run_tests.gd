@@ -97,6 +97,7 @@ func _init() -> void:
 	_test_every_price_can_be_paid()
 	_test_early_start_pays()
 	_test_hungry_towers_are_told()
+	_test_just_enough_ammo_is_enough()
 	_test_some_split()
 	_test_some_heal()
 	_test_boss_roars()
@@ -2067,8 +2068,8 @@ func _test_sniper_takes_magic_arrows() -> void:
 	_check(t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(0, 1)) and not t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1)),
 		"the Sniper Tower takes magic arrows, not plain ones")
 	for i in 10:
-		t.accept(SimBuilding.Item.ARROW, Vector2i(0, 1))
-	_check(t.ammo == 1 and SimTower.AMMO_MAX == 1, "towers store no ammo (one round at a time)")
+		t.accept(SimBuilding.Item.FIRE_ARROW, Vector2i(0, 1))
+	_check(t.ammo == SimTower.AMMO_MAX and SimTower.AMMO_MAX <= 4, "towers are no stores: a few rounds and no more")
 
 
 ## A belt with splitters, a tower beside each: a loaded tower is passed by, so all of them fire.
@@ -2687,6 +2688,70 @@ func _test_early_start_pays() -> void:
 	for n in range(3, 40):
 		_check(SimWaves.early_minerals(n) >= SimWaves.early_minerals(n - 1) and SimWaves.early_minerals(n) <= 302, "it grows with the waves, up to the thirtieth") \
 			if SimWaves.early_minerals(n) < SimWaves.early_minerals(n - 1) or SimWaves.early_minerals(n) > 302 else null
+
+
+## A tower that gets as much ammo as its panel says, and no more, never misses a shot and never warns,
+## whether the rounds come one by one or by twos.
+func _test_just_enough_ammo_is_enough() -> void:
+	var still := {"name": "Post", "hp": 1000000000, "speed": 0, "count": 1, "interval": 30}
+	for type: String in SimTowerTypes.TYPES:
+		if SimTowerTypes.TYPES[type].ammo_item == SimBuilding.Item.NONE:
+			continue
+		for bunch in [1, 2]:
+			var w := _w(20, 11, [still] as Array[Dictionary])
+			w.infinite_ammo = false
+			w.tier = 5
+			w.queue_command({"type": "place_tower", "cell": Vector2i(6, 4)})
+			w.step()
+			var t: SimTower = w.building_at(Vector2i(6, 4))
+			t.set_type(type)
+			for i in 90:
+				w.step()
+			_check(w.monsters.size() == 1, "there is something to shoot at")
+			t.range_units = 40000
+			t.min_range = 0
+			var due := 0.0
+			var missed := 0
+			var before := 0
+			for i in 120 * 30:
+				due += t.ammo_per_minute() / 1800.0
+				if due >= bunch:
+					due -= bunch
+					for n in bunch:
+						t.accept(t.ammo_item, Vector2i(5, 4))
+				w.step()
+				if i == 30 * 30:
+					before = t.attacks
+				if i >= 30 * 30:
+					missed += int(t.out_of_ammo())
+			var cycle := t.cooldown_ticks + 1 + (t.burst_gap + 1) * (t.burst - 1)
+			var should := 90 * 30 * t.burst / cycle
+			_check(missed == 0 and absi(t.attacks - before - should) <= t.burst,
+				"%s with just enough ammo, %d at a time: %d ticks without, %d shots of %d" % [type, bunch, missed, t.attacks - before, should])
+	# And for real: an Ammo Factory's 60 arrows a minute are just enough for four Arrow Towers in a line.
+	var w := _factory_world()
+	w.grid.set_resource(Vector2i(1, 5), SimGrid.Ore.WOOD)
+	_build(w, SimGrid.Cell.HARVESTER, Vector2i(1, 5))
+	_build(w, SimGrid.Cell.BELT, Vector2i(2, 5))
+	_build(w, SimGrid.Cell.FACTORY, Vector2i(3, 5))
+	for x in range(5, 13):
+		_build(w, SimGrid.Cell.SPLITTER if x % 2 == 0 else SimGrid.Cell.BELT, Vector2i(x, 5))
+	for x in [6, 8, 10, 12]:
+		w.queue_command({"type": "place_tower", "cell": Vector2i(x, 4)})
+	for i in 40 * 30:
+		w.step()
+	var missed := 0
+	for i in 120 * 30:
+		w.step()
+		for t in w.towers:  # as if each of them fired whenever it can
+			if t.cooldown > 0:
+				continue
+			if t.has_ammo():
+				t.use_ammo()
+				t.cooldown = t.cooldown_ticks
+			else:
+				missed += 1
+	_check(w.towers.size() == 4 and missed == 0, "four towers live on one factory (%d towers, %d ticks without)" % [w.towers.size(), missed])
 
 
 ## After a wave one is told which towers lacked ammo, and for how long.

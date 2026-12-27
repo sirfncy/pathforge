@@ -1432,6 +1432,8 @@ func _splitter_wooden(sp: SimSplitter) -> bool:
 
 
 var _warn_labels := {}  # tower cell -> Label3D "!" shown while the tower is out of ammo
+const DRY_TICKS := 45  ## a tower without ammo for so long is told of: the next round may be on its way
+var _dry_since := {}  # tower cell -> the tick since which it has been out of ammo
 var _went_hungry := {}  # tower cell -> true: it has ammo now, but lacked it in the last wave
 
 
@@ -1465,7 +1467,9 @@ func _update_warnings() -> void:
 		_went_hungry[t.cell] = true
 	for c in _rigs:
 		var t := _world.buildings.get(c) as SimTower
-		if t != null and not t.has_ammo() and not _world.infinite_ammo and t.construction <= 0:
+		if t == null or not t.out_of_ammo() or _world.infinite_ammo:
+			_dry_since.erase(c)
+		elif _world.tick - int(_dry_since.get_or_add(c, _world.tick)) >= DRY_TICKS:
 			want[c] = Towers.TOPS[t.type] + 0.45
 			_went_hungry.erase(c)
 	for b in _world.buildings.values():
