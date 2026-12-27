@@ -219,7 +219,7 @@ func _play(p: Dictionary, wave: int) -> void:
 				t.recompute()
 				break
 		if t.ammo_item == SimBuilding.Item.AETHER_ENERGY:
-			wanted += _rounds(t)
+			wanted += t.ammo_per_minute()
 	for t in _world.towers:  # they wait for ammo now and then
 		if t.wash > 0:
 			continue  # water never stops
@@ -242,12 +242,6 @@ func _researched(p: Dictionary, wave: int) -> Dictionary:
 				break
 			out[stat] += 1
 	return out
-
-
-## Rounds of ammo a minute when it never stops firing.
-func _rounds(t: SimTower) -> float:
-	var info: Dictionary = SimTowerTypes.TYPES[t.type]
-	return 60.0 * SimWorld.TICK_RATE * t.burst / (info.cooldown + t.burst_gap * (t.burst - 1)) * t.shot_cost / 12.0
 
 
 ## Sends the wave. "lost" = the lives it costs; those too that are still alive after a quarter of an

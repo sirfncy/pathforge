@@ -98,6 +98,7 @@ func _init() -> void:
 	_test_early_start_pays()
 	_test_hungry_towers_are_told()
 	_test_just_enough_ammo_is_enough()
+	_test_rates_can_be_split()
 	_test_some_split()
 	_test_some_heal()
 	_test_boss_roars()
@@ -2697,7 +2698,8 @@ func _test_just_enough_ammo_is_enough() -> void:
 	for type: String in SimTowerTypes.TYPES:
 		if SimTowerTypes.TYPES[type].ammo_item == SimBuilding.Item.NONE:
 			continue
-		for bunch in [1, 2]:
+		for how in [[1, false], [2, false], [2, true]]:
+			var bunch: int = how[0]
 			var w := _w(20, 11, [still] as Array[Dictionary])
 			w.infinite_ammo = false
 			w.tier = 5
@@ -2705,6 +2707,14 @@ func _test_just_enough_ammo_is_enough() -> void:
 			w.step()
 			var t: SimTower = w.building_at(Vector2i(6, 4))
 			t.set_type(type)
+			var needs := t.ammo_per_minute()
+			if how[1]:  # it shoots much faster now, with the same ammo
+				t.research = {"speed": 7}
+				t.boost = {"speed": 50}
+				t.item = "haste"
+				t.recompute()
+				_check(t.cooldown_ticks * 3 <= int(SimTowerTypes.TYPES[type].cooldown) + 3 and t.ammo_per_minute() == needs,
+					"%s: a faster tower needs no more ammo a minute" % type)
 			for i in 90:
 				w.step()
 			_check(w.monsters.size() == 1, "there is something to shoot at")
@@ -2713,21 +2723,21 @@ func _test_just_enough_ammo_is_enough() -> void:
 			var due := 0.0
 			var missed := 0
 			var before := 0
-			for i in 120 * 30:
+			for i in 135 * 30:  # it begins empty: the first 45 s are for its reserve
 				due += t.ammo_per_minute() / 1800.0
 				if due >= bunch:
 					due -= bunch
 					for n in bunch:
 						t.accept(t.ammo_item, Vector2i(5, 4))
 				w.step()
-				if i == 30 * 30:
+				if i == 45 * 30:
 					before = t.attacks
-				if i >= 30 * 30:
+				if i >= 45 * 30:
 					missed += int(t.out_of_ammo())
 			var cycle := t.cooldown_ticks + 1 + (t.burst_gap + 1) * (t.burst - 1)
 			var should := 90 * 30 * t.burst / cycle
 			_check(missed == 0 and absi(t.attacks - before - should) <= t.burst,
-				"%s with just enough ammo, %d at a time: %d ticks without, %d shots of %d" % [type, bunch, missed, t.attacks - before, should])
+				"%s with just enough ammo, %d at a time%s: %d ticks without, %d shots of %d" % [type, bunch, ", faster" if how[1] else "", missed, t.attacks - before, should])
 	# And for real: an Ammo Factory's 60 arrows a minute are just enough for four Arrow Towers in a line.
 	var w := _factory_world()
 	w.grid.set_resource(Vector2i(1, 5), SimGrid.Ore.WOOD)
@@ -2752,6 +2762,27 @@ func _test_just_enough_ammo_is_enough() -> void:
 			else:
 				missed += 1
 	_check(w.towers.size() == 4 and missed == 0, "four towers live on one factory (%d towers, %d ticks without)" % [w.towers.size(), missed])
+
+
+## Splitters halve and third. So whatever takes or makes goods has to do it at a rate that a mine's 120 a
+## minute, or the 180 of a watered one, comes to in that way: 90, 60, 45, 40, 30, 20, 15 …
+func _test_rates_can_be_split() -> void:
+	var splits := func(rate: float) -> bool:
+		for mine in [120.0, 180.0]:
+			for halves in 6:
+				for thirds in 4:
+					if is_equal_approx(rate, mine / (1 << halves) / pow(3, thirds)):
+						return true
+		return false
+	_check(splits.call(45.0) and splits.call(40.0) and not splits.call(16.0) and not splits.call(50.0), "45 can be made with splitters, 16 cannot")
+	for type: String in SimTowerTypes.TYPES:
+		if SimTowerTypes.TYPES[type].ammo_item != SimBuilding.Item.NONE:
+			var rate := SimTower.new(1, Vector2i.ZERO, 0, type).ammo_per_minute()
+			_check(splits.call(rate), "%s takes %.1f a minute" % [type, rate])
+	for id: String in SimRecipes.ORDER + SimRecipes.ARMORY_ORDER + SimRecipes.SMELTER_ORDER:
+		var r: Dictionary = SimRecipes.RECIPES[id]
+		for n: int in r.inputs.values() + [r.out_count]:
+			_check(splits.call(1800.0 * n / r.ticks), "%s: %.1f a minute" % [id, 1800.0 * n / r.ticks])
 
 
 ## After a wave one is told which towers lacked ammo, and for how long.

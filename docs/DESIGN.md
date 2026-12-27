@@ -517,6 +517,11 @@ curve, not at single numbers.
   turns, and what came to a loaded tower was used up. Measured with rounds by twos, up to a quarter of the time was lost,
   with 4 at once half. `SimTower.AMMO_MAX` is 4, the least with which every kind of tower keeps firing. The red "!"
   is for a tower that would shoot and has had nothing to shoot with for 1.5 s, not for one between two shots.
+- **Only rates that splitters can make (2026-12-27).** They halve and third, so from a mine's 120 a minute (180 with
+  water) come 60, 45, 40, 30, 20 and 15, but never 16. Every tower and factory takes such a number, and a test holds it so.
+  Attack speed (research, Windrunner Charm, Aura Tower) used to raise what a tower needs, from 15 to 16.7 with the first
+  level; now each shot costs less instead and the need stays. The Smelter's steel and aether powder take 60 s a
+  batch, not 48: 40 in and 60 out a minute, not 50 and 75, and its powder is just enough for one Arcane Ammo Factory.
 - **The road is foreseen.** With anything that blocks held over the road, or the demolisher over a wall, the red
   arrows show the way the monsters would take, and a number by the mouse how many tiles longer that is
   (`SimWorld.road_if`, one search a tile: 1 ms).

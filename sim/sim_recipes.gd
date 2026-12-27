@@ -56,7 +56,7 @@ const RECIPES := {
 		"inputs": {_A: 1, _S: 2},
 		"out": SimBuilding.Item.AETHER_BOULDER, "out_count": 1, "ticks": 120,
 	},
-	# Smelter (tier 3): big batches. 90 iron -> 45 bars; 40 iron + 40 stone -> 60 steel;
+	# Smelter (tier 3): big batches, one a minute: rates that splitters can make of a mine's 120. 90 iron -> 45 bars; 40 iron + 40 stone -> 60 steel;
 	# 40 aether -> 60 aether powder (the id stays "aether_glass" so old saves load).
 	"iron_bars": {
 		"name": "Iron Bars",
@@ -66,12 +66,12 @@ const RECIPES := {
 	"steel": {
 		"name": "Steel",
 		"inputs": {_I: 40, _S: 40},
-		"out": SimBuilding.Item.STEEL, "out_count": 60, "ticks": 48 * 30,
+		"out": SimBuilding.Item.STEEL, "out_count": 60, "ticks": 60 * 30,
 	},
 	"aether_glass": {
 		"name": "Aether Powder", "tier": 4,
 		"inputs": {_A: 40},
-		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 60, "ticks": 48 * 30,
+		"out": SimBuilding.Item.AETHER_GLASS, "out_count": 60, "ticks": 60 * 30,
 	},
 	# Old aether bolts: no longer made (kept so old saves load); the Storm Towers use aether energy.
 	"aether_bolts": {

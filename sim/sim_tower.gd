@@ -8,9 +8,11 @@ extends SimBuilding
 ## Towers are no stores: they keep only the few rounds that even out how ammo comes, by twos from a factory
 ## or by turns from a splitter. With fewer, one that gets just what it uses would still miss shots.
 const AMMO_MAX := 4
-## Each ammo item is worth CHARGE units; an attack costs shot_cost units. So an arrow tower
-## (shot_cost 6) gets 2 shots from an arrow, and a splash volley (15) costs 1.25 boulders.
-const CHARGE := 12
+## Each ammo item is worth CHARGE units; an attack costs shot_cost units. In SimTowerTypes an item is worth 12, so
+## an arrow tower (3) gets 4 shots from an arrow, and a splash tower's boulder (15) costs 1.25. Here everything is
+## PARTS times finer: a tower that shoots faster pays less for each shot, and needs as much a minute as before.
+const PARTS := 100
+const CHARGE := 12 * PARTS
 const LEVEL_DAMAGE_PCT := 15  ## extra damage per level above 1
 ## Which monster it shoots: the one furthest along the road, the one with the most hit points, the one
 ## closest to the tower, or healers before all others.
@@ -79,7 +81,6 @@ func recompute() -> void:
 	projectile_speed = t.projectile_speed
 	splash = t.splash
 	volley = t.get("volley", 1)
-	shot_cost = t.get("shot_cost", CHARGE)
 	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
 	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
 	range_units += 300 * research.get("range", 0)
@@ -100,6 +101,8 @@ func recompute() -> void:
 		"haste": cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + SimItems.HASTE_PCT))
 		"power": damage = damage * (100 + SimItems.POWER_PCT) / 100
 		"range": range_units = range_units * (100 + SimItems.RANGE_PCT) / 100
+	var pauses := burst_gap * (burst - 1)
+	shot_cost = t.get("shot_cost", 12) * PARTS * (cooldown_ticks + pauses) / (t.cooldown + pauses)
 
 
 ## Monsters hit by each attack.
@@ -132,9 +135,11 @@ func out_of_ammo() -> bool:
 	return construction <= 0 and cooldown <= 0 and not has_ammo()
 
 
-## Ammo items used per minute when firing non-stop.
+## Ammo items used per minute when firing non-stop. Research, items and Aura Towers do not change it: it is
+## always a number that splitters can make of a mine's 120.
 func ammo_per_minute() -> float:
-	return 60.0 * SimWorld.TICK_RATE * burst / float(cooldown_ticks + burst_gap * (burst - 1)) * shot_cost / CHARGE
+	var t: Dictionary = SimTowerTypes.TYPES[type]
+	return 60.0 * SimWorld.TICK_RATE * burst / float(t.cooldown + burst_gap * (burst - 1)) * t.get("shot_cost", 12) / 12
 
 
 ## Pays for one attack: aether ammo first (returns 2), then magic (1), then normal (0).
