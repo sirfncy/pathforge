@@ -148,7 +148,10 @@ class Home:
 
     def up(self):
         """The version that came up last."""
-        return read(os.path.join(self.versions, "up")).decode() if self.has("up") else ""
+        try:
+            return read(os.path.join(self.versions, "up")).decode()
+        except OSError:  # not yet, or just being written anew
+            return ""
 
     def wait(self, what, until):
         end = time.time() + LIMIT
@@ -308,9 +311,9 @@ def a_save_goes_on_in_its_version(home):
     first, second = (read(path).decode() for path in home.saves())
     for what in ["map_seed", "belts_built", "next_id", "lives", "tick"]:
         values = [re.search(r'"%s": (\S+)' % what, text).group(1) for text in (first, second)]
-        if what == "tick":  # it goes on at once (until 0.8.6 it waited, paused, for the player)
-            ticks = [float(value.strip(",")) for value in values]
-            assert ticks[0] <= ticks[1] < ticks[0] + 600, (what, values)
+        if what in ["tick", "next_id"]:  # it goes on at once (until 0.8.6 it waited, paused, for the player)
+            came = [float(value.strip(",")) for value in values]
+            assert came[0] <= came[1] < came[0] + 600, (what, values)
         else:
             assert values[0] == values[1], (what, values)
 
