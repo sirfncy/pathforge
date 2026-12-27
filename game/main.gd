@@ -149,8 +149,6 @@ func _ready() -> void:
 		if cam.size() == 3:
 			_rig.position = Vector3(cam[0], 0, cam[1])
 			_rig.camera.size = cam[2]
-		_paused = true  # resume when the player is ready
-		_hud.show_toast("Game loaded – press Space to continue", false)
 	_audio.play_music("build")
 	if _thumbs.working():
 		_thumbs.came.connect(func(share: float): LoadingScreen.glide(lerpf(LOADED, 1.0, share)))
@@ -368,7 +366,7 @@ func _setup_environment() -> void:
 func _process(delta: float) -> void:
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
 	var pace := 0.0
-	if not _paused and world.card_offer.is_empty() and not _hud.is_menu_open() and world.result == SimWorld.Result.PLAYING:
+	if not _paused and not LoadingScreen.covers() and world.card_offer.is_empty() and not _hud.is_menu_open() and world.result == SimWorld.Result.PLAYING:
 		pace = 1.0
 	_accum += delta * pace
 	var ticks := 0
@@ -1438,7 +1436,7 @@ func _handle_key(event: InputEventKey) -> void:
 			if _selected != null:
 				_demolish(_selected)
 				_select(null)
-		KEY_P:
+		KEY_P, KEY_SPACE:
 			_toggle_pause()
 		KEY_M:
 			_audio.toggle_mute()

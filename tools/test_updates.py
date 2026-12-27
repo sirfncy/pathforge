@@ -306,9 +306,13 @@ def a_save_goes_on_in_its_version(home):
     home.wait("saved again", lambda: len(home.saves()) == 2)
     time.sleep(0.5)
     first, second = (read(path).decode() for path in home.saves())
-    for what in ["map_seed", "belts_built", "tick", "next_id", "lives"]:  # it waits, paused, for the player
+    for what in ["map_seed", "belts_built", "next_id", "lives", "tick"]:
         values = [re.search(r'"%s": (\S+)' % what, text).group(1) for text in (first, second)]
-        assert values[0] == values[1], (what, values)
+        if what == "tick":  # it goes on at once (until 0.8.6 it waited, paused, for the player)
+            ticks = [float(value.strip(",")) for value in values]
+            assert ticks[0] <= ticks[1] < ticks[0] + 600, (what, values)
+        else:
+            assert values[0] == values[1], (what, values)
 
 
 def an_old_version_is_fetched_for_its_save(home):

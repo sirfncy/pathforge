@@ -117,6 +117,11 @@ static func glide(part: float) -> void:
 		_now._reach(part)
 
 
+## The game cannot be seen yet, so its time stands still.
+static func covers() -> bool:
+	return _now != null
+
+
 ## The game can be seen.
 static func finish() -> void:
 	if _now != null:
