@@ -708,8 +708,17 @@ To look at it: `--maze --wave=60 --run=14 --wounded=74 --look=6,19,10`, `--fx-te
 
 ## Versions (2026-12-23)
 
-The game updates itself, a saved game always goes on in the version it was made in, and a new game starts
-in the newest.
+The game updates itself, and a new game starts in the newest version. A saved game gets the fixes but not the new
+rules (from 0.8.5 on; before, it always went on in the very version it was made in):
+
+- **The third number is for fixes and small changes** (0.8.4 to 0.8.5). A save goes on in the newest version with the
+  same first two numbers, and from then on it belongs to that one. Such a version must read every save of its line and
+  must not spoil a game that is going on: no new quests in the middle, nothing that makes a finished maze worthless.
+- **The second number is for new rules** (0.9.0): new buildings, waves, quests or balance. Older saves stay in the last
+  version of their own line, which is fetched if need be.
+- This holds from 0.8.0 on (`Versions.FIRST_PATCHED`). 0.5.1 and 0.5.2 changed the balance, so older saves stay where
+  they were made. What a save from 0.8.0 to 0.8.3 meets in 0.8.4 and later: towers keep four rounds, faster towers
+  need no more ammo, the Smelter takes 60 s a batch. A shot that was half paid for is lost, once.
 
 - **The app is a shell** (`shell/boot.gd`, a small project of its own) round a pack with the whole game.
   Newer packs (14 MB for both systems, not 75) are fetched to `user://versions/4.7/<version>.pck`. The shell
@@ -724,8 +733,7 @@ in the newest.
 
 What follows from it:
 
-- **Rules may change freely** between versions. No save has to be converted, but a fix does not reach a game
-  that is already going on. `SimSave.FORMAT_VERSION` is raised when the layout changes, as before.
+- **Rules may change freely** when the second number does: no save has to be converted. `SimSave.FORMAT_VERSION` is raised when the layout changes, as before.
 - **The shell can never be updated**, so what the two rely on in each other must stay. The game: `title.tscn`,
   `main.tscn` and the four variables of `GameSession`; both scenes have children within 20 frames. The shell: the
   orders, the files `up` and `starting`, and the settings `application/config/shell` and `shell_version`.

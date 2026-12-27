@@ -3,8 +3,9 @@ extends RefCounted
 ## Which version of the game runs, which ones are at hand, and how to change from one to another.
 ##
 ## What players download is a shell round a pack with the whole game (shell/boot.gd). Newer packs come
-## by themselves (Updater). A saved game always goes on in the version it was made in; a new game
-## starts in the newest. Run from source there is no shell, and this version plays everything.
+## by themselves (Updater). A new game starts in the newest. A saved game goes on in the newest that has the
+## same first two numbers as the one it was made in: fixes and small changes reach it (0.8.2 -> 0.8.5), but
+## not a version with new rules (0.9.0). Run from source there is no shell, and this version plays everything.
 
 const TITLE := "res://game/title.tscn"
 const GAME := "res://game/main.tscn"
@@ -12,6 +13,8 @@ const GAME := "res://game/main.tscn"
 ## also goes on with the older ones, which have no number.
 const FIRST_NUMBERED := "0.4.0"
 const UNNUMBERED_FORMAT := 18
+## From this version on, the third number is for changes that saved games can take. Before it, it was not.
+const FIRST_PATCHED := "0.8.0"
 ## Milliseconds that another copy may take to come up. Two seconds is usual, but a slow computer that has
 ## never run the game before has all the shaders to compile first.
 const PATIENCE := 300000
@@ -74,19 +77,35 @@ static func later(a: String, b: String) -> bool:
 
 # ------------------------------------------------------------ saved games
 
+## Can a game saved in version `game` go on in version v?
+static func takes(v: String, game: String) -> bool:
+	return v == game or (not later(game, v) and not later(FIRST_PATCHED, game) \
+			and v.get_slice(".", 0) == game.get_slice(".", 0) and v.get_slice(".", 1) == game.get_slice(".", 1))
+
+
+## The newest of some versions that a game saved in version `game` can go on in; its own if there is none.
+static func best_for(game: String, versions: Array) -> String:
+	var best := game
+	for v: String in versions:
+		if takes(v, game) and later(v, best):
+			best = v
+	return best
+
+
 ## The version a save (from SimSave.list_saves) goes on in; "" if it is older than all of them.
 static func of_save(save: Dictionary) -> String:
 	if in_shell():
 		if save.game != "":
-			return save.game
+			return best_for(save.game, at_hand())
 		if save.version == UNNUMBERED_FORMAT:
 			return FIRST_NUMBERED
 	return running() if save.ok else ""
 
 
-## The saves that the running version goes on with, the newest first.
+## The saves that the running version can go on with, the newest first. A newer one may have come meanwhile.
 static func saves_here() -> Array:
-	return SimSave.list_saves().filter(func(save: Dictionary) -> bool: return save.ok and of_save(save) == running())
+	return SimSave.list_saves().filter(func(save: Dictionary) -> bool: 
+		return save.ok and (of_save(save) == running() or takes(running(), save.game)))
 
 
 ## What a save notes about where it was made. Run from source the rules may be any, so nothing.
@@ -96,7 +115,7 @@ static func stamp() -> String:
 
 # ------------------------------------------------------------ from one version to another
 
-## Goes on with a save in its own version, which must be at hand (Updater.go_on). False if that failed.
+## Goes on with a save in its version (of_save), which must be at hand (Updater.go_on). False if that failed.
 static func play(tree: SceneTree, save: Dictionary) -> bool:
 	if of_save(save) != running():
 		return await _hand_over(tree, of_save(save), ["load=" + save.path])
@@ -188,7 +207,7 @@ static func comes_up(tree: SceneTree, version: String, orders: Array, unseen: bo
 # ------------------------------------------------------------ the folder
 
 ## Removes the fetched versions that nothing needs any longer: not the newest, not the one that runs,
-## and no save was made in them.
+## and no save goes on in them.
 static func tidy() -> void:
 	if not in_shell():
 		return

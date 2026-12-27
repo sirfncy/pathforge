@@ -63,16 +63,28 @@ func look() -> void:
 		_tell(State.NEW_SHELL, there.any)
 
 
-## Goes on with a save in the version it was made in, which is fetched first if it is not at hand.
+## Goes on with a save in its version, which is fetched first if it is not at hand. If it is not the version that
+## runs, there may be a later one with fixes for it in the list: then that one, or if it does not come, the one here.
 func go_on(save: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	var which := Versions.of_save(save)
 	var here := get_tree().current_scene
 	_wish = save.path
-	if which not in Versions.at_hand():
-		if not await _fetch(which, true) or _wish != save.path or get_tree().current_scene != here:
-			return  # it did not come, or the player has gone on with something else
+	if which != Versions.running():
+		var there := which in Versions.at_hand()
+		if _list.is_empty():  # the player was quicker than the web page
+			share = 0.0
+			_tell(State.FETCHING, which)
+			await _read_list()
+		var best := Versions.best_for(which, _list.keys().filter(func(v: String) -> bool:
+			return _list[v].has(Versions.shell()) and not FileAccess.file_exists(Versions.folder() + v + ".bad")))
+		if not there or best != which:
+			var came := await _fetch(best, true)
+			if not (came or there) or _wish != save.path or get_tree().current_scene != here:
+				return  # it did not come, or the player has gone on with something else
+			if came:
+				which = best
 	if not await Versions.play(get_tree(), save):
 		trouble = "FAILED"
 		_tell(State.FAILED, which)

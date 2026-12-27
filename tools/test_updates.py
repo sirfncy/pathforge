@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Plays through everything about versions with the finished app, unseen: a newer one is fetched, saves go
-on in the version they were made in, and broken versions do no harm.
+on in the version they were made in or a later one with the same rules, and broken versions do no harm.
 
     tools/test_updates.py APP PACK [TEST ...]
 
@@ -323,6 +323,27 @@ def an_old_version_is_fetched_for_its_save(home):
     home.wait("and takes over", lambda: first.poll() is not None and home.up() == OLD and len(home.running()) == 1)
 
 
+def a_save_gets_the_fixes(home):
+    home.put("98.1.0", read(PACK))
+    home.start("version=98.1.0", "--maze", "--then=save")
+    home.wait("saved", home.saves)
+    time.sleep(0.5)
+    home.stop()
+    # A newer one with the same rules has come: the save goes on in it, at once.
+    home.put("98.1.1", read(PACK))
+    first = home.start("--maze", "--then=load")
+    home.wait("the newest", lambda: home.up() == "98.1.1")
+    time.sleep(4.0)
+    assert first.poll() is None and home.up() == "98.1.1", "no other version was needed: " + home.up()
+    home.stop()
+    # Then one with new rules, and the last fixes for the old ones are still to be fetched.
+    home.put(NEW, read(PACK))
+    home.publish({"98.1.2": read(PACK), NEW: read(PACK)})
+    first = home.start("--maze", "--then=load")
+    home.wait("the last fixes are fetched", lambda: home.has("98.1.2.pck"))
+    home.wait("and take over", lambda: first.poll() is not None and home.up() == "98.1.2" and len(home.running()) == 1)
+
+
 def an_old_title_gives_way(home):
     home.put(OLD, read(PACK))
     home.start("version=" + OLD)
@@ -438,7 +459,7 @@ print("The app holds version", OWN)
 
 tests = [fetches_the_newest, shows_how_far_it_has_come, does_not_take_a_wrong_checksum, needs_no_connection, leaves_other_shells_alone,
          a_new_game_starts_in_the_newest, the_title_is_that_of_the_newest, a_save_goes_on_in_its_version,
-         an_old_version_is_fetched_for_its_save, an_old_title_gives_way, a_broken_version_is_put_aside,
+         an_old_version_is_fetched_for_its_save, a_save_gets_the_fixes, an_old_title_gives_way, a_broken_version_is_put_aside,
          a_broken_version_is_never_used, rubbish_is_put_aside, rubbish_that_is_asked_for_is_put_aside,
          a_new_game_starts_even_if_the_newest_is_broken, tidies_up]
 if os.environ.get("WEB"):

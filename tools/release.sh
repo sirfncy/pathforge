@@ -3,7 +3,9 @@
 # Builds it, tries whether the games already out there can take it, puts the downloads and the pack
 # that those games fetch on GitHub as a release, and writes the number, the sizes and the pack on the
 # web page. Commit and push site/ and project.godot afterwards: the page goes out with the push, and
-# then every game out there updates itself. A version that is out is never changed: saves go on in it.
+# then every game out there updates itself. A version that is out is never changed.
+# The third number is for fixes and small changes: saved games go on in it (0.8.4 -> 0.8.5). New rules, buildings
+# or quests that a game which is going on should not get need a new second number (0.9.0).
 # To try the builds first: tools/release.sh 0.5.0 --build, and then BUILT=1 tools/release.sh 0.5.0 "…"
 # publishes the very same files.
 set -e

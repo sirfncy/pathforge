@@ -1018,8 +1018,13 @@ func _test_versions() -> void:
 	_check(Versions.stamp() == "", "what is saved from source has no version")
 	ProjectSettings.set_setting("application/config/shell", "4.7")
 	_check(Versions.of_save(numbered) == "0.5.0" and Versions.of_save(before) == Versions.FIRST_NUMBERED and Versions.of_save(ancient) == "", "a save goes on in the version it was made in")
+	_check(Versions.of_save({"game": "0.8.0", "version": 25, "ok": true}) != "0.8.0", "a save gets the fixes that came after it")
 	_check(Versions.stamp() == Versions.running() and Versions.running() != "", "in the shell a save gets the number of the version")
 	ProjectSettings.set_setting("application/config/shell", null)
+	var out := ["0.9.1", "0.9.0", "0.8.10", "0.8.9", "0.8.0", "0.5.2", "0.5.0", "1.8.11"]
+	for pair in [["0.8.2", "0.8.10"], ["0.8.10", "0.8.10"], ["0.8.11", "0.8.11"], ["0.9.0", "0.9.1"], ["0.5.0", "0.5.0"], ["0.7.0", "0.7.0"]]:
+		_check(Versions.best_for(pair[0], out) == pair[1], "a save from %s goes on in %s" % pair)
+	_check(Versions.takes("0.8.5", "0.8.0") and not Versions.takes("0.8.0", "0.8.5") and not Versions.takes("0.9.0", "0.8.5"), "never in an older one, nor in one with new rules")
 	var keep: Array[String] = ["0.6.0", "0.4.0"]
 	var gone := func(file: String, age := 0.0) -> bool: return Versions.to_remove(file, keep, age)
 	_check(gone.call("0.5.0.pck") and not gone.call("0.6.0.pck") and not gone.call("0.4.0.pck"), "a version that no save needs may go")
