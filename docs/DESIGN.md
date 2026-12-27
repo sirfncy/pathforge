@@ -137,8 +137,8 @@ Mac first. Single player now, multiplayer later.
   - Waves vary from 5 to 20 monsters with total HP kept on the old curve. Balance unchanged:
     strong wins with 20 lives, medium loses in wave 10, weak in wave 6.
   - Hotkeys: 1 Mine, 2 Belt, 3 Splitter, 4 Factory, 5 Tower. Top bar: next wave centred,
-    resources and menu at the right; lives and kills bottom left; no pause/speed buttons
-    (Space still pauses); sound on/off in Settings. HP bars show fresh damage in yellow for a
+    resources and menu at the right; lives and kills bottom left; no pause and no speed buttons
+    (the player cannot pause: time goes on behind the menu too); sound on/off in Settings. HP bars show fresh damage in yellow for a
     second before it drains away. Overlay text is white.
   - Graphics: the 3D render resolution is capped by pixel count per quality level (FSR
     upscaling), which keeps 5K windows fast. Icons are rendered with the game's muted light.

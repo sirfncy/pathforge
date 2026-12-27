@@ -279,10 +279,6 @@ func toggle_menu() -> void:
 		_load_btn.disabled = Versions.saves_here().is_empty()
 
 
-func is_menu_open() -> bool:
-	return _menu_panel.visible
-
-
 func open_build_menu(open: bool) -> void:
 	_build_window.visible = open
 	_figures_wait = 0.0
@@ -1038,7 +1034,7 @@ func _build_menu() -> void:
 
 
 const KEYS := [["B", "Build menu"], ["X", "Demolish"], ["1 – 9", "Category, building"], ["Delete", "Demolish the selected"],
-	["R", "Rotate"], ["Right click", "Cancel"], ["Drag", "Belts and walls in a line"], ["Space", "Pause"],
+	["R", "Rotate"], ["Right click", "Cancel"], ["Drag", "Belts and walls in a line"],
 	["W A S D", "Move the camera"], ["N", "Next wave"], ["Wheel", "Zoom"], ["M", "Sound"],
 	["F5", "Quick save"], ["F9", "Quick load"], ["F10", "Menu"], ["H", "Shortcuts"]]
 
@@ -1102,7 +1098,7 @@ func _on_icons_ready() -> void:
 
 # -------------------------------------------------------------- update
 
-## state: {"paused", "speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
+## state: {"speed", "muted", "mode", "build_id", "dir", "selected", "hover_text"}
 var _shown_tier := 1   ## the tier the build lists were made for
 var _new_ids := {}     ## buildings unlocked during this game that the player hasn't hovered yet
 var _cat_seen := {}    ## categories whose NEW tag the player has hovered away

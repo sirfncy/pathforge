@@ -32,7 +32,6 @@ var _mode := "none"
 var _build_id := ""
 var _build_dir: int = 0
 var _selected: Variant = null
-var _paused := false
 var _dragging := false
 var _drag_last: Variant = null   ## last tile in a drag
 var _drag_reverse := -1  ## belt drag from an input: direction into it, else -1
@@ -364,9 +363,10 @@ func _setup_environment() -> void:
 
 
 func _process(delta: float) -> void:
+	# The player cannot pause: time goes on behind the menu too, and waits only while a card is chosen.
 	# The game stops when it is won or lost (the end screen shows; nothing counts down).
 	var pace := 0.0
-	if not _paused and not LoadingScreen.covers() and world.card_offer.is_empty() and not _hud.is_menu_open() and world.result == SimWorld.Result.PLAYING:
+	if not LoadingScreen.covers() and world.card_offer.is_empty() and world.result == SimWorld.Result.PLAYING:
 		pace = 1.0
 	_accum += delta * pace
 	var ticks := 0
@@ -386,7 +386,7 @@ func _process(delta: float) -> void:
 	if world.waves_cleared != _beaten:
 		_beaten = world.waves_cleared
 		_autosave()
-	# In a pause you can still build, upgrade and demolish, and see it happen.
+	# While time stands still you can still build, upgrade and demolish, and see it happen.
 	var ordered := ticks == 0 and world.has_commands() and world.result == SimWorld.Result.PLAYING
 	if ordered:
 		world.apply_commands()
@@ -701,11 +701,6 @@ func _drop_carry(c: Vector2i) -> void:
 		return
 	_audio.play("build")
 	_set_mode("none")
-
-
-func _toggle_pause() -> void:
-	_paused = not _paused
-	_hud.show_toast("Paused" if _paused else "Resumed", false)
 
 
 # ------------------------------------------------------------------ building
@@ -1436,8 +1431,6 @@ func _handle_key(event: InputEventKey) -> void:
 			if _selected != null:
 				_demolish(_selected)
 				_select(null)
-		KEY_P, KEY_SPACE:
-			_toggle_pause()
 		KEY_M:
 			_audio.toggle_mute()
 		KEY_N:
