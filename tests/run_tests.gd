@@ -1007,7 +1007,8 @@ func _test_versions() -> void:
 	_check(Versions.stamp() == "", "what is saved from source has no version")
 	ProjectSettings.set_setting("application/config/shell", "4.7")
 	_check(Versions.of_save(numbered) == "0.5.0" and Versions.of_save(before) == Versions.FIRST_NUMBERED and Versions.of_save(ancient) == "", "a save goes on in the version it was made in")
-	_check(Versions.of_save({"game": "0.8.0", "version": 25, "ok": true}) != "0.8.0", "a save gets the fixes that came after it")
+	var first := "%s.%s.0" % [Versions.running().get_slice(".", 0), Versions.running().get_slice(".", 1)]
+	_check(Versions.of_save({"game": first, "version": SimSave.FORMAT_VERSION, "ok": true}) == Versions.running(), "a save gets the fixes that came after it")
 	_check(Versions.stamp() == Versions.running() and Versions.running() != "", "in the shell a save gets the number of the version")
 	ProjectSettings.set_setting("application/config/shell", null)
 	var out := ["0.9.1", "0.9.0", "0.8.10", "0.8.9", "0.8.0", "0.5.2", "0.5.0", "1.8.11"]
