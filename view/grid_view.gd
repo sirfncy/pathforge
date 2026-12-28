@@ -544,7 +544,7 @@ func _update_ghost(c: Variant, ok: bool) -> void:
 	# A splitter may also be placed onto a belt: show it there too, lifted above the belt.
 	var on_belt: bool = c != null and _build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.BRIDGE] \
 		and _world.grid.in_bounds(c) and (_world.buildings.get(c) is SimBelt \
-		or (_build_kind == SimGrid.Cell.BRIDGE and _world.buildings.get(c) is SimPipe))
+		or (_build_kind == SimGrid.Cell.BRIDGE and (_world.buildings.get(c) is SimPipe or _world.grid.get_cell(c) == SimGrid.Cell.FENCE)))
 	on_belt = on_belt or (c != null and _build_kind == SimGrid.Cell.WALL_HOLE and _world.grid.in_bounds(c) \
 		and (_world.buildings.get(c) is SimBelt or _world.grid.get_cell(c) == SimGrid.Cell.FENCE))
 	empty = empty or on_belt
@@ -903,6 +903,10 @@ func _look_of(c: Vector2i, cell: int, b: SimBuilding) -> Array:
 var _seen := 0  ## what the map was made of at the last sync
 
 
+func seen() -> int:
+	return _seen
+
+
 ## Everything the look of the buildings depends on, in one number: most ticks change nothing.
 func _signature() -> int:
 	var n := hash([_world.grid._cells, _world.path_version, _gates_open(), _world.tier, _world.bridges.size()])
@@ -999,7 +1003,7 @@ func _sync_bridges() -> void:
 
 ## What a raised belt looks like depends on this.
 func _bridge_key(br: SimBelt) -> String:
-	return "%d:%s:%d:%s" % [br.id, br.construction > 0, br.tier, ItemView.has_chute(_world, br)]
+	return "%d:%s:%d:%d:%d:%s" % [br.id, br.construction > 0, br.tier, br.dir, BeltShapes.shape_of(_world, br), ItemView.has_chute(_world, br)]
 
 
 func _make_bridge(br: SimBelt) -> Node3D:
@@ -1008,7 +1012,8 @@ func _make_bridge(br: SimBelt) -> Node3D:
 		root.add_child(Buildings.chute())
 	var mi := MeshInstance3D.new()
 	var tier_n: int = br.tier if br != null else 1  # a bridge looks like the line it carries
-	mi.mesh = _wood_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 1 else (_stone_belt_meshes[BeltShapes.STRAIGHT] if tier_n == 2 else _belt_meshes[BeltShapes.STRAIGHT])
+	var shape := BeltShapes.shape_of(_world, br) if br != null else BeltShapes.STRAIGHT
+	mi.mesh = (_wood_belt_meshes if tier_n == 1 else (_stone_belt_meshes if tier_n == 2 else _belt_meshes))[shape]
 	mi.set_instance_shader_parameter("tier_stripe", BELT_TIER_STRIPES[tier_n - 1])
 	mi.position.y = BeltShapes.BRIDGE_Y
 	root.add_child(mi)

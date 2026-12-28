@@ -508,7 +508,6 @@ func _pay(cost: Dictionary) -> void:
 
 
 ## Demolishing gives back everything the building cost: its build cost and any upgrades.
-## The materials go into the storehouses (as far as they have room).
 func _refund_building(c: Vector2i) -> void:
 	if not grid.in_bounds(c) or grid.is_terrain(c):
 		return
@@ -552,19 +551,11 @@ static func _add_cost(into: Dictionary, cost: Dictionary) -> void:
 		into[item] = into.get(item, 0) + cost[item]
 
 
-## Puts materials into the storehouses, filling them in build order.
+## Gives materials to the player. They are kept apart from the storehouses, which hold only what
+## belts bring to them.
 func _deposit(items: Dictionary) -> void:
 	for item in items:
-		var left: int = items[item]
-		for b in buildings.values():
-			if left <= 0:
-				break
-			if b is SimStorehouse and item in SimStorehouse.ACCEPTS:
-				var put := mini(SimStorehouse.CAPACITY - b.stock(item), left)
-				b.stored[item] = b.stock(item) + put
-				left -= put
-		if left > 0 and item == SimBuilding.Item.MINERAL:
-			reserve[item] = reserve.get(item, 0) + left  # a refunded mineral is never lost
+		reserve[item] = reserve.get(item, 0) + items[item]
 
 
 static func cell_center(c: Vector2i) -> Vector2i:
@@ -851,7 +842,7 @@ func _start_next_wave() -> void:
 			t.hungry = 0
 	early_paid = early_bonus()
 	if early_paid > 0:
-		reserve[SimBuilding.Item.MINERAL] = reserve.get(SimBuilding.Item.MINERAL, 0) + early_paid
+		_deposit({SimBuilding.Item.MINERAL: early_paid})
 		events.append({"type": "early", "minerals": early_paid})
 	wave_starts.append(tick)
 
@@ -939,7 +930,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # Wall holes come with Town Hall tier 3
 	if not _testing_hole and kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and grid.in_bounds(c) and buildings.get(c) is SimBelt:
 		var on: SimBelt = buildings[c]
-		if on.walled or bridges.has(c) or grid.get_cell(c) != SimGrid.Cell.BELT:
+		if on.walled or grid.get_cell(c) != SimGrid.Cell.BELT:
 			return false
 		grid.set_cell(c, SimGrid.Cell.EMPTY)
 		_testing_hole = true
@@ -953,10 +944,11 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a pipe or bare ground
 		var under: SimBuilding = buildings.get(c)
-		var bare: bool = under == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and not _is_end(c)
-		return tier >= 2 and ((under is SimBelt and not under.walled) or under is SimPipe or bare) and not bridges.has(c)
-	if bridges.has(c) and kind != SimGrid.Cell.BELT and kind != SimGrid.Cell.PIPE:
-		return false  # under a bridge only a belt or a pipe fits (the monsters still walk there)
+		var bare: bool = under == null and grid.in_bounds(c) and not _is_end(c) \
+			and grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.FENCE, SimGrid.Cell.WATER]
+		return tier >= 2 and (under is SimBelt or under is SimPipe or bare) and not bridges.has(c)
+	if bridges.has(c) and not kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.FENCE]:
+		return false  # under a bridge only these fit (without a wall the monsters still walk there)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
 	if kind == SimGrid.Cell.PORTAL:  # Town Hall tier 5: only one, on the road the monsters take
@@ -1071,6 +1063,10 @@ func _apply(cmd: Dictionary) -> void:
 				for b in buildings.values():
 					if b is SimTownHall:
 						events.append({"type": "tier_up", "tier": tier, "pos": cell_center(b.cell)})
+		"clear_belt":  # what lies on the whole line is gone
+			for belt in belt_line(cmd.cell, cmd.get("bridge", false)):
+				belt.item = SimBuilding.Item.NONE
+				belt.progress = 0
 		"rotate":
 			if cmd.get("bridge", false):  # turn the raised belt, not the belt under it
 				var br: SimBelt = bridges.get(cmd.cell)
@@ -1221,12 +1217,72 @@ func belt_starts_at(belt: SimBelt, src: Vector2i) -> bool:
 
 
 func _feeds_belt(from: Vector2i, into: Vector2i) -> bool:
+	var up: SimBelt = bridges.get(from)
+	if up != null and up.front() == into and not bridges.has(into):
+		return true  # a raised belt comes down there
 	var b: SimBuilding = building_at(from)
 	if b == null or b is SimTower:
 		return false
 	if b is SimMiner or b is SimSplitter:
 		return true
 	return gives_out(b) if b is SimTwinstone else b.front() == into
+
+
+## What a belt hands its goods to, or null. Lines that cross never mix:
+## - a raised belt goes on along the raised belt in front, also round a corner; where that one belongs to a
+##   line of its own it comes down. It comes down onto a belt that leads on from there, not onto one that
+##   another line already runs along;
+## - a ground belt climbs onto a raised belt that leads on from it, straight or round a corner, but
+##   not from under a bridge.
+func next_of(b: SimBelt) -> SimBuilding:
+	var f := b.front()
+	var up: SimBelt = bridges.get(f)
+	var below := building_at(f)
+	var on := below as SimBelt
+	if up != null and up.front() != b.cell and (b.elevated or not bridges.has(b.cell)):
+		if up.dir == b.dir or (not (on != null and on.dir == b.dir) and not carries_on(up)):
+			return up
+	if on != null and on.dir != b.dir and (b.elevated or up != null) and not belt_starts_at(on, b.cell):
+		return null
+	return below
+
+
+## Does a line come into this raised belt from straight behind?
+func carries_on(up: SimBelt) -> bool:
+	var before: SimBelt = bridges.get(up.back())
+	var ground := buildings.get(up.back()) as SimBelt
+	return (before != null and before.front() == up.cell) or (ground != null and ground.dir == up.dir and before == null)
+
+
+## The belts of a line, raised ones too, in the order the goods go: from where it begins, or another
+## joins it, on to where it ends. at_bridge: beginning with the raised belt on that tile.
+func belt_line(c: Vector2i, at_bridge := false) -> Array[SimBelt]:
+	var start: SimBelt = bridges.get(c) if at_bridge else buildings.get(c) as SimBelt
+	var line: Array[SimBelt] = []
+	if start == null:
+		return line
+	line.append(start)
+	var seen := {start: true}
+	var cur := start
+	while true:  # with the stream
+		cur = next_of(cur) as SimBelt
+		if cur == null or seen.has(cur):
+			break
+		seen[cur] = true
+		line.append(cur)
+	cur = start
+	while cur != null:  # against it: the one that comes from straight behind before one from the side
+		var before: SimBelt = null
+		for turn in [2, 3, 1]:
+			var at: Vector2i = cur.cell + SimBuilding.DIRS[(cur.dir + turn) % 4]
+			for b: SimBelt in [bridges.get(at), buildings.get(at) as SimBelt]:
+				if before == null and b != null and not seen.has(b) and next_of(b) == cur:
+					before = b
+		if before != null:
+			seen[before] = true
+			line.push_front(before)
+		cur = before
+	return line
 
 
 ## Would a belt at c pointing in dir face a belt that points straight back at c?
@@ -1389,8 +1445,14 @@ func _match_line_tiers(c: Vector2i) -> void:
 			_follow_line(hole, buildings.get(hole.back()) as SimBelt)
 		var bridge: SimBelt = bridges.get(at)
 		if bridge != null:
-			var before: SimBelt = bridges.get(bridge.back())  # a raised belt, or the ground belt at the foot of the ramp
-			_follow_line(bridge, before if before != null else buildings.get(bridge.back()) as SimBelt)
+			for turn in [2, 3, 1]:  # what comes onto it, from straight behind or round a corner
+				var from: Vector2i = at + SimBuilding.DIRS[(bridge.dir + turn) % 4]
+				var before: SimBelt = bridges.get(from)
+				if before == null or next_of(before) != bridge:
+					before = buildings.get(from) as SimBelt
+				if before != null and next_of(before) == bridge:
+					_follow_line(bridge, before)
+					break
 
 
 func _follow_line(belt: SimBelt, feeder: SimBelt) -> void:
@@ -1413,14 +1475,6 @@ func _tick_buildings() -> void:
 		if br.construction > 0:
 			br.construction -= 1
 			continue
-		# A bridge runs at the speed of the line it carries: the belt feeding it, or else the
-		# belt it leads onto.
-		var feeder: SimBuilding = buildings.get(br.back())
-		var onto: SimBuilding = buildings.get(br.front())
-		if feeder is SimBelt and feeder.front() == br.cell:
-			br.tier = feeder.tier
-		elif onto is SimBelt:
-			br.tier = onto.tier
 		br.tick(self)
 	_finish_research()
 
@@ -1574,8 +1628,8 @@ func can_drop_item_at(c: Vector2i) -> bool:
 ## A tower can carry one item: one that is already there swaps places with the new one.
 func _move_item(from: String, from_cell: Vector2i, to: String, to_cell: Vector2i) -> void:
 	var item := item_at(from, from_cell)
-	if item == "":
-		return
+	if item == "" or (wave_running() and (from == "tower" or (to == "tower" and item_at(to, to_cell) != ""))):
+		return  # what a tower carries stays there while the monsters come
 	if to == "tower":
 		var t := buildings.get(to_cell) as SimTower
 		if t == null or t.construction > 0 or t.ammo_item == SimBuilding.Item.NONE or (from == "tower" and from_cell == to_cell):

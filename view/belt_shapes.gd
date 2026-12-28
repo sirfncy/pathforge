@@ -23,11 +23,13 @@ const RAIL := 0.42         ## the rails' distance from the centre line
 static func shape_of(world: SimWorld, belt: SimBelt) -> int:
 	var d := belt.dir
 	if belt.elevated:
-		return STRAIGHT
+		if _comes_onto(world, belt, 2):
+			return STRAIGHT
+		var from := [_comes_onto(world, belt, 3), _comes_onto(world, belt, 1)]
+		return STRAIGHT if from[0] == from[1] else (CURVE_A if from[0] else CURVE_B)
 	if not world.bridges.has(belt.cell):
-		# Ramps: up onto a bridge in front that runs the same way, down from one behind.
-		var up: SimBelt = world.bridges.get(belt.front())
-		if up != null and up.dir == d:
+		# Ramps: up onto a bridge in front, down from one behind.
+		if world.bridges.has(belt.front()) and world.next_of(belt) == world.bridges[belt.front()]:
 			return RAMP_UP
 		var down: SimBelt = world.bridges.get(belt.back())
 		if down != null and down.dir == d:
@@ -43,6 +45,16 @@ static func shape_of(world: SimWorld, belt: SimBelt) -> int:
 	return CURVE_A if from_a else CURVE_B
 
 
+## Does a belt, raised or not, hand its goods to this raised one from that side? turn: quarter turns from the
+## way it leads (2 = from behind).
+static func _comes_onto(world: SimWorld, belt: SimBelt, turn: int) -> bool:
+	var at := belt.cell + SimBuilding.DIRS[(belt.dir + turn) % 4]
+	for b: SimBelt in [world.bridges.get(at), world.building_at(at) as SimBelt]:
+		if b != null and world.next_of(b) == belt:
+			return true
+	return false
+
+
 ## Height of the belt surface above its normal level at t (ramps climb to a bridge).
 static func lift(shape: int, t: float) -> float:
 	match shape:
@@ -52,6 +64,9 @@ static func lift(shape: int, t: float) -> float:
 
 
 static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
+	var up: SimBelt = world.bridges.get(from)
+	if up != null and up.front() == into and world.next_of(up) == world.building_at(into):
+		return true  # a raised belt comes down there
 	var b: SimBuilding = world.building_at(from)
 	if b is SimMiner:
 		return true  # mines output to every side

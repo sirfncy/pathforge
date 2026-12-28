@@ -79,6 +79,9 @@ func _init() -> void:
 	_test_splitter_in_line_uses_all_outputs()
 	_test_construction_takes_time()
 	_test_bridge_lets_lines_cross()
+	_test_bridges_keep_lines_apart()
+	_test_bridges_turn_and_stand_anywhere()
+	_test_clear_belt()
 	_test_storehouse_output()
 	_test_academy_needs_tier2()
 	_test_two_upgrades_each()
@@ -1660,6 +1663,81 @@ func _test_quest_line() -> void:
 		old.quest = i
 		var goes_on := SimSave.from_dict(old).quest
 		_check(goes_on == (Q.find(before[i]) if i < before.size() else Q.size()), "quest %d of a game from before the Twinstones goes on as %d" % [i, goes_on])
+
+
+## Goods on a bridge never drop onto a line that runs across, and those on the ground never climb onto
+## another line's bridge.
+func _test_bridges_keep_lines_apart() -> void:
+	var C := SimGrid.Cell
+	# A bridge that ends beside a line that is already running: its goods wait up there.
+	var w := _factory_world()
+	for y in range(2, 9):
+		_build(w, C.BELT, Vector2i(6, y), S)
+	for x in range(2, 5):
+		_build(w, C.BELT, Vector2i(x, 5), E)
+	_build(w, C.BRIDGE, Vector2i(5, 5), E)
+	w.step()
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = SimBuilding.Item.IRON
+	for i in 400:
+		w.step()
+	_check(w.bridges[Vector2i(5, 5)].item == SimBuilding.Item.IRON, "goods stay on a bridge that ends at a line running across")
+	for y in range(2, 9):
+		_check((w.buildings[Vector2i(6, y)] as SimBelt).item == SimBuilding.Item.NONE, "nothing drops onto the line across (%d)" % y)
+	# A ground belt that runs into the side of a crossing with a bridge: nothing climbs, nothing mixes.
+	w = _factory_world()
+	for x in range(2, 9):
+		if x != 5:
+			_build(w, C.BELT, Vector2i(x, 5), E)
+	for y in range(2, 9):
+		_build(w, C.BELT, Vector2i(5, y), S)
+	_build(w, C.BRIDGE, Vector2i(5, 5), E)
+	w.step()
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = SimBuilding.Item.MINERAL
+	(w.buildings[Vector2i(5, 2)] as SimBelt).item = SimBuilding.Item.IRON
+	for i in 400:
+		w.step()
+	_check((w.buildings[Vector2i(8, 5)] as SimBelt).item == SimBuilding.Item.MINERAL and (w.buildings[Vector2i(5, 8)] as SimBelt).item == SimBuilding.Item.IRON,
+		"two lines that cross at a bridge keep their own goods")
+
+
+## Raised belts go round corners, and stand over walls and water as over bare ground.
+func _test_bridges_turn_and_stand_anywhere() -> void:
+	var C := SimGrid.Cell
+	var w := _factory_world()
+	_build(w, C.BELT, Vector2i(2, 4), E)
+	_build(w, C.FENCE, Vector2i(3, 4), E)
+	w.step()
+	w.grid.set_cell(Vector2i(4, 4), C.WATER)
+	_check(w.can_build(Vector2i(3, 4), C.BRIDGE) and w.can_build(Vector2i(4, 4), C.BRIDGE), "a bridge goes over a wall and over water")
+	_build(w, C.BRIDGE, Vector2i(3, 4), E)
+	_build(w, C.BRIDGE, Vector2i(4, 4), S)
+	_build(w, C.BRIDGE, Vector2i(4, 5), S)
+	_build(w, C.BELT, Vector2i(4, 6), S)
+	w.step()
+	(w.buildings[Vector2i(2, 4)] as SimBelt).item = SimBuilding.Item.WOOD
+	for i in 300:
+		w.step()
+	_check((w.buildings[Vector2i(4, 6)] as SimBelt).item == SimBuilding.Item.WOOD, "a raised line goes over a wall and round a corner over water")
+	_check(w.belt_line(Vector2i(4, 6)).size() == 5, "the whole line is found, bridges and all")
+	for c in [Vector2i(3, 4), Vector2i(4, 4), Vector2i(4, 5)]:
+		w.queue_command({"type": "remove", "cell": c})
+	w.step()
+	_check(w.bridges.is_empty() and w.grid.get_cell(Vector2i(3, 4)) == C.FENCE and w.grid.get_cell(Vector2i(4, 4)) == C.WATER,
+		"bridges can be taken away, also with nothing under them; what is under them stays")
+
+
+func _test_clear_belt() -> void:
+	var w := _factory_world()
+	for x in range(2, 8):
+		_build(w, SimGrid.Cell.BELT, Vector2i(x, 5), E)
+	_build(w, SimGrid.Cell.BELT, Vector2i(2, 7), E)
+	w.step()
+	for b: SimBelt in w.buildings.values().filter(func(b: SimBuilding) -> bool: return b is SimBelt):
+		b.item = SimBuilding.Item.WOOD
+	w.queue_command({"type": "clear_belt", "cell": Vector2i(4, 5)})
+	w.step()
+	_check(range(2, 8).all(func(x: int) -> bool: return w.buildings[Vector2i(x, 5)].item == SimBuilding.Item.NONE), "clearing a belt empties its whole line")
+	_check(w.buildings[Vector2i(2, 7)].item == SimBuilding.Item.WOOD, "and no other line")
 
 
 ## A raised belt over a crossing: the east line goes up a ramp, over and down; the south

@@ -39,18 +39,10 @@ func tick(world: SimWorld) -> void:
 		flow.note(world.tick)
 
 
-## Raised belts pass to the raised belt in front, else down onto whatever is there (a ramp
-## down). A ground belt whose front has a raised belt pointing the same way feeds up onto it
-## (a ramp up) – unless this belt itself lies under a bridge.
+## To the belt, raised or not, or the building that it leads to (SimWorld.next_of).
 func push_front(world: SimWorld, p_item: int) -> bool:
-	var f := front()
-	var up: SimBelt = world.bridges.get(f)
-	if up != null and (elevated or (up.dir == dir and not world.bridges.has(cell))):
-		return up.accept(p_item, cell)
-	if elevated:
-		var below: SimBuilding = world.building_at(f)
-		return below != null and below.accept(p_item, cell)
-	return super(world, p_item)
+	var to := world.next_of(self)
+	return to != null and to.accept(p_item, cell)
 
 
 func state() -> Array:

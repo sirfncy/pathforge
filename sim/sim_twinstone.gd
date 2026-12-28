@@ -135,9 +135,7 @@ func ends(world: SimWorld, gives: bool) -> Array[SimBuilding]:
 static func takers(world: SimWorld, b: SimBuilding) -> Array[SimBuilding]:
 	var out: Array[SimBuilding] = []
 	if b is SimBelt or b is SimFactory or b is SimStorehouse:
-		var up: SimBelt = world.bridges.get(b.front())
-		var onto: bool = b is SimBelt and up != null and (b.elevated or (up.dir == b.dir and not world.bridges.has(b.cell)))
-		var to: SimBuilding = up if onto else world.building_at(b.front())
+		var to: SimBuilding = world.next_of(b) if b is SimBelt else world.building_at(b.front())
 		if to != null:
 			out.append(to)
 	elif b is SimSplitter or b is SimMiner or b is SimTwinstone:
