@@ -44,7 +44,7 @@ func tick(world: SimWorld) -> void:
 ## To the belt, raised or not, or the building that it leads to (SimWorld.next_of).
 func push_front(world: SimWorld, p_item: int) -> bool:
 	var to := world.next_of(self)
-	return to != null and to.accept(p_item, cell)
+	return to != null and world.may_join(self, to, p_item) and to.accept(p_item, cell)
 
 
 func state() -> Array:
