@@ -80,6 +80,8 @@ func _init() -> void:
 	_test_splitter_in_line_uses_all_outputs()
 	_test_construction_takes_time()
 	_test_bridge_lets_lines_cross()
+	_test_goods_get_on_only_where_they_belong()
+	_test_raised_line_turns_over_another()
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
@@ -1712,6 +1714,86 @@ func _test_bridges_keep_lines_apart() -> void:
 		w.step()
 	_check((w.buildings[Vector2i(8, 5)] as SimBelt).item == SimBuilding.Item.MINERAL and (w.buildings[Vector2i(5, 8)] as SimBelt).item == SimBuilding.Item.IRON,
 		"two lines that cross at a bridge keep their own goods")
+
+
+## The two pictures of a player: a belt that ends at the side of a line with other goods, and a bridge
+## that ends at a line running across. Nothing gets on, unless the line carries the same or leads to a taker.
+func _test_goods_get_on_only_where_they_belong() -> void:
+	var C := SimGrid.Cell
+	var I := SimBuilding.Item
+	for case in ["open end", "same goods", "smelter", "storehouse", "tower"]:
+		var w := _factory_world()
+		w.tier = 6
+		for at: Vector2i in [Vector2i(2, 8), Vector2i(8, 2)]:
+			w.grid.set_resource(at, SimGrid.Ore.IRON if at.x == 2 or case == "same goods" else SimGrid.Ore.AETHER)
+			_build(w, C.MINER, at)
+		for x in range(3, 13):
+			_build(w, C.BELT, Vector2i(x, 8), E)
+		for y in range(3, 8):
+			_build(w, C.BELT, Vector2i(8, y), S)
+		match case:
+			"storehouse":
+				_build(w, C.STOREHOUSE, Vector2i(13, 8))
+			"tower":
+				w.queue_command({"type": "place_tower", "cell": Vector2i(13, 8)})
+			"smelter":
+				_build(w, C.SMELTER, Vector2i(13, 8), E)
+		w.step()
+		var got_on := false
+		var seen := {}
+		for i in 900:
+			w.step()
+			var b: SimBelt = w.buildings[Vector2i(9, 8)]
+			seen[b.item] = true
+			got_on = got_on or (w.buildings[Vector2i(8, 7)] as SimBelt).flow.per_minute(w.tick) > 0
+		_check(seen.has(I.IRON) and seen.has(I.AETHER) == (case == "storehouse"), "side of a line, %s: %s" % [case, seen.keys()])
+		_check(got_on == (case in ["same goods", "storehouse"]), "side of a line, %s: gets on = %s" % [case, got_on])
+		var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
+		for i in 200:
+			w.step()
+			again.step()
+		_check(again.checksum() == w.checksum(), "and goes on the same after a load")
+	for same in [false, true]:
+		var w := _factory_world()
+		w.tier = 6
+		w.grid.set_resource(Vector2i(2, 5), SimGrid.Ore.IRON)
+		w.grid.set_resource(Vector2i(6, 1), SimGrid.Ore.IRON if same else SimGrid.Ore.STONE)
+		_build(w, C.MINER, Vector2i(2, 5))
+		_build(w, C.MINER, Vector2i(6, 1))
+		for y in range(2, 11):
+			_build(w, C.BELT, Vector2i(6, y), S)
+		_build(w, C.BELT, Vector2i(3, 5), E)
+		_build(w, C.BRIDGE, Vector2i(4, 5), E)
+		_build(w, C.BRIDGE, Vector2i(5, 5), E)
+		for i in 900:
+			w.step()
+		var iron := range(5, 11).any(func(y: int) -> bool: return (w.buildings[Vector2i(6, y)] as SimBelt).item == I.IRON)
+		_check(iron == same, "a bridge that ends at a line running across: iron gets on = %s" % same)
+
+
+## A raised line that turns to run along over another one: both go on, each its own way.
+func _test_raised_line_turns_over_another() -> void:
+	var C := SimGrid.Cell
+	var w := _factory_world()
+	for x in range(2, 10):
+		_build(w, C.BELT, Vector2i(x, 5), E)
+	for y in range(2, 5):
+		_build(w, C.BELT, Vector2i(5, y), S)
+	for x in range(5, 10):
+		_build(w, C.BRIDGE, Vector2i(x, 5), E)
+	_build(w, C.BELT, Vector2i(10, 5), S)
+	for i in 60:
+		w.step()
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = SimBuilding.Item.WOOD
+	(w.buildings[Vector2i(5, 2)] as SimBelt).item = SimBuilding.Item.STONE
+	var above := {}
+	var below := {}
+	for i in 300:
+		w.step()
+		above[w.bridges[Vector2i(8, 5)].item] = true
+		below[(w.buildings[Vector2i(8, 5)] as SimBelt).item] = true
+	_check(above.has(SimBuilding.Item.STONE) and not above.has(SimBuilding.Item.WOOD), "the raised line turns and carries its own")
+	_check(below.has(SimBuilding.Item.WOOD) and not below.has(SimBuilding.Item.STONE), "the line under it stays on the ground")
 
 
 ## Raised belts go round corners, and stand over walls and water as over bare ground.

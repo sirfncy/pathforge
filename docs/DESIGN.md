@@ -856,3 +856,17 @@ New rules, so for new games only.
 - **Balance** (`tests/balance.sh`, the wave in which each kind of player loses): on Normal casual 19, typical 55, good
   holds out past 60; on Hard 13, 37 and past 60; on Brutal 9, 23 and past 60. Before, it was 17, 49 and 58 on Normal. The
   player there never makes a mistake with a belt, so real ones will not get as far.
+
+## 0.9.1: goods get on only where they belong
+
+- **A belt that ends at the side of a line** (`SimWorld.may_join`): its goods get on if that line carries the same, or
+  leads to something that uses them. Otherwise they wait. A splitter in the line still takes everything. A bridge that
+  ends at a line running across comes down only if both carry the same goods.
+- What a line carries (`goods_of`) and leads to is read from how it is built, not from what lies on it, and is kept
+  until something is built, turned or taken away (`_lines_known`): a loaded game answers the same.
+- **A raised line that turns to run along over another** keeps to its bridges, the other one to the ground.
+- **Drawing belts**: along a line that runs the same way and on from its end; over one that comes against it, over
+  water, free nodes and the line's own belts, on bridges (tier 2). A Wall hole that nothing feeds turns to the line.
+  Wall holes and splitters can be built under a bridge.
+- Checked with some 2600 random layouts of walls, holes, water and lines, a line drawn through each: 4 went wrong, where
+  a line crosses itself right after a turn, or two lines want the same tile.

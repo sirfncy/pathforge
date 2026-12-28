@@ -831,13 +831,15 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		reason = "Not enough resources in your storehouses."
 	elif not world.can_build(c, e.kind, dir):
 		reason = "That would block the monsters' path."
-	elif e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):
+	elif e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir) and not _hole_turns(c, dir):
 		reason = "Belts can't point into each other."
 	if reason != "":
 		if not quiet:
 			_hud.show_toast(reason)
 			_audio.play("error")
 		return false
+	if e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):  # a Wall hole that turns to take the line
+		world.queue_command({"type": "rotate", "cell": c + SimBuilding.DIRS[dir], "dir": dir})
 	var lone := world.lone_twinstone()  # the one that a new Twinstone is paired with
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
 	if e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.SPLITTER] \
@@ -857,10 +859,16 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		# the factory turns to face it.
 		# The belt behind a new belt joins it if it was the dead end of a line.
 		var prev: SimBuilding = world.building_at(c - SimBuilding.DIRS[dir])
-		if prev is SimBelt and prev.dir != dir and world.building_at(prev.front()) == null:
+		if prev is SimBelt and prev.dir != dir and world.building_at(prev.front()) == null and not world.bridges.has(prev.cell) and not (_drag_cells.get(prev.cell) is String):
 			world.queue_command({"type": "rotate", "cell": prev.cell, "dir": dir})
 	_audio.play("build")
 	return true
+
+
+## Is what a belt at c would face a Wall hole that nothing feeds yet? Then it can as well lead the other way.
+func _hole_turns(c: Vector2i, dir: int) -> bool:
+	var hole := world.building_at(c + SimBuilding.DIRS[dir]) as SimBelt
+	return hole != null and hole.walled and not _source_feeds(hole.cell, c)
 
 
 func _demolish(c: Vector2i) -> void:
@@ -898,10 +906,19 @@ func _drag_to(c: Vector2i) -> void:
 	while head != c:
 		var step := _step_toward(head, c)
 		var nxt := head + step
-		if _drag_cells.has(nxt):
-			break  # never go back over our own line
 		var dir := SimBuilding.DIRS.find(step)
 		var on_bridge: bool = _drag_cells.get(head) is String and _drag_cells[head] == "bridge"
+		if _drag_cells.has(nxt):
+			# Never back along our own line; straight across it, and on beyond, it goes on a bridge.
+			var own := world.building_at(nxt) as SimBelt
+			if not _build_id.begins_with("belt") or _drag_reverse >= 0 or nxt == c or _drag_cells[nxt] is String \
+					or own == null or own.dir % 2 == dir % 2 or not _drag_cells.has(own.back()) or not _bridge_over(nxt, dir, on_bridge):
+				break
+			if not _drag_cells.get(head) is String:
+				world.queue_command({"type": "rotate", "cell": head, "dir": dir})
+			_drag_cells[nxt] = "bridge"
+			head = nxt
+			continue
 		if _build_id == "bridge":  # raised belts, one after the other, also round corners
 			if not _try_build(nxt, dir, true) and not world.bridges.has(nxt):
 				break
@@ -912,6 +929,12 @@ func _drag_to(c: Vector2i) -> void:
 		if _build_id.begins_with("belt") and _drag_reverse >= 0:
 			# Dragged out from a building's input: the line flows back towards it.
 			var back := (dir + 2) % 4
+			if _goes_along(nxt, back, on_bridge):
+				_drag_cells[nxt] = "along"
+				head = nxt
+				continue
+			if _drag_cells.get(head) is String and _drag_cells[head] == "along" and world.building_at(nxt) is SimBelt:
+				break
 			var gap := world.building_at(nxt) as SimBelt
 			var from_gap := world.building_at(head) as SimBelt
 			if from_gap != null and from_gap.walled and not on_bridge and from_gap.dir % 2 != dir % 2:
@@ -937,10 +960,12 @@ func _drag_to(c: Vector2i) -> void:
 			var hole := world.building_at(nxt) as SimBelt
 			if hole != null and hole.walled and hole.dir % 2 == dir % 2:
 				var head_belt := world.building_at(head) as SimBelt
-				if head_belt != null and not (head_belt.walled and head_belt.dir % 2 != dir % 2):
-					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
-				if hole.dir != dir:
+				if hole.dir != dir:  # first, for a belt never turns to face another
 					world.queue_command({"type": "rotate", "cell": nxt, "dir": dir})
+				if on_bridge:
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir, "bridge": true})
+				elif head_belt != null and not (head_belt.walled and head_belt.dir % 2 != dir % 2):
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 				var tool_tower: String = BuildCatalog.by_id(_build_id).get("tower", "")
 				if tool_tower.begins_with("t") and int(tool_tower.substr(1)) > hole.tier:  # a faster line: the hole's belt too
 					world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": nxt, "dir": dir, "tower": tool_tower})
@@ -953,13 +978,28 @@ func _drag_to(c: Vector2i) -> void:
 					break  # out of a Wall hole only straight on, through the wall
 				if head_hole.dir != dir:
 					world.queue_command({"type": "rotate", "cell": head, "dir": dir})  # it faces the way the line leaves
+			# Onto a line that runs the same way: along it, and on where it ends.
+			if _drag_cells.get(head) is String and _drag_cells[head] == "along" and not _goes_along(nxt, dir, false):
+				if world.building_at(nxt) is SimBelt or (head_hole != null and head_hole.dir != dir and world.building_at(head_hole.front()) != null):
+					break  # that line leads on elsewhere
+				if head_hole != null and head_hole.dir != dir:
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 			# Turn the head belt (placed by this drag) so it feeds the new one.
 			if on_bridge or not _drag_cells.get(head) is String:
 				world.queue_command({"type": "rotate", "cell": head, "dir": dir, "bridge": on_bridge})
 			_build_dir = dir
 			_grid_view.set_build_dir(dir)
+			if _goes_along(nxt, dir, on_bridge):
+				var tool: String = BuildCatalog.by_id(_build_id).get("tower", "")
+				if tool.begins_with("t") and int(tool.substr(1)) > (world.building_at(nxt) as SimBelt).tier:
+					world.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": nxt, "dir": dir, "tower": tool})
+				_drag_cells[nxt] = "along"
+				head = nxt
+				continue
 			# Across another belt line: hop over it on a belt bridge (Town Hall tier 2).
-			if _bridge_over(nxt, dir, on_bridge):
+			if _bridge_over(nxt, dir, on_bridge, nxt != c):
+				if not _drag_cells.get(head) is String:  # once more: against a line it can only turn now that it climbs
+					world.queue_command({"type": "rotate", "cell": head, "dir": dir})
 				_drag_cells[nxt] = "bridge"
 				head = nxt
 				continue
@@ -1016,15 +1056,24 @@ func _belt_into_input(c: Vector2i) -> int:
 	return -1
 
 
-## A dragged belt line reaching a belt that runs across it, a pipe or a wall goes over it on a bridge: an
-## existing bridge turns to carry the line, or a new one is built. False if it can't cross. up: the
-## line is on a bridge already, and stays up over whatever belts there are.
-func _bridge_over(c: Vector2i, dir: int, up := false) -> bool:
+## Does a dragged line that reaches c run on along a belt that is there already, the same way?
+func _goes_along(c: Vector2i, dir: int, up: bool) -> bool:
+	var on := world.building_at(c) as SimBelt
+	return on != null and not on.walled and not up and on.dir == dir and not world.bridges.has(c)
+
+
+## A dragged belt line reaching a belt that runs across it or against it, a pipe, a wall, water or a node
+## goes over it on a bridge: an existing bridge turns to carry the line, or a new one is built. False if it
+## can't cross. up: the line is on a bridge already, and stays up over whatever belts there are.
+func _bridge_over(c: Vector2i, dir: int, up := false, further := false) -> bool:
 	var under_b := world.building_at(c)
-	if under_b is SimBelt:
-		if (under_b as SimBelt).dir % 2 == dir % 2 and not up:
+	if under_b == null and further and world.belt_faces_belt(c, dir) and not _hole_turns(c, dir):
+		pass  # a line comes against this one: up before it, and over
+	elif under_b is SimBelt:
+		if (under_b as SimBelt).dir == dir and not up:
 			return false
-	elif not (under_b is SimPipe) and world.grid.get_cell(c) != SimGrid.Cell.FENCE:
+	elif not (under_b is SimPipe) and not world.grid.get_cell(c) in [SimGrid.Cell.FENCE, SimGrid.Cell.WATER] \
+			and not (under_b == null and world.grid.get_resource(c) != SimGrid.Ore.NONE):
 		return false
 	var br: SimBelt = world.bridges.get(c)
 	if br != null:
@@ -1033,7 +1082,10 @@ func _bridge_over(c: Vector2i, dir: int, up := false) -> bool:
 		if br.dir != dir:
 			world.queue_command({"type": "rotate", "cell": c, "dir": dir, "bridge": true})
 		return true
-	if not world.can_build(c, SimGrid.Cell.BRIDGE) or not world.can_afford(SimGrid.Cell.BRIDGE):
+	if not world.can_build(c, SimGrid.Cell.BRIDGE):
+		return false
+	if not world.can_afford(SimGrid.Cell.BRIDGE):
+		_hud.show_toast("Not enough resources in your storehouses.")
 		return false
 	world.queue_command({"type": "build", "kind": SimGrid.Cell.BRIDGE, "cell": c, "dir": dir})
 	return true
@@ -1128,7 +1180,7 @@ func _join_drag_ends() -> void:
 ## turned round. Every other line goes the way it was drawn.
 func _reverse_line_into_splitter() -> void:
 	var line: Array = _drag_cells.keys()
-	if line.size() < 2:
+	if line.size() < 2 or "along" in _drag_cells.values():
 		return
 	var last: Vector2i = line[-1]
 	var ahead: Vector2i = last + (last - line[-2])
