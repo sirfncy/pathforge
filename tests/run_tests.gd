@@ -1793,11 +1793,11 @@ func _test_bridge_over_a_splitter() -> void:
 	var w := _factory_world()
 	for x in range(2, 9):
 		_build(w, C.SPLITTER if x == 5 else C.BELT, Vector2i(x, 5), E)
-	for y in [2, 3, 7, 8]:
+	for y in [2, 3, 6, 7, 8]:
 		_build(w, C.BELT, Vector2i(5, y), S)
 	w.step()
 	_check(w.can_build(Vector2i(5, 5), C.BRIDGE), "a bridge can stand over a splitter")
-	for y in [4, 5, 6]:
+	for y in [4, 5]:
 		_build(w, C.BRIDGE, Vector2i(5, y), S)
 	for i in 60:
 		w.step()
@@ -1805,6 +1805,10 @@ func _test_bridge_over_a_splitter() -> void:
 	(w.buildings[Vector2i(5, 2)] as SimBelt).item = I.STONE
 	for i in 500:
 		w.step()
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = I.WOOD
+	for i in 300:
+		w.step()
+	_check(w.buildings[Vector2i(5, 6)].item == I.NONE and w.buildings[Vector2i(5, 7)].item == I.NONE, "the splitter gives nothing to a line that comes down beside it")
 	_check((w.buildings[Vector2i(8, 5)] as SimBelt).item == I.WOOD and (w.buildings[Vector2i(5, 8)] as SimBelt).item == I.STONE, "a line goes over a splitter, and the splitter's own goes through it")
 	w.queue_command({"type": "remove", "cell": Vector2i(5, 5)})
 	w.step()
