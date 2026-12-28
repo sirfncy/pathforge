@@ -4,7 +4,9 @@ extends Resource
 ## joint they hang on. The shader (view/shaders/beast.gdshaderinc) moves the joints, so a walking
 ## monster costs no more than a standing one and equal monsters are drawn together.
 
-const KINDS := ["crawler", "hound", "shellback", "bat", "tusker", "stalker", "golem", "wraith", "horned", "drake", "brood", "mender"]
+const KINDS := ["crawler", "hound", "shellback", "bat", "tusker", "stalker", "golem", "wraith", "horned", "drake", "brood", "mender",
+	"mammoth", "jelly", "beetle", "spider", "zombie", "ogre", "mantis", "worm", "scorpion", "skeleton", "toad", "flaming_skull", "rhino", "harpy", "cerberus",
+	"abomination", "raptor", "knight", "demon"]
 const SKIN := preload("res://view/shaders/beast.gdshader")
 const DYING := preload("res://view/shaders/beast_dying.gdshader")
 

@@ -7,11 +7,8 @@ extends RefCounted
 ## The format is a Dictionary written with Godot's var_to_str, which keeps Vector2i and
 ## packed arrays intact. FORMAT_VERSION is bumped whenever the layout changes.
 
-const FORMAT_VERSION := 25  # 25: bosses with tricks, research that goes on; 24: Twinstones and their quest; 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
-const OLDEST_FORMAT := 18     ## what the older ones lack is given when they are read
-## The quests and their order until format 21.
-const QUESTS_21: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall", "tier2", "mineral_miner", "slow_tower", "tier3",
-	"item_factory", "equip_item", "sniper", "tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "portal"]
+const FORMAT_VERSION := 26  # 26: the Tree of Life, the academy's net, drenched monsters; 25: bosses with tricks, research that goes on; 24: Twinstones and their quest; 23: a second gate, healers and those that split, towers that went hungry; 22: more quests; 21: the Portal opens and closes; 20: more mineral nodes, the Water Cannon and the Portal; 19: which version of the game wrote it; 18: two-tile ammo factory, wall holes, resource eater, ammo pick; 2: wood/stone/storehouses, tower kills, upgrades; 3: tower levels; 4: splitters; 5: town hall and tier; 6: construction, harvesters; 7: armory, academy, special ammo; 8: miner levels; 9: mineral reserve; 10: bridges; 11: academy store; 12: storehouse output; 13: town hall store; 14: quests; 15: factory (timber frames), tier 3; 16: wave starts, tower items, aether, water; 17: item inventory
+const OLDEST_FORMAT := 26     ## older ones go on in the version of the game that they were made in
 const DEFAULT_PATH := "user://savegame.save"  ## the old single save (still listed)
 const SAVE_DIR := "user://saves/"            ## every save is its own file here
 ## The game saves by itself too: "auto_<which game>_<when>.save". Of the game that is played the last few are
@@ -35,7 +32,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
-			e.merge({"kind": "academy", "stored": b.stored.duplicate(), "target": b.target, "target_cost": b.target_cost.duplicate()})
+			e.merge({"kind": "academy", "target": b.target, "left": b.left, "whole": b.whole})
 		elif b is SimTownHall:
 			e.merge({"kind": "town_hall", "stored": b.stored.duplicate()})
 		elif b is SimSplitter:
@@ -49,8 +46,8 @@ static func to_dict(w: SimWorld) -> Dictionary:
 				"output": b.output, "progress": b.progress})
 		elif b is SimPump or b is SimPipe:
 			e["kind"] = "pump" if b is SimPump else "pipe"
-		elif b is SimEater:
-			e.merge({"kind": "eater", "points": b.points})
+		elif b is SimLifeTree:
+			e.merge({"kind": "life_tree", "points": b.points, "fruits": b.fruits})
 		elif b is SimPortal:
 			e.merge({"kind": "portal", "energy": b.energy, "open": b.open, "used_in": b.used_in})
 		elif b is SimTwinstone:
@@ -65,7 +62,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 	for m in w.monsters:
 		monsters.append({"id": m.id, "from": m.from_cell, "target": m.target, "progress": m.progress,
 			"speed": m.speed, "wave": m.wave, "hp": m.hp, "max_hp": m.max_hp, "pos": m.pos, "prev": m.prev_pos,
-			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "burn_ticks": m.burn_ticks, "stun_ticks": m.stun_ticks,
+			"slow_ticks": m.slow_ticks, "slow_pct": m.slow_pct, "soak_ticks": m.soak_ticks, "soak_pct": m.soak_pct, "burn_ticks": m.burn_ticks, "stun_ticks": m.stun_ticks,
 			"wash": m.wash, "washed_at": m.washed_at, "sent_back": m.sent_back, "gate": m.gate, "healer": m.healer, "young": m.young, "mended": m.mended,
 			"boss": m.boss, "roar_in": m.roar_in, "broods": m.broods, "wards": m.wards, "ward": m.ward, "ward_full": m.ward_full})
 	var projectiles := []
@@ -129,13 +126,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		w.fog = false  # an old save without fog data
 	w.quests = d.quests
 	w.quest = d.quest
-	if d.version < 20 and w.quest > QUESTS_21.find("pump"):
-		w.quest += 1  # there was no quest for the Water Cannon
-	if d.version < 22:
-		w.quest = SimWorld.QUESTS.find(QUESTS_21[w.quest]) if w.quest < QUESTS_21.size() else SimWorld.QUEST_COUNT
-	elif d.version < 24 and w.quest >= SimWorld.QUESTS.find("twinstones"):
-		w.quest += 1  # nor one for the Twinstones
 	w.research = d.research.duplicate()
+	w.boons = SimAcademy.boons(w.research)
 	w.reserve = d.reserve.duplicate()
 	for e in d.bridges:
 		var br := SimBelt.new(e.id, e.cell, e.dir)
@@ -178,7 +170,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.hungry = e.get("hungry", 0)
 				t.fought = e.get("fought", 0)
 				t.silent = e.get("silent", 0)
-				t.research = w.research
+				t.boons = w.boons
 				t.recompute()
 				w.towers.append(t)
 				b = t
@@ -219,9 +211,9 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				b = sh
 			"academy":
 				var ac := SimAcademy.new(e.id, e.cell, e.dir)
-				ac.stored = e.stored.duplicate()
-				ac.target = e.get("target", "")
-				ac.target_cost = e.get("target_cost", {}).duplicate()
+				ac.target = e.target
+				ac.left = e.left
+				ac.whole = e.whole
 				b = ac
 			"factory", "armory", "workshop", "smelter":
 				var f: SimFactory = SimWorkshop.new(e.id, e.cell, e.dir) if e.kind == "workshop" \
@@ -238,9 +230,10 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				b = SimPump.new(e.id, e.cell, e.dir)
 			"pipe":
 				b = SimPipe.new(e.id, e.cell, e.dir)
-			"eater":
-				var ea := SimEater.new(e.id, e.cell, e.dir)
-				ea.points = e.get("points", 0)
+			"life_tree":
+				var ea := SimLifeTree.new(e.id, e.cell, e.dir)
+				ea.points = e.points
+				ea.fruits = e.fruits
 				b = ea
 			"portal":
 				var po := SimPortal.new(e.id, e.cell, e.dir)
@@ -267,6 +260,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		m.prev_pos = e.prev
 		m.slow_ticks = e.slow_ticks
 		m.slow_pct = e.slow_pct
+		m.soak_ticks = e.soak_ticks
+		m.soak_pct = e.soak_pct
 		m.burn_ticks = e.get("burn_ticks", 0)
 		m.stun_ticks = e.get("stun_ticks", 0)
 		m.wash = e.get("wash", 0)
@@ -296,8 +291,6 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		w.projectiles.append(p)
 	w.spells.assign(d.get("spells", []))
 	w.rebuild_footprints()
-	if d.version < 20:
-		w.add_minerals()
 	w._recompute_flow()
 	return w
 

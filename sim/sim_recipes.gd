@@ -85,7 +85,7 @@ const RECIPES := {
 	"power": {"name": "Titan's Heart", "item": "power", "inputs": {_S: 120, _M: 60}, "ticks": 120 * 30},
 	"range": {"name": "Eagle Eye", "item": "range", "tier": 3, "inputs": {_B: 4, _M: 50}, "ticks": 120 * 30},
 	"multishot": {"name": "Hydra Fang", "item": "multishot", "tier": 3, "inputs": {_M: 120, _W: 80}, "ticks": 150 * 30},
-	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 4, _M: 100}, "ticks": 150 * 30},
+	"bounce": {"name": "Ricochet Stone", "item": "bounce", "tier": 4, "inputs": {_ST: 40, _M: 100}, "ticks": 150 * 30},
 	"crit": {"name": "Assassin's Mark", "item": "crit", "tier": 4, "water": true, "inputs": {_A: 40, _M: 80}, "ticks": 150 * 30},
 	"storm": {"name": "Storm Shiv", "item": "storm", "tier": 5, "water": true, "inputs": {_G: 4, _M: 100}, "ticks": 180 * 30},
 	# One of the best items in the game, and priced like it: steel, aether powder and water.
@@ -97,7 +97,7 @@ const RECIPES := {
 }
 
 ## Magic ammo (made with minerals) hits much harder than the normal kind; aether ammo even more.
-const SPECIAL_DAMAGE_PCT := 200
+const SPECIAL_DAMAGE_PCT := 260
 const AETHER_DAMAGE_PCT := 450
 const SPECIAL_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.FIRE_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.HEAVY_BOULDER}
 const AETHER_OF := {SimBuilding.Item.ARROW: SimBuilding.Item.AETHER_ARROW, SimBuilding.Item.BOULDER: SimBuilding.Item.AETHER_BOULDER}

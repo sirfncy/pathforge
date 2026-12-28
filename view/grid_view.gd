@@ -611,7 +611,7 @@ func _show_hover(c: Variant) -> void:
 	if _building:  # large buildings: the marker covers their whole footprint
 		match _build_kind:
 			SimGrid.Cell.TOWN_HALL: cells = SimTownHall.footprint_at(c)
-			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.EATER:
+			SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.LIFE_TREE:
 				cells = SimArmory.footprint_at(c, _build_dir)
 			SimGrid.Cell.FACTORY: cells = SimFactory.footprint_at(c, _build_dir)
 			SimGrid.Cell.SMELTER: cells = SimSmelter.footprint_at(c, _build_dir)
@@ -1253,7 +1253,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 		SimGrid.Cell.SMELTER: return Buildings.smelter()
 		SimGrid.Cell.PUMP: return Buildings.pump()
 		SimGrid.Cell.ACADEMY: return Buildings.academy()
-		SimGrid.Cell.EATER: return Buildings.eater()
+		SimGrid.Cell.LIFE_TREE: return Buildings.life_tree()
 		SimGrid.Cell.PORTAL: return Buildings.portal()
 		SimGrid.Cell.TWINSTONE: return Buildings.twinstone()
 		SimGrid.Cell.TOWN_HALL: return Buildings.town_hall(1 if preview else _world.tier)
@@ -1262,7 +1262,7 @@ func _make_building(kind: int, c: Vector2i, b: SimBuilding, preview := false) ->
 
 ## What takes up more than one tile.
 const BIG_KINDS := [SimGrid.Cell.FACTORY, SimGrid.Cell.ARMORY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER,
-	SimGrid.Cell.PUMP, SimGrid.Cell.ACADEMY, SimGrid.Cell.EATER, SimGrid.Cell.TOWN_HALL]
+	SimGrid.Cell.PUMP, SimGrid.Cell.ACADEMY, SimGrid.Cell.LIFE_TREE, SimGrid.Cell.TOWN_HALL]
 
 
 ## How many tiles a building covers in its own frame: forward and to its right.
@@ -1496,7 +1496,7 @@ func _update_warnings() -> void:
 
 ## Buildings with bushes and pebbles round their foot.
 const ROOTED_KINDS := [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.TOWN_HALL,
-	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.EATER]
+	SimGrid.Cell.ARMORY, SimGrid.Cell.ACADEMY, SimGrid.Cell.WORKSHOP, SimGrid.Cell.SMELTER, SimGrid.Cell.LIFE_TREE]
 
 
 ## Which sides of a pipe join another pipe or a pump: bit d for direction d (E, S, W, N).

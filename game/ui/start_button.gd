@@ -1,16 +1,20 @@
 class_name StartButton
 extends Button
-## The button that calls the next wave. Under its words stand the minerals that this brings right
-## now, and a line along its lower edge runs out with them (see SimWaves.early_minerals).
+## The button that calls the next wave. Under its words stands what this brings right now, and a
+## line along its lower edge runs out with it (see SimWorld.early_offer).
 
 const LINE := Color(1.0, 0.88, 0.74, 0.9)
 
 var _pay: HBoxContainer
 var _figure: Label
+var _picture: Callable  ## (offer, size) -> its picture
+var _coin: Control
+var _of := ""           ## what _coin shows
 var _left := 0.0  ## how much is left of the most it can bring, 0..1
 
 
-func _init(coin: Control) -> void:
+func _init(picture: Callable) -> void:
+	_picture = picture
 	focus_mode = Control.FOCUS_NONE
 	custom_minimum_size = Vector2(134, 46)
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -20,16 +24,24 @@ func _init(coin: Control) -> void:
 	_pay = Ui.row(3, true)
 	_figure = Ui.heading("", 16)
 	_pay.add_child(_figure)
-	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_pay.add_child(coin)
 	lines.add_child(_pay)
 	Ui.fill(self, lines, 0)
-	offer(0, 0.0)
+	offer({})
 
 
-func offer(minerals: int, left: float) -> void:
-	_pay.visible = minerals > 0
-	_figure.text = "+%d" % minerals
+func offer(it: Dictionary) -> void:
+	_pay.visible = not it.is_empty()
+	var left: float = it.get("left", 0.0)
+	if not it.is_empty():
+		_figure.text = "+%d" % it.count
+		var what := "%s %s" % [it.what, it.get("item", "")]
+		if what != _of:
+			_of = what
+			if _coin != null:
+				_coin.queue_free()
+			_coin = _picture.call(it, 20.0)
+			_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_pay.add_child(_coin)
 	if not is_equal_approx(left, _left):
 		_left = left
 		queue_redraw()

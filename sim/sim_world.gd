@@ -38,8 +38,9 @@ const DEFAULT_BUILD_SECONDS := 3.0
 var free_towers := false
 ## Town Hall tier (see SimTownHall). Starts at 1; tier 2 unlocks mineral mines and tower upgrades.
 var tier: int = 1
-## Global tower upgrades bought at the Academy: stat -> level (see SimAcademy).
-var research := {"damage": 0, "speed": 0, "range": 0}
+## What the academy has researched: node -> level (see SimAcademy), and all that this gives the towers.
+var research := {}
+var boons := {}
 ## Extra tiles of buildings that cover several (Town Hall, Armory) -> the building.
 var _footprint := {}
 var projectiles: Array[SimProjectile] = []
@@ -56,7 +57,7 @@ var auto_waves := true
 ## Waves beaten in a row from the first: every monster spawned and none left on the map.
 var waves_cleared: int = 0
 var beaten_tick := -1  ## when the last of them was beaten (-1: none yet)
-var early_paid := 0    ## the minerals that the latest wave brought by starting early
+var early_paid := {}   ## what the latest wave brought by starting early (see early_offer)
 ## Tower items lying on the ground, cell -> item id (SimItems).
 var ground_items := {}
 ## Tower items the player holds (picked up, taken from towers or the Item Forger).
@@ -119,6 +120,8 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 	if terrain_seed != 0:
 		SimTerrain.generate(self, terrain_seed)
 		SimTerrain.place_second_gate(self, terrain_seed)
+	for at in _spare_nodes:
+		_fill_node(at, SimGrid.Ore.NONE)
 	_recompute_flow()
 
 
@@ -152,10 +155,12 @@ func _place_node(frac: Vector2, ore: int) -> void:
 				grid.set_resource(c, ore)
 
 
-## Minerals pay for nearly everything, so there is always another node of them to dig in: these lie
-## out toward the edges, each on the free ground nearest to its spot. A game from before they were
-## there gets them too (SimSave), clear of all that has been built.
+## Minerals pay for nearly everything, so there is another node of them to dig in: it lies
+## out toward the edge, on the free ground nearest to its spot. There were three more, which was too many.
+## The land is still laid out round them, so that a seed gives the map it always gave; then they go.
 const MORE_MINERALS: Array[Vector2] = [Vector2(0.25, 0.08), Vector2(0.7, 0.92), Vector2(0.1, 0.9), Vector2(0.9, 0.36)]
+const KEPT_MINERALS := 1  ## which of them stays
+var _spare_nodes: Array[Vector2i] = []
 
 
 func add_minerals() -> void:
@@ -163,7 +168,8 @@ func add_minerals() -> void:
 	rng.seed = map_seed * 19 + 5
 	flow.compute(grid, exit_cell)
 	var road := flow.path_from(spawn_cell)
-	for spot in MORE_MINERALS:
+	for spot_index in MORE_MINERALS.size():
+		var spot := MORE_MINERALS[spot_index]
 		if map_seed != 0:
 			spot += Vector2(rng.randf_range(-0.08, 0.08), rng.randf_range(-0.04, 0.04))
 		var at := Vector2i(Vector2(grid.width, grid.height) * spot)
@@ -177,8 +183,14 @@ func add_minerals() -> void:
 					best = c
 					best_d = d
 		if best.x >= 0:
-			for i in 4:
-				grid.set_resource(best + Vector2i(i % 2, i / 2), SimGrid.Ore.MINERAL)
+			_fill_node(best, SimGrid.Ore.MINERAL)
+			if spot_index != KEPT_MINERALS:
+				_spare_nodes.append(best)
+
+
+func _fill_node(at: Vector2i, ore: int) -> void:
+	for i in 4:
+		grid.set_resource(at + Vector2i(i % 2, i / 2), ore)
 
 
 ## Is there room for a node on the 2x2 tiles from c, with a free tile all round it for mines and belts?
@@ -226,7 +238,7 @@ func cost_of(kind: int, tower_type: String = "arrow") -> Dictionary:
 	match kind:
 		SimGrid.Cell.FENCE: return {SimBuilding.Item.STONE: 2}
 		SimGrid.Cell.WALL_HOLE: return {SimBuilding.Item.WOOD: 1, SimBuilding.Item.STONE: 1}
-		SimGrid.Cell.EATER: return {SimBuilding.Item.WOOD: 10}
+		SimGrid.Cell.LIFE_TREE: return {SimBuilding.Item.WOOD: 40, SimBuilding.Item.MINERAL: 20}
 		SimGrid.Cell.ACADEMY: return {SimBuilding.Item.STONE: 10, SimBuilding.Item.WOOD: 10}
 		SimGrid.Cell.FACTORY: return {SimBuilding.Item.WOOD: 3}
 		SimGrid.Cell.SMELTER: return {SimBuilding.Item.STONE: 30, SimBuilding.Item.WOOD: 10}
@@ -393,6 +405,13 @@ func rebuild_footprints() -> void:
 		_register_footprint(b)
 
 
+func life_tree() -> SimLifeTree:
+	for b in buildings.values():
+		if b is SimLifeTree:
+			return b
+	return null
+
+
 func academy() -> SimAcademy:
 	for b in buildings.values():
 		if b is SimAcademy:
@@ -524,8 +543,8 @@ func _refund_building(c: Vector2i) -> void:
 			_add_cost(refund, b.upgrade_cost())
 	elif b is SimPump or b is SimPipe:
 		_add_cost(refund, cost_of(SimGrid.Cell.PUMP if b is SimPump else SimGrid.Cell.PIPE))
-	elif b is SimEater or b is SimPortal:
-		_add_cost(refund, cost_of(SimGrid.Cell.EATER if b is SimEater else SimGrid.Cell.PORTAL))
+	elif b is SimLifeTree or b is SimPortal:
+		_add_cost(refund, cost_of(SimGrid.Cell.LIFE_TREE if b is SimLifeTree else SimGrid.Cell.PORTAL))
 	elif b is SimTwinstone:
 		_add_cost(refund, cost_of(SimGrid.Cell.TWINSTONE))
 	elif b is SimWorkshop:
@@ -540,7 +559,10 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
-		_add_cost(refund, b.stored)  # what was delivered but not spent
+		if b is SimTownHall:
+			_add_cost(refund, b.stored)  # what was delivered but not spent
+		elif b.target != "":
+			_add_cost(refund, SimAcademy.cost(b.target, research.get(b.target, 0)))
 	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
 		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
 	_deposit(refund)
@@ -634,8 +656,8 @@ var quest := 0
 const QUESTS: Array[String] = ["miner_harvester", "towers", "wave3", "town_hall",
 	"tier2", "mineral_miner", "slow_tower", "upgrade", "magic_ammo",
 	"tier3", "sniper", "item_factory", "equip_item", "research",
-	"tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "twinstones", "portal"]
-const QUEST_COUNT := 22
+	"tier4", "aether_miner", "pump", "water_cannon", "tier5", "storm_tower", "tier6", "twinstones", "portal"]
+const QUEST_COUNT := 23
 ## Finished towers of each type that complete the towers quest, all of them with ammo.
 const QUEST_TOWERS := {"arrow": 2, "splash": 2}
 const QUEST_ROAD := 12  ## ... and the walls: so many tiles longer than on the bare land shall the road be
@@ -729,6 +751,7 @@ func _quest_done(q: int) -> bool:
 		"aether_miner": return has_miner_of(SimBuilding.Item.AETHER)
 		"pump": return has_finished(SimPump)
 		"tier5": return tier >= 5
+		"tier6": return tier >= 6
 		"storm_tower": return has_fed({"storm": 1})
 		"water_cannon": return has_fed({"water": 1})
 		"twinstones":
@@ -802,19 +825,49 @@ func ticks_to_next_wave() -> int:
 	return due - tick if due >= 0 else -1
 
 
-## The minerals that the next wave brings if it starts now (see SimWaves.early_minerals). The Town Hall
-## keeps them, so without one there are none.
-func early_bonus() -> int:
+## What the next wave brings if it starts now, {} = nothing: what (a kind of goods, or SimWaves.ITEM or
+## LIFE), count, item (which one) and left (0..1, how much of the time to get it). The Town Hall keeps it,
+## so without one there is nothing.
+func early_offer() -> Dictionary:
 	var n := wave_starts.size() + 1
 	var hall := town_hall()
 	if n > waves.size() or hall == null or hall.construction > 0:
-		return 0
-	var most := SimWaves.early_minerals(n)
+		return {}
+	var prize := SimWaves.early_prize(n)
+	var out := {"what": prize[0], "count": prize[1], "left": 1.0}
+	if prize[0] == SimWaves.ITEM:
+		var rng := RandomNumberGenerator.new()  # seeded: every game with the same map gets the same ones
+		rng.seed = map_seed * 37 + n * 6151 + 5
+		out["item"] = SimRecipes.WORKSHOP_ORDER[rng.randi_range(0, SimRecipes.WORKSHOP_ORDER.size() - 1)]
 	if wave_running():
-		return most  # (Auto) it comes before the last one is beaten
+		return out if prize[1] > 0 else {}  # (Auto) it comes before the last one is beaten
 	var span := SimWaves.EARLY_GONE_TICKS - SimWaves.EARLY_FULL_TICKS
 	var left := SimWaves.EARLY_GONE_TICKS - (tick - beaten_tick)
-	return clampi((most * left + span - 1) / span, 0, most) if beaten_tick >= 0 and left > 0 else 0
+	if beaten_tick < 0 or left <= 0:
+		return {}
+	out.count = clampi((prize[1] * left + span - 1) / span, 0, prize[1])
+	out.left = minf(left / float(span), 1.0)
+	return out if out.count > 0 else {}
+
+
+func _pay_early() -> void:
+	early_paid = early_offer()
+	if early_paid.is_empty():
+		return
+	match early_paid.what:
+		SimWaves.ITEM: _give_item(early_paid.item)
+		SimWaves.LIFE: lives += early_paid.count
+		_: _deposit({early_paid.what: early_paid.count})
+	events.append({"type": "early", "what": early_paid.what, "count": early_paid.count})
+
+
+## An item for the player: into the inventory, or when that is full down on the ground by the Town Hall.
+func _give_item(item: String) -> void:
+	var hall := town_hall()
+	if inventory.size() < INVENTORY_SIZE or hall == null:
+		inventory.append(item)
+	else:
+		place_ground_item(hall.cell, item)
 
 
 ## For trying things out: as if every wave before number n had come and been beaten.
@@ -841,10 +894,7 @@ func _start_next_wave() -> void:
 		for t in towers:
 			t.hungry = 0
 			t.fought = 0
-	early_paid = early_bonus()
-	if early_paid > 0:
-		_deposit({SimBuilding.Item.MINERAL: early_paid})
-		events.append({"type": "early", "minerals": early_paid})
+	_pay_early()
 	wave_starts.append(tick)
 
 
@@ -870,6 +920,10 @@ func _update_cleared() -> void:
 	while _wave_done(waves_cleared):
 		waves_cleared += 1
 		beaten_tick = tick
+		var tree := life_tree()
+		if tree != null and tree.bear():
+			lives += 1
+			events.append({"type": "life_gained", "pos": Vector2i(tree.cell.x + 1, tree.cell.y + 1) * UNIT})
 		if gates.size() > 1 and waves_cleared == SimWaves.GATE_SEEN - 1:
 			_show_second_gate()
 	if card_offer.is_empty() and waves_cleared / CARD_EVERY > cards_given:
@@ -896,11 +950,7 @@ func pick_card(i: int) -> bool:
 	if i < 0 or i >= card_offer.size():
 		return false
 	var item := card_offer[i]
-	var hall := town_hall()
-	if inventory.size() < INVENTORY_SIZE or hall == null:
-		inventory.append(item)
-	else:
-		place_ground_item(hall.cell, item)
+	_give_item(item)
 	card_offer.clear()
 	events.append({"type": "pickup", "item": item})
 	return true
@@ -952,13 +1002,13 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # under a bridge only these fit (without a wall the monsters still walk there)
 	if kind == SimGrid.Cell.TOWN_HALL:
 		return town_hall_unlocked() and not has_town_hall() and _can_build_area(SimTownHall.footprint_at(c))
-	if kind == SimGrid.Cell.PORTAL:  # Town Hall tier 5: only one, on the road the monsters take
-		return tier >= 5 and portal() == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and on_road(c)
+	if kind == SimGrid.Cell.PORTAL:  # Town Hall tier 6: only one, on the road the monsters take
+		return tier >= 6 and portal() == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and on_road(c)
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
 		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
 		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
-	if kind == SimGrid.Cell.EATER:  # Town Hall tier 3, 2×2 tiles
-		return tier >= 3 and _can_build_area(SimArmory.footprint_at(c, dir))
+	if kind == SimGrid.Cell.LIFE_TREE:  # Town Hall tier 3, 2×2 tiles: only one
+		return tier >= 3 and life_tree() == null and _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 3, 2×2 tiles
 		return tier >= 3 and _can_build_area(SimWorkshop.footprint_at(c, dir))
 	if kind == SimGrid.Cell.FACTORY:  # 2×2 tiles
@@ -986,7 +1036,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # water needs Town Hall tier 4
 	if kind == SimGrid.Cell.PUMP and not _next_to_water(c):
 		return false
-	if kind == SimGrid.Cell.TWINSTONE and tier < 5:
+	if kind == SimGrid.Cell.TWINSTONE and tier < 6:
 		return false
 	if kind == SimGrid.Cell.TOWN_HALL and has_town_hall():
 		return false  # only one Town Hall
@@ -1027,24 +1077,16 @@ func _apply(cmd: Dictionary) -> void:
 					_pay(cost)
 					ut.set_type(cmd.to)
 					events.append({"type": "upgraded", "pos": cell_center(ut.cell), "to": cmd.to})
-		"research":
-			var stat: String = cmd.get("stat", "")
-			var lvl: int = research.get(stat, -1)
+		"research":  # paid at once, from anything the player has; then it takes its time
 			var ac := academy()
-			if ac != null and ac.construction <= 0 and lvl >= 0 and SimAcademy.goes_on(stat, lvl):
-				var rc := SimAcademy.cost(stat, lvl + 1)
-				if ac.can_pay(rc):  # paid from what has been delivered to the academy
-					ac.pay(rc)
-					research[stat] = lvl + 1
-					for t in towers:
-						t.recompute()
-		"research_target":  # pick the academy's next research; deliveries then go toward it
-			var at := academy()
-			var ts: String = cmd.get("stat", "")
-			var tl: int = research.get(ts, -1)
-			if at != null and tl >= 0 and SimAcademy.goes_on(ts, tl):
-				at.target = ts
-				at.target_cost = SimAcademy.cost(ts, tl + 1)
+			var node: String = cmd.get("node", "")
+			if ac != null and ac.construction <= 0 and ac.target == "" and SimAcademy.is_open(node, research):
+				var price := SimAcademy.cost(node, research.get(node, 0))
+				if can_pay(price):
+					_pay(price)
+					ac.target = node
+					ac.whole = SimAcademy.NODES[node].seconds * TICK_RATE
+					ac.left = ac.whole
 		"upgrade_miner":
 			var mu: SimBuilding = buildings.get(cmd.cell)
 			if mu is SimMiner and mu.level < 2 and tier >= 2 and can_pay(mu.upgrade_cost()):  # needs Town Hall tier 2
@@ -1374,7 +1416,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 	match kind:
 		SimGrid.Cell.TOWER:
 			var t := SimTower.new(_new_id(), c, dir, tower_type)
-			t.research = research
+			t.boons = boons
 			t.recompute()
 			towers.append(t)
 			b = t
@@ -1415,8 +1457,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = SimPump.new(_new_id(), c, dir)
 		SimGrid.Cell.PIPE:
 			b = SimPipe.new(_new_id(), c, dir)
-		SimGrid.Cell.EATER:
-			b = SimEater.new(_new_id(), c, dir)
+		SimGrid.Cell.LIFE_TREE:
+			b = SimLifeTree.new(_new_id(), c, dir)
 		SimGrid.Cell.PORTAL:
 			b = SimPortal.new(_new_id(), c, 0)  # nor this one: it looks the same from every side
 		SimGrid.Cell.TWINSTONE:
@@ -1480,42 +1522,27 @@ func _tick_buildings() -> void:
 	_finish_research()
 
 
-## The academy's chosen research completes once everything it costs has been delivered.
 func _finish_research() -> void:
 	var ac := academy()
-	if ac == null:
+	if ac == null or ac.target == "" or ac.construction > 0:
 		return
-	_ensure_research_target(ac)
-	if ac.target == "" or ac.construction > 0 or not ac.can_pay(ac.target_cost):
+	ac.left -= 1
+	if ac.left > 0:
 		return
-	ac.pay(ac.target_cost)
-	research[ac.target] = research.get(ac.target, 0) + 1
+	var node := ac.target
+	ac.target = ""
+	learn(node)
+	events.append({"type": "research_done", "node": node, "pos": cell_center(ac.cell)})
+
+
+## From now on a node of the academy's net is known (one level more of it).
+func learn(node: String) -> void:
+	research[node] = research.get(node, 0) + 1
+	boons.clear()  # the towers all hold this same one
+	boons.merge(SimAcademy.boons(research))
+	lives += SimAcademy.NODES[node].gives.get("life", 0)
 	for t in towers:
 		t.recompute()
-	events.append({"type": "research_done", "stat": ac.target, "level": research[ac.target], "pos": cell_center(ac.cell)})
-	# Something is always chosen: the same branch goes on to its next level, or the first
-	# branch that still has one.
-	var done_stat: String = ac.target
-	ac.target = ""
-	ac.target_cost = {}
-	if research[done_stat] != SimAcademy.MAX_LEVEL and SimAcademy.goes_on(done_stat, research[done_stat]):
-		ac.target = done_stat
-		ac.target_cost = SimAcademy.cost(done_stat, research[done_stat] + 1)
-	_ensure_research_target(ac)
-
-
-## The academy always has a research chosen: the first branch whose first levels are not done, and
-## after those the first that never ends.
-func _ensure_research_target(ac: SimAcademy) -> void:
-	if ac.target != "":
-		return
-	for endless_too in [false, true]:
-		for stat in SimAcademy.ORDER:
-			var lv: int = research.get(stat, 0)
-			if lv < SimAcademy.MAX_LEVEL or endless_too and SimAcademy.goes_on(stat, lv):
-				ac.target = stat
-				ac.target_cost = SimAcademy.cost(stat, lv + 1)
-				return
 
 
 func _start_construction(b: SimBuilding, kind: int) -> void:
@@ -1712,6 +1739,8 @@ func _move_monsters() -> void:
 			m.stun_ticks -= 1
 			survivors.append(m)
 			continue
+		if m.soak_ticks > 0:
+			m.soak_ticks -= 1
 		if m.slow_ticks > 0:
 			m.slow_ticks -= 1
 			m.progress += m.speed * (100 - m.slow_pct) / 100
@@ -1761,8 +1790,8 @@ func _send_back(m: SimMonster) -> bool:
 	return true
 
 
-const WASH_SPEED := 170   ## units a tick at which a jet carries monsters back
-const WASH_AGAIN := 4000  ## it carries one back again only when it has got this much further than it was then
+const WASH_SPEED := 110   ## units a tick at which a jet carries monsters back
+const WASH_AGAIN := 3500  ## it carries one back again only when it has got this much further than it was then
 
 
 ## The Water Cannon's jet carries a monster back the way it came.
@@ -1803,7 +1832,12 @@ func _can_wash(m: SimMonster) -> bool:
 		and (m.washed_at == 0 or remaining_distance(m) <= m.washed_at - WASH_AGAIN)
 
 
-## The monster a Water Cannon's jet would strike now: of those it can carry back, the one its
+## Has a jet something to do there? The plain Water Cannon only with those it can carry back.
+func _jet_takes(t: SimTower, m: SimMonster) -> bool:
+	return m.hp > 0 and (t.type != "water" or _can_wash(m))
+
+
+## The monster a Water Cannon's jet would strike now: of those it can do something to, the one its
 ## priority asks for. Null if there is none.
 func wash_target(t: SimTower) -> SimMonster:
 	var origin := cell_center(t.cell)
@@ -1812,7 +1846,7 @@ func wash_target(t: SimTower) -> SimMonster:
 	var least := 1 << 60
 	for m in monsters:
 		var d := m.pos - origin
-		if d.x * d.x + d.y * d.y <= r2 and m.visible() and _can_wash(m):
+		if d.x * d.x + d.y * d.y <= r2 and m.visible() and _jet_takes(t, m):
 			var left := _turn_of(m, t.aim, d.x * d.x + d.y * d.y)
 			if left < least:
 				least = left
@@ -1829,11 +1863,18 @@ func _spray(t: SimTower) -> void:
 	t.attacks += 1
 	for m in monsters:
 		var d := m.pos - first.pos
-		if d.x * d.x + d.y * d.y <= t.splash * t.splash and _can_wash(m):
+		if m.hp <= 0 or d.x * d.x + d.y * d.y > t.splash * t.splash:
+			continue
+		if t.soak_ticks > 0:
+			m.soak_ticks = t.soak_ticks
+			m.soak_pct = t.soak_pct
+		if t.damage > 0:
+			_damage(m, t.shot_damage(), t.id)
+		if _can_wash(m):
 			m.washed_at = remaining_distance(m)
 			m.wash = t.wash / 2 if m.boss or m.traits.has("armored") else t.wash
 	events.append({"type": "shot", "pos": cell_center(t.cell), "tower": t.type})
-	events.append({"type": "jet", "pos": cell_center(t.cell), "id": first.id})
+	events.append({"type": "jet", "pos": cell_center(t.cell), "id": first.id, "tower": t.type})
 
 
 ## Aura Towers boost the towers within their range. Recomputed twice a second; a tower's
@@ -2029,7 +2070,7 @@ func _fire_towers() -> void:
 			kind = t.use_ammo()
 		if t.pulse:  # Slow Tower: every monster in range walks slower for a while
 			var r2 := t.range_units * t.range_units
-			var pulse_dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100 if t.damage > 0 else 0
+			var pulse_dmg := t.hit_with(kind) if t.damage > 0 else 0
 			for m in monsters:
 				var d := m.pos - origin
 				if m.hp > 0 and d.x * d.x + d.y * d.y <= r2:
@@ -2040,7 +2081,7 @@ func _fire_towers() -> void:
 						_damage(m, pulse_dmg, t.id)
 			events.append({"type": "pulse", "pos": origin, "radius": t.range_units, "tower": t.type})
 			continue
-		var dmg := t.shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100
+		var dmg := t.hit_with(kind)
 		if t.chain > 0 and t.type == "storm":  # Storm Tower: a tornado along the ground
 			_tornado(origin, targets[0], t.chain, dmg, t.id)
 			continue
@@ -2083,7 +2124,7 @@ func _go_hungry(t: SimTower) -> void:
 	for m in monsters:
 		var d := m.pos - origin
 		var dd := d.x * d.x + d.y * d.y
-		if m.hp > 0 and dd <= r2 and dd >= min2 and (detects or m.visible()) and (t.wash == 0 or _can_wash(m)):
+		if m.hp > 0 and dd <= r2 and dd >= min2 and (detects or m.visible()) and (t.wash == 0 or _jet_takes(t, m)):
 			t.hungry += HUNGER_EVERY
 			return
 
@@ -2296,12 +2337,15 @@ func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 		if m.ward == 0:
 			events.append({"type": "ward_broken", "pos": m.pos, "id": m.id})
 		return
+	if m.soak_ticks > 0:
+		amount = amount * (100 + m.soak_pct) / 100
 	m.hp -= amount
 	if m.hp <= 0:
 		for t in towers:
 			if t.id == source_id:
 				t.kills += 1
 				if t.kills == SimTower.kills_for_level(t.base_level()):
+					t.recompute()
 					events.append({"type": "level_up", "id": t.id, "level": t.level(),
 						"pos": Vector2i(t.cell.x * UNIT + UNIT / 2, t.cell.y * UNIT + UNIT / 2)})
 				break
@@ -2465,9 +2509,9 @@ static func isqrt(n: int) -> int:
 
 
 func checksum() -> int:
-	var parts: Array = [tick, tier, research.damage, research.speed, research.range, grid.checksum(), leaked, spawned, killed, lives, result, wave_starts.size(), waves_cleared, ground_items.size(), auto_waves, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
+	var parts: Array = [tick, tier, hash(research), grid.checksum(), leaked, spawned, killed, lives, result, wave_starts.size(), waves_cleared, ground_items.size(), auto_waves, waves_begin_tick, fences_built, belts_built, stock(SimBuilding.Item.MINERAL), stock(SimBuilding.Item.WOOD), stock(SimBuilding.Item.STONE)]
 	for m in monsters:
-		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp, m.wash, m.roar_in, m.ward])
+		parts.append([m.id, m.from_cell, m.target, m.progress, m.hp, m.wash, m.soak_ticks, m.roar_in, m.ward])
 	for b in buildings.values():
 		parts.append([b.state(), b.construction])
 	for br in bridges.values():

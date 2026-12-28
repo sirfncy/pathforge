@@ -13,7 +13,9 @@ const AMMO_MAX := 4
 ## PARTS times finer: a tower that shoots faster pays less for each shot, and needs as much a minute as before.
 const PARTS := 100
 const CHARGE := 12 * PARTS
-const LEVEL_DAMAGE_PCT := 15  ## extra damage per level above 1
+const LEVEL_DAMAGE_PCT := 20  ## extra damage per level above 1 ...
+const LEVEL_SPEED_EVERY := 5  ## ... and at every fifth level it shoots faster too ...
+const LEVEL_SPEED_PCT := 10   ## ... by this much
 ## Which monster it shoots: the one furthest along the road, the one with the most hit points, the one
 ## closest to the tower, or healers before all others.
 const AIMS: Array[String] = ["first", "strongest", "nearest", "healers"]
@@ -33,7 +35,7 @@ var cooldown: int = 0    ## ticks left until the next shot
 var ammo: int = 0
 var kills: int = 0
 var special_ammo: int = 0  ## fire arrows / heavy boulders: fired first, hit harder
-var research: Dictionary = {}  ## the world's global upgrades (shared dict), applied in recompute()
+var boons: Dictionary = {}    ## what the academy's research gives (SimWorld.boons, shared), applied in recompute()
 var special_credit: int = 0  ## like credit, for special ammo
 var aether_ammo: int = 0     ## aether arrows / boulders: fired before everything else
 var aether_credit: int = 0
@@ -48,6 +50,8 @@ var slow_pct: int = 0
 var slow_ticks: int = 0
 var chain: int = 0           ## Storm Tower: lightning through this many monsters
 var wash: int = 0            ## Water Cannon: how far its jet carries monsters back, in units
+var soak_pct: int = 0        ## Tide Cannon: how much more those it has drenched are hurt ...
+var soak_ticks: int = 0      ## ... and for how long
 var hits: int = 1            ## monsters hit by each attack (Volley: 2)
 var aim := "first"           ## one of AIMS
 var aim_choice := ""         ## the player's pick (overrides the type's default), "" = the default
@@ -72,6 +76,11 @@ func set_type(p_type: String) -> void:
 	recompute()
 
 
+## What research gives to its family and to all towers.
+func boon(stat: String) -> int:
+	return boons.get(stat, 0) + boons.get("%s_%s" % [stat, SimTowerTypes.TYPES[type].base], 0)
+
+
 ## Stats from the tower type.
 func recompute() -> void:
 	var t: Dictionary = SimTowerTypes.TYPES[type]
@@ -82,15 +91,23 @@ func recompute() -> void:
 	projectile_speed = t.projectile_speed
 	splash = t.splash
 	volley = t.get("volley", 1)
-	damage = damage * (100 + 10 * research.get("damage", 0)) / 100
-	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + 8 * research.get("speed", 0)))
-	range_units += 300 * research.get("range", 0)
+	damage = damage * (100 + boon("damage")) / 100
+	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + boon("speed")))
+	cooldown_ticks = maxi(2, cooldown_ticks * 100 / (100 + LEVEL_SPEED_PCT * (level() / LEVEL_SPEED_EVERY)))
+	range_units += boon("range")
+	splash = splash * (100 + (boon("splash") if t.base == "splash" else 0)) / 100
 	pulse = t.get("pulse", false)
 	slow_pct = t.get("slow_pct", 0)
+	if slow_pct > 0:
+		slow_pct = mini(slow_pct + boon("slow"), 80)
 	slow_ticks = t.get("slow_ticks", 0)
 	chain = t.get("chain", 0)
+	if chain > 0:
+		chain += boon("chain")
 	wash = t.get("wash", 0)
-	hits = t.get("hits", 1)
+	soak_pct = t.get("soak_pct", 0)
+	soak_ticks = t.get("soak_ticks", 0)
+	hits = t.get("hits", 1) + boon("hits")
 	burst = t.get("burst", 1)
 	burst_gap = t.get("burst_gap", 0)
 	aim = aim_choice if aim_choice != "" else t.get("aim", "first")
@@ -103,7 +120,7 @@ func recompute() -> void:
 		"power": damage = damage * (100 + SimItems.POWER_PCT) / 100
 		"range": range_units = range_units * (100 + SimItems.RANGE_PCT) / 100
 	var pauses := burst_gap * (burst - 1)
-	shot_cost = t.get("shot_cost", 12) * PARTS * (cooldown_ticks + pauses) / (t.cooldown + pauses)
+	shot_cost = int(t.get("shot_cost", 12) * PARTS) * (cooldown_ticks + pauses) / (t.cooldown + pauses)
 
 
 ## Monsters hit by each attack.
@@ -184,7 +201,13 @@ func level() -> int:
 ## Extra damage per second from levels.
 ## Damage per hit at the tower's level.
 func shot_damage() -> int:
-	return damage * (100 + LEVEL_DAMAGE_PCT * (level() - 1)) / 100
+	return damage * (100 + (LEVEL_DAMAGE_PCT + boon("level")) * (level() - 1)) / 100
+
+
+## … with ammo of that kind (see use_ammo).
+func hit_with(kind: int) -> int:
+	var dmg := shot_damage() * SimRecipes.ammo_damage_pct(kind) / 100
+	return dmg * (100 + boon("magic")) / 100 if kind > 0 or ammo_item in SimRecipes.SPECIAL_OF.values() else dmg
 
 
 ## How many monsters one attack can strike, each with its full damage.

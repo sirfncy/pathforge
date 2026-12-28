@@ -63,7 +63,7 @@ static func _demo(world: SimWorld) -> void:
 	world.queue_command({"type": "build", "kind": C.ARMORY, "cell": Vector2i(16, 18), "dir": 0})
 	world.queue_command({"type": "set_recipe", "cell": Vector2i(16, 18), "recipe": "fire_arrows"})
 	# Late-game things: a Slow and a Storm Tower, an Item Forger, water from a pond.
-	world.tier = 5
+	world.tier = SimTownHall.MAX_TIER
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 20), "tower": "slow"})
 	world.queue_command({"type": "build", "kind": C.TOWER, "cell": Vector2i(24, 23), "tower": "storm"})
 	world.queue_command({"type": "build", "kind": C.WORKSHOP, "cell": Vector2i(25, 16), "dir": 0})
@@ -162,7 +162,7 @@ static func rules(world: SimWorld, hp_factor: int) -> void:
 	world.instant_build = true
 	world.infinite_ammo = true
 	world.free_towers = true
-	world.tier = 5  # every tower look may be shown
+	world.tier = SimTownHall.MAX_TIER  # every tower look may be shown
 	if world.fog:  # the whole battlefield in view: no fog of war
 		world.revealed.fill(1)
 		world.reveal_version += 1

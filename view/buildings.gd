@@ -352,6 +352,11 @@ static func _goods(k: Kit, kind: int, pos: Vector3, w: float) -> void:
 					var p := pos + Vector3((c - (maxi(int(w / 0.16), 1) - 1) * 0.5) * 0.155, 0, -0.32 + i * 0.16)
 					k.use(Kit.POWDER).turned([[0, 0], [0.055, 0], [0.065, 0.07], [0.055, 0.14], [0.028, 0.165], [0, 0.165]], 0, p)
 					k.use(Kit.PALE_OAK).rod(p + Vector3(0, 0.155, 0), p + Vector3(0, 0.2, 0), 0.03, 0.034, 7)
+		6, 7:  # iron bars and steel, in crossed layers
+			for lay in 3:
+				for i in 4:
+					var at := pos + Vector3(0, 0.03 + lay * 0.055, -0.27 + i * 0.18)
+					k.use(Kit.IRON if kind == 6 else Kit.STEEL, k.rng.randf_range(0.9, 1.15)).box(Vector3(w * 0.8, 0.05, 0.1 if lay % 2 == 0 else 0.13), at, Vector3(0, k.rng.randf_range(-0.05, 0.05), 0), 0.014)
 
 
 # --- Miner and Harvester ------------------------------------------------------------------------
@@ -820,23 +825,23 @@ static func _smelter(k: Kit, marks: Kit, root: Node3D) -> void:
 	_breath(root, "embers", Vector3(1.04, 0.22, 0.98), 0.3)
 
 
-# --- War Academy and Resource Eater ---------------------------------------------------------------
+# --- War Academy and Tree of Life ---------------------------------------------------------------
 
 ## A school of war: a lecture hall, a bell tower and a yard to train in.
 static func academy() -> Node3D:
 	return _copy("academy", _academy)
 
 
-static func _academy(k: Kit, marks: Kit, root: Node3D) -> void:
+static func _academy(k: Kit, _marks: Kit, root: Node3D) -> void:
 	k.use(Kit.PALE, 0.8).walls(Vector2(-0.47, -0.47), Vector2(1.47, 1.47), 0.0, 0.1, 0.0)
-	_stones(k, Vector2(-0.48, -0.48), Vector2(1.48, 1.48), Kit.FIELD, 20, [Vector2(-0.48, 0), Vector2(-0.48, 1)])
+	_stones(k, Vector2(-0.48, -0.48), Vector2(1.48, 1.48), Kit.FIELD, 20)
 	var a := Vector2(-0.46, -0.44)
 	var b := Vector2(0.42, 1.44)
 	k.use(Kit.PALE, 0.92).walls(a, b, 0.08, 0.95, 0.03)
 	k.use(Kit.PALE).walls(a - Vector2(0.015, 0.015), b + Vector2(0.015, 0.015), 0.46, 0.51, 0.0)
 	k.gable(a, b, 0.96, 0.58, Kit.SLATE, Kit.DARK_OAK, false, 0.08, 6)
 	for z in [0.0, 1.0]:
-		_port(k, marks, Vector3(-0.462, 0, z), WEST, true, Kit.PALE)
+		k.window(Vector3(-0.452, 0.3, z), WEST, 0.13, 0.2)
 		k.window(Vector3(-0.445, 0.72, z), WEST, 0.13, 0.24)
 	for z in [0.62, 0.93, 1.24]:
 		k.window(Vector3(0.418, 0.58, z), EAST, 0.12, 0.26)
@@ -901,57 +906,61 @@ static func _academy(k: Kit, marks: Kit, root: Node3D) -> void:
 	_moving(root, bell, "bell", Vector3(t.x, 1.6, t.y), Vector3(0, 0, 0.35), 0.45, "swing")
 
 
-## A pit of old stone with a hunger of its own: two halves of a jaw close over whatever the belts
-## bring in, from any side.
-static func eater() -> Node3D:
-	return _copy("eater", _eater)
+## The Tree of Life: roots as thick as beams hold a ring of old stones, and the belts bring what it feeds
+## on in between them. Its crown grows with that (Machinery), until it stands in bloom with a fruit in it.
+static func life_tree() -> Node3D:
+	return _copy("life_tree", _life_tree)
 
 
-static func _eater(k: Kit, marks: Kit, root: Node3D) -> void:
+const OLD_BARK := [Color(0.27, 0.225, 0.19), 0.12, 0.95]
+const MOSS := [Color(0.34, 0.4, 0.2), 0.15, 1.0]
+const FRUIT := [Color(0.85, 0.12, 0.08), 0.0, 0.35, 0.0, 1.1]
+const TREE_LIMBS := [[0.3, 0.55, 1.02], [1.5, 0.6, 1.16], [2.7, 0.5, 0.98], [3.8, 0.62, 1.1], [5.1, 0.54, 1.2]]  ## which way, how far, how high
+
+static func _life_tree(k: Kit, marks: Kit, root: Node3D) -> void:
 	k.at = Transform3D(Basis(), Vector3(0.5, 0, 0.5))
 	marks.at = k.at
-	var a := Vector2(-0.95, -0.95)
-	k.use(Kit.FLINT).walls(a, -a, 0.0, 0.4, 0.04)
-	k.use(Kit.FLINT, 1.15).walls(a * 1.01, -a * 1.01, 0.37, 0.43, 0.0)
-	var open := []
+	# The mound, and the stones round it with eight gaps for belts.
+	k.use(MOSS).turned([[0, 0.17], [0.4, 0.15], [0.72, 0.08], [0.94, 0.0]], 0, Vector3.ZERO, Vector3.ZERO, 0.04)
 	for dir in [SOUTH, EAST, NORTH, WEST]:
 		for s: float in [-0.5, 0.5]:
-			var p := Kit.round_at(dir, 0.952, 0) + Kit.round_at(dir + PI / 2.0, s, 0)
-			_port(k, marks, p, dir, true, Kit.FLINT)
-			open.append(Vector2(p.x, p.z))
-	_stones(k, a, -a, Kit.FLINT, 22, open)
-	# The pit, its rim, and the glow far down.
-	k.use(Kit.FLINT, 0.85).turned([[0.76, 0.4], [0.74, 0.54], [0.66, 0.6], [0.58, 0.56], [0.52, 0.3]], 0, Vector3.ZERO, Vector3.ZERO, 0.03)
-	k.use([Color(0.8, 0.14, 0.04), 0.0, 1.0, 0.0, 0.4]).turned([[0.56, 0.44, 0.01], [0.42, 0.445, 0.05], [0.26, 0.45, 0.3], [0.1, 0.452, 0.9], [0, 0.453, 1.0]], 0, Vector3.ZERO, Vector3.ZERO, 0.0)
-	# Four pillars with fire bowls.
+			var p := Kit.round_at(dir, 0.94, 0) + Kit.round_at(dir + PI / 2.0, s, 0)
+			marks.mark(p + Kit.round_at(dir, 0.13, 0.03), dir, true)
+			k.use(Kit.FIELD, 0.85).box(Vector3(0.36, 0.05, 0.22), p - Kit.round_at(dir, 0.1, -0.015), Vector3(0, dir, 0), 0.02)  # a worn step
+		k.use(OLD_STONE, k.rng.randf_range(0.9, 1.1)).rock(Kit.round_at(dir, 0.93, 0.1), Vector3(0.15, 0.17, 0.12), Vector3(0, dir, 0))
+		k.use(OLD_STONE, k.rng.randf_range(0.9, 1.1)).rock(Kit.round_at(dir + PI / 4.0, 1.2, 0.13), Vector3(0.17, 0.24, 0.15), Vector3(0, dir + 0.4, 0.1))
+		k.use(MOSS).ball(Kit.round_at(dir + PI / 4.0, 1.19, 0.32), Vector3(0.12, 0.05, 0.11), Vector3.ZERO, 8)
+	# Roots, the trunk of several stems grown together, and the limbs.
+	k.use(OLD_BARK)
+	for i in 8:
+		var d := PI / 8.0 + i * PI / 4.0 + k.rng.randf_range(-0.1, 0.1)
+		var far := k.rng.randf_range(0.66, 0.86)
+		k.tube([Kit.round_at(d - 0.1, 0.08, 0.42), Kit.round_at(d, 0.22, 0.24), Kit.round_at(d + 0.16, far * 0.62, 0.15), Kit.round_at(d + 0.02, far, 0.02)],
+			[0.1, 0.095, 0.06, 0.02], 8)
+	for i in 5:
+		var d := TAU * i / 5.0
+		k.tube([Kit.round_at(d, 0.12, 0.1), Kit.round_at(d + 0.5, 0.09, 0.4), Kit.round_at(d + 1.1, 0.08, 0.8), Kit.round_at(d + 1.6, 0.08, 1.2)], [0.14, 0.11, 0.095, 0.08], 9)
+	for limb: Array in TREE_LIMBS:
+		k.tube([Kit.round_at(limb[0], 0.04, 0.84), Kit.round_at(limb[0] + 0.25, limb[1] * 0.5, 0.98 + (limb[2] - 0.7) * 0.6), Kit.round_at(limb[0], limb[1], limb[2] + 0.38)], [0.095, 0.062, 0.03], 8)
+	k.use(MOSS)
 	for i in 4:
-		var d := PI / 4.0 + i * PI / 2.0
-		var p := Kit.round_at(d, 1.12, 0)
-		k.use(Kit.FLINT).turned([[0.15, 0.4], [0.12, 0.48], [0.095, 0.82], [0.13, 0.88], [0.13, 0.94], [0, 0.94]], 4, p, Vector3(0, d, 0))
-		k.brazier(p + Vector3(0, 0.93, 0), 0.1)
-	k.use(Kit.LEAVES)
-	for i in 3:
-		k.leaves(Kit.round_at(0.6 + i * 2.2, 0.98, 0.42), 0.07, 4)
-
-	# The jaws lie open round the pit like a trap: two half rings with teeth on one hinge.
-	k.use(Kit.IRON)
-	for s: float in [1.0, -1.0]:
-		k.box(Vector3(0.2, 0.13, 0.1), Vector3(0, 0.62, s * 0.7), Vector3.ZERO, 0.025)
-		k.rod(Vector3(0, 0.63, s * 0.62), Vector3(0, 0.63, s * 0.78), 0.04)
-	for side: float in [1.0, -1.0]:
-		var j := Kit.new(5)
-		for i in 9:
-			var d := (i / 8.0 - 0.5) * PI * 0.92
-			var out := Vector3(cos(d) * side, 0, sin(d))
-			var yaw := atan2(out.x, out.z)
-			j.use(Kit.FLINT, 0.62).box(Vector3(0.235, 0.11, 0.17), out * 0.62, Vector3(0, yaw, 0), 0.04)
-			j.use(Kit.CREAM, 0.9)
-			for t: float in [-0.055, 0.055]:
-				var foot := out * 0.6 + Vector3(0, 0.04, 0) + Vector3(cos(yaw), 0, -sin(yaw)) * t
-				j.rod(foot, foot + Vector3(0, 0.13, 0) - out * 0.075, 0.034, 0.0, 7)
-		var jaw := _moving(root, j, "jaw_l" if side < 0.0 else "jaw_r", Vector3(0.5, 0.63, 0.5), Vector3(0, 0, side * 1.2), 1.3, "snap")
-		jaw.rotation.z = side * 0.05
-	_breath(root, "embers", Vector3(0.5, 0.5, 0.5), 0.35)
+		k.ball(Kit.round_at(i * 1.7, 0.17, 0.3 + 0.13 * i), Vector3(0.05, 0.07, 0.05), Vector3.ZERO, 7)
+	k.at = Transform3D.IDENTITY
+	marks.at = Transform3D.IDENTITY
+	var middle := Vector3(0.5, 1.12, 0.5)
+	var crown := Kit.show(Foliage.old_crown(false), root, "crown", middle)
+	var blossom := Kit.show(Foliage.old_crown(true), root, "blossom", middle)
+	var f := Kit.new(9)
+	for i in 6:
+		var at := Kit.round_at(0.4 + i * TAU / 6.0, [0.5, 0.72][i % 2], [0.28, 0.14, 0.36][i % 3])
+		f.use(FRUIT).ball(at, Vector3(0.052, 0.06, 0.052), Vector3.ZERO, 10)
+		f.use(OLD_BARK).rod(at + Vector3(0, 0.05, 0), at + Vector3(0, 0.13, 0), 0.008, -1.0, 5)
+	var fruit := f.node(root, "fruit", middle)
+	crown.scale = Vector3.ONE * 0.8
+	for part: Node3D in [crown, blossom, fruit]:
+		part.set_meta("anim", [Vector3.ONE, 1.0, "grow"])
+		part.set_meta("moves", true)
+	_breath(root, "petals", Vector3(0.5, 1.35, 0.5), 0.22)
 
 
 const OLD_STONE := [Color(0.41, 0.385, 0.43), 0.1, 0.95, -2.0]  ## what the Portal and the Twinstones are made of

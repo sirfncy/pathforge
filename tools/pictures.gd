@@ -13,20 +13,20 @@ const HIGH := {
 	"water": [Vector2(11.9, 26.1), 5.6, 180.0],
 	"portal": [Vector2(20.6, 19.6), 4.8, 180.0],
 	"twins": [Vector2(13.6, 28.0), 9.4, 205.0],
-	"boss": [Vector2(16.7, 29.7), 7.8, 180.0],
-	"rift": [Vector2(9.6, 1.7), 7.8, 206.0],  # the last one: what stood there is gone by then
+	"boss": [Vector2(16.9, 29.5), 6.4, 180.0],
+	"rift": [Vector2(9.4, 2.0), 7.0, 206.0],  # the last one: what stood there is gone by then
 }
 ## Who is there in two of them, one tile apart: [the tile of the road where the first one starts,
 ## the waves they come in, seconds from the moment it is struck or swallowed to the picture]
 const ACTORS := {
-	"water": [Vector2i(11, 29), [12, 5, 5, 5], 0.22],
-	"portal": [Vector2i(19, 19), [11, 5, 5, 5], 0.15],
+	"water": [Vector2i(11, 29), [15, 15, 15, 15], 0.22],
+	"portal": [Vector2i(19, 19), [16, 5, 5, 5], 0.15],
 }
 ## Arrows go in beside the works, and come out at a tower in the middle of the maze.
 const TWINS := [[CELL.SPLITTER, Vector2i(12, 33), 2], [CELL.TWINSTONE, Vector2i(11, 33), 0], [CELL.TWINSTONE, Vector2i(15, 23), 0]]
 const FED_BY_THEM := {Vector2i(15, 22): "volley"}
-const BOSS := [Vector2i(17, 29), 30, 54, 120]  ## where it is, its wave, the hits its shell still takes and took at first
-const FROM_SECOND_RIFT := [27, 8.2]  ## the wave that comes out of it, and how many seconds ago it was called
+const BOSS := [Vector2i(17, 29), 30, 104, 120]  ## where it is, its wave, the hits its shell still takes and took at first
+const FROM_SECOND_RIFT := [26, 7.0]  ## the wave that comes out of it, and how many seconds ago it was called
 const PACE := 60  ## how far they get in a tick: 1.8 tiles a second
 ## Those who have come furthest through the maze: [tile, wave, how much of its health it has left]
 const AHEAD := [
@@ -222,6 +222,7 @@ func _late_in_the_game() -> void:
 		if c.y < 17:  # the lines from the works beyond the pictures
 			world.queue_command({"type": "remove", "cell": c})
 	world.monsters.clear()
+	world.waves[FROM_SECOND_RIFT[0] - 1].merge({"interval": 9, "count": 90}, true)  # a tight pack: more of them in the picture
 	world.skip_to_wave(FROM_SECOND_RIFT[0])
 	_main._grid_view.sync()
 	_main._grid_view.rifts.back().settle()

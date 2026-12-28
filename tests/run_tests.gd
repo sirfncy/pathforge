@@ -73,6 +73,7 @@ func _init() -> void:
 	_test_demolish_refunds()
 	_test_armory_makes_special_ammo()
 	_test_academy_research()
+	_test_academy_net()
 	_test_town_hall_removed_from_any_tile()
 	_test_splitter_on_curve_keeps_flowing()
 	_test_factory_outputs_to_side_belt()
@@ -114,10 +115,8 @@ func _init() -> void:
 	_test_boss_calls_its_young()
 	_test_boss_is_warded()
 	_test_bosses_learn()
-	_test_research_goes_on()
 	_test_second_gate()
 	_test_second_gate_on_every_map()
-	_test_old_saves_have_one_gate()
 	_test_old_apps_know_the_shaders()
 	if _checks == 0:
 		_failures += 1
@@ -544,9 +543,9 @@ func _test_default_waves_get_harder() -> void:
 	var ws := SimWaves.default_waves()
 	var ok := true
 	for i in range(1, ws.size()):
-		if ws[i].hp <= ws[i - 1].hp and ws[i].speed <= ws[i - 1].speed:
+		if ws[i].hp <= ws[i - 1].hp and ws[i].speed <= ws[i - 1].speed and SimWaves.whole(ws[i]) <= SimWaves.whole(ws[i - 1]):
 			ok = false
-	_check(ok, "each wave should have more HP or higher speed than the previous")
+	_check(ok, "each wave has more health, is faster or has more of them than the last")
 	var names := {}
 	for w in ws:
 		names[w.name] = true
@@ -573,7 +572,7 @@ func _test_default_map_has_nodes() -> void:
 			var ore := w.grid.get_resource(Vector2i(x, y))
 			if count.has(ore):
 				count[ore] += 1
-	_check(count[SimGrid.Ore.MINERAL] == 20, "five 2x2 mineral nodes, had %d tiles" % count[SimGrid.Ore.MINERAL])
+	_check(count[SimGrid.Ore.MINERAL] == 8, "two 2x2 mineral nodes, had %d tiles" % count[SimGrid.Ore.MINERAL])
 	_check(count[SimGrid.Ore.WOOD] == 20 and count[SimGrid.Ore.STONE] == 16, "five wood and four stone nodes (%d, %d)" % [count[SimGrid.Ore.WOOD], count[SimGrid.Ore.STONE]])
 	var mineral_near_edge := false
 	for y in w.grid.height / 5:
@@ -581,25 +580,6 @@ func _test_default_map_has_nodes() -> void:
 			if w.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
 				mineral_near_edge = true
 	_check(mineral_near_edge, "a mineral node sits near the top edge of the map")
-	# A game from before there were so many: it gets them too, clear of what stands there.
-	for i in w.grid._resources.size():
-		if w.grid._resources[i] == SimGrid.Ore.MINERAL:
-			w.grid._resources[i] = SimGrid.Ore.NONE
-	w.free_towers = true
-	for at in [Vector2i(10, 2), Vector2i(4, 27)]:
-		w.queue_command({"type": "place_fence", "cell": at})
-	w.step()
-	var old := SimSave.to_dict(w)
-	old.version = 19
-	var road := w.road_length()
-	var now := SimSave.from_dict(old)
-	var tiles := 0
-	for y in 30:
-		for x in 40:
-			if now.grid.get_resource(Vector2i(x, y)) == SimGrid.Ore.MINERAL:
-				tiles += int(now.grid.get_cell(Vector2i(x, y)) == SimGrid.Cell.EMPTY)
-	_check(tiles == 16 and now.road_length() == road and now.grid.get_cell(Vector2i(10, 2)) == SimGrid.Cell.FENCE,
-		"an old game gets four more mineral nodes on free ground (%d tiles, road %d, was %d)" % [tiles, now.road_length(), road])
 
 
 func _test_miner_only_on_nodes() -> void:
@@ -1086,7 +1066,7 @@ func _test_flow_is_measured() -> void:
 	_check(flow.per_minute(2400) < 20.0 and is_zero_approx(flow.per_minute(1755 + SimFlow.MEMORY)), "it sinks when they stop coming")
 	# A full Mk3 belt into a splitter with three ways out: 120 in, 40 each way.
 	var w := _factory_world()  # no monsters: they would trample it
-	w.tier = 5
+	w.tier = 6
 	var mid := Vector2i(10, 5)
 	for i in 4:
 		w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(6 + i, 5), "dir": 0, "tower": "t3"})
@@ -1457,9 +1437,10 @@ func _test_armory_makes_special_ammo() -> void:
 	_check(w.building_at(Vector2i(6, 5)) == null and w.grid.get_cell(Vector2i(6, 5)) == C.EMPTY, "removing either tile removes the armory")
 
 
-## The Academy's research raises every tower's stats.
+## The War Academy: a node beside a known one can be researched, is paid from what the player has anywhere,
+## takes its time and makes the towers better.
 func _test_academy_research() -> void:
-	var w := _w(20, 11)
+	var w := _w(20, 11, [] as Array[Dictionary])
 	w.tier = 3  # the War Academy needs Town Hall tier 3
 	w.reserve.clear()
 	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
@@ -1469,27 +1450,69 @@ func _test_academy_research() -> void:
 	var t: SimTower = w.buildings[Vector2i(8, 4)]
 	var base_damage := t.damage
 	var sh: SimStorehouse = w.buildings[Vector2i(15, 2)]
-	sh.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
-	w.queue_command({"type": "research", "stat": "damage"})
-	w.step()
-	_check(w.research.damage == 0, "the storehouses do not pay for research")
 	var ac: SimAcademy = w.academy()
-	var intake: Vector2i = ac.input_cells()[1]
-	_check(ac.target == SimAcademy.ORDER[0], "the academy always has a research chosen: the first branch to begin with")
-	w.queue_command({"type": "research_target", "stat": "speed"})
+	_check(not ac.accept(SimBuilding.Item.WOOD, Vector2i(13, 8)), "the academy takes nothing from belts")
+	_check(SimAcademy.is_open("smith1", {}) and not SimAcademy.is_open("smith2", {}) and SimAcademy.is_open("smith2", {"smith1": 1}),
+		"the net is researched from the middle outward")
+	w.queue_command({"type": "research", "node": "smith2"})
 	w.step()
-	_check(ac.accept(SimBuilding.Item.WOOD, intake) and not ac.accept(SimBuilding.Item.WOOD, ac.cell + SimBuilding.DIRS[ac.dir]),
-		"the academy takes what its research needs, through its intakes at the back only")
-	ac.stored = SimAcademy.cost("speed", 1).duplicate()
+	_check(ac.target == "", "what lies further out has to wait")
+	w.queue_command({"type": "research", "node": "smith1"})
 	w.step()
-	_check(w.research.speed == 1 and ac.target == "speed" and ac.stock(SimBuilding.Item.WOOD) == 0,
-		"the research completes by itself and the branch goes on to its next level")
-	ac.stored = {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100, SimBuilding.Item.MINERAL: 20}
-	w.queue_command({"type": "research", "stat": "damage"})
+	_check(ac.target == "smith1", "the first step of a line is free")
+	w.queue_command({"type": "research", "node": "bow1"})
 	w.step()
-	_check(w.research.damage == 1 and t.damage > base_damage, "damage research makes towers hit harder")
-	_check(ac.stock(SimBuilding.Item.WOOD) == 60 and ac.stock(SimBuilding.Item.MINERAL) == 12 and w.stock(SimBuilding.Item.WOOD) == 100,
-		"research is paid from the academy's own store")
+	_check(ac.target == "smith1", "one thing at a time")
+	var again := _again(w)
+	_check(again.academy().target == "smith1" and again.academy().left == ac.left, "a saved game goes on with it")
+	for i in SimAcademy.NODES.smith1.seconds * SimWorld.TICK_RATE:
+		w.step()
+	_check(w.research.get("smith1", 0) == 1 and ac.target == "" and t.damage == base_damage * 104 / 100, "and it takes its time (%d, %d)" % [base_damage, t.damage])
+	w.queue_command({"type": "research", "node": "smith2"})
+	w.step()
+	_check(ac.target == "", "then they cost something")
+	sh.stored = {SimBuilding.Item.IRON: 100}
+	var slow := t.cooldown_ticks
+	w.queue_command({"type": "research", "node": "smith2"})
+	w.step()
+	_check(ac.target == "smith2" and sh.stock(SimBuilding.Item.IRON) == 40, "which is taken from the storehouses")
+	for i in SimAcademy.NODES.smith2.seconds * SimWorld.TICK_RATE:
+		w.step()
+	_check(t.cooldown_ticks <= slow and w.boons.speed == 5, "the boons add up")
+	_check(_again(w).towers[0].damage == t.damage, "also in a saved game")
+
+
+## The net as a whole: every node can be reached, no two lie on one another, each line starts with a free
+## step, goes on with one kind of goods, and ends with several.
+func _test_academy_net() -> void:
+	var known := {}
+	var grew := true
+	while grew:
+		grew = false
+		for node: String in SimAcademy.NODES:
+			if not known.has(node) and SimAcademy.is_open(node, known):
+				known[node] = 1
+				grew = true
+	_check(known.size() == SimAcademy.NODES.size(), "every node can be reached")
+	var places := {}
+	for node: String in SimAcademy.NODES:
+		var info: Dictionary = SimAcademy.NODES[node]
+		places[ResearchNet.place(node)] = node
+		_check(not SimAcademy.says(node).is_empty() and info.seconds > 0, "%s says what it does" % node)
+	for a: Vector2 in places:
+		for b: Vector2 in places:
+			if a != b:
+				_check(a.distance_to(b) > ResearchNet.NODE + 2.0, "%s and %s lie too close" % [places[a], places[b]]) if a.distance_to(b) <= ResearchNet.NODE + 2.0 else null
+	for line in ["bow", "smith", "storm", "frost", "stone", "hearth"]:
+		var kinds: Array = range(1, 6).map(func(i: int) -> int: return SimAcademy.NODES[line + str(i)].cost.size())
+		_check(kinds[0] == 0 and kinds[1] == 1 and kinds[2] == 1 and kinds[4] == 3, "%s: free, one kind, then more %s" % [line, kinds])
+	for node in SimAcademy.ENDLESS:
+		_check(SimAcademy.is_open(node, known), "%s never ends" % node)
+		for n in range(1, 24):
+			for item: int in SimAcademy.cost(node, n):
+				var much: int = SimAcademy.cost(node, n)[item]
+				var last: int = SimAcademy.cost(node, n - 1)[item]
+				_check(much % 10 == 0 and much > last * 1.2 and much < last * 1.5, "%s %d: %d, then %d" % [node, n, last, much])
 
 
 ## Demolishing gives the materials back to the storehouses.
@@ -1630,7 +1653,7 @@ func _test_quest_line() -> void:
 		["sniper", func(): w.towers[-1].ammo = 1],
 		["item_factory", func(): put.call(SimWorkshop.new(w._new_id(), Vector2i(14, 5), 0))],
 		["equip_item", func(): w.towers[0].item = "power"],
-		["research", func(): w.research.damage = 1],
+		["research", func(): w.research.bow1 = 1],
 		["tier4", func(): w.tier = 4],
 		["aether_miner", func(): miner.call(SimBuilding.Item.AETHER, 7)],
 		["pump", func(): put.call(SimPump.new(w._new_id(), Vector2i(18, 5), 0))],
@@ -1639,6 +1662,7 @@ func _test_quest_line() -> void:
 		["tier5", func(): w.tier = 5],
 		["", func(): tower.call("storm", 10)],
 		["storm_tower", func(): w.towers[-1].set_type("thunder"); w.towers[-1].ammo = 1],
+		["tier6", func(): w.tier = 6],
 		["", func(): for x in [22, 26]: put.call(SimTwinstone.new(w._new_id(), Vector2i(x, 15), 0))],
 		["twinstones", func(): w._pair(w.buildings[Vector2i(22, 15)], w.buildings[Vector2i(26, 15)])],
 		["portal", func(): put.call(SimPortal.new(w._new_id(), Vector2i(20, 15)))],
@@ -1652,20 +1676,6 @@ func _test_quest_line() -> void:
 		_check(w.quest == done and (step[0] == "" or Q[done - 1] == step[0]), "quest %d (%s) after %s" % [w.quest, Q[mini(w.quest, Q.size() - 1)], step[0]])
 	_check(done == Q.size(), "every quest is tried")
 	_check(not SimTowerTypes.is_upgrade("sniper") and SimTowerTypes.is_upgrade("deadeye"), "a Sniper Tower is built, a Deadeye is an upgrade")
-	# A game saved with the shorter line goes on with the same quest.
-	var old := SimSave.to_dict(SimWorld.new(40, 30))
-	for i in SimSave.QUESTS_21.size() + 1:
-		old.version = 21
-		old.quest = i
-		var goes_on := SimSave.from_dict(old).quest
-		_check(goes_on == (Q.find(SimSave.QUESTS_21[i]) if i < SimSave.QUESTS_21.size() else Q.size()), "quest %d of a saved game goes on as %d" % [i, goes_on])
-	var before := Q.duplicate()
-	before.erase("twinstones")
-	for i in before.size() + 1:
-		old.version = 23
-		old.quest = i
-		var goes_on := SimSave.from_dict(old).quest
-		_check(goes_on == (Q.find(before[i]) if i < before.size() else Q.size()), "quest %d of a game from before the Twinstones goes on as %d" % [i, goes_on])
 
 
 ## Goods on a bridge never drop onto a line that runs across, and those on the ground never climb onto
@@ -1733,7 +1743,7 @@ func _test_bridges_turn_and_stand_anywhere() -> void:
 func _test_full_belts_keep_their_word() -> void:
 	for tier in [1, 2, 3]:
 		var w := _factory_world()
-		w.tier = 5
+		w.tier = 6
 		for x in range(2, 12):
 			w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(x, 5), "dir": E, "tower": "t%d" % tier})
 		w.step()
@@ -1870,7 +1880,7 @@ func _test_two_upgrades_each() -> void:
 		ok = ok and ups.size() == 2 and SimTowerTypes.TYPES.has(ups[0]) and SimTowerTypes.TYPES.has(ups[1])
 	_check(ok, "every tower has two upgrades")
 	var w := _w()
-	w.tier = 5
+	w.tier = 6
 	w.infinite_ammo = true
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "slow"})
 	w.step()
@@ -1964,27 +1974,35 @@ func _test_two_upgrades_each() -> void:
 	hw.step()
 	var hb3 := hw.buildings.get(Vector2i(6, 6)) as SimBelt
 	_check(hb3 != null and hb3.walled and hw.grid.get_cell(Vector2i(6, 6)) == SimGrid.Cell.WALL_HOLE, "a Wall hole built on a wall turns it into one")
-	# Resource Eater: 300 points of anything (wood is worth 1) give one life.
-	var eat_w := _factory_world()
-	eat_w.free_towers = true
+	# Tree of Life: once it has fed enough it blooms, and gives a life when the wave is beaten.
+	var one := TEST_WAVE.merged({"count": 1}, true)
+	var eat_w := _w(20, 11, [one, one, one] as Array[Dictionary])
+	eat_w.auto_waves = false
 	eat_w.tier = 2
-	_check(not eat_w.can_build(Vector2i(10, 2), SimGrid.Cell.EATER), "the Resource Eater needs Town Hall tier 3")
+	_check(not eat_w.can_build(Vector2i(10, 2), SimGrid.Cell.LIFE_TREE), "the Tree of Life needs Town Hall tier 3")
 	eat_w.tier = 3
-	_build(eat_w, SimGrid.Cell.EATER, Vector2i(10, 2))
+	_build(eat_w, SimGrid.Cell.LIFE_TREE, Vector2i(10, 2))
 	eat_w.step()
-	var eat := eat_w.buildings.get(Vector2i(10, 2)) as SimEater
+	var eat := eat_w.buildings.get(Vector2i(10, 2)) as SimLifeTree
 	var lives0 := eat_w.lives
-	for i in 300:
-		eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2))
+	for i in SimLifeTree.FIRST * 3:
+		_check(eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2)), "it never says no") if i % 200 == 0 else eat.accept(SimBuilding.Item.WOOD, Vector2i(9, 2))
 	eat_w.step()
-	_check(eat != null and eat_w.lives == lives0 + 1 and eat.points == 0, "the Resource Eater turns 300 wood into a life")
+	_check(eat.in_bloom() and eat_w.lives == lives0, "it blooms, but a life takes a wave")
+	_call_wave(eat_w)
+	_beat_wave(eat_w)
+	_check(eat_w.lives == lives0 + 1 and eat.points == 0 and eat.need() == SimLifeTree.FIRST + SimLifeTree.MORE, "one life, however much it was fed, and the next takes more")
+	_call_wave(eat_w)
+	_beat_wave(eat_w)
+	_check(eat_w.lives == lives0 + 1, "without food there is no fruit")
 	var all_tiles := true
 	for t in [Vector2i(10, 2), Vector2i(11, 2), Vector2i(10, 3), Vector2i(11, 3)]:
 		all_tiles = all_tiles and eat_w.building_at(t) == eat
-	_check(all_tiles, "the Resource Eater covers 2×2 tiles")
+	_check(all_tiles, "the Tree of Life covers 2×2 tiles")
+	_check(not eat_w.can_build(Vector2i(14, 2), SimGrid.Cell.LIFE_TREE), "there is only one")
 	eat.accept(SimBuilding.Item.IRON, Vector2i(12, 3))
-	var eat2 := SimSave.from_dict(SimSave.to_dict(eat_w)).buildings.get(Vector2i(10, 2)) as SimEater
-	_check(eat2 != null and eat2.points == 4, "the Resource Eater keeps its points in a save")
+	var eat2 := _again(eat_w).buildings.get(Vector2i(10, 2)) as SimLifeTree
+	_check(eat2 != null and eat2.points == 4 and eat2.fruits == 1, "the Tree of Life is the same in a saved game")
 	# A Wall hole takes the tier of the belt running into it.
 	_build(hw, SimGrid.Cell.WALL_HOLE, Vector2i(8, 8), 0)
 	hw.step()
@@ -2020,7 +2038,7 @@ func _test_two_upgrades_each() -> void:
 	_check(ub.tier == 2 and ub.speed() > SimBelt.SPEED, "a stone belt replaces a wooden one and is faster")
 	# Aura Tower: towers in its range get its boost; it never fires itself.
 	var aw := _w()
-	aw.tier = 5
+	aw.tier = 6
 	aw.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(10, 10), "tower": "arrow"})
 	aw.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(12, 10), "tower": "aura"})
 	aw.step()
@@ -2154,7 +2172,7 @@ func _test_spell_items() -> void:
 	var results := {}
 	for spell in ["frostwave", "meteor", "plague"]:
 		var w := _w()
-		w.tier = 5
+		w.tier = 6
 		w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "arrow"})
 		for i in 5:
 			w.step()
@@ -2206,7 +2224,7 @@ func _test_manual_waves() -> void:
 ## The Slow Tower slows everything near it; the Storm Tower's lightning hits several monsters.
 func _test_slow_and_storm_towers() -> void:
 	var w := _w()
-	w.tier = 5
+	w.tier = 6
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWER, "cell": Vector2i(3, 14), "tower": "slow"})
 	w.step()
 	w.monsters.clear()
@@ -2234,7 +2252,7 @@ func _test_slow_and_storm_towers() -> void:
 	var tw := _w()
 	var torn_ok := false
 	if true:
-		tw.tier = 5
+		tw.tier = 6
 		tw.free_towers = true
 		tw.infinite_ammo = true
 		var mons: Array = []
@@ -2339,7 +2357,7 @@ func _test_fast_lines_stay_fast() -> void:
 	for tier in [1, 2, 3]:
 		var w := _factory_world()
 		w.instant_build = true
-		w.tier = 5
+		w.tier = 6
 		w.queue_command({"type": "cheat", "code": "greedisgood"})
 		w.step()
 		var mark := "t%d" % tier if tier > 1 else ""
@@ -2390,7 +2408,7 @@ func _test_towers_grow_with_the_tiers() -> void:
 		_check(steps[i] > steps[i - 1] * 1.25, "better towers come with every tier (%s)" % [steps])
 	for tier in range(2, SimTownHall.MAX_TIER + 1):
 		var gives := BuildCatalog.unlocks(tier)
-		_check(gives.size() >= 7 and gives.any(func(u: Dictionary) -> bool: return SimTowerTypes.TYPES.has(u.icon)),
+		_check((gives.size() >= 7 and gives.any(func(u: Dictionary) -> bool: return SimTowerTypes.TYPES.has(u.icon))) or (tier == SimTownHall.MAX_TIER and gives.size() == 2),
 			"tier %d gives new things, towers among them (%d)" % [tier, gives.size()])
 
 
@@ -2459,7 +2477,7 @@ func _test_water_cannon() -> void:
 	var t := w.buildings.get(Vector2i(14, 3)) as SimTower
 	_check(t != null and t.type == "water" and t.watered and t.has_ammo(), "a Water Cannon beside a filled pipe is loaded")
 	var washed := _carried(_track(w, 1300))
-	_check(absf(washed[0] - 5.0) < 0.2, "its jet carries a monster five tiles back (%.2f)" % washed[0])
+	_check(absf(washed[0] - 2.5) < 0.2, "its jet carries a monster two and a half tiles back (%.2f)" % washed[0])
 	_check(washed[1] >= 2 and washed[1] <= 5 and w.leaked == 1, "a few times on its way, and then it gets past (%d)" % washed[1])
 
 	var dry := _cannon_world(one)
@@ -2471,7 +2489,7 @@ func _test_water_cannon() -> void:
 	_check(_carried(_track(immune, 700))[1] == 0, "an Immune monster walks on through it")
 	for heavy in [{"boss": true}, {"traits": ["armored"]}]:
 		var half := _carried(_track(_cannon_world(one.merged(heavy)), 700))
-		_check(half[1] >= 1 and absf(half[0] - 2.5) < 0.2, "%s gives way half as far (%.2f)" % [heavy, half[0]])
+		_check(half[1] >= 1 and absf(half[0] - 1.25) < 0.2, "%s gives way half as far (%.2f)" % [heavy, half[0]])
 
 	# Any number of them only delays: ten in a row, a slow monster, and still it comes out at the end.
 	var many := _cannon_world(one.merged({"speed": 25}))
@@ -2534,7 +2552,7 @@ func _test_portal() -> void:
 	w.infinite_ammo = false
 	w.tier = 4
 	_check(not w.can_build(Vector2i(15, 5), C.PORTAL), "the Portal needs Town Hall tier 5")
-	w.tier = 5
+	w.tier = 6
 	_check(w.can_build(Vector2i(15, 5), C.PORTAL) and not w.can_build(Vector2i(15, 7), C.PORTAL)
 		and not w.can_build(w.spawn_cell, C.PORTAL) and not w.can_build(w.exit_cell, C.PORTAL), "it stands on the road, between its ends")
 	_build(w, C.PORTAL, Vector2i(15, 5))
@@ -2575,7 +2593,7 @@ func _test_portal() -> void:
 
 	# A wave that comes by itself before the last one is over opens it too.
 	var close := _w(20, 11, [one, one] as Array[Dictionary])
-	close.tier = 5
+	close.tier = 6
 	close.wave_gap_ticks = 60
 	_build(close, C.PORTAL, Vector2i(15, 5))
 	close.step()
@@ -2588,7 +2606,7 @@ func _test_portal() -> void:
 	_check(close.wave_starts.size() == 2 and close.waves_cleared == 0 and close.portal().open, "a new wave opens it, though the last one is not over")
 
 	var few := _w(20, 11, [one, one] as Array[Dictionary])
-	few.tier = 5
+	few.tier = 6
 	few.infinite_ammo = false
 	few.wave_gap_ticks = 1000
 	_build(few, C.PORTAL, Vector2i(15, 5))
@@ -2605,15 +2623,9 @@ func _test_portal() -> void:
 	few.portal().energy = 100
 	few.step()
 	_check(few.portal().open and SimSave.from_dict(SimSave.to_dict(few)).portal().open, "an open one is saved open")
-	d.version = 20
-	for e: Dictionary in d.buildings:
-		e.erase("open")
-		e.erase("used_in")
-	_check(SimSave.from_dict(d).portal() != null, "one from version 0.5.0 is read")
-
 	# Belts bring the energy, through a wall beside the road.
 	var line := _w(20, 11, [] as Array[Dictionary])
-	line.tier = 5
+	line.tier = 6
 	line.infinite_ammo = false
 	_build(line, C.PORTAL, Vector2i(15, 5))
 	for y in range(6, 10):
@@ -2635,7 +2647,7 @@ func _test_twinstones() -> void:
 	w.infinite_ammo = false
 	w.tier = 4
 	_check(not w.can_build(Vector2i(6, 3), C.TWINSTONE), "Twinstones need Town Hall tier 5")
-	w.tier = 5
+	w.tier = 6
 	# A belt runs into the first; the second stands between two towers.
 	var at := Vector2i(6, 3)
 	var to := Vector2i(24, 12)
@@ -2664,7 +2676,7 @@ func _test_twinstones() -> void:
 	# The best mine's 180 a minute go through, whichever of the stones is older.
 	for old_first in [true, false]:
 		var m := _w(30, 16, [] as Array[Dictionary])
-		m.tier = 5
+		m.tier = 6
 		for c: Vector2i in ([at, to] if old_first else [to, at]):
 			_build(m, C.TWINSTONE, c)
 		_build(m, C.STOREHOUSE, to + Vector2i(1, 0))
@@ -2683,7 +2695,7 @@ func _test_twinstones() -> void:
 
 	# A splitter shares out what comes, and goods go both ways at once.
 	var s := _w(30, 16, [] as Array[Dictionary])
-	s.tier = 5
+	s.tier = 6
 	s.infinite_ammo = false
 	_build(s, C.TWINSTONE, at)
 	_build(s, C.TWINSTONE, to)
@@ -2734,7 +2746,7 @@ func _test_twinstones() -> void:
 
 	# Side by side they do not pass the same thing to and fro.
 	var n := _w(30, 16, [] as Array[Dictionary])
-	n.tier = 5
+	n.tier = 6
 	_build(n, C.TWINSTONE, at)
 	_build(n, C.TWINSTONE, at + Vector2i(1, 0))
 	n.step()
@@ -2746,7 +2758,7 @@ func _test_twinstones() -> void:
 
 	# Not finished: nothing goes through yet.
 	var slow := _w(30, 16, [] as Array[Dictionary])
-	slow.tier = 5
+	slow.tier = 6
 	slow.instant_build = false
 	_build(slow, C.TWINSTONE, at)
 	for i in 100:
@@ -2764,7 +2776,7 @@ func _test_twinstones() -> void:
 
 	# What the player gets to see: which way it goes, what and how much, where from and where to.
 	var v := _w(30, 16, [] as Array[Dictionary])
-	v.tier = 5
+	v.tier = 6
 	v.infinite_ammo = false
 	_build(v, C.TWINSTONE, at)
 	_build(v, C.TWINSTONE, to)
@@ -2802,7 +2814,7 @@ func _test_twinstones() -> void:
 
 	# The Portal has no outlet either: a splitter feeds it from the side it "faces" too.
 	var p := _w(20, 11, [] as Array[Dictionary])
-	p.tier = 5
+	p.tier = 6
 	_build(p, C.PORTAL, Vector2i(15, 5))
 	_build(p, C.SPLITTER, Vector2i(16, 5))
 	p.step()
@@ -2817,7 +2829,7 @@ func _test_every_price_can_be_paid() -> void:
 	var C := SimGrid.Cell
 	var I := SimBuilding.Item
 	var w := _w(24, 16, [] as Array[Dictionary])
-	w.tier = 5
+	w.tier = 6
 	_build(w, C.STOREHOUSE, Vector2i(2, 2))
 	_build(w, C.STOREHOUSE, Vector2i(2, 4))
 	w.step()
@@ -2881,52 +2893,62 @@ func _beat_wave(w: SimWorld) -> void:
 	w.step()
 
 
-## Whoever calls a wave soon after the last one gets minerals for it.
+## Whoever calls a wave soon after the last one gets something for it, that is worth more and more.
 func _test_early_start_pays() -> void:
-	var M := SimBuilding.Item.MINERAL
 	var one := TEST_WAVE.merged({"count": 1}, true)
-	var w := _w(20, 11, [one, one, one, one, one] as Array[Dictionary])
+	var many: Array[Dictionary] = []
+	for i in 32:
+		many.append(one)
+	var w := _w(20, 11, many)
 	w.auto_waves = false
 	w.step()
-	_check(w.early_bonus() == 0, "the first wave brings nothing")
-	var before := w.stock(M)
+	_check(w.early_offer().is_empty(), "the first wave brings nothing")
 	_call_wave(w)
-	_check(w.stock(M) == before and w.early_paid == 0, "however soon it is called")
+	_check(w.early_paid.is_empty(), "however soon it is called")
 	_beat_wave(w)
-	_check(w.early_bonus() == 0, "without a Town Hall there is nothing to get")
+	_check(w.early_offer().is_empty(), "without a Town Hall there is nothing to get")
 	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(2, 2))
 	_build(w, SimGrid.Cell.TOWN_HALL, Vector2i(5, 2))
 	w.step()
 	w.beaten_tick = w.tick
-	var most := SimWaves.early_minerals(2)
-	_check(most > 0 and w.early_bonus() == most, "just after a wave the next one brings the most (%d)" % w.early_bonus())
+	var W := SimBuilding.Item.WOOD
+	var before := w.stock(W)
+	_check(w.early_offer().what == W and w.early_offer().count == SimWaves.early_prize(2)[1], "just after a wave the next one brings the most (%s)" % w.early_offer())
 	_call_wave(w)
-	_check(w.stock(M) == before + most and w.early_paid == most and w.events.any(func(e: Dictionary) -> bool: return e.type == "early"),
-		"the minerals are in store at once (%d)" % (w.stock(M) - before))
-	_check((w.buildings[Vector2i(2, 2)] as SimStorehouse).stock(M) == 0 and w.reserve[M] == before + most and w.town_hall().stock(M) == 0,
-		"the Town Hall keeps them, not the Storehouse, and they are free to spend")
+	_check(w.stock(W) == before + 20 and w.early_paid.count == 20 and w.events.any(func(e: Dictionary) -> bool: return e.type == "early"),
+		"the wood is in store at once (%d)" % (w.stock(W) - before))
+	_check((w.buildings[Vector2i(2, 2)] as SimStorehouse).stock(W) == 0 and w.reserve[W] == before + 20 and w.town_hall().stock(W) == 0,
+		"the Town Hall keeps it, not the Storehouse, and it is free to spend")
 	_beat_wave(w)
 	for i in SimWaves.EARLY_FULL_TICKS - 1:
 		w.step()
-	_check(w.early_bonus() == SimWaves.early_minerals(3), "for ten seconds it is as much")
-	var last := w.early_bonus()
+	_check(w.early_offer().count == SimWaves.early_prize(3)[1], "for ten seconds it is as much")
+	var last: int = w.early_offer().count
 	var rose := false
 	while w.tick - w.beaten_tick < SimWaves.EARLY_GONE_TICKS:
-		_check(w.early_bonus() > 0, "until it runs out there is something left") if w.early_bonus() <= 0 else null
+		var now: int = w.early_offer().get("count", 0)
+		_check(now > 0, "until it runs out there is something left") if now <= 0 else null
+		rose = rose or now > last
+		last = now
 		w.step()
-		rose = rose or w.early_bonus() > last
-		last = w.early_bonus()
-	_check(not rose and last == 0, "then it runs out")
-	before = w.stock(M)
+	_check(not rose and w.early_offer().is_empty(), "then it runs out")
 	_call_wave(w)
-	_check(w.stock(M) == before and w.early_paid == 0 and w.waves_started() == 3, "who waits may, and gets nothing")
+	_check(w.early_paid.is_empty() and w.waves_started() == 3, "who waits may, and gets nothing")
 	_beat_wave(w)
 	w.step()
-	var again := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w))))
-	_check(again.early_bonus() == w.early_bonus() and w.early_bonus() > 0, "a saved game remembers how long it was")
-	for n in range(3, 40):
-		_check(SimWaves.early_minerals(n) >= SimWaves.early_minerals(n - 1) and SimWaves.early_minerals(n) <= 302, "it grows with the waves, up to the thirtieth") \
-			if SimWaves.early_minerals(n) < SimWaves.early_minerals(n - 1) or SimWaves.early_minerals(n) > 302 else null
+	_check(_again(w).early_offer() == w.early_offer() and not w.early_offer().is_empty(), "a saved game remembers how long it was")
+	# Late in the game it is an item, and at last a life.
+	var items := w.inventory.size()
+	var lives := w.lives
+	var got := {}
+	while w.waves_started() < 30:
+		_call_wave(w)
+		got[w.early_paid.what] = true
+		_beat_wave(w)
+	_check(got.has(SimWaves.ITEM) and w.inventory.size() > items, "items come into the inventory (%d)" % w.inventory.size())
+	_check(got.has(SimWaves.LIFE) and w.lives == lives + 1, "the thirtieth brings a life")
+	for n in range(2, 80):
+		_check(SimWaves.early_prize(n)[1] > 0, "wave %d brings something" % n) if SimWaves.early_prize(n)[1] <= 0 else null
 
 
 ## A tower that gets as much ammo as its panel says, and no more, never misses a shot and never warns,
@@ -2940,14 +2962,14 @@ func _test_just_enough_ammo_is_enough() -> void:
 			var bunch: int = how[0]
 			var w := _w(20, 11, [still] as Array[Dictionary])
 			w.infinite_ammo = false
-			w.tier = 5
+			w.tier = 6
 			w.queue_command({"type": "place_tower", "cell": Vector2i(6, 4)})
 			w.step()
 			var t: SimTower = w.building_at(Vector2i(6, 4))
 			t.set_type(type)
 			var needs := t.ammo_per_minute()
 			if how[1]:  # it shoots much faster now, with the same ammo
-				t.research = {"speed": 7}
+				t.boons = {"speed": 40}
 				t.boost = {"speed": 50}
 				t.item = "haste"
 				t.recompute()
@@ -3278,49 +3300,6 @@ func _test_bosses_learn() -> void:
 	_check(SimWaves.default_waves()[19].traits == ["armored", "regen", "brood"], "and learning changes nothing for the first ones")
 
 
-## Two branches of the research never end; each level costs more, in what the Smelter makes.
-func _test_research_goes_on() -> void:
-	var item := SimBuilding.Item
-	_check(SimAcademy.goes_on("damage", 5) and SimAcademy.goes_on("speed", 40) and SimAcademy.goes_on("range", 4) and not SimAcademy.goes_on("range", 5),
-		"damage and speed go on, range ends")
-	for stat: String in SimAcademy.ENDLESS:
-		_check(SimAcademy.cost(stat, 5) == {item.WOOD: 200, item.STONE: 200, item.MINERAL: 40}, "the first five cost what they did")
-		_check(SimAcademy.cost(stat, 6).size() == 2, "two materials, for the two intakes")
-		for level in range(6, 30):
-			for i: int in SimAcademy.cost(stat, level):
-				var much: int = SimAcademy.cost(stat, level)[i]
-				var next: int = SimAcademy.cost(stat, level + 1)[i]
-				_check(much % 10 == 0 and next > much * 1.25 and next < much * 1.45, "%s %d: %d, then %d" % [stat, level, much, next])
-	var w := _w(20, 11)
-	w.tier = 3
-	_build(w, SimGrid.Cell.TOWER, Vector2i(8, 4))
-	_build(w, SimGrid.Cell.ACADEMY, Vector2i(14, 8))
-	w.step()
-	var ac := w.academy()
-	var intake: Vector2i = ac.input_cells()[0]
-	w.research.merge({"damage": 4, "speed": 5, "range": 3}, true)
-	w.queue_command({"type": "research_target", "stat": "damage"})
-	w.step()
-	ac.stored = SimAcademy.cost("damage", 5).duplicate()
-	w.step()
-	_check(w.research.damage == 5 and ac.target == "range", "the last of the first five: on to a branch that is not that far (%s)" % ac.target)
-	w.research.range = 5
-	w.queue_command({"type": "research_target", "stat": "range"})
-	ac.target = ""
-	w.step()
-	_check(ac.target == "damage" and ac.target_cost == SimAcademy.cost("damage", 6), "when all are, the one that goes on (%s)" % ac.target)
-	ac.stored[item.IRON_BAR] = 7
-	var kept := _again(w).academy()
-	_check(kept.stored == ac.stored and kept.state() == ac.state(), "a saved game keeps what it holds, bars too")
-	_check(ac.accept(item.STEEL, intake) and not ac.accept(item.WOOD, intake) and not ac.accept(item.IRON_BAR, intake), "it takes steel now")
-	var before: int = w.towers[0].damage
-	ac.stored = SimAcademy.cost("damage", 6).duplicate()
-	w.step()
-	_check(w.research.damage == 6 and w.towers[0].damage > before and ac.target == "damage" and ac.target_cost == SimAcademy.cost("damage", 7), "and goes on with the next")
-	var a := _again(w)
-	_check(a.research.damage == 6 and a.academy().target_cost == ac.target_cost and a.towers[0].damage == w.towers[0].damage, "also in a saved game")
-
-
 ## Healers heal those around them, but not each other, nor what burns.
 func _test_some_heal() -> void:
 	var wave := TEST_WAVE.merged({"count": 8, "hp": 1000, "speed": 0, "interval": 1, "traits": ["mend", "regen"]}, true)
@@ -3402,9 +3381,9 @@ func _test_second_gate() -> void:
 	_check(w.flow.reachable(gate), "whatever is built round it")
 
 	var steps: Array[float] = []
-	for n in range(15, 23):
+	for n in range(17, 23):
 		steps.append(_two_gates(n).second_gate())
-	_check(steps[0] == 0.0 and steps[1] > 0.0 and steps[6] < 1.0 and steps[7] == 1.0, "it opens little by little (%s)" % [steps])
+	_check(steps[0] == 0.0 and steps[1] > 0.0 and steps[4] < 1.0 and steps[5] == 1.0, "it opens little by little (%s)" % [steps])
 	for i in range(1, steps.size()):
 		_check(steps[i] >= steps[i - 1], "and does not close again")
 
@@ -3482,31 +3461,6 @@ func _test_second_gate_on_every_map() -> void:
 		_check(rough == 0 and w.grid.get_resource(gate) == SimGrid.Ore.NONE, "with no rock or water round it")
 		_check(w.road(1)[-1] == w.exit_cell and w.road_length(1) >= 35, "and a road of its own (%d)" % w.road_length(1))
 	_check(xs.size() >= 3, "not in the same place on all of them (%s)" % [xs.keys()])
-
-
-## A game that was begun before there was a second gate goes on without it.
-func _test_old_saves_have_one_gate() -> void:
-	var w := _w(20, 11, SimWaves.default_waves())
-	w.auto_waves = false
-	w.lives = 1000
-	w.skip_to_wave(23)
-	_call_wave(w)
-	for i in 200:
-		w.step()
-	var d := SimSave.to_dict(w)
-	d.version = 22
-	d.erase("gates")
-	d.erase("beaten_tick")
-	for m: Dictionary in d.monsters:
-		for key in ["gate", "healer", "young", "mended"]:
-			m.erase(key)
-	var old := SimSave.from_dict(str_to_var(var_to_str(d)))
-	_check(old.gates.size() == 1 and old.spawn_cell == w.spawn_cell and old.gates_known() == 1 and old.monsters.size() == w.monsters.size() and old.beaten_tick == -1,
-		"an older save has one gate (%s, %d of %d monsters)" % [old.gates, old.monsters.size(), w.monsters.size()])
-	for i in 600:
-		w.step()
-		old.step()
-	_check(old.checksum() == w.checksum() and old.monsters.all(func(m: SimMonster) -> bool: return m.gate == 0), "and goes on as it was")
 
 
 ## An update runs in the app that a player once downloaded, with the project settings of that one: the

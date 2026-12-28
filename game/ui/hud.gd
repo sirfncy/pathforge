@@ -30,7 +30,6 @@ var _thumbs: Thumbnails
 # Top bar
 var _wave_panel: WavePanel
 var _wave_notes: WaveNotes
-var _start_coin: TextureRect  ## the picture of minerals on the button that starts a wave
 var _auto_toggle: CheckButton
 var _quest_panel: PanelContainer  ## the current quest, top right under the lives
 var _quest_box: VBoxContainer
@@ -237,7 +236,7 @@ func is_mouse_over_ui() -> bool:
 
 var _chat: LineEdit
 var _cheat_box: Label
-const CHEATS := ["givemeeverything", "greedisgood", "allitems", "noammo", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5"]
+const CHEATS := ["givemeeverything", "greedisgood", "allitems", "noammo", "killall", "unlocktier2", "unlocktier3", "unlocktier4", "unlocktier5", "unlocktier6"]
 
 
 func open_chat() -> void:
@@ -341,8 +340,7 @@ func _build_top_bar() -> void:
 	_quest_panel.add_child(_quest_box)
 
 	# The wave, the button that starts it and the auto toggle, together at the top.
-	_start_coin = icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 18)
-	var start := StartButton.new(_start_coin)
+	var start := StartButton.new(prize_picture)
 	start.pressed.connect(func(): next_wave_pressed.emit())
 	start.tooltip_text = "Start wave [N]"
 	# "Auto" with a little toggle under it: on, the waves come by themselves.
@@ -418,7 +416,7 @@ func _update_quest_panel() -> void:
 			steps.append(["Beat wave 3: %d / 3" % mini(_world.waves_cleared, 3), _world.waves_cleared >= 3])
 		"town_hall":
 			steps.append(["Build a Town Hall", false])
-		"tier2", "tier3", "tier4", "tier5":
+		"tier2", "tier3", "tier4", "tier5", "tier6":
 			var to := int(q.right(1))
 			var need: int = SimTownHall.TIER_WAVES.get(to, 0)
 			if need > 3:  # wave 3 has its own quest before the Town Hall
@@ -1089,7 +1087,6 @@ func _center_panel() -> PanelContainer:
 func _on_icons_ready() -> void:
 	building_panel.rebuild()
 	_wave_notes.rebuild()
-	_start_coin.texture = _thumbs.get_icon(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL])
 	for b in _hotbar_slots.values():
 		for pic in b.find_children("*", "TextureRect", true, false):
 			pic.texture = _thumbs.get_icon(pic.get_meta("icon_id"))
@@ -1198,8 +1195,8 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if started > _last_wave:
 		_last_wave = started
 		_wave_banner.announce(started - 1, _world.waves[started - 1])
-		if _world.early_paid > 0:
-			_bring_minerals(_world.early_paid)
+		if not _world.early_paid.is_empty():
+			_bring(_world.early_paid)
 	if _world.gates_known() > _gates_known:  # the ground begins to give way
 		_gates_known = _world.gates_known()
 		_wave_banner.tell("WAVE %d" % SimWaves.GATE_OPENS, "SECOND RIFT")
@@ -1208,12 +1205,23 @@ func refresh(state: Dictionary, delta: float) -> void:
 	_update_end(delta)
 
 
-## What an early start brought flies from the button to the minerals in store.
-func _bring_minerals(n: int) -> void:
-	var store: Control = _top_res[SimBuilding.Item.MINERAL][0]
+## The picture of what an early start brings (SimWorld.early_offer).
+func prize_picture(offer: Dictionary, px: float) -> Control:
+	match offer.what:
+		SimWaves.LIFE:
+			var heart := GlyphIcon.new("aim_strongest", px)
+			heart.color = Color(0.9, 0.24, 0.19)
+			return heart
+		SimWaves.ITEM: return icon_rect("titem_" + offer.item, px)
+	return icon_rect(BuildCatalog.ITEM_ICON[offer.what], px)
+
+
+## What an early start brought flies from the button to where it is kept.
+func _bring(offer: Dictionary) -> void:
+	var store: Control = _top_res[offer.what][0] if _top_res.has(offer.what) else _top_bar.get_child(0)
 	var gift := Ui.row(4)
-	gift.add_child(Ui.heading("+%d" % n, 22))
-	gift.add_child(icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 24))
+	gift.add_child(Ui.heading("+%d" % offer.count, 22))
+	gift.add_child(prize_picture(offer, 24))
 	add_child(gift)
 	gift.position = _wave_panel.position + Vector2(_wave_panel.size.x * 0.72, 10)
 	var tw := gift.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -1313,6 +1321,7 @@ func _update_figures(state: Dictionary) -> void:
 		var can: bool = _world.can_afford(e.kind, e.tower) \
 			and not (e.kind == SimGrid.Cell.TOWN_HALL and (_world.has_town_hall() or not _world.town_hall_unlocked())) \
 			and not (e.kind == SimGrid.Cell.ACADEMY and _world.academy() != null) \
+			and not (e.kind == SimGrid.Cell.LIFE_TREE and _world.life_tree() != null) \
 			and e.get("tier", 1) <= _world.tier
 		_hotbar_slots[id].modulate = Color.WHITE if can else FADED
 		UiTheme.dress(_hotbar_slots[id], "tile_chosen" if id == chosen else "tile")

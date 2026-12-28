@@ -67,8 +67,8 @@ static func at_work(b: SimBuilding) -> bool:
 		return (b as SimFactory).recipe != "" and (b as SimFactory).progress > 0
 	if b is SimAcademy:
 		return (b as SimAcademy).target != ""
-	if b is SimEater:
-		return (b as SimEater).chew > 0
+	if b is SimLifeTree:
+		return (b as SimLifeTree).in_bloom()
 	if b is SimPortal:
 		return (b as SimPortal).open
 	return true
@@ -90,12 +90,28 @@ func run(dt: float, camera: Camera3D) -> void:
 		var busy := at_work(m.building)
 		m.pace = move_toward(m.pace, 1.0 if busy else 0.0, dt * 1.5)
 		for p in m.parts:
-			_move(p, dt, busy, m.pace)
+			if p.mode == "grow":
+				_grow(p.node, m.building as SimLifeTree, dt)
+			else:
+				_move(p, dt, busy, m.pace)
 		if busy and fx != null:
 			for b: Array in m.breath:
 				if _clock >= b[3]:
 					b[3] = _clock + b[2] * randf_range(0.75, 1.3)
 					give_off(b[0], m.root.global_transform * (b[1] as Vector3))
+
+
+## The Tree of Life: its crown fills out as it feeds and swells a little at each bite; near the end it
+## breaks into blossom, and what hangs in it then is the life it will give.
+static func _grow(part: Node3D, tree: SimLifeTree, dt: float) -> void:
+	var full := tree.points / float(tree.need()) if tree != null else 0.0
+	var size := 0.8 + 0.2 * full + (0.015 if tree != null and tree.drinks > 0 else 0.0)
+	match part.name:
+		&"blossom": size *= smoothstep(0.6, 1.0, full)
+		&"fruit": size = 1.0 if tree != null and tree.in_bloom() else 0.0
+	size = lerpf(part.scale.x, size, clampf(dt * 2.5, 0.0, 1.0))
+	part.scale = Vector3.ONE * maxf(size, 0.001)
+	part.visible = size > 0.02
 
 
 func _move(p: Part, dt: float, busy: bool, pace: float) -> void:
@@ -156,6 +172,9 @@ func give_off(kind: String, at: Vector3) -> void:
 		"grit":  # out of a shaft
 			fx.chips(at + Fx.any_way() * 0.1, Color(0.3, 0.28, 0.25), 1, 1.1, 0.032)
 			fx.grain(Fx.PUFF, at + Fx.any_way() * 0.12, Vector3(randf_range(-0.12, 0.12), 0.3, randf_range(-0.12, 0.12)), Color(0.27, 0.23, 0.18), 1.1, Vector2(0.08, 0.24), 0.3, 0.0, 1.0, 0.0, 0.0, randf() * TAU)
+		"petals":  # off a tree in bloom
+			fx.grain(Fx.CHIP, at + Vector3(randf_range(-0.7, 0.7), randf_range(-0.3, 0.3), randf_range(-0.7, 0.7)), Vector3(randf_range(0.05, 0.25), -0.1, randf_range(-0.1, 0.1)),
+				Color(0.8, 0.62, 0.6), randf_range(2.0, 3.2), Vector2(0.026, 0.02), 0.9, 0.14, 0.6)
 		"splinters":  # where an axe hits
 			fx.chips(at, Color(0.5, 0.38, 0.22), 5, 1.5, 0.035)
 		"sparks", "cold sparks":  # where a hammer hits hot metal

@@ -23,6 +23,8 @@ var prev_pos: Vector2i   ## position last tick, for smooth rendering
 var stun_ticks: int = 0  ## ticks left of a Stun Hammer's stun: it stands still
 var slow_ticks: int = 0  ## ticks left of a Slow Tower's pulse ...
 var slow_pct: int = 0    ## ... and how much slower it walks meanwhile
+var soak_ticks: int = 0  ## ticks left in which it is drenched by a Tide Cannon ...
+var soak_pct: int = 0    ## ... and how much more it is hurt meanwhile
 var wash: int = 0        ## how far a Water Cannon's jet still carries it back, in units
 var washed_at: int = 0   ## what it had left to walk when a jet last struck it (0 = none has)
 var sent_back := false   ## it has been through the Portal: that works only once

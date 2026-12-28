@@ -332,11 +332,8 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "tier_up"})
 		_hud.show_toast("Town Hall upgraded to Tier %d!" % (world.tier + 1), false)
 		_audio.play("build"))
-	panel.research_chosen.connect(func(stat: String):
-		if not SimAcademy.goes_on(stat, world.research.get(stat, 0)):
-			return
-		world.queue_command({"type": "research_target", "stat": stat})
-		_hud.show_toast("Researching %s – deliver the resources to the academy" % SimAcademy.STATS[stat].name, false)
+	panel.research_chosen.connect(func(node: String):
+		world.queue_command({"type": "research", "node": node})
 		_audio.play("click"))
 	panel.upgrade_chosen.connect(func(cell: Vector2i, to: String):
 		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
@@ -1002,11 +999,11 @@ func _gives_to(b: SimBuilding, c: Vector2i) -> bool:
 
 ## Does it take goods from c?
 func _takes_from(b: SimBuilding, c: Vector2i) -> bool:
-	return b is SimTower or b is SimEater or b is SimPortal or ((b is SimFactory or b is SimAcademy) and c in b.input_cells()) \
+	return b is SimTower or b is SimLifeTree or b is SimPortal or (b is SimFactory and c in b.input_cells()) \
 		or (b is SimTwinstone and not _is_exit(b))
 
 
-## Direction from c into the intake of a factory or an academy, or -1. A belt drag that starts there
+## Direction from c into the intake of a factory, or -1. A belt drag that starts there
 ## runs towards it, unless something already feeds c. (A tower takes ammo from every side, so beside
 ## one the line goes the way it is drawn.)
 func _belt_into_input(c: Vector2i) -> int:
@@ -1014,7 +1011,7 @@ func _belt_into_input(c: Vector2i) -> int:
 		return -1
 	for d in 4:
 		var b := world.building_at(c + SimBuilding.DIRS[d])
-		if (b is SimFactory or b is SimAcademy) and _takes_from(b, c):
+		if b is SimFactory and _takes_from(b, c):
 			return d
 	return -1
 

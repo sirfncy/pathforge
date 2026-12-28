@@ -16,7 +16,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Splits a belt three ways."},
 	{"id": "bridge", "name": "Belt Bridge", "kind": SimGrid.Cell.BRIDGE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 2,
 		"desc": "A raised belt. Monsters walk under it."},
-	{"id": "twinstone", "name": "Twinstone", "kind": SimGrid.Cell.TWINSTONE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 5,
+	{"id": "twinstone", "name": "Twinstone", "kind": SimGrid.Cell.TWINSTONE, "tower": "", "key": KEY_NONE, "category": "Logistics", "tier": 6,
 		"desc": "What goes in at one comes out at its twin."},
 	{"id": "harvester", "name": "Harvester", "kind": SimGrid.Cell.HARVESTER, "tower": "", "key": KEY_NONE, "category": "Production",
 		"desc": "Cuts wood on a wood node."},
@@ -40,8 +40,8 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Stores 100 of each resource. A row of them stores more."},
 	{"id": "fence", "name": "Wall", "kind": SimGrid.Cell.FENCE, "tower": "", "key": KEY_NONE, "category": "Defense",
 		"desc": "Makes the monsters' path longer."},
-	{"id": "eater", "name": "Resource Eater", "kind": SimGrid.Cell.EATER, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
-		"desc": "Eats any resource. When full: +1 life."},
+	{"id": "life_tree", "name": "Tree of Life", "kind": SimGrid.Cell.LIFE_TREE, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 3,
+		"desc": "Feeds on any resource. In bloom, it gives a life when the wave is beaten."},
 	{"id": "wall_hole", "name": "Wall Hole", "kind": SimGrid.Cell.WALL_HOLE, "tower": "", "key": KEY_NONE, "category": "Defense", "tier": 3,
 		"desc": "A belt through a wall. Monsters can't pass."},
 	{"id": "arrow", "name": "Arrow Tower", "kind": SimGrid.Cell.TOWER, "tower": "arrow", "key": KEY_NONE, "category": "Defense",
@@ -58,7 +58,7 @@ const ENTRIES: Array[Dictionary] = [
 		"desc": "Boosts nearby towers."},
 	{"id": "storm", "name": "Storm Tower", "kind": SimGrid.Cell.TOWER, "tower": "storm", "key": KEY_NONE, "category": "Defense", "tier": 5,
 		"desc": "A tornado that hits all in its path."},
-	{"id": "portal", "name": "Portal", "kind": SimGrid.Cell.PORTAL, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 5,
+	{"id": "portal", "name": "Portal", "kind": SimGrid.Cell.PORTAL, "tower": "", "key": KEY_NONE, "category": "Special", "tier": 6,
 		"desc": "Sends one monster a wave back to the start. Runs on aether energy."},
 ]
 
@@ -152,7 +152,7 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 		SimGrid.Cell.ACADEMY: return "academy"
 		SimGrid.Cell.FENCE: return "fence"
 		SimGrid.Cell.WALL_HOLE: return "wall_hole"
-		SimGrid.Cell.EATER: return "eater"
+		SimGrid.Cell.LIFE_TREE: return "life_tree"
 		SimGrid.Cell.PORTAL: return "portal"
 		SimGrid.Cell.TWINSTONE: return "twinstone"
 		SimGrid.Cell.BELT: return ["belt", "belt", "belt2", "belt3"][(b as SimBelt).tier] if b is SimBelt else "belt"

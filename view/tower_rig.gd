@@ -5,7 +5,7 @@ extends RefCounted
 ## loading has come and how long ago the last shot was, so a pause or a faster game just works.
 
 ## Weapons that turn toward their target; the rest strike all round them.
-const TURNS := ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper", "deadeye", "bombard", "tempest", "water"]
+const TURNS := ["arrow", "volley", "ranger", "splash", "trebuchet", "rockfall", "sniper", "deadeye", "bombard", "tempest", "water", "steam", "tide"]
 ## Weapons that never stand quite still.
 const ALIVE := ["slow", "frost", "storm", "tempest", "thunder", "aura"]
 
@@ -80,7 +80,7 @@ func pose(f: float, since: float, left: float, ready: bool, clock := 0.0, alone 
 		"splash": _catapult(f, since, left, ready, clock)
 		"trebuchet": _trebuchet(f, since, left, ready)
 		"rockfall": _cannon(f, since, ready, clock)
-		"water": _nozzle(f, since, ready, clock)
+		"water", "steam", "tide": _nozzle(f, since, ready, clock)
 		"sniper": _rifle(f, since, clock, 0.09, 0.3)
 		"deadeye": _rifle(f, since, clock, 0.24, 0.16)
 		"slow", "frost": _ice(f, since, clock)
@@ -102,7 +102,7 @@ func muzzle(n := 0) -> Vector3:
 		"splash": return weapon.global_transform * (_rest.arm + Basis(Vector3.RIGHT, ARM_THROWS) * Vector3(0, 0.51, 0.11))
 		"trebuchet": return weapon.global_transform * (_rest.arm + Basis(Vector3.RIGHT, LONG_THROWS) * Vector3(0, 1.05, 0))
 		"rockfall": return _parts.barrel.global_transform * Vector3(0, 0, 0.58)
-		"water": return _parts.barrel.global_transform * Vector3(0, 0, 0.7)
+		"water", "steam", "tide": return _parts.barrel.global_transform * Vector3(0, 0, 0.7)
 		"sniper": return _parts.gun.global_transform * Vector3(0, 0.03, 0.9)
 		"deadeye": return _parts.gun.global_transform * Vector3(0, 0.03, 1.34)
 		"tempest": return _parts.barrel.global_transform * Vector3(0, 0, 0.56)
@@ -370,7 +370,7 @@ func breathe(fx: Fx, f: float, since: float, ready: bool, clock: float) -> void:
 				fx.grain(Fx.SPARK, at, Fx.any_way() * 0.9 + Vector3(0, 0.7, 0), HOT * 5.0, 0.22, Vector2(0.012, 0.006), 0.2, 4.0, 1.0, 0.03)
 			if since > 0.08 and since < 1.1:  # and smoke curls out of the mouth
 				_smoke(fx, muzzle(), 0.5)
-		"water":
+		"water", "steam", "tide":
 			var mouth := muzzle()
 			if since < POURS:  # spray round the mouth
 				fx.grain(Fx.PUFF, mouth, Fx.any_way() * 0.35 + Vector3(0, 0.2, 0), WET * 1.15, 0.35, Vector2(0.05, 0.17), 0.3, 1.2, 1.5, 0.0, 0.0, randf() * TAU)

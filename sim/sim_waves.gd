@@ -18,22 +18,39 @@ const BELTS_TO_START := 20
 const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s)
 
 
-## Calling the next wave early pays in minerals. For the first seconds after the last monster has
+## Calling the next wave early pays. For the first seconds after the last monster has
 ## fallen it pays the most, then less and less, and in the end nothing: waiting is free, but no more.
 const EARLY_FULL_TICKS := 10 * 30
 const EARLY_GONE_TICKS := 90 * 30
 
 
-## The most that calling wave number n early can bring (1 = the first wave: nothing). It grows as
-## prices do: a miner at first, an upgrade by wave 8, most of a storehouse by wave 16.
-static func early_minerals(n: int) -> int:
-	return 0 if n < 2 else 2 + mini(n, 30) * mini(n, 30) / 3
+const _I := SimBuilding.Item
+## What calling a wave early brings, from wave 2 on: plain goods at first, then rarer and rarer ones,
+## and in the end an item (ITEM) or a life (LIFE). After the last the final five come round again.
+const ITEM := -1
+const LIFE := -2
+const EARLY: Array[Array] = [
+	[_I.WOOD, 20], [_I.STONE, 20], [_I.WOOD, 40], [_I.STONE, 40], [_I.MINERAL, 12],  # wave 2–6
+	[_I.WOOD, 70], [_I.MINERAL, 20], [_I.STONE, 80], [_I.MINERAL, 30], [_I.IRON, 40],  # –11
+	[_I.MINERAL, 40], [_I.IRON, 60], [_I.IRON_BAR, 30], [_I.MINERAL, 70], [_I.IRON_BAR, 45],  # –16
+	[_I.STEEL, 30], [_I.MINERAL, 100], [_I.STEEL, 45], [_I.AETHER, 50], [_I.STEEL, 60],  # –21
+	[_I.AETHER, 80], [_I.AETHER_GLASS, 50], [ITEM, 1], [_I.AETHER, 120], [_I.STEEL, 100],  # –26
+	[ITEM, 1], [_I.AETHER_GLASS, 90], [ITEM, 1], [LIFE, 1],  # –30
+	[_I.STEEL, 140], [ITEM, 1], [_I.AETHER_GLASS, 120], [ITEM, 1], [LIFE, 1],
+]
+
+
+## The most that calling wave number n early can bring: [what, how many] (1 = the first wave: nothing).
+static func early_prize(n: int) -> Array:
+	if n < 2:
+		return [SimBuilding.Item.NONE, 0]
+	return EARLY[n - 2] if n - 2 < EARLY.size() else EARLY[EARLY.size() - 5 + (n - 2 - EARLY.size()) % 5]
 
 
 ## Endless games: past the written waves the last twenty come round again, but each is as big as
 ## the one in the same place ten waves earlier, times GROWTH to the tenth. So the monsters keep
 ## growing at the pace they had, until they win.
-const GROWTH := 1.09
+const GROWTH := 1.107
 
 ## Each step of difficulty gives the monsters so many % more health: an eighth of it in the first
 ## wave, two in the second, and all of it from the eighth on. A base of a few towers has no way to
@@ -49,7 +66,7 @@ static func health(hp: int, i: int, difficulty: int) -> int:
 
 ## The second gate. It begins to open when the wave before GATE_SEEN is beaten, and from wave
 ## GATE_OPENS on some of the monsters come out of it.
-const GATE_SEEN := 16
+const GATE_SEEN := 18
 const GATE_OPENS := 21
 
 
@@ -131,16 +148,16 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Colossus", "hp": 1400, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
 		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
-		{"name": "Warlord", "hp": 18500, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
+		{"name": "Warlord", "hp": 14000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
 		{"name": "Ravager", "hp": 720, "speed": 65, "count": 22, "interval": 22, "traits": ["split"]},
 		{"name": "Behemoth", "hp": 10000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
 		{"name": "Phantom", "hp": 2800, "speed": 75, "count": 22, "interval": 20, "traits": ["stealth"]},
 		{"name": "Juggernaut", "hp": 13000, "speed": 40, "count": 8, "interval": 70, "traits": ["armored", "immune"]},
 		{"name": "Dread", "hp": 7500, "speed": 55, "count": 16, "interval": 40, "traits": ["regen"]},
-		{"name": "Ghoul", "hp": 6500, "speed": 60, "count": 22, "interval": 18, "traits": ["regen"]},
-		{"name": "Brute", "hp": 26000, "speed": 35, "count": 7, "interval": 80, "traits": ["armored", "mend"]},
+		{"name": "Zombie", "hp": 4600, "speed": 45, "count": 34, "interval": 15, "traits": ["regen"]},
+		{"name": "Brute", "hp": 19000, "speed": 35, "count": 7, "interval": 80, "traits": ["armored", "mend"]},
 		{"name": "Shade", "hp": 11000, "speed": 85, "count": 22, "interval": 16, "traits": ["stealth"]},
-		{"name": "Ravenous", "hp": 23000, "speed": 55, "count": 16, "interval": 35, "traits": ["regen", "immune"]},
+		{"name": "Ravenous", "hp": 20000, "speed": 55, "count": 16, "interval": 35, "traits": ["regen", "immune"]},
 		{"name": "Overlord", "hp": 220000, "speed": 26, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "regen", "brood"]},
 		{"name": "Marauder", "hp": 30000, "speed": 70, "count": 22, "interval": 20, "traits": ["immune"]},
 		{"name": "Gorger", "hp": 135000, "speed": 36, "count": 7, "interval": 80, "traits": ["armored", "regen"]},
@@ -150,6 +167,6 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Hellhound", "hp": 70000, "speed": 80, "count": 20, "interval": 18, "traits": ["immune", "regen"]},
 		{"name": "Abomination", "hp": 150000, "speed": 34, "count": 7, "interval": 85, "traits": ["armored", "regen", "split"]},
 		{"name": "Nightstalker", "hp": 67000, "speed": 90, "count": 26, "interval": 15, "traits": ["stealth"]},
-		{"name": "Doombringer", "hp": 150000, "speed": 45, "count": 12, "interval": 55, "traits": ["armored", "immune", "mend"]},
+		{"name": "Doombringer", "hp": 138000, "speed": 45, "count": 12, "interval": 55, "traits": ["armored", "immune", "mend"]},
 		{"name": "Archfiend", "hp": 2150000, "speed": 24, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "immune", "regen", "ward"]},  # a boss's trick comes last
 	]

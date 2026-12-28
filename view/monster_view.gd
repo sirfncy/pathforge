@@ -5,7 +5,7 @@ extends Node3D
 ## feet follow the ground they really cover. Killed ones fall and burn away to ash; those that get
 ## through run on into the village and strike a house for every life they cost.
 
-const HEAVY := ["golem", "tusker", "horned", "shellback"]
+const HEAVY := ["golem", "tusker", "horned", "shellback", "mammoth", "beetle", "ogre", "rhino", "toad", "abomination", "knight"]
 const HASTE := 1.5    ## seconds in which one that comes unannounced makes up for its climb
 ## The look of every wave (see SimWaves): the creature and its size. Display only, not simulation.
 const LOOKS := [
@@ -20,29 +20,29 @@ const LOOKS := [
 	["horned", 1.0],      # Titan
 	["drake", 1.6],       # Warlord
 	["brood", 0.85],      # Ravager
-	["tusker", 1.2],      # Behemoth
-	["wraith", 1.0],      # Phantom
-	["golem", 1.0],       # Juggernaut
-	["crawler", 1.2],     # Dread
-	["stalker", 1.0],     # Ghoul
-	["horned", 1.0],      # Brute
-	["bat", 1.35],        # Shade
-	["shellback", 1.05],  # Ravenous
-	["drake", 1.8],       # Overlord
-	["stalker", 1.05],    # Marauder
-	["shellback", 1.3],   # Gorger
-	["wraith", 1.05],     # Revenant
-	["golem", 1.1],       # Ironhide
-	["bat", 1.45],        # Banshee
-	["hound", 1.1],       # Hellhound
-	["brood", 1.5],       # Abomination
-	["stalker", 1.1],     # Nightstalker
-	["horned", 1.1],      # Doombringer
-	["drake", 2.0],       # Archfiend
+	["mammoth", 1.0],     # Behemoth
+	["jelly", 1.0],       # Phantom
+	["beetle", 0.95],     # Juggernaut
+	["spider", 0.95],     # Dread
+	["zombie", 0.95],     # Zombie
+	["ogre", 1.05],       # Brute
+	["mantis", 0.95],     # Shade
+	["worm", 1.05],       # Ravenous
+	["scorpion", 1.45],   # Overlord
+	["skeleton", 1.05],   # Marauder
+	["toad", 1.15],       # Gorger
+	["flaming_skull", 1.05],  # Revenant
+	["rhino", 1.1],       # Ironhide
+	["harpy", 1.0],       # Banshee
+	["cerberus", 1.05],   # Hellhound
+	["abomination", 1.05],  # Abomination
+	["raptor", 1.05],     # Nightstalker
+	["knight", 1.15],     # Doombringer
+	["demon", 1.75],      # Archfiend
 ]
 const HEALER := ["mender", 1.05]  ## a healer looks the same in every wave, so that one knows it at once
 const YOUNG := ["crawler", 0.7]   ## what comes out of one that splits; its size by its mother's
-const BOSS := "drake"
+const BOSSES := ["drake", "scorpion", "demon"]
 const BROOD := 0.31               ## the young that a boss calls are like itself: how big, by its size
 const DEATH_SECONDS := 1.5
 const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
@@ -144,7 +144,7 @@ static func look_of(m: Variant) -> Array:
 		return HEALER
 	var look: Array = LOOKS[m.wave % LOOKS.size()]
 	if m.young:
-		return [BOSS, look[1] * BROOD] if look[0] == BOSS else [YOUNG[0], look[1] * YOUNG[1]]
+		return [look[0], look[1] * BROOD] if look[0] in BOSSES else [YOUNG[0], look[1] * YOUNG[1]]
 	return look
 
 
@@ -180,7 +180,7 @@ func _make_body(m: Variant, number: int) -> Body:
 	body.node.add_child(body.model)
 	var room := clampf(0.45 - body.beast.mesh.get_aabb().size.x * body.scale * 0.5, 0.0, 0.15)
 	body.aside = (0.4 + 0.6 * fposmod(number * 0.618, 1.0)) * (room if number % 2 == 0 else -room)
-	if m.young and look[0] == BOSS:  # they fan out over the road
+	if m.young and look[0] in BOSSES:  # they fan out over the road
 		body.aside = 0.32 * sin(number * 2.4)
 	var top := top_of(m)
 	# Small enough to pass under a belt bridge without bumping its head (and its health bar).

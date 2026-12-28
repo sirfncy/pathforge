@@ -54,6 +54,28 @@ static func mesh_of(kind: String, number: int) -> ArrayMesh:
 	return _meshes[id]
 
 
+## The crown of the Tree of Life round its middle, or the blossom that covers it.
+static func old_crown(blossom: bool) -> ArrayMesh:
+	var id := "blossom" if blossom else "old_crown"
+	if not _meshes.has(id):
+		var f := Foliage.new()
+		f._rng.seed = 77
+		var balls: Array[Vector4] = [Vector4(0, 0.62, 0, 0.42)]
+		for i in 7:
+			var a := TAU * i / 7.0 + 0.3
+			balls.append(Vector4(cos(a) * 0.56, 0.34 + 0.13 * (i % 3), sin(a) * 0.56, 0.34 - 0.03 * (i % 2)))
+		if blossom:
+			for i in 330:
+				var b := balls[i % balls.size()]
+				var u := Vector3(f._rng.randfn(), f._rng.randf_range(-0.2, 1.6), f._rng.randfn()).normalized()
+				var p := Vector3(b.x, b.y, b.z) + u * b.w * f._rng.randf_range(1.12, 1.24)
+				f._tuft(p, u, f._rng.randf_range(0.06, 0.12), _shaded(Color(0.86, 0.71, 0.69), f._rng.randf_range(0.85, 1.12)), 0.6)
+		else:
+			f._crown(balls, Color(0.225, 0.335, 0.19), 230, 0.23)
+		_meshes[id] = f._mesh()
+	return _meshes[id]
+
+
 static func node_of(kind: String, number: int) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh_of(kind, number)

@@ -113,8 +113,7 @@ func refresh() -> void:
 	if running:
 		_meter.value = _strength()
 	if _start.visible:
-		var bonus := _world.early_bonus()
-		_start.offer(bonus, bonus / float(maxi(SimWaves.early_minerals(started + 1), 1)))
+		_start.offer(_world.early_offer())
 	# How far the next wave has come.
 	var due := _world.ticks_to_next_wave()
 	var clock := 0.0

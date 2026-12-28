@@ -25,12 +25,13 @@ const SECOND_GATE := Vector2i(10, 0)
 ## Each kind of player builds [so many towers, + so many a wave] from what the Town Hall offers by
 ## then, makes the maze one spine longer at the waves listed, and has a Portal from one wave on. From
 ## the wave "gate" on it has walled in the way from the second gate, so that this too goes through the maze.
-## A level of research takes so many waves; after the fifth it is a matter of steel and iron bars, and
-## "forge" is how many minutes of a Smelter's work go into them a wave.
+## "research" is how many nodes of the War Academy's net are learned a wave, all lines alike from the middle
+## out; what never ends is a matter of steel and iron bars, and "forge" is how many minutes of a Smelter's
+## work go into them a wave.
 const PLAYERS := {
-	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 5.0, "forge": 0.5, "items": 6.0, "portal": 30, "gate": 26},
-	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 3.5, "forge": 2.0, "items": 3.5, "portal": 24, "gate": 21},
-	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 2.5, "forge": 6.0, "items": 2.2, "portal": 20, "gate": 21},
+	"casual": {"towers": [8, 0.8], "maze": [2, 9, 17, 28], "works": 0.55, "magic": 0.6, "research": 0.6, "forge": 0.5, "items": 6.0, "portal": 30, "gate": 26},
+	"typical": {"towers": [7, 1.0], "maze": [2, 7, 13, 19, 26, 35], "works": 0.65, "magic": 1.0, "research": 1.0, "forge": 2.0, "items": 3.5, "portal": 24, "gate": 21},
+	"good": {"towers": [8, 1.5], "maze": [1, 5, 10, 15, 21, 30], "works": 0.8, "magic": 1.4, "research": 1.5, "forge": 6.0, "items": 2.2, "portal": 20, "gate": 21},
 }
 const BUILT_IN_TURN := {  ## at each tier
 	1: ["arrow", "arrow", "splash"],
@@ -38,8 +39,9 @@ const BUILT_IN_TURN := {  ## at each tier
 	3: ["sniper", "frost", "ranger", "tremor", "rockfall", "sniper"],
 	4: ["bombard", "water", "deadeye", "frost", "ranger", "bombard"],
 	5: ["storm", "tempest", "frost", "thunder", "bombard", "storm"],
+	6: ["storm", "tempest", "frost", "thunder", "bombard", "storm"],
 }
-const UPGRADES := {"arrow": ["ranger", "volley"], "splash": ["rockfall", "trebuchet"], "slow": ["frost", "tremor"], "sniper": ["deadeye", "bombard"]}
+const UPGRADES := {"arrow": ["ranger", "volley"], "splash": ["rockfall", "trebuchet"], "slow": ["frost", "tremor"], "sniper": ["deadeye", "bombard"], "water": ["tide", "steam"]}
 const ITEMS := ["power", "haste", "multishot", "crit", "bounce", "wisdom", "storm", "range"]
 ## There are always more minerals to dig, but only one node of aether, 480 a minute, and the forge
 ## wants some of it too: so much energy it gives, at two thirds of an aether each.
@@ -128,8 +130,8 @@ func _base(army: Dictionary, spines: int, research: Dictionary, portal_energy :=
 				slots.append(Vector2i(x, y))
 	_world._recompute_flow()
 	_road = _world.flow.path_from(_world.spawn_cell)
-	for stat in _world.research:
-		_world.research[stat] = research.get(stat, 0)
+	_world.research = research.duplicate()
+	_world.boons = SimAcademy.boons(research)
 	# The kinds take turns, and each tower stands where it reaches the most of the road.
 	var left := army.duplicate()
 	while not left.is_empty():
@@ -141,13 +143,13 @@ func _base(army: Dictionary, spines: int, research: Dictionary, portal_energy :=
 				var n := 0
 				for p in _road:
 					var d := Vector2(p - c).length() * SimWorld.UNIT
-					n += int(d <= info.range + 300 * _world.research.range and d >= info.get("min_range", 0))
+					n += int(d <= info.range + _world.boons.get("range", 0) and d >= info.get("min_range", 0))
 				if n > most:
 					most = n
 					best = c
 			slots.erase(best)
 			var t := SimTower.new(_world._new_id(), best, 0, type)
-			t.research = _world.research
+			t.boons = _world.boons
 			t.recompute()
 			t.aim = _option("aim", "first")
 			_world.towers.append(t)
@@ -194,7 +196,7 @@ func _play(p: Dictionary, wave: int) -> void:
 	for type in built:
 		army[type] = army.get(type, 0) + 1
 	var spines: int = p.maze.filter(func(w: int) -> bool: return wave >= w).size()
-	var portal := PORTAL_ENERGY if tier >= 5 and wave >= p.portal else 0.0
+	var portal := PORTAL_ENERGY if tier >= 6 and wave >= p.portal else 0.0
 	_base(army, spines, _researched(p, wave) if tier >= 3 else {}, portal,
 		wave >= p.gate and _option("second-gate", "1") == "1")
 	# Kills, magic ammo and items: the strongest towers first.
@@ -210,6 +212,7 @@ func _play(p: Dictionary, wave: int) -> void:
 	for k in by_power.size():
 		var t: SimTower = by_power[k]
 		t.kills = killed / by_power.size()
+		t.recompute()
 		t.special_ammo = int(k < magic * by_power.size() and SimRecipes.SPECIAL_OF.has(t.ammo_item))
 		for j in ITEMS.size():
 			var item: String = ITEMS[(k + 1 + j) % ITEMS.size()]
@@ -228,19 +231,25 @@ func _play(p: Dictionary, wave: int) -> void:
 
 
 func _researched(p: Dictionary, wave: int) -> Dictionary:
-	var level := clampi(int((wave - 7) / p.research), 0, SimAcademy.MAX_LEVEL)
-	var out := {"damage": level, "speed": level, "range": level}
-	if level == SimAcademy.MAX_LEVEL and _option("endless-research", "1") == "1":
-		var minutes: float = p.forge * (wave - 7 - p.research * level)
+	var out := {}
+	var began: int = SimTownHall.TIER_WAVES[3] + 1
+	var learned := int((wave - began) * p.research)
+	var order: Array = SimAcademy.NODES.keys().filter(func(n: String) -> bool: return not n in SimAcademy.ENDLESS)
+	order.sort_custom(func(a: String, b: String) -> bool:
+		var x: Array = SimAcademy.NODES[a].at
+		var y: Array = SimAcademy.NODES[b].at
+		return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+	for node: String in order.slice(0, learned):
+		out[node] = 1
+	if out.has("smith5") and _option("endless-research", "1") == "1":
+		var minutes: float = p.forge * (wave - began - order.size() * 0.8 / p.research)
 		while true:
-			var stat := "damage" if out.damage <= out.speed else "speed"
-			var takes := 0.0
+			var node := "edge" if out.get("edge", 0) <= out.get("pace", 0) else "pace"
 			for recipe: Dictionary in [SimRecipes.RECIPES.steel, SimRecipes.RECIPES.iron_bars]:
-				takes += SimAcademy.cost(stat, out[stat] + 1).get(recipe.out, 0) * recipe.ticks / 1800.0 / recipe.out_count
-			minutes -= takes
+				minutes -= SimAcademy.cost(node, out.get(node, 0)).get(recipe.out, 0) * recipe.ticks / 1800.0 / recipe.out_count
 			if minutes < 0.0:
 				break
-			out[stat] += 1
+			out[node] = out.get(node, 0) + 1
 	return out
 
 

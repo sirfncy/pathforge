@@ -1,9 +1,10 @@
 extends SceneTree
-## Bakes the monsters (bodies.gd) into assets/monsters. Run it after changing one:
+## Bakes the monsters (bodies.gd, later_bodies.gd) into assets/monsters. Run it after changing one:
 ##   tools/unseen.py --path . --script tools/beasts/bake.gd [-- hound golem …]
+## With DRAFT=1 in the environment it is quick and coarse, for a first look.
 
 const Sculptor := preload("res://tools/beasts/sculptor.gd")
-const Bodies := preload("res://tools/beasts/bodies.gd")
+const Bodies := preload("res://tools/beasts/later_bodies.gd")
 const FACES := 11000  ## the finest version of a monster has at most about this many
 
 var _made := {}
@@ -18,7 +19,7 @@ func _initialize() -> void:
 		_made[kind] = Bodies.make(kind)
 	var job := WorkerThreadPool.add_group_task(func(i: int) -> void:
 		var made: Dictionary = _made[kinds[i]]
-		made.arrays = (made.s as Sculptor).arrays(made.cell), kinds.size(), -1, true)
+		made.arrays = (made.s as Sculptor).arrays(made.cell * (1.6 if OS.has_environment("DRAFT") else 1.0)), kinds.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for kind: String in kinds:
 		var made: Dictionary = _made[kind]

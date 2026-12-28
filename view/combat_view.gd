@@ -7,6 +7,9 @@ extends Node3D
 const DUST := Color(0.66, 0.56, 0.42)
 const EARTH := Color(0.2, 0.14, 0.09)
 const ROCK := Color(0.42, 0.4, 0.37)
+const BONE := Color(0.6, 0.54, 0.43)
+const IRON := Color(0.17, 0.17, 0.19)
+const BONY := ["skeleton", "flaming_skull"]
 const SMOKE := Color(0.17, 0.155, 0.15)
 const PALE := Color(1.0, 0.94, 0.82)
 const FIRE := Color(1.0, 0.45, 0.1)
@@ -59,6 +62,7 @@ class Jet:
 	var ribbon := 0
 	var next := 0.0         ## when it throws up more spray
 	var next_pool := 0.0
+	var kind := "water"
 
 
 var grid_view: GridView  ## for where shots leave each tower's weapon, and its recoil
@@ -375,6 +379,7 @@ func play_events(events: Array[Dictionary]) -> void:
 				var j := Jet.new()
 				j.cell = Vector2i(int(p.x), int(p.y))
 				j.target = e.id
+				j.kind = e.get("tower", "water")
 				j.born = fx.now
 				j.ribbon = fx.take_trail()
 				_jets.append(j)
@@ -420,9 +425,9 @@ func play_events(events: Array[Dictionary]) -> void:
 			"belt_broken":  # a monster smashed a ground belt: wood splinters
 				fx.chips(at, Color(0.5, 0.29, 0.13), 14, 2.6, 0.07)
 				fx.dust(at, DUST, 5, 0.4, 0.22, 0.4)
-			"life_gained":  # the Resource Eater is full: a life
+			"life_gained":  # the Tree of Life has borne a fruit
 				_shine(at + Vector3(0, 0.4, 0), Color(1.0, 0.25, 0.28), 1.2)
-				_float_text(at + Vector3(0, 1.2, 0), "+1", Color(1.0, 0.45, 0.45), "aim_strongest")
+				_float_text(at + Vector3(0, 2.3, 0), "+1", Color(1.0, 0.45, 0.45), "aim_strongest")
 			"equip":
 				_shine(at + Vector3(0, 1.6, 0), Charms.COLORS[e.item].srgb_to_linear(), 1.3)
 			"leak":
@@ -434,7 +439,7 @@ func play_events(events: Array[Dictionary]) -> void:
 				_float_text(at + Vector3(0, 2.4, 0), "TIER %d" % e.tier, UiTheme.TEXT)
 			"research_done":
 				_shine(at + Vector3(0, 1.0, 0), GOLD, 1.4)
-				_float_text(at + Vector3(0, 1.9, 0), "%s %d" % [SimAcademy.STATS[e.stat].name, e.level], UiTheme.TEXT)
+				_float_text(at + Vector3(0, 1.9, 0), SimAcademy.NODES[e.node].name.to_upper(), UiTheme.TEXT)
 			"level_up":
 				_rise(at, GOLD, 2.6, 0.2)
 				_float_text(at + Vector3(0, 2.2, 0), "LEVEL %d" % e.level, UiTheme.TEXT)
@@ -463,21 +468,33 @@ func _rise(at: Vector3, color: Color, height: float, width: float) -> void:
 	fx.sparks(ground + Vector3(0, height * 0.4, 0), color * 3.0, 34, 3.2, Vector3.UP, 0.25, 0.024, 0.8)
 
 
-## Blood and a pool of it on the ground; spirits leave ash instead, and stone breaks.
+## Blood and a pool of it on the ground; spirits leave ash instead, and stone, bone and iron break.
 func _die(at: Vector3, id: int, kind: String) -> void:
+	if kind == "flaming_skull":  # the fire goes out of it, and it is only bone
+		fx.flash(at, FIRE * 0.9, 1.0, 0.35)
+		fx.sparks(at, FIRE * 4.0, 26, 2.8, Vector3.UP * 1.0, 0.3, 0.026, 0.8)
+	if kind in BONY:
+		fx.chips(at, BONE, 14, 2.4, 0.06)
+		fx.dust(at - Vector3(0, 0.3, 0), DUST, 4, 0.6, 0.22, 0.45)
+		return
+	if kind == "knight":  # nobody was in it
+		fx.chips(at, IRON, 14, 2.6, 0.08)
+		fx.sparks(at, FIRE * 3.6, 20, 2.4, Vector3.UP * 1.0)
+		fx.flash(at, FIRE * 0.6, 0.9, 0.3)
+		return
 	if kind == "golem":
 		fx.chips(at, ROCK, 16, 2.8, 0.085)
 		fx.dust(at - Vector3(0, 0.3, 0), DUST, 7, 0.75, 0.28, 0.5)
 		fx.sparks(at, FIRE * 4.0, 16, 2.6, Vector3.UP * 0.8)
 		fx.flash(at, FIRE * 0.7, 0.9, 0.3)
 		return
-	if kind == "wraith":
+	if kind == "wraith" or kind == "jelly":
 		for i in 9:
 			fx.grain(Fx.PUFF, at + Vector3(randf_range(-0.2, 0.2), randf_range(-0.1, 0.4), randf_range(-0.2, 0.2)), Vector3(randf_range(-0.5, 0.5), randf_range(0.3, 1.1), randf_range(-0.5, 0.5)),
 				Color(0.3, 0.27, 0.36), randf_range(0.7, 1.2), Vector2(0.16, 0.45), 0.6, -0.3, 1.5)
 		fx.sparks(at, Color(0.6, 0.5, 1.0) * 1.6, 12, 1.6, Vector3.UP * 1.4)
 		return
-	if kind == "brood":  # her sac bursts
+	if kind == "brood" or kind == "toad":  # her sac bursts, or its throat
 		fx.flash(at, FIRE * 0.6, 0.95, 0.3)
 		fx.sparks(at, FIRE * 3.4, 18, 2.8, Vector3.UP * 0.9, 0.3, 0.026, 0.7)
 		fx.chips(at, Color(0.2, 0.09, 0.06), 12, 2.6, 0.075)
@@ -609,6 +626,7 @@ func _embers(lamp: Vector3, to: Array[Vector3]) -> void:
 
 const WATER := Color(0.2, 0.43, 0.55)
 const FOAM := Color(0.6, 0.72, 0.77)
+const STEAM := Color(0.62, 0.66, 0.68)
 const REACHES := 0.13  ## seconds the jet takes to get there, and to run out in the end
 
 
@@ -636,7 +654,7 @@ func draw_jets(alpha: float) -> void:
 			if from != null:  # it breaks against the near side of the monster
 				var near := Vector3(from.x - j.to.x, 0, from.z - j.to.z)
 				j.to += near.normalized() * minf(0.2, near.length())
-		if j.ends == INF and (from == null or (age > 0.3 and (m == null or m.wash == 0)) or age > TowerRig.POURS):
+		if j.ends == INF and (from == null or (age > (0.3 if j.kind == "water" else 0.75) and (m == null or m.wash == 0 or j.kind != "water")) or age > TowerRig.POURS):
 			j.ends = fx.now
 		var tail := clampf((fx.now - j.ends) / REACHES, 0.0, 1.0)
 		if from == null or tail >= 1.0:
@@ -645,7 +663,7 @@ func draw_jets(alpha: float) -> void:
 			continue
 		var head := clampf(age / REACHES, 0.0, 1.0)
 		var far: float = from.distance_to(j.to)
-		fx.set_jet(j.ribbon, from, j.to, tail, head, 0.13 * far, 0.1 * clampf(far / 1.8, 0.5, 1.0), WATER)
+		fx.set_jet(j.ribbon, from, j.to, tail, head, 0.13 * far, 0.1 * clampf(far / 1.8, 0.5, 1.0) * (1.25 if j.kind == "tide" else 1.0), STEAM if j.kind == "steam" else WATER)
 		if head >= 1.0 and tail == 0.0 and fx.now >= j.next:
 			_spray(j, (j.to - from).normalized())
 
@@ -656,6 +674,9 @@ func _spray(j: Jet, way: Vector3) -> void:
 	var flat := Vector3(way.x, 0, way.z).normalized()
 	fx.grain(Fx.PUFF, j.to + Fx.any_way() * 0.08, flat * randf_range(0.2, 0.9) + Fx.any_way() * 0.5 + Vector3(0, 0.5, 0), FOAM, randf_range(0.25, 0.45),
 		Vector2(0.06, randf_range(0.18, 0.3)), 0.34, 1.6, 2.0, 0.0, 0.0, randf() * TAU)
+	if j.kind == "steam":  # it hisses up in clouds
+		fx.grain(Fx.PUFF, j.to + Fx.any_way() * 0.12, flat * 0.3 + Fx.any_way() * 0.3 + Vector3(0, 0.9, 0), STEAM, randf_range(0.6, 1.0), Vector2(0.12, randf_range(0.4, 0.6)), 0.4, -0.3, 1.2, 0.0, 0.0, randf() * TAU)
+		return
 	for i in 4:  # a crown of drops
 		var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(0.5, 1.5) - flat * 0.6
 		fx.grain(Fx.SPARK, j.to, out + Vector3(0, randf_range(1.2, 2.4), 0), FOAM, randf_range(0.35, 0.6), Vector2(0.024, 0.012), 0.8, 8.0, 0.4, 0.03)

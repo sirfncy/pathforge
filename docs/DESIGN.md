@@ -826,3 +826,33 @@ show their own still picture until a newer one has taken over.
 - Only belts fill storehouses: refunds are kept in the reserve that the Town Hall shows.
 - Items stay on their towers during a wave.
 - A life is gone when a house of the village is struck, not before (`Village.lives_shown`).
+
+## 0.9.0: unique monsters, a net of research, the Tree of Life
+
+New rules, so for new games only.
+
+- **Every one of the 30 waves has a creature of its own.** The first eleven kept theirs; the other nineteen are in
+  `tools/beasts/later_bodies.gd`, made with the same sculptor and baked with `tools/beasts/bake.gd` (`DRAFT=1` for a
+  quick, coarse look). Wave 16 is zombies. The young that a boss calls look like itself, whichever boss it is
+  (`MonsterView.BOSSES`). Past wave 30 the last twenty come round again. Bone, iron and fire break in their own way.
+- **Tiers come later** (`SimTownHall.TIER_WAVES`): waves 3, 9, 14, 18 and 24. Tier 6 is the last and holds only the
+  Portal and the Twinstones, as they bend the rules of the maze. Its quests come last too.
+- **The Tree of Life takes the place of the Resource Eater** (`SimLifeTree`, tier 3, one to a game). Belts feed it
+  from any side, rarer goods feed it better. Once it has had enough it blooms, and when the wave is beaten the fruit
+  is one life. So it never gives more than one a wave, and each fruit takes more than the last. It never refuses goods.
+- **The War Academy is a net** (`SimAcademy.NODES`, drawn by `game/ui/research_net.gd`): six lines out from the middle
+  and a ring that ties them together. The first step of each line is free and only takes time, the next ones cost one
+  kind of goods, the last ones several. It has no belts: the price is taken from what the player has anywhere.
+- **Faster towers do not eat more** and neither do upgraded ones: attack speed and upgrades never raise the ammo a tower
+  needs, so a line that was enough stays enough.
+- **Magic ammo** does more than twice the damage of plain ammo.
+- **The Water Cannon** washes less far and has two upgrades at tier 5: *Steam* does damage, *Tide* drenches monsters so
+  that every tower hurts them more.
+- **An early start pays in kind** (`SimWaves.EARLY`): wood and stone first, then rarer goods, late in the game items and
+  now and then a life. The start button shows which.
+- **Tower levels** count for more, and the net's hearth line adds to them.
+- Two nodes of minerals instead of five. The land is still laid out round all five, so a seed gives the map it always gave
+  (`SimWorld.add_minerals`). The second rift is announced from wave 18.
+- **Balance** (`tests/balance.sh`, the wave in which each kind of player loses): on Normal casual 19, typical 55, good
+  holds out past 60; on Hard 13, 37 and past 60; on Brutal 9, 23 and past 60. Before, it was 17, 49 and 58 on Normal. The
+  player there never makes a mistake with a belt, so real ones will not get as far.

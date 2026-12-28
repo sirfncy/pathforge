@@ -6,7 +6,7 @@ extends PanelContainer
 
 signal recipe_chosen(cell: Vector2i, recipe: String)
 signal upgrade_chosen(cell: Vector2i, to: String)
-signal research_chosen(stat: String)
+signal research_chosen(node: String)
 signal tier_up_pressed
 signal demolish_selected
 signal clear_pressed(cell: Vector2i, raised: bool)  ## a line of belts is to be emptied
@@ -169,8 +169,8 @@ func _fill(cell: Vector2i) -> void:
 		_fill_tower(b)
 	elif b is SimMiner:
 		_fill_miner(b)
-	elif b is SimEater:
-		_fill_eater(b)
+	elif b is SimLifeTree:
+		_fill_life_tree(b)
 	elif b is SimPortal:
 		_fill_portal(b)
 	elif b is SimTwinstone:
@@ -561,12 +561,27 @@ func _fill_water_cannon(t: SimTower) -> void:
 	var cell := t.cell
 	var water := _water_card()
 	var mid := _work_column("%.1f s / jet" % (t.cooldown_ticks / float(SimWorld.TICK_RATE)), t.cooldown_ticks)
-	var back := _info_card("", "Washes back", "%d" % (t.wash / 1000), "tiles")
+	var back := _info_card("", "Washes back", "%.1f" % (t.wash / 1000.0), "tiles")
 	back.extra.text = "Armored and bosses: half"
-	_box.add_child(_flow([_framed(water.root, "INPUT"), mid.root, _framed(back.root, "OUTPUT")]))
+	var gives := Ui.row(4)
+	var dmg := {}
+	if t.damage > 0:
+		dmg = _info_card("", "Damage / s", "", "")
+		gives.add_child(dmg.root)
+	else:
+		gives.add_child(back.root)
+	if t.soak_pct > 0:
+		var soaks := _info_card("", "Drenched", "+%d %%" % t.soak_pct, "damage taken")
+		gives.add_child(soaks.root)
+	_box.add_child(_flow([_framed(water.root, "INPUT"), mid.root, _framed(gives, "OUTPUT")]))
 	var aim_btns := _aim_row(cell)
 	var slot := Ui.row(12, true)
 	slot.add_child(_item_slot(cell, t.item))
+	var ups := {}
+	for to: String in SimTowerTypes.TYPES[t.type].upgrades:
+		if _world.tier >= SimTowerTypes.TYPES[to].tier:
+			ups[to] = _upgrade_button(cell, to)
+			slot.add_child(ups[to])
 	_box.add_child(slot)
 	var st := {"prod": 0.0}
 	_figures = func() -> void:
@@ -576,6 +591,11 @@ func _fill_water_cannon(t: SimTower) -> void:
 		for k in aim_btns:
 			UiTheme.dress(aim_btns[k], "chosen" if k == tw.aim else "button")
 		water.fill.call(tw.watered)
+		if not dmg.is_empty():
+			dmg.big.text = "%.0f" % tw.dps()
+			dmg.extra.text = "%d kills" % tw.kills
+		for to in ups:
+			(ups[to] as Button).disabled = not _world.can_pay(_world.upgrade_cost(to))
 		var firing := tw.cooldown > 0
 		var dry: bool = not tw.has_ammo() and not _world.infinite_ammo
 		st.prod = lerpf(st.prod, 1.0 if firing else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
@@ -677,7 +697,7 @@ func _fill_tower(t: SimTower) -> void:
 		dmg_card.big.text = "%.0f" % tw.dps()
 		var facts: Array[String] = ["%d kills" % tw.kills]
 		if tw.level() > 1:
-			facts.append("+%d %% (level)" % (SimTower.LEVEL_DAMAGE_PCT * (tw.level() - 1)))
+			facts.append("+%d %% (level)" % ((SimTower.LEVEL_DAMAGE_PCT + tw.boon("level")) * (tw.level() - 1)))
 		if tw.aether_ammo > 0:
 			facts.append("%d %s" % [tw.aether_ammo, BuildCatalog.ITEM_NAMES[tw.aether_item()].to_lower()])
 		elif tw.special_ammo > 0:
@@ -768,104 +788,22 @@ func _upgrade_button(cell: Vector2i, to: String) -> Button:
 	return b
 
 
-## War Academy: a research tree. The academy is the root; a branch of five levels grows from it
-## for each stat, and some go on for ever: their last node always stands for the level to come. Click
-## the next node of a branch to research it; the academy then takes exactly what that node costs, and
-## it completes once everything is delivered.
+## War Academy: the net of all there is to research (ResearchNet). Beside a node stands what it does and
+## costs; a click starts it.
 func _fill_academy() -> void:
-	var tree := Ui.row(0)
-	tree.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # not stretched: the trunk ends at the last branch
-	var root_node := Ui.glyph_button("star", Vector2(42, 42), 25)
-	UiTheme.dress(root_node, "done")
-	tree.add_child(root_node)
-	tree.add_child(_tree_line(Vector2(14, 2)))
-	var trunk := MarginContainer.new()  # the line the branches hang from: from the middle of the first to the last
-	trunk.add_theme_constant_override("margin_top", 21)
-	trunk.add_theme_constant_override("margin_bottom", 21)
-	var stem := _tree_line(Vector2(2, 0))
-	(stem.get_child(0) as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	trunk.add_child(stem)
-	tree.add_child(trunk)
-	var rows := Ui.column(8)
-	var nodes := {}  # stat -> Array of node buttons
-	for stat in SimAcademy.ORDER:
-		var info: Dictionary = SimAcademy.STATS[stat]
-		var row := Ui.row(0)
-		row.add_child(_tree_line(Vector2(12, 2)))
-		var name_l := Ui.text(info.name, UiTheme.TEXT, 13)
-		name_l.custom_minimum_size.x = 104
-		name_l.tooltip_text = info.desc
-		name_l.mouse_filter = Control.MOUSE_FILTER_STOP
-		row.add_child(name_l)
-		var list := []
-		for lv in SimAcademy.MAX_LEVEL + int(SimAcademy.ENDLESS.has(stat)):
-			if lv > 0:
-				row.add_child(_tree_line(Vector2(10, 2)))
-			var n := _tree_node(Ui.roman(lv + 1))
-			_hud.tip(n, func(box: VBoxContainer):
-				var level := lv + 1 if lv < SimAcademy.MAX_LEVEL else maxi(lv, _world.research[stat]) + 1
-				box.add_child(Ui.heading("%s %s" % [info.name, Ui.roman(level)], 22))
-				box.add_child(Ui.text(info.desc, UiTheme.TEXT))
-				box.add_child(_hud.cost_row(SimAcademy.cost(stat, level))))
-			n.pressed.connect(func(): research_chosen.emit(stat))
-			row.add_child(n)
-			list.append(n)
-		nodes[stat] = list
-		rows.add_child(row)
-	tree.add_child(rows)
-	# To the right of the tree: what the chosen research needs, delivered so far of each.
-	var layout := Ui.row(18, true)
-	layout.add_child(tree)
-	var req := Ui.row(4)
-	var have := {}
-	for item in SimAcademy.ACCEPTS:
-		have[item] = _info_card(BuildCatalog.ITEM_ICON[item], BuildCatalog.ITEM_NAMES[item], "0", "of 0", 84)
-		req.add_child(have[item].root)
-	layout.add_child(_framed(req, "NEEDED"))
-	_box.add_child(layout)
+	var net := ResearchNet.new(_world, _hud)
+	net.chosen.connect(func(node: String): research_chosen.emit(node))
+	_box.add_child(net)
+	var bar := Ui.big_bar()
+	_box.add_child(bar.root)
 	_figures = func() -> void:
 		var ac := _world.academy()
 		if ac == null:
 			return
-		for stat in nodes:
-			var level: int = _world.research.get(stat, 0)
-			for lv in nodes[stat].size():
-				var node: Button = nodes[stat][lv]
-				var next: bool = lv == level or lv == SimAcademy.MAX_LEVEL and level > lv
-				var state := "button" if next else ("done" if lv < level else "locked")
-				if next and ac.target == stat:
-					state = "target"
-				UiTheme.dress(node, state)
-				node.disabled = state != "button"
-				if lv == SimAcademy.MAX_LEVEL:
-					node.text = Ui.roman(maxi(lv, level) + 1)
-		for item in have:
-			var need: int = ac.target_cost.get(item, 0)
-			have[item].root.visible = need > 0
-			have[item].big.text = str(mini(ac.stock(item), need))
-			Ui.paint(have[item].big, UiTheme.GOOD if ac.stock(item) >= need else UiTheme.TEXT)
-			have[item].cap.text = "of %d" % need
-
-
-## A node in the research tree: a small square button with a label.
-func _tree_node(text: String) -> Button:
-	var b := Ui.button(Vector2(42, 42))
-	b.text = text
-	b.add_theme_font_override("font", UiTheme.title_font())
-	b.add_theme_font_size_override("font_size", 17)
-	b.add_theme_color_override("font_disabled_color", UiTheme.TEXT)
-	return b
-
-
-func _tree_line(size: Vector2) -> Control:
-	var c := Ui.row(0)
-	var line := ColorRect.new()
-	line.color = Color(UiTheme.BRONZE, 0.7)
-	line.custom_minimum_size = size
-	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(line)
-	return c
+		net.refresh(ac)
+		var busy := ac.target != ""
+		bar.update.call(1.0 - ac.left / float(ac.whole) if busy else 0.0,
+			"%s  %d s" % [SimAcademy.NODES[ac.target].name, ceili(ac.left / float(SimWorld.TICK_RATE))] if busy else "")
 
 
 ## Town Hall: what has to be delivered on the left, what the next tier gives on the right.
@@ -982,16 +920,18 @@ func _fill_storehouse(sh: SimStorehouse) -> void:
 		bar.update.call(total / float(room), "%d / %d" % [total, room])
 
 
-## Resource Eater: how full it is towards the next life.
-func _fill_eater(ea: SimEater) -> void:
-	var cell := ea.cell
-	_box.add_child(Ui.centred(Ui.caption("NEXT LIFE", 14)))
+## Tree of Life: how much it has had towards the next life, or that it is in bloom.
+func _fill_life_tree(tree: SimLifeTree) -> void:
+	var cell := tree.cell
+	var words := Ui.centred(Ui.caption("", 14))
+	_box.add_child(words)
 	var bar := Ui.big_bar("fill_red")
 	_box.add_child(bar.root)
 	_figures = func() -> void:
-		var e2 := _world.buildings.get(cell) as SimEater
-		if e2 != null:
-			bar.update.call(e2.points / float(SimEater.LIFE_POINTS), "%d / %d" % [e2.points, SimEater.LIFE_POINTS])
+		var tr := _world.buildings.get(cell) as SimLifeTree
+		if tr != null:
+			words.text = "IN BLOOM: +1 LIFE AFTER THE WAVE" if tr.in_bloom() else "NEXT LIFE"
+			bar.update.call(tr.points / float(tr.need()), "%d / %d" % [tr.points, tr.need()])
 
 
 ## Portal: whether it is open, and the energy it holds.

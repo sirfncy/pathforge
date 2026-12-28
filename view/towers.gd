@@ -6,7 +6,7 @@ extends RefCounted
 ## How high a tower reaches: there its item floats, and a warning if it runs out of ammo.
 const TOPS := {"arrow": 2.0, "volley": 1.95, "ranger": 2.35, "splash": 1.75, "trebuchet": 2.2, "rockfall": 1.65,
 	"sniper": 2.75, "deadeye": 3.05, "bombard": 1.95, "slow": 1.95, "frost": 2.75, "tremor": 2.2,
-	"storm": 2.4, "tempest": 2.2, "thunder": 2.95, "aura": 2.3, "water": 1.95}
+	"storm": 2.4, "tempest": 2.2, "thunder": 2.95, "aura": 2.3, "water": 1.95, "steam": 2.05, "tide": 2.05}
 
 static var _made := {}  ## type -> the finished tower
 
@@ -46,7 +46,7 @@ static func _build(type: String) -> Node3D:
 		"tempest": _laser(k, w)
 		"thunder": _thunder(k, w)
 		"aura": _aura(k, w)
-		"water": _water_cannon(k, w)
+		"water", "steam", "tide": _water_cannon(k, w, type)
 		_: _arrow(k, w)
 	k.node(root)
 	for part: Node3D in w.find_children("*", "Node3D", true, false):
@@ -413,15 +413,21 @@ static func _cannon(k: Kit, w: Node3D) -> void:
 
 ## A basin of water on a stone foot. In it a copper vessel swells as the pressure rises, until the
 ## long nozzle in front of it lets go.
-static func _water_cannon(k: Kit, w: Node3D) -> void:
-	k.use(Kit.BLUE, 0.9).turned([[0, 0], [0.49, 0, 0.8], [0.475, 0.1], [0.4, 0.4], [0.385, 0.56], [0.43, 0.68], [0, 0.68]])
-	_foot(k, 0.468, Kit.BLUE)
+const SEA_GREEN := [Color(0.27, 0.42, 0.38), 0.07, 0.5, 0.35]
+
+## what: "water", or what it is made into: "steam" burns under an iron boiler, "tide" stands in sea-green
+## copper among crystals.
+static func _water_cannon(k: Kit, w: Node3D, what: String) -> void:
+	var stone: Array = {"steam": Kit.FLINT, "tide": Kit.PALE}.get(what, Kit.BLUE)
+	var metal: Array = {"steam": Kit.IRON, "tide": SEA_GREEN}.get(what, Kit.COPPER)
+	k.use(stone, 0.9).turned([[0, 0], [0.49, 0, 0.8], [0.475, 0.1], [0.4, 0.4], [0.385, 0.56], [0.43, 0.68], [0, 0.68]])
+	_foot(k, 0.468, stone)
 	k.use([Kit.FLINT[0], 0.08, 0.95])  # the brim, stone by stone
 	for i in 16:
 		var d := TAU * (i + 0.5) / 16.0
 		k.box(Vector3(0.178, 0.17, 0.085), _round(d, 0.432, 0.765 + k.rng.randf_range(-0.008, 0.008)), Vector3(0, d + k.rng.randf_range(-0.03, 0.03), 0), 0.025)
 	k.use([Color(0.09, 0.25, 0.3), 0.0, 0.1]).turned([[0.4, 0.795], [0, 0.797]], 0, Vector3.ZERO, Vector3.ZERO, 0.0)
-	k.use(Kit.COPPER)
+	k.use(metal)
 	var pipe := []
 	for i in 24:  # it climbs from the foot to the basin, and over the brim into it
 		var t := i / 23.0
@@ -434,6 +440,17 @@ static func _water_cannon(k: Kit, w: Node3D) -> void:
 	k.hoop(0.75, 0.474, 0.016)
 	k.lantern(_round(PI / 4.0, 0.43, 0.7), _round(PI / 4.0, 0.56, 0.56))
 
+	if what == "steam":  # the fire under it, and two chimneys
+		k.use(Kit.COAL).turned([[0.4, 0.8], [0.3, 0.81], [0.24, 0.85], [0, 0.85]], 0, Vector3.ZERO, Vector3.ZERO, 0.0)
+		for i in 26:
+			var lump := _round(k.rng.randf() * TAU, k.rng.randf_range(0.27, 0.38), 0.815)
+			k.use(Kit.EMBERS if i % 3 == 0 else Kit.COAL).rock(lump, Vector3.ONE * k.rng.randf_range(0.03, 0.05))
+		for d: float in [2.55, 3.75]:
+			k.use(Kit.IRON).turned([[0, 0], [0.075, 0], [0.06, 0.08], [0.05, 0.62], [0.07, 0.66], [0.07, 0.72], [0.045, 0.72], [0.045, 0.6], [0, 0.6]], 0, _round(d, 0.43, 0.84))
+	elif what == "tide":
+		for i in 6:
+			var d := 0.9 + i * 0.89
+			k.use(Kit.MINERAL).crystal(_round(d, 0.42, 0.82), _round(d, 0.53, 1.06 + 0.1 * (i % 2)), 0.052)
 	w.position.y = 0.78
 	var b := Kit.new(2)
 	b.use(Kit.BRONZE).turned([[0, 0], [0.25, 0], [0.25, 0.05], [0.2, 0.075], [0.09, 0.09], [0.075, 0.2], [0, 0.2]])
@@ -442,7 +459,7 @@ static func _water_cannon(k: Kit, w: Node3D) -> void:
 		b.ball(Vector3(side * 0.135, 0.36, 0.05), Vector3(0.03, 0.045, 0.045), Vector3.ZERO, 8)
 	b.node(w)
 	var v := Kit.new(3)  # the vessel, a pear of copper in bronze bands
-	v.use(Kit.COPPER).turned([[0, 0], [0.13, 0.01], [0.185, 0.09], [0.19, 0.17], [0.145, 0.29], [0.07, 0.36], [0.045, 0.4], [0, 0.4]])
+	v.use(metal).turned([[0, 0], [0.13, 0.01], [0.185, 0.09], [0.19, 0.17], [0.145, 0.29], [0.07, 0.36], [0.045, 0.4], [0, 0.4]])
 	v.use(Kit.BRONZE)
 	v.hoop(0.07, 0.176, 0.014)
 	v.hoop(0.2, 0.185, 0.014)
@@ -471,7 +488,7 @@ static func _water_cannon(k: Kit, w: Node3D) -> void:
 	h.node(w, "wheel", Vector3(-0.27, 0.24, -0.19))
 	var n := Kit.new(7)
 	var along := Vector3(PI / 2.0, 0, 0)
-	n.use(Kit.COPPER).turned([[0, -0.16], [0.07, -0.16], [0.085, -0.1], [0.1, -0.03], [0.1, 0.05], [0.075, 0.13], [0.058, 0.38], [0.046, 0.6], [0.046, 0.63], [0, 0.63]], 0, Vector3.ZERO, along)
+	n.use(metal).turned([[0, -0.16], [0.07, -0.16], [0.085, -0.1], [0.1, -0.03], [0.1, 0.05], [0.075, 0.13], [0.058, 0.38], [0.046, 0.6], [0.046, 0.63], [0, 0.63]], 0, Vector3.ZERO, along)
 	n.use(Kit.BRONZE).turned([[0.044, 0.58], [0.068, 0.6], [0.072, 0.67], [0.052, 0.69], [0.04, 0.66]], 0, Vector3.ZERO, along)
 	for z in [[-0.1, 0.09], [0.06, 0.103], [0.24, 0.072], [0.42, 0.06]]:
 		n.at = Transform3D(Basis.from_euler(along), Vector3(0, 0, z[0]))
