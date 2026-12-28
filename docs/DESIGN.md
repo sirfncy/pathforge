@@ -870,3 +870,10 @@ New rules, so for new games only.
   Wall holes and splitters can be built under a bridge.
 - Checked with some 2600 random layouts of walls, holes, water and lines, a line drawn through each: 4 went wrong, where
   a line crosses itself right after a turn, or two lines want the same tile.
+
+## 0.9.2: bridges over splitters
+
+- A Belt Bridge can stand over a splitter. Drawn to a splitter a belt feeds it; drawn on past it, the belt goes over,
+  unless a tower or a belt that leads on lies straight behind it. A bridge that turns over a splitter belongs to the
+  line it was built after.
+- A line drawn through a Wall hole that is in use the other way goes over it.

@@ -993,11 +993,11 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return false  # deep in the fog of war: only near the lit land can you build
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
-	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a pipe or bare ground
+	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a splitter, a pipe or bare ground
 		var under: SimBuilding = buildings.get(c)
 		var bare: bool = under == null and grid.in_bounds(c) and not _is_end(c) \
 			and grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.FENCE, SimGrid.Cell.WATER]
-		return tier >= 2 and (under is SimBelt or under is SimPipe or bare) and not bridges.has(c)
+		return tier >= 2 and (under is SimBelt or under is SimPipe or under is SimSplitter or bare) and not bridges.has(c)
 	if bridges.has(c) and not kind in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE, SimGrid.Cell.SPLITTER]:
 		return false  # under a bridge only these fit (without a wall the monsters still walk there)
 	if kind == SimGrid.Cell.TOWN_HALL:
@@ -1396,7 +1396,8 @@ func _lead(b: SimBelt) -> SimBuilding:
 	var below := building_at(f)
 	var on := below as SimBelt
 	if up != null and up.front() != b.cell and (b.elevated or not bridges.has(b.cell)):
-		if (up.dir == b.dir and (b.elevated or not _stays_below(b, on, up))) or ((b.elevated or not (on != null and on.dir == b.dir)) and not carries_on(up)):
+		var climbs := not _stays_below(b, below, up) if up.dir == b.dir else not (on != null and on.dir == b.dir) and not carries_on(up)
+		if (up.dir == b.dir or not carries_on(up)) if b.elevated else climbs:
 			return up
 	if on != null and on.dir != b.dir and b.elevated and not belt_starts_at(on, b.cell):
 		return null
@@ -1404,15 +1405,15 @@ func _lead(b: SimBelt) -> SimBuilding:
 
 
 ## A line on the ground that runs on under a raised one that turns its way just here: each keeps to its own.
-## Where the ground line ends there, at a wall, the bridge is for the one that it was built after.
-func _stays_below(b: SimBelt, on: SimBelt, up: SimBelt) -> bool:
-	if on != null and on.dir != b.dir:
+## Where the ground line ends there, at a wall or a splitter, the bridge is for the one that it was built after.
+func _stays_below(b: SimBelt, on: SimBuilding, up: SimBelt) -> bool:
+	if on is SimBelt and on.dir != b.dir:
 		return false
 	for turn in [1, 3]:
 		var at: Vector2i = up.cell + SimBuilding.DIRS[(up.dir + turn) % 4]
 		var raised: SimBelt = bridges.get(at)
 		var from: SimBelt = raised if raised != null else buildings.get(at) as SimBelt
-		if from != null and from.front() == up.cell and (on != null or (from == raised and from.id < up.id)):
+		if from != null and from.front() == up.cell and (on is SimBelt or (from.id < up.id and (from == raised or (on is SimSplitter and from.id > b.id)))):
 			return true
 	return false
 
@@ -1422,7 +1423,7 @@ func carries_on(up: SimBelt) -> bool:
 	var before: SimBelt = bridges.get(up.back())
 	var ground := buildings.get(up.back()) as SimBelt
 	return (before != null and before.front() == up.cell) \
-		or (ground != null and ground.dir == up.dir and before == null and not _stays_below(ground, buildings.get(up.cell) as SimBelt, up))
+		or (ground != null and ground.dir == up.dir and before == null and not _stays_below(ground, buildings.get(up.cell), up))
 
 
 ## The belts of a line, raised ones too, in the order the goods go: from where it begins, or another

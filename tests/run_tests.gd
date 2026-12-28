@@ -82,6 +82,7 @@ func _init() -> void:
 	_test_bridge_lets_lines_cross()
 	_test_goods_get_on_only_where_they_belong()
 	_test_raised_line_turns_over_another()
+	_test_bridge_over_a_splitter()
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
@@ -1794,6 +1795,31 @@ func _test_raised_line_turns_over_another() -> void:
 		below[(w.buildings[Vector2i(8, 5)] as SimBelt).item] = true
 	_check(above.has(SimBuilding.Item.STONE) and not above.has(SimBuilding.Item.WOOD), "the raised line turns and carries its own")
 	_check(below.has(SimBuilding.Item.WOOD) and not below.has(SimBuilding.Item.STONE), "the line under it stays on the ground")
+
+
+## A bridge over a splitter: what is on it passes, and the splitter shares out its own as before.
+func _test_bridge_over_a_splitter() -> void:
+	var C := SimGrid.Cell
+	var I := SimBuilding.Item
+	var w := _factory_world()
+	for x in range(2, 9):
+		_build(w, C.SPLITTER if x == 5 else C.BELT, Vector2i(x, 5), E)
+	for y in [2, 3, 7, 8]:
+		_build(w, C.BELT, Vector2i(5, y), S)
+	w.step()
+	_check(w.can_build(Vector2i(5, 5), C.BRIDGE), "a bridge can stand over a splitter")
+	for y in [4, 5, 6]:
+		_build(w, C.BRIDGE, Vector2i(5, y), S)
+	for i in 60:
+		w.step()
+	(w.buildings[Vector2i(2, 5)] as SimBelt).item = I.WOOD
+	(w.buildings[Vector2i(5, 2)] as SimBelt).item = I.STONE
+	for i in 500:
+		w.step()
+	_check((w.buildings[Vector2i(8, 5)] as SimBelt).item == I.WOOD and (w.buildings[Vector2i(5, 8)] as SimBelt).item == I.STONE, "a line goes over a splitter, and the splitter's own goes through it")
+	w.queue_command({"type": "remove", "cell": Vector2i(5, 5)})
+	w.step()
+	_check(not w.bridges.has(Vector2i(5, 5)) and w.buildings[Vector2i(5, 5)] is SimSplitter, "taking the bridge away leaves the splitter")
 
 
 ## Raised belts go round corners, and stand over walls and water as over bare ground.
