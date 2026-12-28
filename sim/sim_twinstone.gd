@@ -141,7 +141,7 @@ static func takers(world: SimWorld, b: SimBuilding) -> Array[SimBuilding]:
 	elif b is SimSplitter or b is SimMiner or b is SimTwinstone:
 		for side in 4:
 			var to := world.building_at(b.cell + DIRS[side])
-			if to == null or (to is SimBelt and not world.belt_starts_at(to, b.cell)) or (b is SimSplitter and b.is_closed(side)):
+			if to == null or (to is SimBelt and not world.belt_starts_at(to, b.cell)) or (b is SimSplitter and (b.is_closed(side) or not b.linked(world, side))):
 				continue
 			if to is SimTower:
 				if not b is SimMiner:

@@ -50,6 +50,9 @@ func linked(world: SimWorld, side: int) -> bool:
 	if target == null:
 		return false
 	if target is SimBelt:
+		var over: SimBelt = world.bridges.get(cell)
+		if over != null and over.front() == target.cell:
+			return false  # there a line comes down from its bridge over the splitter
 		return world.belt_starts_at(target, cell)
 	return target is SimTower or target.front() != cell
 
