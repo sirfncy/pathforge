@@ -67,9 +67,9 @@ void vertex() {
 		float t = mix(z.x, z.y, u);
 		p = path(t, a, b, z.z, 0.0, 0.0);
 		q = path(t + 0.01, a, b, z.z, 0.0, 0.0);
-		p.y += sin(t * 9.0 - now * 21.0) * 0.035 * t;
+		p.y += sin(t * 5.0 - now * 13.0) * 0.02 * t;
 		torn = vec2(z.x > 0.0 ? (t - z.x) * 2.6 : 1.0, (z.y - t) * 3.4) * distance(a, b);
-		width *= mix(0.42, 1.0, sqrt(t)) * (1.0 + 0.14 * sin(t * 17.0 - now * 38.0));
+		width *= mix(0.5, 1.0, t) * (1.0 + 0.07 * sin(t * 13.0 - now * 30.0));
 		u = t;
 	} else if (kind == BEAM) {
 		p = path(u, a, b, 0.0, 0.0, 0.0);
@@ -111,14 +111,16 @@ void fragment() {
 	float left = 1.0 - state.x;
 	float shape;
 	vec3 light = tint.rgb;
-	if (state.y == JET) {  // clear in the middle, with streaks of foam that rush along; torn at the edges
+	if (state.y == JET) {  // round and clear like glass, lit from above; it only tears into drops at its end
 		float rush = textureLod(noise, vec2(along.z * 0.13 - now * 1.9, along.y * 0.1 + state.w), 0.0).r;
 		float fine = textureLod(noise, vec2(along.z * 0.4 - now * 4.6, along.y * 0.31 - state.w), 0.0).r;
-		float body = 1.0 - x - (0.22 + 0.55 * t) * (rush - 0.3) - 0.2 * (fine - 0.5);
-		shape = smoothstep(0.0, 0.3, body) * smoothstep(0.0, 0.9, torn.x + 1.4 * (fine - 0.55)) * smoothstep(0.0, 1.0, torn.y + 1.2 * (rush - 0.5));
-		float foam = smoothstep(0.52, 0.76, fine * 0.75 + rush * 0.45 + 0.1 * x + 0.14 * t);
-		light = mix(light * (0.55 + 0.6 * smoothstep(0.0, 0.9, body)), vec3(0.7, 0.79, 0.83), foam * 0.8) * (1.0 - 0.68 * dark);
-		shape *= 0.72 + 0.28 * max(foam, x);
+		float body = 1.0 - x - (0.05 + 0.6 * t * t * t) * (rush - 0.25) - (0.06 + 0.3 * t * t) * (fine - 0.5);
+		shape = smoothstep(0.0, 0.22, body) * smoothstep(0.0, 0.9, torn.x + 1.4 * (fine - 0.55)) * smoothstep(0.0, 1.0, torn.y + 1.2 * (rush - 0.5));
+		float foam = smoothstep(0.6, 0.85, fine * 0.7 + rush * 0.4 + 0.3 * t * t);
+		float shine = smoothstep(0.24, 0.0, abs(along.y + 0.36)) * (0.55 + 0.6 * rush);  // the light along its upper side
+		light = light * mix(0.62, 1.15, smoothstep(0.0, 0.8, body));
+		light = mix(light, vec3(0.74, 0.85, 0.89), clamp(foam * 0.7 + shine * 0.75, 0.0, 1.0)) * (1.0 - 0.68 * dark);
+		shape *= 0.7 + 0.3 * max(max(foam, shine), x);
 	} else if (state.y == TRAIL) {
 		float soft = (1.0 - x) * (1.0 - x);
 		float core = smoothstep(0.45, 0.0, x);

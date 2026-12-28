@@ -111,7 +111,8 @@ func _ready() -> void:
 	LoadingScreen.work(0.58)
 	_audio = GameAudio.new()
 	add_child(_audio)
-	_grid_view.village.struck.connect(func(): _audio.play("demolish"))
+	_grid_view.village.struck.connect(func(_at: Vector3): _audio.play("demolish"))
+	_grid_view.village.struck.connect(_combat_view.life_lost)
 	_grid_view.shaken.connect(func(strength: float): _audio.play("explosion" if strength > 0.5 else "demolish", 0.45))
 
 	_thumbs = Thumbnails.new()
@@ -291,6 +292,9 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "set_recipe", "cell": cell, "recipe": recipe})
 		_audio.play("click"))
 	panel.close_selected.connect(func(): _select(null))
+	panel.clear_pressed.connect(func(cell: Vector2i, raised: bool):
+		world.queue_command({"type": "clear_belt", "cell": cell, "bridge": raised})
+		_audio.play("demolish", 0.4))
 	panel.demolish_selected.connect(func():
 		if _selected != null:
 			_demolish(_selected)
@@ -457,6 +461,7 @@ func _process(delta: float) -> void:
 	_grid_view.set_selected(_selected)
 	var t7 := Time.get_ticks_usec()
 	_hud.last_stand = _grid_view.village.under_attack()
+	_hud.lives_shown = _grid_view.village.lives_shown()
 	_hud.refresh({
 		"mode": _mode, "build_id": _build_id, "selected": _selected, "hover": _hover_cell, "road_gain": _grid_view.road_gain,
 		"carry_item": _carry.get("item", ""), "carry_slot": _carry.cell.x if _carry.get("from", "") == "inventory" else -1,
@@ -619,7 +624,7 @@ var _carry := {}  # {"from": "inventory", "cell": Vector2i(slot, 0), "item": Str
 
 ## Moves an item from a tower, the Item Forger or the ground into the inventory.
 func _take_item(where: String, cell: Vector2i) -> void:
-	if world.item_at(where, cell) == "":
+	if world.item_at(where, cell) == "" or _item_stays(where):
 		return
 	if world.inventory.size() >= SimWorld.INVENTORY_SIZE:
 		_hud.show_toast("Your inventory is full – put an item on a tower first.")
@@ -666,9 +671,18 @@ func _release_inventory_drag(over_ui: bool) -> void:
 		_drop_carry(c)
 
 
+## An item on a tower cannot be taken from it while the monsters come.
+func _item_stays(where: String) -> bool:
+	if where != "tower" or not world.wave_running():
+		return false
+	_hud.show_toast("Items stay on their towers during a wave.")
+	_audio.play("error")
+	return true
+
+
 func _start_carry(where: String, cell: Vector2i) -> void:
 	var item := world.item_at(where, cell)
-	if item == "":
+	if item == "" or _item_stays(where):
 		return
 	_set_mode("carry")
 	_carry = {"from": where, "cell": cell, "item": item}
@@ -691,6 +705,8 @@ func _drop_carry(c: Vector2i) -> void:
 		if not SimItems.works_on(_carry.item, t.type):
 			_hud.show_toast("%s does nothing on the %s." % [SimItems.item_name(_carry.item), SimTowerTypes.TYPES[t.type].name])
 			_audio.play("error")
+			return
+		if t.item != "" and _item_stays("tower"):
 			return
 		world.queue_command({"type": "move_item", "from": _carry.from, "from_cell": _carry.cell, "to": "tower", "to_cell": t.cell})
 		_hud.show_toast("%s put on the %s" % [SimItems.item_name(_carry.item), SimTowerTypes.TYPES[t.type].name], false)

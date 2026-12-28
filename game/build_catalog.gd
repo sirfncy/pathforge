@@ -138,6 +138,8 @@ static func id_for(world: SimWorld, cell: Vector2i) -> String:
 	var b: SimBuilding = world.buildings.get(cell)
 	if b is SimTower:
 		return b.type
+	if b == null and world.bridges.has(cell) and world.grid.get_cell(cell) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]:
+		return "bridge"
 	match world.grid.get_cell(cell):
 		SimGrid.Cell.STOREHOUSE: return "storehouse"
 		SimGrid.Cell.SPLITTER: return "splitter"

@@ -41,6 +41,7 @@ var item := ""               ## the tower item it carries (SimItems), "" = none
 var attacks: int = 0         ## attacks made (the Storm Shiv strikes on every 3rd)
 var silent: int = 0          ## ticks left in which a boss's roar keeps it from doing anything
 var hungry := 0              ## ticks of the last wave in which it had monsters in range and no ammo
+var fought := 0              ## ticks of it in which it was shooting
 var spell_cd: int = 0        ## ticks until a spell item (SimItems.SPELLS) can be cast again
 var pulse := false           ## Slow Tower: a pulse instead of shots
 var slow_pct: int = 0

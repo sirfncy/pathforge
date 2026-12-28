@@ -3,7 +3,9 @@ extends SimBuilding
 ## A belt that carries one item at a time from one edge to the other
 ## and hands it to the cell in the belt's direction.
 
-const SPEED := 34  ## units per tick: a cell in ~1 s, about 60 items a minute (Mk1)
+## Units per tick: a cell in about a second. A full line loses a tick at every hand-over; with that it still
+## carries the 60, 90 or 120 items a minute that it is said to.
+const SPEED := 36
 
 var walled := false  ## a Wall hole: the belt runs through a wall here, and monsters cannot pass
 var item: int = Item.NONE
@@ -25,7 +27,7 @@ func accept(p_item: int, from_cell: Vector2i) -> bool:
 
 ## Units per tick for this belt's tier.
 func speed() -> int:
-	return [SPEED, SPEED, 50, 67][tier]  # 60, 90 and 120 items a minute
+	return [SPEED, SPEED, 56, 72][tier]  # 60, 90 and 120 items a minute
 
 
 func tick(world: SimWorld) -> void:

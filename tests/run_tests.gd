@@ -82,6 +82,9 @@ func _init() -> void:
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
+	_test_full_belts_keep_their_word()
+	_test_items_stay_during_a_wave()
+	_test_storehouse_only_from_belts()
 	_test_storehouse_output()
 	_test_academy_needs_tier2()
 	_test_two_upgrades_each()
@@ -1726,6 +1729,60 @@ func _test_bridges_turn_and_stand_anywhere() -> void:
 		"bridges can be taken away, also with nothing under them; what is under them stays")
 
 
+## A full line carries what is said of it: 60, 90 and 120 a minute; else a tower that needs 60 would go short.
+func _test_full_belts_keep_their_word() -> void:
+	for tier in [1, 2, 3]:
+		var w := _factory_world()
+		w.tier = 5
+		for x in range(2, 12):
+			w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(x, 5), "dir": E, "tower": "t%d" % tier})
+		w.step()
+		var through := 0
+		for i in 90 * 30:
+			w.buildings[Vector2i(2, 5)].accept(SimBuilding.Item.WOOD, Vector2i(1, 5))
+			w.step()
+			var last: SimBelt = w.buildings[Vector2i(11, 5)]
+			if last.progress >= SimWorld.UNIT:
+				last.item = SimBuilding.Item.NONE
+				last.progress = 0
+				through += int(i >= 30 * 30)
+		_check(through >= 30 + 30 * tier, "a full Mk%d belt carries %d a minute" % [tier, through])
+
+
+## What a tower carries stays there while the monsters come.
+func _test_items_stay_during_a_wave() -> void:
+	var w := _w(20, 11, [TEST_WAVE] as Array[Dictionary])
+	w.auto_waves = false
+	w.queue_command({"type": "place_tower", "cell": Vector2i(6, 4)})
+	w.step()
+	var t: SimTower = w.building_at(Vector2i(6, 4))
+	w.inventory.assign(["haste", "power"])
+	var put := {"type": "move_item", "from": "inventory", "from_cell": Vector2i.ZERO, "to": "tower", "to_cell": t.cell}
+	_call_wave(w)
+	w.queue_command(put)
+	w.step()
+	_check(t.item == "haste", "an item can be given to a tower during a wave")
+	w.queue_command(put)
+	w.queue_command({"type": "move_item", "from": "tower", "from_cell": t.cell, "to": "inventory", "to_cell": Vector2i.ZERO})
+	w.step()
+	_check(w.wave_running() and t.item == "haste" and w.inventory.size() == 1, "but not taken from it, or changed")
+
+
+## Only belts fill a storehouse.
+func _test_storehouse_only_from_belts() -> void:
+	var w := _factory_world()
+	_build(w, SimGrid.Cell.STOREHOUSE, Vector2i(5, 5))
+	_build(w, SimGrid.Cell.BELT, Vector2i(8, 8))
+	w.step()
+	var s := w.building_at(Vector2i(5, 5)) as SimStorehouse
+	var held: int = SimStorehouse.ACCEPTS.reduce(func(n: int, item: int) -> int: return n + s.stock(item), 0)
+	w._deposit({SimBuilding.Item.WOOD: 7, SimBuilding.Item.STEEL: 2})
+	w.queue_command({"type": "remove", "cell": Vector2i(8, 8)})
+	w.step()
+	_check(SimStorehouse.ACCEPTS.reduce(func(n: int, item: int) -> int: return n + s.stock(item), 0) == held, "nothing comes into a storehouse but by belt")
+	_check(w.reserve.get(SimBuilding.Item.WOOD, 0) >= 7 and w.reserve.get(SimBuilding.Item.STEEL, 0) == 2, "what is given back is kept")
+
+
 func _test_clear_belt() -> void:
 	var w := _factory_world()
 	for x in range(2, 8):
@@ -1877,10 +1934,15 @@ func _test_two_upgrades_each() -> void:
 	sw.step()
 	var sm: SimSmelter = sw.buildings[Vector2i(5, 3)]
 	sm.set_recipe("iron_bars")
-	sm.inputs = {SimBuilding.Item.IRON: 90}
+	var made := 0
+	var most := 0
 	for i in 60 * 30 + 2:
+		sm.inputs = {SimBuilding.Item.IRON: 2}
 		sm.tick(sw)
-	_check(sm.output >= 44, "the Smelter turns 90 iron into 45 iron bars in about a minute (%d)" % sm.output)
+		made += sm.output
+		most = maxi(most, sm.output)
+		sm.output = 0
+	_check(made == 45 and most == 1, "the Smelter turns 90 iron into 45 iron bars a minute, and gives them one by one (%d)" % made)
 	# Wall hole: a wall built on a belt keeps the belt (items still flow) but blocks monsters.
 	var hw := _factory_world()
 	hw.free_towers = true
@@ -2049,7 +2111,8 @@ func _test_item_factory_and_tower_items() -> void:
 	ws.inputs[SimBuilding.Item.STONE] = 120
 	ws.inputs[SimBuilding.Item.MINERAL] = 60
 	w.step()
-	_check(not ws.accept(SimBuilding.Item.STONE, Vector2i(7, 5)), "no deliveries while forging")
+	_check(ws.accept(SimBuilding.Item.STONE, Vector2i(7, 5)) and ws.stock(SimBuilding.Item.STONE) == 120 and not ws.accept(SimBuilding.Item.WOOD, Vector2i(7, 5)),
+		"while it forges it uses up what comes, so the belt never stops; what it has no use for stays out")
 	for i in 120 * 30 + 2:
 		w.step()
 	_check(w.inventory.size() == 1 and w.inventory[0] == "power" and ws.held == "" and ws.stock(SimBuilding.Item.STONE) == 0, "after two minutes the item goes to the inventory")

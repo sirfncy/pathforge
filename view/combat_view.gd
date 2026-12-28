@@ -22,15 +22,15 @@ const EMBER := Color(1.0, 0.52, 0.15)  ## the light in a healer's crook
 ## The shots of each tower: what flies and how big, how high it arches (tiles, over a distance of
 ## four), length and width of its trail, how it leaves the weapon and how it lands.
 const SHOTS := {
-	"arrow": {"model": "arrow", "size": 1.0, "arch": 0.3, "tail": 1.6, "width": 0.05, "muzzle": "bow", "lands": "arrow"},
-	"volley": {"model": "arrow", "size": 0.85, "arch": 0.2, "tail": 1.4, "width": 0.045, "muzzle": "bow", "lands": "arrow"},
-	"ranger": {"model": "arrow", "size": 1.3, "arch": 0.35, "tail": 2.2, "width": 0.06, "muzzle": "bow", "lands": "arrow"},
-	"sniper": {"model": "bolt", "size": 1.0, "arch": 0.0, "tail": 3.4, "width": 0.1, "muzzle": "rifle", "lands": "crystal"},
-	"deadeye": {"model": "bolt", "size": 1.4, "arch": 0.0, "tail": 6.0, "width": 0.15, "muzzle": "shock", "lands": "crystal"},
-	"bombard": {"model": "bolt", "size": 0.8, "arch": 0.12, "tail": 2.6, "width": 0.08, "muzzle": "star", "lands": "crystal"},
-	"splash": {"model": "boulder", "size": 0.15, "arch": 1.3, "tail": 1.2, "width": 0.13, "muzzle": "dust", "lands": "stone"},
-	"trebuchet": {"model": "boulder", "size": 0.21, "arch": 1.9, "tail": 1.8, "width": 0.2, "muzzle": "dust", "lands": "stone"},
-	"rockfall": {"model": "ball", "size": 1.0, "arch": 0.7, "tail": 1.2, "width": 0.11, "muzzle": "fire", "lands": "fire"},
+	"arrow": {"model": "arrow", "size": 1.35, "arch": 0.3, "tail": 1.6, "width": 0.065, "muzzle": "bow", "lands": "arrow"},
+	"volley": {"model": "arrow", "size": 1.15, "arch": 0.2, "tail": 1.4, "width": 0.06, "muzzle": "bow", "lands": "arrow"},
+	"ranger": {"model": "arrow", "size": 1.65, "arch": 0.35, "tail": 2.2, "width": 0.075, "muzzle": "bow", "lands": "arrow"},
+	"sniper": {"model": "bolt", "size": 1.3, "arch": 0.0, "tail": 3.4, "width": 0.12, "muzzle": "rifle", "lands": "crystal"},
+	"deadeye": {"model": "bolt", "size": 1.7, "arch": 0.0, "tail": 6.0, "width": 0.18, "muzzle": "shock", "lands": "crystal"},
+	"bombard": {"model": "bolt", "size": 1.05, "arch": 0.12, "tail": 2.6, "width": 0.1, "muzzle": "star", "lands": "crystal"},
+	"splash": {"model": "boulder", "size": 0.19, "arch": 1.3, "tail": 1.2, "width": 0.16, "muzzle": "dust", "lands": "stone"},
+	"trebuchet": {"model": "boulder", "size": 0.26, "arch": 1.9, "tail": 1.8, "width": 0.24, "muzzle": "dust", "lands": "stone"},
+	"rockfall": {"model": "ball", "size": 1.3, "arch": 0.7, "tail": 1.2, "width": 0.14, "muzzle": "fire", "lands": "fire"},
 }
 const HIT_HEIGHT := 0.55  ## where shots end whose monster is gone
 
@@ -254,7 +254,7 @@ func _land(s: Shot, at: Vector3, radius: float) -> void:
 			if glows:
 				fx.flash(at, light * 0.4, 0.5, 0.14)
 		"crystal":
-			var big: bool = s.style.size > 1.2
+			var big: bool = s.style.size > 1.5
 			fx.star(at, light * 0.8, 1.5 if big else 0.85, 0.14)
 			fx.flash(at, light * 0.6, 1.3 if big else 0.75)
 			fx.sparks(at, light * 2.4, 22 if big else 12, 3.6 if big else 2.8, Vector3.UP * 0.5 + way * 0.7)
@@ -427,7 +427,8 @@ func play_events(events: Array[Dictionary]) -> void:
 				_shine(at + Vector3(0, 1.6, 0), Charms.COLORS[e.item].srgb_to_linear(), 1.3)
 			"leak":
 				fx.ring(at, Color(1.0, 0.15, 0.1) * 1.4, 1.4, 0.5)
-				_float_text(at + Vector3(0, 0.8, 0), "−%d" % e.lives, Color(1.0, 0.4, 0.34), "aim_strongest")
+				if _world.lives >= SimWorld.START_LIVES:  # lives to spare: else each goes with a house (life_lost)
+					_float_text(at + Vector3(0, 0.8, 0), "−%d" % e.lives, Color(1.0, 0.4, 0.34), "aim_strongest")
 			"tier_up":
 				_rise(at, CRYSTAL, 5.0, 0.4)
 				_float_text(at + Vector3(0, 2.4, 0), "TIER %d" % e.tier, UiTheme.TEXT)
@@ -487,6 +488,12 @@ func _die(at: Vector3, id: int, kind: String) -> void:
 	for i in 4:
 		fx.grain(Fx.PUFF, at, Vector3(randf_range(-0.8, 0.8), randf_range(0.1, 0.8), randf_range(-0.8, 0.8)), BLOOD, 0.4, Vector2(0.14, 0.34), 0.55, 1.0, 3.0)
 	_splat(Vector3(at.x, 0.02, at.z), id)
+
+
+## A house of the village has been struck, and a life is gone.
+func life_lost(at: Vector3) -> void:
+	_shake(at, 0.45)
+	_float_text(at, "−1", Color(1.0, 0.4, 0.34), "aim_strongest")
 
 
 ## Something heavy: the ground shakes (see CameraRig.tremble).
@@ -600,7 +607,7 @@ func _embers(lamp: Vector3, to: Array[Vector3]) -> void:
 
 # --- Water Cannon -------------------------------------------------------------------------------
 
-const WATER := Color(0.3, 0.5, 0.58)
+const WATER := Color(0.2, 0.43, 0.55)
 const FOAM := Color(0.6, 0.72, 0.77)
 const REACHES := 0.13  ## seconds the jet takes to get there, and to run out in the end
 
@@ -638,7 +645,7 @@ func draw_jets(alpha: float) -> void:
 			continue
 		var head := clampf(age / REACHES, 0.0, 1.0)
 		var far: float = from.distance_to(j.to)
-		fx.set_jet(j.ribbon, from, j.to, tail, head, 0.1 * far, 0.15 * clampf(far / 1.8, 0.4, 1.0), WATER)
+		fx.set_jet(j.ribbon, from, j.to, tail, head, 0.13 * far, 0.1 * clampf(far / 1.8, 0.5, 1.0), WATER)
 		if head >= 1.0 and tail == 0.0 and fx.now >= j.next:
 			_spray(j, (j.to - from).normalized())
 
@@ -647,10 +654,11 @@ func draw_jets(alpha: float) -> void:
 func _spray(j: Jet, way: Vector3) -> void:
 	j.next = fx.now + 0.028
 	var flat := Vector3(way.x, 0, way.z).normalized()
-	fx.grain(Fx.PUFF, j.to + Fx.any_way() * 0.1, flat * randf_range(0.2, 1.3) + Fx.any_way() * 0.7 + Vector3(0, 0.6, 0), FOAM, randf_range(0.3, 0.55),
-		Vector2(0.1, randf_range(0.26, 0.42)), 0.5, 1.6, 2.0, 0.0, 0.0, randf() * TAU)
-	for i in 2:
-		fx.grain(Fx.SPARK, j.to, Fx.any_way() * 1.7 - way * 0.5 + Vector3(0, 1.5, 0), FOAM, randf_range(0.35, 0.6), Vector2(0.02, 0.01), 0.75, 8.0, 0.4, 0.035)
+	fx.grain(Fx.PUFF, j.to + Fx.any_way() * 0.08, flat * randf_range(0.2, 0.9) + Fx.any_way() * 0.5 + Vector3(0, 0.5, 0), FOAM, randf_range(0.25, 0.45),
+		Vector2(0.06, randf_range(0.18, 0.3)), 0.34, 1.6, 2.0, 0.0, 0.0, randf() * TAU)
+	for i in 4:  # a crown of drops
+		var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(0.5, 1.5) - flat * 0.6
+		fx.grain(Fx.SPARK, j.to, out + Vector3(0, randf_range(1.2, 2.4), 0), FOAM, randf_range(0.35, 0.6), Vector2(0.024, 0.012), 0.8, 8.0, 0.4, 0.03)
 	if randf() < 0.3:
 		fx.ring(Vector3(j.to.x, 0, j.to.z) + Fx.any_way() * 0.15, FOAM * 0.55, 0.62, 0.42, 0.3, 0.2)
 	if fx.now >= j.next_pool:

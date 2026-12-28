@@ -1222,6 +1222,7 @@ func _bring_minerals(n: int) -> void:
 	tw.tween_callback(gift.queue_free)
 
 
+var lives_shown := 0     ## a life is gone when its house is struck, not before
 var last_stand := false  ## the last monsters through the gate are still at it
 
 
@@ -1280,8 +1281,8 @@ func _update_figures(state: Dictionary) -> void:
 	_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	_wave_panel.refresh()
 	_wave_notes.refresh()
-	(_top_lives[1] as Label).text = str(_world.lives)
-	Ui.paint(_top_lives[1], UiTheme.BAD if _world.lives <= 5 else UiTheme.TEXT)
+	(_top_lives[1] as Label).text = str(lives_shown)
+	Ui.paint(_top_lives[1], UiTheme.BAD if lives_shown <= 5 else UiTheme.TEXT)
 	(_top_kills[1] as Label).text = str(_world.killed)
 	for item in _top_res:
 		var amount := _world.stock(item)

@@ -4,9 +4,7 @@ extends SimArmory
 ## and the two tiles in front of those), with both intakes at the back. It slowly makes one tower item (SimItems) from a large pile of
 ## raw materials. The finished item never leaves on a belt: it goes to the player's
 ## inventory, or waits in the forger (held) while the inventory is full. Nothing new starts
-## while one waits, and no raw materials come in while an item is being forged.
-
-const INPUT_CAP := 200  ## raw materials stored per kind (a recipe needs up to ~120)
+## while one waits. What comes in and is not needed is used up, so the belts never stop.
 
 var held := ""  ## finished item waiting to be taken, "" = none
 
@@ -23,22 +21,18 @@ func recipe_ids() -> Array[String]:
 	return SimRecipes.WORKSHOP_ORDER
 
 
-func input_max() -> int:
-	return INPUT_CAP
-
-
-## True while an item is being forged or waits to be taken: no deliveries then.
+## True while an item is being forged or waits to be taken: nothing is stored then.
 func forging() -> bool:
 	return progress > 0 or held != ""
 
 
 func accept(item: int, from_cell: Vector2i) -> bool:
-	if forging():
+	var need: int = get_recipe().get("inputs", {}).get(item, 0)
+	if construction > 0 or need == 0 or not from_cell in input_cells():
 		return false
-	var r := get_recipe()
-	if r.has("inputs") and stock(item) >= r.inputs.get(item, 0):
-		return false  # takes just what the recipe needs
-	return super(item, from_cell)
+	if not forging() and stock(item) < need:
+		inputs[item] = stock(item) + 1
+	return true
 
 
 func tick(world: SimWorld) -> void:

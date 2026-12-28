@@ -9,6 +9,7 @@ signal upgrade_chosen(cell: Vector2i, to: String)
 signal research_chosen(stat: String)
 signal tier_up_pressed
 signal demolish_selected
+signal clear_pressed(cell: Vector2i, raised: bool)  ## a line of belts is to be emptied
 signal close_selected
 signal item_take(where: String, cell: Vector2i)
 signal item_slot_clicked(cell: Vector2i)  ## the tower's empty item slot was clicked
@@ -72,7 +73,7 @@ func _clear() -> void:
 ## Rebuilds the info panel when something else is selected, or when it changes; else only its figures.
 func show_building(selected: Variant) -> void:
 	var key := ""
-	if selected != null and _world.grid.in_bounds(selected) and _world.grid.get_cell(selected) != SimGrid.Cell.EMPTY:
+	if selected != null and _world.grid.in_bounds(selected) and (_world.grid.get_cell(selected) != SimGrid.Cell.EMPTY or _world.bridges.has(selected)):
 		var b: SimBuilding = _world.buildings.get(selected)
 		key = "%s:%s:%s" % [selected, BuildCatalog.id_for(_world, selected), b.recipe if b is SimFactory else ""]
 		if b != null and b.construction > 0:
@@ -80,7 +81,7 @@ func show_building(selected: Variant) -> void:
 		if b is SimMiner:
 			key += ":L%d" % b.level
 		if b is SimTower:
-			key += ":%d:%d:%s:%d" % [b.level(), _world.tier, b.item, b.ammo_pick]
+			key += ":%d:%d:%s:%d:%s" % [b.level(), _world.tier, b.item, b.ammo_pick, b.item != "" and _world.wave_running()]
 		elif b is SimWorkshop:
 			key += ":%s" % b.held
 		elif b is SimTownHall:
@@ -95,7 +96,7 @@ func show_building(selected: Variant) -> void:
 			return
 		offset_top = offset_bottom  # grow anew from the bottom
 		_fill(selected)
-		var line: bool = _world.grid.get_cell(selected) in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE]
+		var line: bool = _world.grid.get_cell(selected) in [SimGrid.Cell.BELT, SimGrid.Cell.PIPE, SimGrid.Cell.WALL_HOLE] or _world.buildings.get(selected) == null
 		if _box.get_child_count() == 1 or line:  # walls, belts and pipes: a small panel
 			custom_minimum_size = Vector2(440, 0)
 		else:
@@ -117,6 +118,8 @@ func _fill(cell: Vector2i) -> void:
 	var id := BuildCatalog.id_for(_world, cell)
 	var entry := BuildCatalog.info(id)
 	var b: SimBuilding = _world.buildings.get(cell)
+	if id == "bridge":
+		b = _world.bridges[cell]
 	var header := Ui.row(14)
 	header.add_child(_hud.framed_icon(id, 62, "tile"))
 	var names := Ui.column(5)
@@ -275,9 +278,13 @@ func _fill_belt(b: SimBelt) -> void:
 	var cap: float = [60.0, 60.0, 90.0, 120.0][b.tier]  # items per minute at full speed
 	var gauge := Ui.big_bar()
 	var fill := (gauge.root as ProgressBar).get_theme_stylebox("fill") as StyleBoxTexture
-	_box.add_child(gauge.root)
+	var row := Ui.row(10, true)
+	row.add_child(gauge.root)
+	var raised := b.elevated
+	row.add_child(Ui.word_button("CLEAR", func(): clear_pressed.emit(cell, raised), Vector2(92, 36), 16))
+	_box.add_child(row)
 	_figures = func() -> void:
-		var belt := _world.buildings.get(cell) as SimBelt
+		var belt: SimBelt = _world.bridges.get(cell) if raised else _world.buildings.get(cell) as SimBelt
 		if belt == null:
 			return
 		var rate := minf(belt.flow.per_minute(_world.tick), cap)
@@ -321,6 +328,8 @@ func _item_slot(cell: Vector2i, item: String) -> Control:
 	var take := Ui.glyph_button("take", Vector2(38, 38), 20)
 	_hud.tip(take, func(box: VBoxContainer): box.add_child(Ui.text("Take off", UiTheme.TEXT)))
 	take.pressed.connect(func(): item_take.emit("tower", cell))
+	take.disabled = _world.wave_running()  # it stays while the monsters come
+	take.modulate.a = 0.35 if take.disabled else 1.0
 	inner.add_child(take)
 	slot.add_child(inner)
 	return slot
@@ -341,27 +350,28 @@ func _fill_item_factory(cell: Vector2i) -> void:
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	face.add_child(what)
 	face.add_child(GlyphIcon.new("down", 16))
-	Ui.fill(pick, face, 10)
+	Ui.fill(pick, face, 6)
 	holder.add_child(pick)
 	var drop := Ui.panel("bar", 8)
 	drop.top_level = true
 	drop.z_index = 60
 	drop.visible = false
 	holder.add_child(drop)
-	var rows := Ui.column(2)
+	var rows := GridContainer.new()  # two columns: all of them fit on a small screen
+	rows.columns = 2
 	drop.add_child(rows)
 	pick.pressed.connect(func():
 		drop.visible = not drop.visible
 		if drop.visible:
 			drop.reset_size()
 			# Open upwards: the panel sits at the bottom of the screen.
-			drop.global_position = pick.global_position + Vector2(0, -drop.size.y - 4)
+			drop.global_position = pick.global_position + Vector2((pick.size.x - drop.size.x) / 2.0, -drop.size.y - 4)
 			drop.size.x = maxf(drop.size.x, pick.size.x))
 	for rid in f.recipe_ids():
 		var r: Dictionary = SimRecipes.RECIPES[rid]
 		if r.get("tier", 1) > _world.tier:
 			continue  # only items that can be forged now
-		var btn := Ui.button(Vector2(294, 46), "chosen" if rid == f.recipe else "bare")
+		var btn := Ui.button(Vector2(230, 46), "chosen" if rid == f.recipe else "bare")
 		btn.disabled = f.forging() and rid != f.recipe
 		btn.modulate.a = 0.45 if btn.disabled else 1.0
 		var line := Ui.row(10)
@@ -465,7 +475,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 		st.prod = lerpf(st.prod, 1.0 if working else 0.0, clampf(get_process_delta_time() / 4.0, 0.0, 1.0))
 		var word := "Producing"
 		var col := UiTheme.GOOD
-		if fac.output + r.out_count > fac.output_max():
+		if fac.output >= fac.output_max():
 			word = "Output full"
 			col = UiTheme.BAD
 		elif missing:
@@ -716,12 +726,14 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 		["Targets", maxi(a.get("hits", 1), a.get("chain", 0)), maxi(b.get("hits", 1), b.get("chain", 0)), "%d", true],
 		["Blind spot", a.get("min_range", 0) / 1000.0, b.get("min_range", 0) / 1000.0, "%.1f tiles", false],
 		["Slow", a.get("slow_pct", 0), b.get("slow_pct", 0), "%d %%", true],
+		["Ammo / min", _ammo_of(from), _ammo_of(to), "%d", false],
 	]
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 12)
 	for r in rows:
-		if is_equal_approx(float(r[1]), float(r[2])):
+		var same := is_equal_approx(float(r[1]), float(r[2]))
+		if same and (r[0] != "Ammo / min" or r[1] == 0):  # what it needs is always told
 			continue
 		var better: bool = (float(r[2]) > float(r[1])) == r[4]
 		grid.add_child(Ui.text(r[0]))
@@ -729,10 +741,16 @@ func _fill_upgrade_compare(box: VBoxContainer, from: String, to: String) -> void
 		var arrow := GlyphIcon.new("arrow_right", 13)
 		arrow.color = UiTheme.TEXT_DIM
 		grid.add_child(arrow)
-		grid.add_child(Ui.text(r[3] % r[2], UiTheme.GOOD if better else UiTheme.BAD))
+		grid.add_child(Ui.text(r[3] % r[2], UiTheme.TEXT if same else (UiTheme.GOOD if better else UiTheme.BAD)))
 	box.add_child(grid)
 	if b.get("aim", "first") != a.get("aim", "first"):
 		box.add_child(Ui.text("Aims at the toughest monster" if b.get("aim") == "strongest" else "Aims at the monster closest to the exit", UiTheme.GOOD))
+
+
+## Ammo that a type of tower uses a minute, 0 when it needs none.
+static func _ammo_of(type: String) -> float:
+	var none: bool = SimTowerTypes.TYPES[type].ammo_item == SimBuilding.Item.NONE
+	return 0.0 if none else SimTower.new(0, Vector2i.ZERO, 0, type).ammo_per_minute()
 
 
 func _upgrade_button(cell: Vector2i, to: String) -> Button:
@@ -909,17 +927,25 @@ func _fill_town_hall() -> void:
 		btn.disabled = not hall.can_pay(cost) or not waved
 
 
-## The minerals that the hall keeps for the player (SimWorld.reserve), to spend on anything.
+## What the hall keeps for the player (SimWorld.reserve), to spend on anything.
 func _kept_in_hall() -> Dictionary:
 	var row := Ui.row(6, true)
 	row.add_child(Ui.caption("STORED", 14))
-	row.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[SimBuilding.Item.MINERAL], 28))
-	var number := Ui.heading("", 21)
-	row.add_child(number)
+	var numbers := {}
+	for item in SimStorehouse.ACCEPTS:
+		var one := Ui.row(4)
+		one.add_child(_hud.icon_rect(BuildCatalog.ITEM_ICON[item], 28))
+		numbers[item] = Ui.heading("", 21)
+		one.add_child(numbers[item])
+		row.add_child(one)
 	return {"root": row, "update": func() -> void:
-		var n: int = _world.reserve.get(SimBuilding.Item.MINERAL, 0)
-		row.visible = n > 0
-		number.text = str(n)}
+		var any := false
+		for item in numbers:
+			var n: int = _world.reserve.get(item, 0)
+			numbers[item].get_parent().visible = n > 0
+			numbers[item].text = str(n)
+			any = any or n > 0
+		row.visible = any}
 
 
 ## Storehouse: how much of everything, and how full it is.

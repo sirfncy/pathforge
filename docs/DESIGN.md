@@ -806,3 +806,23 @@ show their own still picture until a newer one has taken over.
   windows, and says how it went. To GitHub such a run never fails, as it sends a mail for each one that does.
   A PC with an integrated graphics card starts at low quality.
 - The cheat list is hidden in builds; the codes themselves still work.
+
+## 0.8.10: belts that do as they are told
+
+- **Lines never mix at a bridge** (`SimWorld.next_of`): a raised belt comes down only onto a belt that leads on from
+  it, not onto a line that runs across; there its goods wait. A ground belt climbs a bridge that leads on from it.
+- **Bridges turn**, straight from one to the next, and stand over walls, water, belts, pipes and bare ground. They
+  can be drawn like belts, and taken away wherever they stand.
+- **A belt goes the way it is drawn**, through Wall holes and over bridges too. Drawn past a tower it goes on; it only
+  ends in one if it stops beside it. After R the direction is the player's alone. R also turns a belt under the mouse
+  while belts are being built.
+- A faster belt takes the whole line, with what lies beyond bridges and Wall holes (`SimWorld.belt_line`). CLEAR in a
+  belt's panel empties that same line.
+- **A full Mk1 belt carried 58 a minute, not 60**: each hand-over costs a tick. Belts are a little faster now, so a
+  tower that needs 60 gets 60.
+- "NO AMMO" lists a tower only if it was without for two seconds and a tenth of the time it fought.
+- Factories hand out what they make one by one, evenly over the batch; the Smelter melts small batches at the same
+  rates as before. The Item Forger uses up what it has no room for, so its belts never stop.
+- Only belts fill storehouses: refunds are kept in the reserve that the Town Hall shows.
+- Items stay on their towers during a wave.
+- A life is gone when a house of the village is struck, not before (`Village.lives_shown`).

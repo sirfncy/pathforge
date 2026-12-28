@@ -87,13 +87,15 @@ func tick(world: SimWorld) -> void:
 	if recipe == "":
 		return
 	var r := get_recipe()
-	if _has_inputs(r) and output + r.out_count <= output_max():
+	if _has_inputs(r) and output < output_max():
+		# What a batch gives comes one by one, evenly over its time, and leaves at once.
+		var made: int = mini(progress, r.ticks) * r.out_count / r.ticks
 		progress += work(world)
+		output += mini(progress, r.ticks) * r.out_count / r.ticks - made
 		if progress >= r.ticks:
 			progress = 0
 			for item in r.inputs:
 				inputs[item] -= r.inputs[item]
-			output += r.out_count
 	if output > 0 and _push_out(world, r.out):
 		output -= 1
 

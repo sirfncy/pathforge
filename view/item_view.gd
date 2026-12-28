@@ -6,6 +6,7 @@ var _world: SimWorld
 var _mm := {}  # SimBuilding.Item -> MultiMesh
 
 const LIES := BeltShapes.SURFACE_Y + 0.004  ## the goods' height on a belt
+const SIZE := 1.42  ## the goods on belts are larger than life: one sees from afar what they are
 
 
 func setup(world: SimWorld) -> void:
@@ -158,7 +159,7 @@ func _through(s: SimTwinstone, alpha: float, per_item: Dictionary) -> void:
 		var at := edge.lerp(middle + Buildings.TWIN_EYE, smoothstep(0.35, 1.0, near) if behind else near)
 		at.y = lerpf(LIES, Buildings.TWIN_EYE.y, near) + (0.62 if behind else 0.16) * sin(near * PI)
 		var heading := GridView.dir_yaw((side + 2) % 4 if goes_in else side)
-		var size := lerpf(1.0, 0.12, smoothstep(0.35, 1.0, near) if behind else near)
+		var size := SIZE * lerpf(1.0, 0.12, smoothstep(0.35, 1.0, near) if behind else near)
 		per_item[item].append(Transform3D(Basis(Vector3.UP, heading + near * 2.5).scaled(Vector3.ONE * size), at))
 
 
@@ -183,7 +184,7 @@ func draw(alpha: float) -> void:
 			var high := LIES
 			if t < 0.5 and falls_into(_world, b, side):  # down the slide into the hatch, and it is gone
 				high = lerpf(LIES + BeltShapes.BRIDGE_Y, 0.58, minf(t * 2.9, 1.0)) - maxf(t - 0.34, 0.0) * 3.0
-			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), Vector3(b.cell.x + 0.5 + off.x, high, b.cell.y + 0.5 + off.y)))
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading).scaled(Vector3.ONE * SIZE), Vector3(b.cell.x + 0.5 + off.x, high, b.cell.y + 0.5 + off.y)))
 			continue
 		if b is SimBelt and b.item != SimBuilding.Item.NONE and per_item.has(b.item):
 			# Follow the belt's visual path (straight or curved), rotated into world space.
@@ -198,7 +199,7 @@ func draw(alpha: float) -> void:
 			if prog > 0.74 and has_chute(_world, b):  # it falls through the hatch
 				y -= (prog - 0.74) * 2.2
 			var p := Vector3(b.cell.x + 0.5, y, b.cell.y + 0.5) + world_off
-			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading), p))
+			per_item[b.item].append(Transform3D(Basis(Vector3.UP, heading).scaled(Vector3.ONE * SIZE), p))
 	for item in _mm:
 		var mm: MultiMesh = _mm[item]
 		var list: Array = per_item[item]

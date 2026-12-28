@@ -29,7 +29,7 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry, "silent": b.silent})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry, "fought": b.fought, "silent": b.silent})
 		elif b is SimBelt:
 			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
 		elif b is SimMiner:
@@ -176,6 +176,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.aim_choice = e.get("aim_choice", "")
 				t.ammo_pick = e.get("ammo_pick", 0)
 				t.hungry = e.get("hungry", 0)
+				t.fought = e.get("fought", 0)
 				t.silent = e.get("silent", 0)
 				t.research = w.research
 				t.recompute()

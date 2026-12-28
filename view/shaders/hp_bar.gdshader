@@ -14,7 +14,7 @@ varying flat vec2 half_size;  // in tiles
 varying vec2 p;               // from the middle of the bar, in tiles
 
 void vertex() {
-	half_size = rank > 1.5 ? vec2(0.75, 0.055) : (rank > 0.5 ? vec2(0.31, 0.03) : vec2(0.25, 0.026));
+	half_size = rank > 1.5 ? vec2(0.9, 0.07) : (rank > 0.5 ? vec2(0.4, 0.042) : vec2(0.33, 0.037));
 	p = VERTEX.xy * (half_size + 0.05);
 	VERTEX = vec3(p, 0.0);
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);

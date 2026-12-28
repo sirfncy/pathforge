@@ -840,6 +840,7 @@ func _start_next_wave() -> void:
 	if not wave_running():
 		for t in towers:
 			t.hungry = 0
+			t.fought = 0
 	early_paid = early_bonus()
 	if early_paid > 0:
 		_deposit({SimBuilding.Item.MINERAL: early_paid})
@@ -2019,6 +2020,7 @@ func _fire_towers() -> void:
 		else:
 			t.burst_left = 0
 			t.cooldown = t.cooldown_ticks
+		t.fought += t.cooldown + 1
 
 		t.attacks += 1
 		# One attack is paid once; a volley (several boulders) or multishot comes with it.
@@ -2086,7 +2088,9 @@ func _go_hungry(t: SimTower) -> void:
 			return
 
 
-const HUNGRY_TICKS := 60  ## what is left out of the report: a tower that only missed a beat
+## What is left out of the report: a tower that only missed a beat, or little of all the time it fought.
+const HUNGRY_TICKS := 60
+const HUNGRY_PART := 10  ## one tenth
 
 
 ## Between two waves: the towers that lacked ammo in the last one while they had something to shoot
@@ -2094,7 +2098,8 @@ const HUNGRY_TICKS := 60  ## what is left out of the report: a tower that only m
 func hungry_towers() -> Array[SimTower]:
 	var out: Array[SimTower] = []
 	if not wave_running():
-		out.assign(towers.filter(func(t: SimTower) -> bool: return t.hungry >= HUNGRY_TICKS))
+		out.assign(towers.filter(func(t: SimTower) -> bool:
+			return t.hungry >= HUNGRY_TICKS and t.hungry * HUNGRY_PART >= t.hungry + t.fought))
 		out.sort_custom(func(a: SimTower, b: SimTower) -> bool: return a.hungry > b.hungry or (a.hungry == b.hungry and a.id < b.id))
 	return out
 

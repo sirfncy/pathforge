@@ -1463,11 +1463,14 @@ func _empty_warning(c: Vector2i, on: bool, height := 2.6) -> void:
 
 
 ## Pulsing "!" over towers without ammo, factories without a recipe, a Portal that gets no energy and a
-## Twinstone without a twin; stale ones go away. Between two waves a still one over towers that lacked ammo in the last.
+## Twinstone without a twin; stale ones go away. Between two waves a still one over towers that lacked ammo in the last
+## and are not loaded again.
 func _update_warnings() -> void:
 	var want := {}
 	_went_hungry.clear()
 	for t in _world.hungry_towers():
+		if t.wash == 0 and t.ammo + t.special_ammo + t.aether_ammo >= SimTower.AMMO_MAX:
+			continue
 		want[t.cell] = Towers.TOPS[t.type] + 0.45
 		_went_hungry[t.cell] = true
 	for c in _rigs:

@@ -5,7 +5,7 @@ extends Node3D
 ## carpenters. How it stands follows from the lives alone, so a loaded game is right at once; in
 ## play a house is struck when the monster that got through reaches it (see MonsterView).
 
-signal struck  ## a monster has reached a house
+signal struck(at: Vector3)  ## a monster has reached a house: a life is gone
 
 enum Look {WHOLE, ALIGHT, ASHES, MENDING}
 const HARM := [0, 1, 2, 1]  ## what each look counts for
@@ -75,6 +75,11 @@ func under_attack() -> bool:
 	return _coming > 0
 
 
+## The lives as the player sees them: one goes with every blow, when it falls.
+func lives_shown() -> int:
+	return _world.lives + _coming
+
+
 ## dt = seconds since the last frame, 0 in a pause.
 func draw(dt: float) -> void:
 	if _coming == 0 and _lives != _world.lives:
@@ -106,7 +111,7 @@ func on_way(from: Vector2, house: int, t: float) -> Vector2:
 func strike(house: int) -> void:
 	_coming -= 1
 	_turn_into(house, Look.ASHES if HARM[_looks[house]] > 0 else Look.ALIGHT)
-	struck.emit()
+	struck.emit(_nodes[house].position + Vector3(0, 1.2, 0))
 
 
 ## Shows what the lives say, whatever has happened to them.
@@ -156,27 +161,61 @@ func _play(look: Look, old: Node3D, node: Node3D, top: Vector3, thatch: Color) -
 	match look:
 		Look.ALIGHT:
 			old.queue_free()
-			fx.flash(top, Color(1.0, 0.5, 0.16), 1.6, 0.35)
-			fx.sparks(top, Machinery.HOT * 4.0, 34, 3.4, Vector3.UP, 0.2, 0.024, 0.8)
-			fx.chips(top, thatch * 0.6, 16, 3.0, 0.09)
+			_shudder(node, 0.05)
+			fx.flash(at, Color(1.0, 0.62, 0.3), 1.1, 0.16)  # the blow: splinters, and dust out of every joint
+			fx.dust(at - Vector3(0, 0.2, 0), Color(0.42, 0.37, 0.3), 14, 1.0, 0.34, 0.5, 0.0, 1.1)
+			fx.chips(at, Kit.DARK_OAK[0] * 1.4, 16, 3.0, 0.085)
+			fx.chips(top, thatch * 0.7, 22, 2.6, 0.1)
+			for wave in 5:  # then it catches, and the fire runs along the roof
+				fx.later = 0.12 + wave * 0.17
+				var spot := top + node.basis * Vector3((wave - 2) * 0.24, 0.05, 0.0)
+				fx.flash(spot, Color(1.0, 0.46, 0.13), 0.9 + wave * 0.16, 0.34)
+				fx.sparks(spot, Machinery.HOT * 3.4, 12, 2.6, Vector3.UP * 1.3, 0.2, 0.022, 0.9)
+				for i in 3:
+					fx.grain(Fx.PUFF, spot + Fx.any_way() * 0.12, Vector3(randf_range(-0.2, 0.2), randf_range(0.8, 1.5), randf_range(-0.2, 0.2)),
+						Color(0.09, 0.08, 0.075), randf_range(1.2, 1.9), Vector2(0.2, 0.75), 0.6, -0.25, 0.7)
+			fx.later = 0.0
 			for i in 12:
 				_works.give_off("flames", top)
 		Look.ASHES:  # the roof falls in, and the walls after it
-			var tw := create_tween().set_parallel().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-			tw.tween_property(old, "scale", Vector3(1.06, 0.1, 1.06), 0.45)
-			tw.tween_property(old, "rotation:x", 0.12, 0.45)
-			tw.chain().tween_callback(old.queue_free)
-			fx.flash(at, Color(1.0, 0.45, 0.14), 1.8, 0.4)
-			fx.later = 0.25
-			fx.dust(at, Color(0.14, 0.13, 0.12), 16, 1.1, 0.5, 0.8, 0.0, 1.8)
-			fx.chips(at, thatch * 0.5, 22, 3.2, 0.1)
-			fx.chips(at, CHARRED[0], 12, 2.6, 0.08)
-			fx.sparks(at, Machinery.HOT * 4.0, 50, 4.2, Vector3.UP * 1.3, 0.2, 0.024, 1.2)
+			var tw := create_tween()
+			for i in 4:  # it groans first
+				tw.tween_property(old, "rotation:z", old.rotation.z + (0.03 if i % 2 == 0 else -0.02), 0.05)
+			tw.tween_property(old, "scale", Vector3(1.02, 0.62, 1.0), 0.24).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tw.parallel().tween_property(old, "rotation:x", old.rotation.x + 0.07, 0.24)
+			tw.tween_property(old, "scale", Vector3(1.1, 0.08, 1.08), 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+			tw.parallel().tween_property(old, "rotation:x", old.rotation.x + 0.15, 0.3)
+			tw.tween_callback(old.queue_free)
+			fx.chips(at + Vector3(0, 0.3, 0), thatch * 0.5, 12, 1.8, 0.09)
+			fx.dust(at, Color(0.2, 0.18, 0.16), 6, 0.5, 0.26, 0.5, 0.0, 0.9)
+			fx.later = 0.42
+			fx.flash(at + Vector3(0, 0.3, 0), Color(1.0, 0.45, 0.14), 1.5, 0.35)
+			fx.later = 0.7  # down: dust rolls out over the ground, and the embers go up
+			fx.flash(at, Color(1.0, 0.4, 0.1), 2.0, 0.55)
+			fx.dust(at - Vector3(0, 0.15, 0), Color(0.15, 0.14, 0.13), 26, 1.9, 0.5, 0.75, 0.0, 2.2)
+			fx.ring(at, Color(0.22, 0.19, 0.16), 2.3, 0.7, 0.3, 0.45)
+			fx.chips(at, CHARRED[0] * 1.5, 26, 3.6, 0.1)
+			fx.chips(at, thatch * 0.45, 16, 3.0, 0.09)
+			for i in 6:
+				fx.later = 0.7 + i * 0.22
+				fx.sparks(at, Machinery.HOT * (3.8 - i * 0.4), 16 - i * 2, 3.8 - i * 0.4, Vector3.UP * 1.6, 0.2, 0.022, 1.5)
+				fx.grain(Fx.PUFF, at + Fx.any_way() * 0.3, Vector3(randf_range(-0.2, 0.2), randf_range(0.7, 1.2), randf_range(-0.2, 0.2)),
+					Color(0.08, 0.075, 0.07), 2.4, Vector2(0.4, 1.3), 0.6, -0.2, 0.6)
 			fx.later = 0.0
 		_:  # built up again
 			old.queue_free()
 			fx.dust(at, Color(0.45, 0.4, 0.32), 9, 0.7, 0.3, 0.4, 0.0, 1.1)
 			fx.chips(at + Vector3(0, 0.4, 0), Kit.PALE_OAK[0], 10, 2.0, 0.06)
+
+
+## A blow goes through the whole house.
+func _shudder(node: Node3D, far: float) -> void:
+	var stands := node.position
+	var tw := create_tween()
+	for i in 6:
+		var way := Vector3(far if i % 2 == 0 else -far, 0, far * 0.6 * (1 if i % 3 == 0 else -1)) * (1.0 - i / 6.0)
+		tw.tween_property(node, "position", stands + way, 0.035)
+	tw.tween_property(node, "position", stands, 0.04)
 
 
 var _soot_look: ShaderMaterial
