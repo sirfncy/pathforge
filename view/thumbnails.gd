@@ -10,6 +10,7 @@ signal came(share: float)  ## so much of them is there
 
 const SIZE := 256
 const LANES := 8  ## photos taken in the same frame
+const FITS := 6   ## times that the cameras may move at the most
 
 static var _icons := {}   # key -> Texture2D
 
@@ -49,11 +50,15 @@ func generate(grid_view: GridView) -> void:
 			var dark: bool = key.begins_with("monster_") or SimTowerTypes.TYPES.has(key) or BuildCatalog.by_id(key).get("kind", -1) == SimGrid.Cell.TOWER
 			_lanes[i].sun.light_energy = 2.4 * ICON_LIGHT.get(key, 1.0) * (1.25 if dark else 1.0)
 		# The first photo shows how large each one is; then the camera moves in until it fills the picture.
-		await RenderingServer.frame_post_draw
-		for i in now.size():
-			if not now[i][0].begins_with("monster_"):
-				_fill_picture(_lanes[i].camera, _photo(_lanes[i]).get_used_rect())
-		await RenderingServer.frame_post_draw
+		# What is cut off by an edge after all is taken again (the first photo of a new camera may be of nothing).
+		for attempt in FITS:
+			await RenderingServer.frame_post_draw
+			var fits := true
+			for i in now.size():
+				if not now[i][0].begins_with("monster_"):
+					fits = _fill_picture(_lanes[i].camera, _photo(_lanes[i]).get_used_rect(), attempt == 0) and fits
+			if fits and attempt > 0:
+				break
 		for i in now.size():
 			var img := _photo(_lanes[i])
 			img.generate_mipmaps()  # shown at many sizes, most of them small
@@ -74,14 +79,18 @@ static func _photo(lane: Dictionary) -> Image:
 	return (lane.viewport as SubViewport).get_texture().get_image()
 
 
-## Moves an icon's camera so that what it sees (`used`, in pixels) fills the picture.
-static func _fill_picture(camera: Camera3D, used: Rect2i) -> void:
+## Moves an icon's camera so that what it sees (`used`, in pixels) fills the picture. False: it had to be moved.
+static func _fill_picture(camera: Camera3D, used: Rect2i, first: bool) -> bool:
 	if used.size.x <= 0 or used.size.y <= 0:
-		return
+		return false
+	var cut := used.position.x <= 0 or used.position.y <= 0 or used.end.x >= SIZE or used.end.y >= SIZE
+	if not first and not cut and maxi(used.size.x, used.size.y) > SIZE * 0.88:
+		return true
 	var per_pixel := camera.size / SIZE
 	var off := (Vector2(used.get_center()) - Vector2(SIZE, SIZE) / 2.0) * per_pixel
 	camera.position += camera.basis.x * off.x - camera.basis.y * off.y
-	camera.size = maxf(used.size.x, used.size.y) * per_pixel * 1.06
+	camera.size = maxf(used.size.x, used.size.y) * per_pixel * (1.6 if cut else 1.06)  # cut: from farther off, to see all of it
+	return false
 
 
 func _make_lane(env: Environment) -> Dictionary:

@@ -888,3 +888,11 @@ New rules, so for new games only.
   may arrive there without anything being wrong ("Full"). Forgers and stores are not counted.
 - A watered factory shows the rates it really has, half as much again.
 - None of it is part of the game's state: games saved in 0.9 go on.
+
+## 0.9.4: small faults in what one sees
+
+- Icons are photographed again until nothing is cut off by an edge (`Thumbnails.FITS`): wood, stone, minerals, iron and
+  aether, and five buildings, had been.
+- A tower's level and kills stand beside its priority: the panel is as wide for every tower.
+- The announcement of a wave lies under open panels. When the game is over the bars to build with are gone, and LOAD can
+  be pressed only if there is a save.

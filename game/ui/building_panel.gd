@@ -573,7 +573,7 @@ func _fill_water_cannon(t: SimTower) -> void:
 	var water := _water_card()
 	var mid := _work_column("%.1f s / jet" % (t.cooldown_ticks / float(SimWorld.TICK_RATE)), t.cooldown_ticks)
 	var back := _info_card("", "Washes back", "%.1f" % (t.wash / 1000.0), "tiles")
-	back.extra.text = "Armored and bosses: half"
+	back.extra.text = "Armored and\nbosses: half"
 	var gives := Ui.row(4)
 	var dmg := {}
 	if t.damage > 0:
@@ -666,15 +666,19 @@ func _fill_tower(t: SimTower) -> void:
 	var mid := _work_column("%.1f s / attack%s" % [t.cooldown_ticks / float(SimWorld.TICK_RATE), tags], t.cooldown_ticks)
 	var dmg_card := _info_card("", "Damage", "0", "per second" if t.most_struck() == 1 else "per second each")
 	_box.add_child(_flow([_framed(ammo_box, "INPUT"), mid.root, _framed(dmg_card.root, "OUTPUT")]))
-	# Level: progress to the next one, beside the tower's name.
+	# Level: progress to the next one, under the tower's name and traits.
+	var aim_btns := _aim_row(cell)
+	var under_name := _title_row.get_parent().get_child(-1)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 10
+	under_name.add_child(gap)
 	var lvl_bar := ProgressBar.new()
 	lvl_bar.custom_minimum_size = Vector2(90, 12)
 	lvl_bar.show_percentage = false
 	lvl_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_title_row.add_child(lvl_bar)
+	under_name.add_child(lvl_bar)
 	var lvl_next := Ui.text("", UiTheme.TEXT_DIM, 12)
-	_title_row.add_child(lvl_next)
-	var aim_btns := _aim_row(cell)
+	under_name.add_child(lvl_next)
 	# The item slot, with the upgrade paths to its right. Upgrades the Town Hall has not
 	# unlocked yet are not shown; hovering one shows what it changes.
 	var slot_row := Ui.row(12, true)
@@ -788,7 +792,7 @@ static func _ammo_of(type: String) -> float:
 
 
 func _upgrade_button(cell: Vector2i, to: String) -> Button:
-	var b := Ui.button(Vector2(232, 68))
+	var b := Ui.button(Vector2(226, 68))
 	b.pressed.connect(func(): upgrade_chosen.emit(cell, to))
 	var h := Ui.row(10)
 	h.add_child(_hud.icon_rect(to, 56))

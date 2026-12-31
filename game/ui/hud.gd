@@ -636,7 +636,8 @@ func _update_twin_tip(state: Dictionary, delta: float) -> void:
 func _update_inventory(state: Dictionary) -> void:
 	var carrying: String = state.get("carry_item", "")
 	var carry_slot: int = state.get("carry_slot", -1)
-	_inv_panel.visible = _world.quests == false or _world.tier >= 2 or not _world.inventory.is_empty() or not _world.ground_items.is_empty()
+	_inv_panel.visible = _world.result == SimWorld.Result.PLAYING \
+		and (not _world.quests or _world.tier >= 2 or not _world.inventory.is_empty() or not _world.ground_items.is_empty())
 	var key := "%s|%d|%s" % [str(_world.inventory), carry_slot, _thumbs.get_icon("titem_" + SimItems.ORDER[-1]) != null]
 	if key != _inv_key:
 		_inv_key = key
@@ -736,6 +737,7 @@ func _build_command_card() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(panel)
+	_tools.append(panel)
 	var row := Ui.row(5)
 	panel.add_child(row)
 	var build := _slot_button(TILE, "", "B", "Build", "build")
@@ -747,6 +749,8 @@ func _build_command_card() -> void:
 
 
 var _demolish_btn: Button
+var _tools: Array[Control] = []  ## the bars to build with: gone when the game is over
+var _end_load: Button
 
 
 # ------------------------------------------------------ hotkey bar and satchel
@@ -755,6 +759,7 @@ var _demolish_btn: Button
 ## category opens a row with its buildings just above the bar.
 func _build_hotbar() -> void:
 	var bar := _bottom_panel(-EDGE)
+	_tools.append(bar)
 	var row := Ui.row(5)
 	bar.add_child(row)
 	for i in BuildCatalog.CATEGORIES.size():
@@ -969,6 +974,7 @@ func _build_overlays() -> void:
 
 	_wave_banner = WaveBanner.new()
 	add_child(_wave_banner)
+	move_child(_wave_banner, 0)  # under every panel
 
 	_count_label = Ui.centred(Ui.heading("", 230, Color.WHITE))
 	_count_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -1008,7 +1014,8 @@ func _build_end_panel() -> void:
 	v.add_child(_end_stats)
 	var row := Ui.row(10, true)
 	row.add_child(Ui.word_button("TRY AGAIN", func(): restart_pressed.emit(), Vector2(190, 52), 24, "red"))
-	row.add_child(Ui.word_button("LOAD", func(): load_pressed.emit(), Vector2(190, 52)))
+	_end_load = Ui.word_button("LOAD", func(): load_pressed.emit(), Vector2(190, 52))
+	row.add_child(_end_load)
 	row.add_child(Ui.word_button("QUIT", func(): quit_pressed.emit(), Vector2(190, 52)))
 	v.add_child(row)
 	_end_panel.add_child(v)
@@ -1172,7 +1179,7 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if not is_equal_approx(building_panel.offset_bottom, panel_bottom):
 		building_panel.offset_bottom = panel_bottom
 		building_panel.offset_top = panel_bottom
-	building_panel.show_building(state.selected if state.mode != "link" else null)
+	building_panel.show_building(state.selected if state.mode != "link" and _world.result == SimWorld.Result.PLAYING else null)
 	_update_twin_card(state, panel_bottom)
 	_update_twin_tip(state, delta)
 
@@ -1237,16 +1244,20 @@ var last_stand := false  ## the last monsters through the gate are still at it
 ## The end of the game: on defeat blood creeps in from the edges while the village falls, then it
 ## floods the screen. The panel fades in after a moment.
 func _update_end(delta: float) -> void:
+	for tools in _tools:
+		tools.visible = _world.result == SimWorld.Result.PLAYING
 	if _world.result == SimWorld.Result.PLAYING:
 		_end_panel.visible = false
 		_blood.visible = false
 		_end_time = 0.0
 		return
 	_count_label.visible = false
+	_cat_panel.visible = false
 	_wave_banner.dismiss()
 	_end_time += delta
 	var lost := _world.result == SimWorld.Result.LOST
 	if _end_tiles.get_child_count() == 0:
+		_end_load.disabled = Versions.saves_here().is_empty()
 		_end_title.text = "DEFEAT" if lost else "VICTORY"
 		Ui.paint(_end_title, UiTheme.ACCENT if lost else UiTheme.GOOD)
 		_end_sub.text = "The pass has fallen. The monsters pour into the valley." if lost \
