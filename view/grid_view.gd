@@ -118,6 +118,7 @@ func setup(world: SimWorld) -> void:
 		_selection.get_child(i).rotation.y = -i * PI / 2.0
 	_selection.visible = false
 	add_child(_selection)
+	add_child(_line_light)
 
 	_range_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -494,6 +495,7 @@ func _update_rank(c: Vector2i, t: SimTower) -> void:
 
 
 func _update_selection() -> void:
+	_light_line()
 	var c: Variant = _selected
 	if c != null and _world.grid.in_bounds(c) and _world.grid.get_cell(c) != SimGrid.Cell.EMPTY:
 		_selection.visible = true
@@ -1723,33 +1725,27 @@ static func _flower_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-var _line_marks: Node3D
-var _line_key := ""
+var _line_light := LineLight.new()
+var _upgrading: Array = []
 
 
-## Yellow marks on the tiles of an older belt line that a click would upgrade.
+## The older belts that a click would upgrade: they light up.
 func set_line_marks(cells: Array) -> void:
-	var key := str(cells)
-	if key == _line_key:
+	_upgrading = cells
+
+
+## Lights up the line of belts to be upgraded, or the one that the chosen building belongs to.
+func _light_line() -> void:
+	if not _upgrading.is_empty():
+		_line_light.show_line(_world, [_upgrading, _seen], func() -> Dictionary:
+			return {"ways": _upgrading.map(func(c: Vector2i) -> SimBuilding: return _world.buildings.get(c)), "ends": []})
 		return
-	_line_key = key
-	if _line_marks != null:
-		_line_marks.queue_free()
-		_line_marks = null
-	if cells.is_empty():
-		return
-	_line_marks = Node3D.new()
-	add_child(_line_marks)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.85, 0.3, 0.45)
-	m.no_depth_test = true
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.94, 0.94)
-	pm.material = m
-	for c in cells:
-		var mi := MeshInstance3D.new()
-		mi.mesh = pm
-		mi.position = cell_to_world(c) + Vector3(0, 0.2, 0)
-		_line_marks.add_child(mi)
+	var b: SimBuilding = null
+	if _selected != null:
+		b = _world.building_at(_selected)
+		if b == null:
+			b = _world.bridges.get(_selected)
+	if b == null or b is SimPipe or b is SimPump:
+		_line_light.show_line(_world, [], Callable())
+	else:
+		_line_light.show_line(_world, [b.id, _seen], SimSupply.line.bind(_world, b))

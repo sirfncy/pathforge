@@ -80,6 +80,8 @@ func show_building(selected: Variant) -> void:
 			key += ":building"
 		if b is SimMiner:
 			key += ":L%d" % b.level
+		if b is SimFactory:
+			key += ":%s" % b.watered
 		if b is SimTower:
 			key += ":%d:%d:%s:%d:%s" % [b.level(), _world.tier, b.item, b.ammo_pick, b.item != "" and _world.wave_running()]
 		elif b is SimWorkshop:
@@ -283,6 +285,9 @@ func _fill_belt(b: SimBelt) -> void:
 	var raised := b.elevated
 	row.add_child(Ui.word_button("CLEAR", func(): clear_pressed.emit(cell, raised), Vector2(92, 36), 16))
 	_box.add_child(row)
+	var need_l := Ui.centred(Ui.text("", UiTheme.TEXT_DIM, 15))
+	_box.add_child(need_l)
+	var need := {"at": -1000, "rate": 0.0, "short": false}
 	_figures = func() -> void:
 		var belt: SimBelt = _world.bridges.get(cell) if raised else _world.buildings.get(cell) as SimBelt
 		if belt == null:
@@ -290,6 +295,12 @@ func _fill_belt(b: SimBelt) -> void:
 		var rate := minf(belt.flow.per_minute(_world.tick), cap)
 		var share := rate / cap
 		gauge.update.call(share, "%.0f / %.0f per min" % [rate, cap])
+		if absi(_world.tick - need.at) >= SimWorld.TICK_RATE / 2:  # it follows every line to its end
+			need.merge(SimSupply.needed(_world, belt), true)
+			need.at = _world.tick
+			need_l.visible = need.rate > 0.0
+			need_l.text = "Needed  %.0f" % need.rate
+			Ui.paint(need_l, UiTheme.BAD if need.short and rate < need.rate * 0.95 else UiTheme.TEXT_DIM)
 		var tint := Color.WHITE.lerp(Color(1.25, 0.42, 0.38), clampf((share - 0.6) / 0.4, 0.0, 1.0))
 		if fill.modulate_color != tint:
 			fill.modulate_color = tint
@@ -451,7 +462,7 @@ func _fill_factory(cell: Vector2i, f: SimFactory) -> void:
 	if f.recipe == "":
 		return
 	var r: Dictionary = f.get_recipe()
-	var per_min: float = 60.0 * SimWorld.TICK_RATE / r.ticks  # batches per minute at full speed
+	var per_min: float = f.batches_per_minute()
 	var in_cards := {}
 	var in_row := Ui.row(4)
 	for item in r.inputs:
@@ -687,7 +698,10 @@ func _fill_tower(t: SimTower) -> void:
 			return
 		for k in aim_btns:
 			UiTheme.dress(aim_btns[k], "chosen" if k == tw.aim else "button")
-		ammo_card.fill.call([tw.ammo, tw.special_ammo, tw.aether_ammo][clampi(tw.ammo_pick, 0, 2)])
+		var comes := tw.arriving.per_minute(_world.tick)
+		var full := tw.rounds() >= SimTower.AMMO_MAX and comes < tw.ammo_per_minute() * 0.95  # splitters pass it by
+		ammo_card.extra.text = "Full" if full else "%.0f arriving" % comes
+		Ui.paint(ammo_card.extra, UiTheme.BAD if SimSupply.lacks(_world, tw, tw.picked_ammo()) and not _world.infinite_ammo else UiTheme.TEXT_DIM)
 		var firing: bool = tw.cooldown > 0
 		var empty: bool = not tw.has_ammo() and not _world.infinite_ammo
 		var word := "Firing" if firing else ("No ammo" if empty else "Ready")

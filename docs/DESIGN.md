@@ -877,3 +877,14 @@ New rules, so for new games only.
   unless a tower or a belt that leads on lies straight behind it. A bridge that turns over a splitter belongs to the
   line it was built after.
 - A line drawn through a Wall hole that is in use the other way goes over it.
+
+## 0.9.3: where the goods go, and whether they are enough
+
+- **The line of what is chosen lights up** (`SimSupply.line`, `view/line_light.gd`): a soft ribbon on its belts and
+  bridges that runs with the goods, and corners round the buildings at its ends. A tower shows what feeds it, a belt both
+  ways. The older belts that a click would upgrade light up the same way, no longer in yellow.
+- **Needed and arriving**: a belt shows how much the towers and factories it leads to use when they all work, a tower how
+  much of its ammo arrives. Red only when it is too little and rounds run low; splitters pass full towers by, so little
+  may arrive there without anything being wrong ("Full"). Forgers and stores are not counted.
+- A watered factory shows the rates it really has, half as much again.
+- None of it is part of the game's state: games saved in 0.9 go on.

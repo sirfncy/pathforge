@@ -222,11 +222,32 @@ func dps() -> float:
 	return shot_damage() * volley * crit * burst * SimWorld.TICK_RATE / cycle
 
 
+## The kind of ammo that the player chose for it.
+func picked_ammo() -> int:
+	return [ammo_item, special_item(), aether_item()][clampi(ammo_pick, 0, 2)]
+
+
+## The rounds of that kind that it has.
+func rounds() -> int:
+	return [ammo, special_ammo, aether_ammo][clampi(ammo_pick, 0, 2)]
+
+
 ## Would this round be loaded, and not just used up (see accept)?
 func needs(p_item: int) -> bool:
-	if construction > 0 or p_item == Item.NONE or p_item != [ammo_item, special_item(), aether_item()][clampi(ammo_pick, 0, 2)]:
+	if construction > 0 or p_item == Item.NONE or p_item != picked_ammo():
 		return false
-	return [ammo, special_ammo, aether_ammo][clampi(ammo_pick, 0, 2)] < AMMO_MAX
+	return rounds() < AMMO_MAX
+
+
+## How much of the chosen ammo reaches it. Only for the player to read: no part of the game's state.
+var arriving := SimFlow.new()
+var _came := 0
+
+
+func count_arrivals(now: int) -> void:
+	for i in _came:
+		arriving.note(now)
+	_came = 0
 
 
 func accept(p_item: int, _from_cell: Vector2i) -> bool:
@@ -239,6 +260,7 @@ func accept(p_item: int, _from_cell: Vector2i) -> bool:
 	# breech; anything else, or a round when the breech is full, is used up all the same.
 	if p_item != kinds[clampi(ammo_pick, 0, 2)]:
 		return true
+	_came += 1
 	if p_item == ammo_item:
 		ammo = mini(ammo + 1, AMMO_MAX)
 	elif p_item == special_item():

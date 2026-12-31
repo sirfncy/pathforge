@@ -61,6 +61,7 @@ func _init() -> void:
 	_test_versions()
 	_test_old_saves_go()
 	_test_flow_is_measured()
+	_test_supply_is_shown()
 	_test_volume()
 	_test_loading_bar()
 	_test_shell_and_game_fit()
@@ -1059,6 +1060,35 @@ func _test_old_saves_go() -> void:
 	_check(SimSave.save_file(w, {"run": "abc"}, path) and SimSave.run_of(SimSave.read_file(path)) == "abc" and SimSave.run_of({"map_seed": 7}) == "map7-0", "a save knows which game it is of")
 	_check(not FileAccess.file_exists(path + ".part") and SimSave.save_file(w, {}, path), "and is written whole, also over another")
 	DirAccess.remove_absolute(path)
+
+
+func _test_supply_is_shown() -> void:
+	var C := SimGrid.Cell
+	var w := _factory_world()
+	_build(w, C.SPLITTER, Vector2i(5, 5), E)
+	for x in [2, 3, 4, 6]:
+		_build(w, C.BELT, Vector2i(x, 5), E)
+	_build(w, C.TOWER, Vector2i(7, 5), 0)
+	_build(w, C.TOWER, Vector2i(5, 4), 0)
+	_build(w, C.BELT, Vector2i(10, 8), E)
+	for i in 60:
+		w.step()
+	var tower := w.buildings[Vector2i(7, 5)] as SimTower
+	var first := w.buildings[Vector2i(2, 5)] as SimBelt
+	var line := SimSupply.line(w, tower)
+	_check(line.ways.size() == 5 and line.ends.is_empty(), "a tower's line: four belts and the splitter: %d" % line.ways.size())
+	line = SimSupply.line(w, first)
+	_check(line.ways.size() == 5 and line.ends.size() == 2 and tower in line.ends, "a belt's line leads to both towers")
+	_check(SimSupply.use_of(tower, tower.ammo_item) == tower.ammo_per_minute() and SimSupply.use_of(tower, SimBuilding.Item.WOOD) == 0.0, "a tower uses its own ammo only")
+	_check(SimSupply.lacks(w, tower, tower.ammo_item), "without ammo it lacks some")
+	for i in 1200:  # an arrow every two seconds for both: 15 a minute each
+		if i % 60 == 0:
+			first.accept(tower.ammo_item, Vector2i(1, 5))
+		w.step()
+	var other := w.buildings[Vector2i(5, 4)] as SimTower
+	var both := tower.arriving.per_minute(w.tick) + other.arriving.per_minute(w.tick)
+	_check(absf(both - 30.0) < 2.0, "what reaches the towers is counted: %f" % both)
+	_check(not SimSupply.lacks(w, tower, tower.ammo_item) and not SimSupply.lacks(w, other, other.ammo_item), "full towers lack nothing")
 
 
 func _test_flow_is_measured() -> void:

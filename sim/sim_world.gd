@@ -2165,6 +2165,7 @@ func _move_projectiles() -> void:
 
 func _fire_towers() -> void:
 	for t in towers:
+		t.count_arrivals(tick)
 		if t.silent > 0:
 			t.silent -= 1
 			continue

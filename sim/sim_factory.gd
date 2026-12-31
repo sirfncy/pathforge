@@ -61,6 +61,11 @@ func set_recipe(name: String) -> void:
 	progress = 0
 
 
+## Batches it makes a minute when it lacks nothing.
+func batches_per_minute() -> float:
+	return 60.0 * SimWorld.TICK_RATE / get_recipe().ticks * (1.5 if watered else 1.0)
+
+
 func stock(item: int) -> int:
 	return inputs.get(item, 0)
 
