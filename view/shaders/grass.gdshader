@@ -24,7 +24,7 @@ void vertex() {
 	float lean = wind(world.xz) * COLOR.r * COLOR.r * 0.07;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(lean, 0.0, lean * 0.7);
 	float fine = textureLod(noise, at * 0.57 + 0.71, 0.0).r;
-	vec3 col = meadow(at, fine) * mix(0.8, 1.35, COLOR.r);
+	vec3 col = meadow(at, fine, textureLod(noise, at * MOSS.x + MOSS.y, 0.0).r) * mix(0.8, 1.35, COLOR.r);
 	col.r *= 1.0 + 0.12 * COLOR.r;
 	col = soaked(mix(col, INSTANCE_CUSTOM.rgb * COLOR.r * COLOR.r, COLOR.g));
 	vec2 beyond = max(-at, at - map_size);

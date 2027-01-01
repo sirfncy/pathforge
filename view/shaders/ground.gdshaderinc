@@ -37,20 +37,28 @@ vec4 close_up(vec2 p, float clouds) {
 	return mix(texture(close_by, p / 6.0), texture(close_by, p / 6.0 + vec2(0.37, 0.61)), smoothstep(0.42, 0.58, clouds));
 }
 
-// Meadow: lush and dry patches in several sizes.
-vec3 meadow(vec2 p, float fine) {
+// Meadow: lush and dry patches in several sizes. low = the noise at MOSS.
+const vec2 MOSS = vec2(0.13, 0.21);  // its scale, and where it is read
+vec3 meadow(vec2 p, float fine, float low) {
 	float big = textureLod(noise, p * 0.017, 0.0).r;
 	float mid = textureLod(noise, p * 0.071 + 0.37, 0.0).r;
 	vec3 col = mix(vec3(0.044, 0.096, 0.04), vec3(0.096, 0.163, 0.061), smoothstep(0.28, 0.72, big));
 	col = mix(col, vec3(0.162, 0.166, 0.086), smoothstep(0.5, 0.8, mid) * 0.5);
+	// Beds of clover and moss, darker and cooler, and here and there a breath of heather.
+	col = mix(col, vec3(0.036, 0.08, 0.041), smoothstep(0.43, 0.62, low) * 0.65);
+	col = mix(col, vec3(0.108, 0.1, 0.07), smoothstep(0.6, 0.74, 1.0 - low) * smoothstep(0.4, 0.6, big) * 0.4);
 	return col * (0.78 + 0.44 * fine);
 }
 
 // The monsters' path: pale sand, trodden hard and darker where they walk most (worn, 0..1).
 // near = close_up(), mid and fine = the noise at two sizes.
 vec3 path_sand(vec4 near, float mid, float fine, float worn) {
-	return mix(vec3(0.33, 0.262, 0.17), vec3(0.5, 0.415, 0.285), 0.25 + 0.5 * mid + 0.35 * (fine - 0.5)) * mix(0.5, 1.5, near.g)
-		* mix(1.04, 0.84, smoothstep(0.55, 0.95, worn + (fine - 0.5) * 0.4));
+	float tone = 0.25 + 0.5 * mid + 0.35 * (fine - 0.5);
+	vec3 sand = mix(vec3(0.3, 0.236, 0.155), vec3(0.455, 0.378, 0.262), tone) * mix(0.42, 1.58, near.g);
+	// Where the sand has been walked away the darker earth under it shows, with small stones in it.
+	float bald = smoothstep(0.5, 0.68, 1.0 - mid + (fine - 0.5) * 0.7 + (near.g - 0.5) * 0.25);
+	sand = mix(sand, vec3(0.225, 0.172, 0.112) * mix(0.35, 1.7, mix(near.g, near.b, 0.65)), bald * 0.6);
+	return sand * mix(1.04, 0.84, smoothstep(0.55, 0.95, worn + (fine - 0.5) * 0.4));
 }
 
 // Shadows of clouds drifting over the land: warm where the sun gets through, cool in between.

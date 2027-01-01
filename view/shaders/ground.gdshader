@@ -70,7 +70,7 @@ vec4 depths(vec2 q, vec2 lean, float hot, float shut) {
 }
 
 void fragment() {
-	float mid = texture(noise, p * 0.13 + 0.21).r;
+	float mid = texture(noise, p * MOSS.x + MOSS.y).r;
 	float fine = texture(noise, p * 0.57 + 0.71).r;
 	vec4 near = close_up(p, mid);
 	float ragged = (mid - 0.5) * 0.3 + (fine - 0.5) * 0.22;
@@ -82,7 +82,7 @@ void fragment() {
 
 	// Dark and cool between the blades of grass, light and warm at their tips. Wherever one kind of
 	// ground meets the next, the blades reach in over it: `over` counts for the lower one.
-	vec3 col = meadow(p, fine) * mix(vec3(0.46, 0.52, 0.6), vec3(1.62, 1.52, 1.2), near.r);
+	vec3 col = meadow(p, fine, mid) * mix(vec3(0.46, 0.52, 0.6), vec3(1.62, 1.52, 1.2), near.r);
 	float over = (0.5 - near.r) * 0.34;
 	vec3 soil = mix(vec3(0.17, 0.115, 0.065), vec3(0.33, 0.24, 0.14), fine) * mix(0.5, 1.5, mix(near.g, near.a, 0.4));
 
@@ -169,7 +169,10 @@ void fragment() {
 		float fineness = log2(max(length(dFdx(p)), length(dFdy(p))) * 180.0);
 		vec4 one = textureLod(waves, p * 0.35 + TIME * vec2(0.014, 0.008), fineness);
 		vec4 two = textureLod(waves, TURN * p * 0.23 + TIME * vec2(0.005, -0.011), fineness - 0.6);
-		vec2 slope = one.rg - 0.5 + (two.rg - 0.5) * TURN;
+		// The wind ruffles the water in patches and leaves it smooth between them; from far off the
+		// small waves run together.
+		float breeze = smoothstep(0.34, 0.66, textureLod(noise, p * 0.047 + TIME * vec2(0.006, 0.004), 1.0).r);
+		vec2 slope = (one.rg - 0.5 + (two.rg - 0.5) * TURN) * mix(0.3, 1.0, breeze) * (1.0 - 0.5 * smoothstep(1.5, 4.0, fineness));
 		// The bottom shows, with the light the waves gather on it; water takes the red away first.
 		float bank = textureLod(noise, p * 0.115, 2.0).r;
 		float depth = max(w - 0.4, 0.0) * mix(1.1, 2.3, bank);
@@ -179,6 +182,7 @@ void fragment() {
 		// The side of a wave that leans away mirrors the sky, the other lets one look down.
 		float sky = clamp(0.12 + 0.45 * dot(slope, normalize(slant)), 0.0, 0.5) * smoothstep(0.03, 0.4, depth);
 		water = mix(water, mix(vec3(0.15, 0.215, 0.24), vec3(0.05, 0.08, 0.13), dark), sky);
+		water *= mix(0.88, 1.08, breeze);
 		glitter = vec3(slope, smoothstep(0.05, 0.5, depth) * (1.0 - wet));
 		// Foam: a soft line along the shore, and a fainter one that rolls in.
 		float roll = fract(TIME * 0.06 + bank * 0.9);

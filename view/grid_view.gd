@@ -1652,19 +1652,26 @@ func _upload_ground() -> void:
 		_ground_tex[i].update(Image.create_from_data(g.width, g.height, false, Image.FORMAT_RGBA8, _ground_now.slice(half * i, half * (i + 1))))
 
 
-## Tufts of grass and small flowers all over the meadow, in patches of the map.
+## Tufts of grass and small flowers all over the meadow, in patches of the map. Ferns stand in the
+## beds of moss, and grass that has run to seed where it is dry (see meadow() in ground.gdshaderinc).
 func _add_grass() -> void:
 	const PATCH := 8
 	const PER_TILE := 9
 	var g := _world.grid
 	var mat := _ground_material(GRASS_SHADER)
-	var meshes: Array[ArrayMesh] = [_grass_mesh(), _flower_mesh()]
+	var meshes: Array[ArrayMesh] = [_grass_mesh(), _flower_mesh(), _fern_mesh(), _seed_mesh()]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var clumps := MeshBake.soft_noise().get_image()
 	const FLOWERS := [Color(0.8, 0.77, 0.66), Color(0.74, 0.56, 0.2), Color(0.5, 0.42, 0.68)]  # daisies, buttercups, bellflowers
+	const FERN := Color(0.085, 0.185, 0.062)
+	const STRAW := Color(0.36, 0.3, 0.17)
+	var cloud := func(at: Vector2) -> float: return clumps.get_pixelv(Vector2i(at.posmod(1.0) * 255.0)).r
+	var ferns := {}  # there are few of them: one batch for four patches
+	var seeds := {}
 	for py in range(-PATCH / 2, g.height + PATCH / 2, PATCH):
 		for px in range(-PATCH / 2, g.width + PATCH / 2, PATCH):
+			var field := Vector2i(px, py) / (PATCH * 2)
 			var at: Array[PackedVector2Array] = [[], []]  # grass, flowers
 			for i in PATCH * PATCH * PER_TILE:
 				var p := Vector2(px + rng.randf() * PATCH, py + rng.randf() * PATCH)
@@ -1674,24 +1681,36 @@ func _add_grass() -> void:
 					# Flowers stand together in drifts, each of one kind.
 					if smoothstep(0.69, 0.78, clumps.get_pixelv(Vector2i((p * 0.083 + Vector2(0.3, 0.7)).posmod(1.0) * 255.0)).r) > rng.randf():
 						at[1].append(p)
+				if i % 5 == 0 and smoothstep(0.5, 0.64, cloud.call(p * 0.13 + Vector2(0.21, 0.21))) * 0.8 > rng.randf():
+					ferns.get_or_add(field, []).append(p)
+				elif i % 3 == 0 and smoothstep(0.56, 0.72, cloud.call(p * 0.071 + Vector2(0.37, 0.37))) * 0.75 > rng.randf():
+					seeds.get_or_add(field, []).append(p)
 			for k in 2:
-				if at[k].is_empty():
-					continue
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_custom_data = true
-				mm.mesh = meshes[k]
-				mm.instance_count = at[k].size()
-				for i in at[k].size():
-					var p := at[k][i]
-					mm.set_instance_transform(i, _xform(Vector3(p.x, 0, p.y), rng.randf() * TAU, rng.randf_range(0.65, 1.25)))
-					mm.set_instance_custom_data(i, FLOWERS[int(clumps.get_pixelv(Vector2i((p * 0.013).posmod(1.0) * 255.0)).r * 11.0) % 3])
-				var mi := MultiMeshInstance3D.new()
-				mi.multimesh = mm
-				mi.material_override = mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.add_to_group("fine_detail")  # hidden in low quality
-				add_child(mi)
+				_sow(meshes[k], mat, at[k], rng, func(p: Vector2) -> Color: return FLOWERS[int(cloud.call(p * 0.013) * 11.0) % 3])
+	for field: Vector2i in ferns:
+		_sow(meshes[2], mat, ferns[field], rng, func(_p: Vector2) -> Color: return FERN)
+	for field: Vector2i in seeds:
+		_sow(meshes[3], mat, seeds[field], rng, func(_p: Vector2) -> Color: return STRAW)
+
+
+## Plants of one kind, turned and sized at random.
+func _sow(mesh: ArrayMesh, mat: ShaderMaterial, at: PackedVector2Array, rng: RandomNumberGenerator, color: Callable) -> void:
+	if at.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, _xform(Vector3(at[i].x, 0, at[i].y), rng.randf() * TAU, rng.randf_range(0.65, 1.25)))
+		mm.set_instance_custom_data(i, color.call(at[i]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("fine_detail")  # hidden in low quality
+	add_child(mi)
 
 
 ## One tuft: a few bent blades (see grass.gdshader for the colours).
@@ -1709,6 +1728,46 @@ static func _grass_mesh() -> ArrayMesh:
 		for v in [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.6], [foot - side, 0.0], [knee + side * 0.8, 0.6], [knee - side * 0.8, 0.6],
 				[knee - side * 0.8, 0.6], [knee + side * 0.8, 0.6], [tip, 1.0]]:
 			st.set_color(Color(v[1], 0, 0))
+			st.add_vertex(v[0])
+	return st.commit()
+
+
+## A fern: fronds that arch out from the middle, broad at the foot and pointed at the end.
+static func _fern_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var a := i * TAU / 7.0 + 0.3 * (i % 2)
+		var out := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(out.z, 0, -out.x)
+		var long := 0.2 + 0.05 * (i % 3)
+		for j in 5:  # leaflets on both sides of the rib, smaller and smaller
+			var t := 0.18 + 0.165 * j
+			var rib := out * long * t + Vector3(0, 0.15 * sin(t * 2.5), 0)
+			var on := out * long * (t + 0.17) + Vector3(0, 0.15 * sin((t + 0.17) * 2.5), 0)
+			var wide := 0.062 * (1.05 - t)
+			for way: float in [-1.0, 1.0]:
+				for v in [[rib, 0.35 + 0.3 * t], [on, 0.5 + 0.4 * t], [rib + side * way * wide + out * 0.03 - Vector3(0, 0.012, 0), 0.75 + 0.25 * t]]:
+					st.set_color(Color(v[1], 0.55, 0))
+					st.add_vertex(v[0])
+	return st.commit()
+
+
+## Long thin stalks with pale ears, higher than the grass.
+static func _seed_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 5:
+		var a := i * 2.4 + 0.5
+		var out := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(out.z, 0, -out.x)
+		var foot := out * 0.03
+		var neck := out * 0.07 + Vector3(0, 0.2 + 0.025 * (i * 3 % 4), 0)
+		var tip := neck + out * 0.045 + Vector3(0, 0.065, 0)
+		var mid := (neck + tip) * 0.5
+		for v in [[foot - side * 0.007, 0.1, 0.2], [foot + side * 0.007, 0.1, 0.2], [neck, 0.8, 0.7],
+				[neck, 0.85, 1.0], [mid + side * 0.015, 0.95, 1.0], [tip, 1.0, 1.0], [neck, 0.85, 1.0], [tip, 1.0, 1.0], [mid - side * 0.015, 0.95, 1.0]]:
+			st.set_color(Color(v[1], v[2], 0))
 			st.add_vertex(v[0])
 	return st.commit()
 

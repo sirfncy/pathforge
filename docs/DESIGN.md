@@ -941,3 +941,14 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 - **Q copies the building under the mouse**: another one of it is ready to be built, with the same recipe, or target and
   ammo. Of an upgraded tower it is the one that it was upgraded from.
 - What lies in a Storehouse is the player's when it is demolished. Before, it was gone.
+
+## 0.9.9: the land and the health bars
+
+- **Health bars** are slim and a deeper red, short for monsters that come in crowds (`MonsterView.CROWD`), and fade when
+  nothing has hurt their owner for a while (`BAR_FADES`): one sees the crowd, not its bars.
+- **Meadow**: beds of moss and dry patches in `meadow()`, ferns in the one and grass run to seed in the other
+  (`GridView._add_grass`). They lie down for roads and buildings like the grass. The moss reads the noise that the ground
+  reads anyway (`MOSS`), and the plants come in large batches: 73 FPS in the maze at 2560×1440 before and after.
+- **Road**: darker earth and small stones show where the sand has been walked away.
+- **Water**: the wind ruffles it in patches that drift, and from far off its small waves run together, so that the
+  picture they are made of is not seen to repeat.

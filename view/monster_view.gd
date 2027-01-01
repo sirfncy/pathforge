@@ -46,6 +46,8 @@ const BOSSES := ["drake", "scorpion", "demon"]
 const BROOD := 0.31               ## the young that a boss calls are like itself: how big, by its size
 const DEATH_SECONDS := 1.5
 const DAMAGE_SHOW_SECONDS := 0.35  ## damage stays pale this long before it drains away
+const BAR_FADES := 1.6  ## seconds after the last hit that a health bar begins to fade
+const CROWD := 20       ## waves of more than this have short bars
 const MEND_SHOWS := 1.3
 const WARD_CLOSES := 0.7  ## seconds
 
@@ -89,6 +91,7 @@ class Body:
 	var size := 1.0
 	var ghost := false
 	var hp := 1.0
+	var fresh := 1.0   ## 0 = nothing has hurt it for a while: its bar is faint
 	var lag := 1.0     ## the pale part of the bar ends here
 	var hit := -10.0   ## when it was last hurt
 	var lean := 0.0    ## the angle at which a Water Cannon's jet pushes it over
@@ -195,7 +198,8 @@ func _make_body(m: Variant, number: int) -> Body:
 	var wd: Dictionary = _world.waves[wave] if wave < _world.waves.size() else {}
 	body.boss = wd.get("boss", false) and not m.young
 	_show_ghost(body, wd.get("traits", []).has("stealth"))
-	body.bar.set_instance_shader_parameter("rank", 2.0 if body.boss else (1.0 if wd.get("count", 99) <= 10 and not m.young else 0.0))
+	var many: int = 99 if m.young else wd.get("count", 99)
+	body.bar.set_instance_shader_parameter("rank", 2.0 if body.boss else 1.0 if many <= 10 else 0.0 if many <= CROWD else -1.0)
 	body.bar.visible = false
 	body.node.add_child(body.bar)
 	if m.young:  # it wriggles out of its mother
@@ -331,6 +335,10 @@ func draw(alpha: float, pace: float) -> void:
 		# Damage shows pale for a moment, then the pale part drains down to the health.
 		var hp := clampf(float(m.hp) / m.max_hp, 0.0, 1.0)
 		b.bar.visible = hp < 1.0 and show_bars
+		var fresh := 1.0 if hp < b.hp else clampf(1.0 - (now - b.hit - BAR_FADES) * 2.0, 0.0, 1.0)
+		if fresh != b.fresh:
+			b.fresh = fresh
+			b.bar.set_instance_shader_parameter("fresh", fresh)
 		if hp == b.hp and b.lag == hp:
 			continue
 		if hp < b.hp:
