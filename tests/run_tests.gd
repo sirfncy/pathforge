@@ -91,6 +91,8 @@ func _init() -> void:
 	_test_waves_are_named()
 	_test_every_node_can_be_reached()
 	_test_sounds_have_their_names()
+	_test_the_last_stroke_can_be_undone()
+	_test_undo_at_random()
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
@@ -1906,6 +1908,131 @@ func _test_every_node_can_be_reached() -> void:
 				if w.grid.get_resource(Vector2i(x, y)) != SimGrid.Ore.NONE and not open.has(Vector2i(x, y)):
 					shut += 1
 		_check(shut == 0, "every node on map %d can be reached (%d tiles can not)" % [map, shut])
+
+
+## A world to build in: everything unlocked, the land lit, and plenty of all goods.
+func _workshop_land(size := 24) -> SimWorld:
+	var w := SimWorld.new(size, size)
+	w.tier = 6
+	w.fog = false
+	w.instant_build = true
+	w.free_towers = false
+	for y in size:
+		for x in size:
+			w.grid.set_resource(Vector2i(x, y), SimGrid.Ore.NONE)
+	for item in [SimBuilding.Item.WOOD, SimBuilding.Item.STONE, SimBuilding.Item.MINERAL, SimBuilding.Item.IRON, SimBuilding.Item.AETHER]:
+		w.reserve[item] = 100000
+	return w
+
+
+func _give(w: SimWorld, cmds: Array) -> void:
+	for cmd in cmds:
+		w.queue_command(cmd)
+	w.apply_commands()
+
+
+func _test_the_last_stroke_can_be_undone() -> void:
+	var C := SimGrid.Cell
+	var w := _workshop_land()
+	var at := Vector2i(4, 4)
+	_give(w, [{"type": "build", "kind": C.TOWER, "cell": at, "tower": "arrow"}, {"type": "undo"}])
+	_check(w.building_at(at) is SimTower, "what was built before the first stroke stays")
+	var t := w.building_at(at) as SimTower
+	t.kills = 70
+	t.item = SimItems.ORDER[0]
+	t.ammo = 5
+	t.recompute()
+	var funds := w.reserve.duplicate()
+	_give(w, [{"type": "stroke"}, {"type": "remove", "cell": at}])
+	_check(w.building_at(at) == null and w.ground_items.size() == 1, "the tower is gone and its item lies there")
+	w.instant_build = false
+	_give(w, [{"type": "undo"}])
+	_check(w.building_at(at) == t and t in w.towers and t.kills == 70 and t.item == SimItems.ORDER[0] and w.ground_items.is_empty(),
+		"it stands there again with its kills and its item")
+	_check(t.construction > 0 and w.reserve == funds, "it takes its time to build and costs what was given back")
+	w.instant_build = true
+	t.construction = 0
+	_give(w, [{"type": "undo"}])
+	_check(w.building_at(at) == t and not w.events[0].ok, "there is nothing more to undo")
+
+	# A whole line goes at once, and one that another was drawn over comes back.
+	var line := range(3, 9).map(func(x: int) -> Dictionary: return {"type": "build", "kind": C.BELT, "cell": Vector2i(x, 10), "dir": 0, "tower": "t2"})
+	_give(w, [{"type": "stroke"}] + line)
+	_give(w, [{"type": "stroke"}, {"type": "build", "kind": C.SPLITTER, "cell": Vector2i(5, 10), "dir": 0}])
+	_give(w, [{"type": "stroke"}, {"type": "build", "kind": C.WALL_HOLE, "cell": Vector2i(7, 10), "dir": 0}])
+	_give(w, [{"type": "undo"}])
+	_check(w.grid.get_cell(Vector2i(7, 10)) == C.BELT and not w.building_at(Vector2i(7, 10)).walled, "the wall round a belt goes, the belt stays")
+	_give(w, [{"type": "undo"}])
+	_check(w.building_at(Vector2i(5, 10)) is SimBelt and w.building_at(Vector2i(5, 10)).tier == 2, "the belt under the splitter is back")
+	_give(w, [{"type": "undo"}])
+	_check(range(3, 9).all(func(x: int) -> bool: return w.building_at(Vector2i(x, 10)) == null) and w.reserve == funds, "the line is gone, and paid back")
+
+	# A tower that has been upgraded since is not taken away; a storehouse gives back what it holds.
+	_give(w, [{"type": "stroke"}, {"type": "build", "kind": C.TOWER, "cell": Vector2i(12, 4), "tower": "arrow"}])
+	(w.building_at(Vector2i(12, 4)) as SimTower).set_type(SimTowerTypes.TYPES.arrow.upgrades[0])
+	_give(w, [{"type": "undo"}])
+	_check(w.building_at(Vector2i(12, 4)) is SimTower, "an upgraded tower stays")
+	_give(w, [{"type": "build", "kind": C.STOREHOUSE, "cell": Vector2i(14, 14)}])
+	(w.building_at(Vector2i(14, 14)) as SimStorehouse).stored[SimBuilding.Item.WOOD] = 40
+	var wood := w.stock(SimBuilding.Item.WOOD)
+	_give(w, [{"type": "stroke"}, {"type": "remove", "cell": Vector2i(14, 14)}])
+	_check(w.stock(SimBuilding.Item.WOOD) == wood, "what lay in a storehouse is not lost with it")
+	_give(w, [{"type": "undo"}])
+	_check(w.building_at(Vector2i(14, 14)) is SimStorehouse and w.stock(SimBuilding.Item.WOOD) == wood, "nor doubled")
+
+
+## Whatever is built, turned and demolished in a stroke: undone, the land and the funds are as before.
+func _test_undo_at_random() -> void:
+	var C := SimGrid.Cell
+	var kinds := [C.BELT, C.BELT, C.BELT, C.BELT, C.SPLITTER, C.BRIDGE, C.BRIDGE, C.FENCE, C.FENCE, C.WALL_HOLE, C.TOWER, C.FACTORY, C.STOREHOUSE,
+		C.ARMORY, C.PIPE, C.TWINSTONE, C.SMELTER, C.WORKSHOP, C.LIFE_TREE, C.ACADEMY]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 97
+	var wrong := 0
+	var changed := 0
+	var first := ""
+	for world in 6:
+		var w := _workshop_land(14)
+		for stroke in 120:
+			var before := _layout(w)
+			var funds := w.reserve.duplicate()
+			var cmds: Array = [{"type": "stroke"}]
+			for i in rng.randi_range(1, 6):
+				var c := Vector2i(rng.randi_range(1, 9), rng.randi_range(2, 10))
+				var roll := rng.randf()
+				if roll < 0.25:
+					cmds.append({"type": "remove", "cell": c})
+				elif roll < 0.35:
+					cmds.append({"type": "rotate", "cell": c, "dir": rng.randi_range(0, 3), "bridge": rng.randf() < 0.3})
+				else:
+					cmds.append({"type": "build", "kind": kinds[rng.randi() % kinds.size()], "cell": c, "dir": rng.randi_range(0, 3),
+						"tower": ["t1", "t2", "t3"][rng.randi() % 3] if roll < 0.85 else "arrow"})
+			for cmd in cmds:
+				if cmd.get("kind", -1) == C.TOWER:
+					cmd.tower = "arrow"
+			_give(w, cmds)
+			if _layout(w) == before:
+				continue
+			changed += 1
+			_give(w, [{"type": "undo"}])
+			if _layout(w) != before or w.reserve != funds or not w.events.any(func(e: Dictionary) -> bool: return e.type == "undone" and e.ok):
+				wrong += 1
+				if first == "":
+					first = "%s" % [cmds]
+			_give(w, cmds)  # and on from there
+	_check(changed > 400 and wrong == 0, "%d of %d strokes were not undone as they should (%s)" % [wrong, changed, first])
+
+
+func _layout(w: SimWorld) -> Dictionary:
+	var out := {}
+	for y in w.grid.height:
+		for x in w.grid.width:
+			var c := Vector2i(x, y)
+			var b := w.building_at(c)
+			var up: SimBelt = w.bridges.get(c)
+			out[c] = [w.grid.get_cell(c), b.dir if b != null else 0, b.cell if b != null else c, b.paid if b is SimBelt else 0,
+				b is SimBelt and b.walled, b.twin if b is SimTwinstone else c, up != null, up.dir if up != null else 0]
+	return out
 
 
 func _test_sounds_have_their_names() -> void:

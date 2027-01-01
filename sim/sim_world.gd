@@ -88,6 +88,7 @@ var killed: int = 0
 ## Events from the latest step() (for effects in the view). Cleared at the start of each tick.
 ## Each event: {"type": "kill"/"hit"/"splash"/"leak", "pos": Vector2i, ...}; kill/leak have "id".
 var events: Array[Dictionary] = []
+var undo := SimUndo.new()
 ## Increases every time the path changes, so the view knows when to redraw.
 var path_version: int = 0
 
@@ -528,11 +529,27 @@ func _pay(cost: Dictionary) -> void:
 				amount -= take
 
 
-## Demolishing gives back everything the building cost: its build cost and any upgrades.
+## Demolishing gives back everything the building cost, its upgrades too, and the materials it holds.
 func _refund_building(c: Vector2i) -> void:
 	var b := building_at(c)
 	if not grid.in_bounds(c) or (b == null and grid.is_terrain(c)):  # (a pump's wheel stands in water)
 		return
+	if b == null:
+		if grid.get_cell(c) == SimGrid.Cell.FENCE:
+			_deposit(cost_of(SimGrid.Cell.FENCE))
+		return
+	var refund := _worth(b)
+	if b is SimTownHall or b is SimStorehouse:  # what was delivered but not spent
+		for item in b.stored:
+			if b.stored[item] > 0:
+				_add_cost(refund, {item: b.stored[item]})
+	elif b is SimAcademy and b.target != "":
+		_add_cost(refund, SimAcademy.cost(b.target, research.get(b.target, 0)))
+	_deposit(refund)
+
+
+## What a building has cost, with its upgrades.
+func _worth(b: SimBuilding) -> Dictionary:
 	var refund := {}
 	if b is SimTower:
 		var base: String = SimTowerTypes.TYPES[b.type].get("base", b.type)
@@ -559,13 +576,7 @@ func _refund_building(c: Vector2i) -> void:
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
 		_add_cost(refund, cost_of(SimGrid.Cell.ACADEMY if b is SimAcademy else SimGrid.Cell.TOWN_HALL))
-		if b is SimTownHall:
-			_add_cost(refund, b.stored)  # what was delivered but not spent
-		elif b.target != "":
-			_add_cost(refund, SimAcademy.cost(b.target, research.get(b.target, 0)))
-	elif b == null and grid.get_cell(c) == SimGrid.Cell.FENCE:
-		_add_cost(refund, cost_of(SimGrid.Cell.FENCE))
-	_deposit(refund)
+	return refund
 
 
 static func _add_cost(into: Dictionary, cost: Dictionary) -> void:
@@ -1065,8 +1076,23 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 
 
 func _apply(cmd: Dictionary) -> void:
+	if undo.strokes.is_empty() or not cmd.get("type", "") in SimUndo.KINDS:
+		_carry_out(cmd)
+		return
+	var before := SimUndo.look(self, cmd.cell)
+	_carry_out(cmd)
+	undo.note(self, before)
+
+
+func _carry_out(cmd: Dictionary) -> void:
 	_lines_known.clear()
 	match cmd.get("type", ""):
+		"stroke":  # what the player does next is taken back in one (SimUndo)
+			undo.begin()
+		"undo":
+			if result == Result.PLAYING:
+				events.append({"type": "undone", "ok": undo.take_back(self)})
+				_lines_known.clear()
 		"build":
 			_build(cmd.cell, cmd.kind, cmd.get("dir", 0), cmd.get("tower", "arrow"))
 		"next_wave_now":
@@ -1224,32 +1250,108 @@ func _apply(cmd: Dictionary) -> void:
 		"remove":
 			var c: Vector2i = cmd.cell
 			if bridges.has(c):  # the raised belt goes first; the belt below stays
-				bridges.erase(c)
-				_deposit(cost_of(SimGrid.Cell.BRIDGE))
-				return
-			_refund_building(c)
-			if buildings.get(c) is SimTwinstone:
-				_part(buildings[c])
-			var big := building_at(c) if grid.in_bounds(c) else null
-			# A tower's item, or one waiting in an Item Forger, falls to the ground.
-			var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
-			if big != null and big.footprint().size() > 1:
-				for f in big.footprint():
-					if not (big is SimPump and f != big.cell):  # a pump's wheel stands in water: the water stays
-						grid.set_cell(f, SimGrid.Cell.EMPTY)
-					_footprint.erase(f)
-				buildings.erase(big.cell)
-				_recompute_flow()
-			elif grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
-				if grid.get_cell(c) == SimGrid.Cell.TOWER:
-					towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
-				buildings.erase(c)
-				grid.set_cell(c, SimGrid.Cell.EMPTY)
-				_recompute_flow()
-			if dropped != "":
-				place_ground_item(big.cell, dropped)
+				take_down_bridge(c)
+			else:
+				take_down(c)
 		_:
 			push_warning("Unknown command: %s" % cmd)
+
+
+func take_down_bridge(c: Vector2i) -> void:
+	bridges.erase(c)
+	_deposit(cost_of(SimGrid.Cell.BRIDGE))
+
+
+## Demolishes what stands on the ground there.
+func take_down(c: Vector2i) -> void:
+	_refund_building(c)
+	if buildings.get(c) is SimTwinstone:
+		_part(buildings[c])
+	var big := building_at(c) if grid.in_bounds(c) else null
+	# A tower's item, or one waiting in an Item Forger, falls to the ground.
+	var dropped: String = big.item if big is SimTower else (big.held if big is SimWorkshop else "")
+	if big != null and big.footprint().size() > 1:
+		for f in big.footprint():
+			if not (big is SimPump and f != big.cell):  # a pump's wheel stands in water: the water stays
+				grid.set_cell(f, SimGrid.Cell.EMPTY)
+			_footprint.erase(f)
+		buildings.erase(big.cell)
+		_recompute_flow()
+	elif grid.in_bounds(c) and grid.get_cell(c) != SimGrid.Cell.EMPTY and not grid.is_terrain(c):
+		if grid.get_cell(c) == SimGrid.Cell.TOWER:
+			towers = towers.filter(func(t: SimTower) -> bool: return t.cell != c)
+		buildings.erase(c)
+		grid.set_cell(c, SimGrid.Cell.EMPTY)
+		_recompute_flow()
+	if dropped != "":
+		place_ground_item(big.cell, dropped)
+
+
+## Builds a building that was demolished again, as it was: its level, ammo and recipe are kept. It costs
+## what was given back for it, and takes its time to build. What it held besides is the player's already.
+func put_back(b: SimBuilding, kind: int) -> bool:
+	var price := _worth(b)
+	var had: String = b.item if b is SimTower else (b.held if b is SimWorkshop else "")
+	var lies_here: bool = had != "" and ground_items.get(b.cell, "") == had  # what fell from it
+	if lies_here:
+		ground_items.erase(b.cell)
+	if not can_build(b.cell, kind, b.dir) or not can_pay(price) or (kind == SimGrid.Cell.BELT and belt_faces_belt(b.cell, b.dir)):
+		if lies_here:
+			ground_items[b.cell] = had
+		return false
+	_pay(price)
+	if b is SimTower:
+		b.item = had if lies_here else ""
+		b.recompute()
+		towers.append(b)
+	elif b is SimStorehouse or b is SimTownHall:
+		for item in b.stored:
+			b.stored[item] = 0
+		if b is SimTownHall:
+			b.wants = next_tier_cost()
+	elif b is SimAcademy:
+		b.target = ""
+	elif b is SimWorkshop:
+		b.held = had if lies_here else ""
+	buildings[b.cell] = b
+	for f in b.footprint():
+		if not (b is SimPump and f != b.cell):
+			grid.set_cell(f, kind)
+	_register_footprint(b)
+	_start_construction(b, kind)
+	_recompute_flow()
+	_match_line_tiers(b.cell)
+	return true
+
+
+func put_back_bridge(br: SimBelt) -> bool:
+	if not can_build(br.cell, SimGrid.Cell.BRIDGE, br.dir) or not can_afford(SimGrid.Cell.BRIDGE):
+		return false
+	_pay(cost_of(SimGrid.Cell.BRIDGE))
+	bridges[br.cell] = br
+	_start_construction(br, SimGrid.Cell.BRIDGE)
+	_match_line_tiers(br.cell)
+	return true
+
+
+## A Wall hole becomes the belt that it was.
+func open_hole(b: SimBelt) -> void:
+	b.walled = false
+	b.tier = b.paid
+	grid.set_cell(b.cell, SimGrid.Cell.BELT)
+	_deposit(cost_of(SimGrid.Cell.WALL_HOLE))
+	_recompute_flow()
+
+
+## Another belt in the place of this one: the old one is paid back.
+func exchange_belt(b: SimBelt, to: int) -> bool:
+	if not can_afford(SimGrid.Cell.BELT, "t%d" % to):
+		return false
+	_pay(cost_of(SimGrid.Cell.BELT, "t%d" % to))
+	_deposit(cost_of(SimGrid.Cell.BELT, "t%d" % b.paid))
+	b.tier = to
+	b.paid = to
+	return true
 
 
 ## What was paid for a belt, and for the gap in the wall that it runs through.

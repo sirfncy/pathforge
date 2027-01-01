@@ -297,6 +297,7 @@ func _connect_hud() -> void:
 		_audio.play("demolish", 0.4))
 	panel.demolish_selected.connect(func():
 		if _selected != null:
+			world.queue_command({"type": "stroke"})
 			_demolish(_selected)
 			_select(null))
 	_hud.restart_pressed.connect(_restart)
@@ -377,9 +378,7 @@ func _process(delta: float) -> void:
 	while _accum >= SimWorld.TICK_SECONDS and ticks < MAX_TICKS_PER_FRAME:
 		world.step()
 		var te := Time.get_ticks_usec()
-		_combat_view.play_events(world.events)
-		_monster_view.note_events(world.events)
-		_audio.play_events(world.events)
+		_play_events()
 		t_events += Time.get_ticks_usec() - te
 		_accum -= SimWorld.TICK_SECONDS
 		ticks += 1
@@ -392,9 +391,7 @@ func _process(delta: float) -> void:
 	var ordered := ticks == 0 and world.has_commands() and world.result == SimWorld.Result.PLAYING
 	if ordered:
 		world.apply_commands()
-		_combat_view.play_events(world.events)
-		_monster_view.note_events(world.events)
-		_audio.play_events(world.events)
+		_play_events()
 	if _profile:
 		_prof["max_ticks"] = maxi(_prof.get("max_ticks", 0), ticks * 120000)
 	var t1 := Time.get_ticks_usec()
@@ -484,6 +481,15 @@ func _process(delta: float) -> void:
 			_prof_frames = 0
 
 
+func _play_events() -> void:
+	_combat_view.play_events(world.events)
+	_monster_view.note_events(world.events)
+	_audio.play_events(world.events)
+	for e in world.events:
+		if e.type == "undone" and not e.ok:
+			_hud.show_toast("Not all of it could be undone.")
+
+
 func _prof_add(part: String, usec: int) -> void:
 	if _profile:
 		_prof[part] = _prof.get(part, 0) + usec
@@ -508,12 +514,49 @@ func _choose_build(id: String) -> void:
 		return
 	_mode = "build"
 	_build_id = id
+	_copied = {}
 	_manual_dir = false  # the automatic direction again, until R is pressed
 	_select(null)
 	_grid_view.set_build_kind(e.kind, e.tower if e.tower != "" else "arrow")
 	_grid_view.set_build_dir(_build_dir)
 	_hud.open_build_menu(false)
 	_audio.play("click")
+
+
+var _copied := {}  ## what Q copied besides the kind of building: commands that the new one gets
+
+
+## Chooses the building under the mouse (or the selected one) to build another: with the same recipe,
+## target and ammo.
+func _copy_building() -> void:
+	var c: Variant = _hover_cell if _hover_cell != null else _selected
+	if c == null or _dragging or not world.grid.in_bounds(c):
+		return
+	if world.bridges.has(c):
+		_choose_build("bridge")
+		return
+	var b := world.building_at(c)
+	if b == null and world.grid.get_cell(c) != SimGrid.Cell.FENCE:
+		return
+	var id := BuildCatalog.id_for(world, b.cell if b != null else c)
+	if b is SimTower:
+		id = SimTowerTypes.TYPES[b.type].get("base", b.type)
+	_choose_build(id)
+	if b is SimTower:
+		_copied = {"set_aim": {"aim": b.aim_choice}, "set_ammo": {"pick": b.ammo_pick}}
+	elif b is SimFactory and b.recipe != "":
+		_copied = {"set_recipe": {"recipe": b.recipe}}
+
+
+## Takes back what was last built, turned or demolished.
+func _undo() -> void:
+	if _dragging or world.result != SimWorld.Result.PLAYING:
+		return
+	if world.undo.is_empty() and not world.has_commands():
+		_hud.show_toast("Nothing to undo.")
+		return
+	world.queue_command({"type": "undo"})
+	_audio.play("demolish")
 
 
 func _cancel() -> void:
@@ -549,6 +592,7 @@ func _rotate(step: int) -> void:
 					if br != null or not world.belt_faces_belt(c, nd):
 						break
 					nd = posmod(nd + step, 4)
+				world.queue_command({"type": "stroke"})
 				world.queue_command({"type": "rotate", "cell": c, "dir": nd, "bridge": br != null})
 				_audio.play("click")
 		return
@@ -849,6 +893,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		world.queue_command({"type": "rotate", "cell": c + SimBuilding.DIRS[dir], "dir": dir})
 	var lone := world.lone_twinstone()  # the one that a new Twinstone is paired with
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
+	for what: String in _copied:
+		world.queue_command(_copied[what].merged({"type": what, "cell": c}))
 	if e.kind in [SimGrid.Cell.TOWER, SimGrid.Cell.FACTORY, SimGrid.Cell.STOREHOUSE, SimGrid.Cell.SPLITTER] \
 			or (e.kind == SimGrid.Cell.TWINSTONE and (lone == null or not _is_fed(lone))):
 		# A belt line that ends next to the new building turns to feed it.
@@ -1450,6 +1496,8 @@ func _on_left_click() -> void:
 	if _hover_cell == null:
 		return
 	var c: Vector2i = _hover_cell
+	if _mode in ["build", "demolish"]:
+		world.queue_command({"type": "stroke"})
 	match _mode:
 		"build":
 			# A faster belt over an older line: replace the whole line.
@@ -1526,8 +1574,13 @@ func _handle_key(event: InputEventKey) -> void:
 			_rotate(-1 if event.shift_pressed else 1)
 		KEY_DELETE, KEY_BACKSPACE:
 			if _selected != null:
+				world.queue_command({"type": "stroke"})
 				_demolish(_selected)
 				_select(null)
+		KEY_Q:
+			_copy_building()
+		KEY_Z:
+			_undo()
 		KEY_M:
 			_audio.toggle_mute()
 		KEY_N:

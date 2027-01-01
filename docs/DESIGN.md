@@ -931,3 +931,13 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 - Burn stops healing, as the game says. It only took on monsters with Regen, and the waves with Healers
   (17, 24 and 29) have none.
 - A new sound takes a voice that is free. Before, many shots could cut a boss's roar short.
+
+## 0.9.8: undo and copy
+
+- **Z takes back the last stroke of the mouse** (`SimUndo`): what was built, turned or demolished in it, up to 50 strokes.
+  What is put back costs what was given for it and takes its time to build, so a wall taken down and put up again is no
+  way round the building time. A tower keeps its kills, ammo and target, and its item if that still lies there. A tower
+  that has been upgraded or given an item since it was built stays. The strokes are not part of a save.
+- **Q copies the building under the mouse**: another one of it is ready to be built, with the same recipe, or target and
+  ammo. Of an upgraded tower it is the one that it was upgraded from.
+- What lies in a Storehouse is the player's when it is demolished. Before, it was gone.

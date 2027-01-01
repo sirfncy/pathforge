@@ -1043,7 +1043,7 @@ func _build_menu() -> void:
 
 
 const KEYS := [["B", "Build menu"], ["X", "Demolish"], ["1 – 9", "Category, building"], ["Delete", "Demolish the selected"],
-	["R", "Rotate"], ["Right click", "Cancel"], ["Drag", "Belts and walls in a line"],
+	["R", "Rotate"], ["Q", "Copy a building"], ["Z", "Undo"], ["Right click", "Cancel"], ["Drag", "Belts and walls in a line"],
 	["W A S D", "Move the camera"], ["N", "Next wave"], ["Wheel", "Zoom"], ["M", "Sound"],
 	["F5", "Quick save"], ["F9", "Quick load"], ["F10", "Menu"], ["H", "Shortcuts"]]
 
