@@ -283,7 +283,11 @@ func open_build_menu(open: bool) -> void:
 	_figures_wait = 0.0
 	if open:  # as large as its content, as far as there is room
 		var need := _build_list.get_combined_minimum_size()
-		_build_scroll.custom_minimum_size = Vector2(need.x + 4.0, minf(need.y, get_viewport_rect().size.y - 160.0))
+		var room := get_viewport_rect().size
+		var fit := minf(1.0, (room.x - 16.0) / (need.x + 72.0))  # with a large interface it shrinks to the width there is
+		_build_scroll.custom_minimum_size = Vector2(need.x + 4.0, minf(need.y, (room.y - 160.0) / fit))
+		_build_window.pivot_offset_ratio = Vector2(0.5, 0.5)
+		_build_window.scale = Vector2.ONE * fit
 
 
 func is_build_menu_open() -> bool:

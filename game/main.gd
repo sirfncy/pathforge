@@ -336,12 +336,13 @@ func _connect_hud() -> void:
 		world.queue_command({"type": "research", "node": node})
 		_audio.play("click"))
 	panel.upgrade_chosen.connect(func(cell: Vector2i, to: String):
-		if world.tier < SimTowerTypes.TYPES[to].get("tier", 2):
-			_hud.show_toast("Tower upgrades require Tier 2 – upgrade your Town Hall.")
+		var needs: int = SimTowerTypes.TYPES[to].get("tier", 2)
+		if world.tier < needs:
+			_hud.show_toast("%s requires Tier %d – upgrade your Town Hall." % [SimTowerTypes.TYPES[to].name, needs])
 			return
 		var cost := world.upgrade_cost(to)
 		if not world.can_pay(cost):
-			_hud.show_toast("Not enough minerals in your storehouses.")
+			_hud.show_toast("Not enough resources in your storehouses.")
 			return
 		world.queue_command({"type": "upgrade", "cell": cell, "to": to})
 		_hud.show_toast("Upgraded to %s" % SimTowerTypes.TYPES[to].name, false)

@@ -158,6 +158,51 @@ static func place_second_gate(world: SimWorld, seed_value: int) -> void:
 				g.set_cell(Vector2i(x, y), SimGrid.Cell.EMPTY)
 
 
+## A node that rock and water shut in could never be used: no belt leads out of it. The narrowest place in
+## what shuts it in is opened.
+static func open_nodes(world: SimWorld) -> void:
+	var g := world.grid
+	var open := {}  # all ground that a belt can reach
+	_spread(g, world.exit_cell, open)
+	for y in g.height:
+		for x in g.width:
+			var node := Vector2i(x, y)
+			if g.get_resource(node) == SimGrid.Ore.NONE or open.has(node):
+				continue
+			# From the node outwards: first all that costs nothing, then through one more tile of terrain.
+			var from := {node: node}
+			var near: Array[Vector2i] = [node]
+			var far: Array[Vector2i] = []
+			var out := node
+			while not open.has(out) and not (near.is_empty() and far.is_empty()):
+				if near.is_empty():
+					near = far
+					far = []
+				out = near.pop_back()
+				for d in SimBuilding.DIRS:
+					var next: Vector2i = out + d
+					if g.in_bounds(next) and not from.has(next):
+						from[next] = out
+						(far if g.is_terrain(next) else near).append(next)
+			while out != node:
+				if g.is_terrain(out):
+					g.set_cell(out, SimGrid.Cell.EMPTY)
+				out = from[out]
+			_spread(g, node, open)
+
+
+static func _spread(g: SimGrid, start: Vector2i, open: Dictionary) -> void:
+	var todo: Array[Vector2i] = [start]
+	open[start] = true
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for d in SimBuilding.DIRS:
+			var next: Vector2i = c + d
+			if g.in_bounds(next) and not open.has(next) and not g.is_terrain(next):
+				open[next] = true
+				todo.append(next)
+
+
 ## How far round a tile there is neither rock nor water nor ore, up to GATE_ROOM + 1.
 static func _room_round(g: SimGrid, c: Vector2i) -> int:
 	for r in GATE_ROOM + 2:

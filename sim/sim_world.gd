@@ -122,6 +122,8 @@ func _init(grid_width: int = 40, grid_height: int = 30, p_waves: Array[Dictionar
 		SimTerrain.place_second_gate(self, terrain_seed)
 	for at in _spare_nodes:
 		_fill_node(at, SimGrid.Ore.NONE)
+	if terrain_seed != 0:
+		SimTerrain.open_nodes(self)
 	_recompute_flow()
 
 
@@ -919,7 +921,7 @@ func _update_cleared() -> void:
 		waves_cleared += 1
 		beaten_tick = tick
 		var tree := life_tree()
-		if tree != null and tree.bear():
+		if lives > 0 and tree != null and tree.bear():  # (it does not wake the dead)
 			lives += 1
 			events.append({"type": "life_gained", "pos": Vector2i(tree.cell.x + 1, tree.cell.y + 1) * UNIT})
 		if gates.size() > 1 and waves_cleared == SimWaves.GATE_SEEN - 1:
@@ -1831,7 +1833,7 @@ func _move_item(from: String, from_cell: Vector2i, to: String, to_cell: Vector2i
 
 ## Lays an item on the ground at c, or on the nearest free tile around it.
 func place_ground_item(c: Vector2i, item: String) -> void:
-	for r in 4:
+	for r in maxi(grid.width, grid.height):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				if maxi(absi(dx), absi(dy)) != r:

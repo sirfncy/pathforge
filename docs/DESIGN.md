@@ -909,3 +909,16 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 - A save keeps a burst that has begun and the boost of Aura Towers. Saves from 0.9 are read as before.
 - A wall on a belt before Tier 3 is refused for the right reason. A Water Pump can be demolished by its wheel, and no
   bridge can be built over the wheel.
+
+## 0.9.6: shut-in nodes, a large interface, the last life
+
+- The Tree of Life gives no life in the moment when the last one is lost: the game could go on after a defeat.
+- From wave 31 on several of a kind are "Ravagers II", not "Ravager IIs".
+- A tower upgrade that is refused names the tier that it needs, and resources instead of minerals.
+- An item that finds no free ground near the Town Hall is laid further away. Before, it was gone.
+- On about one map in 60 rock and water shut a node in, and no belt could lead out of it. `SimTerrain.open_nodes`
+  opens the narrowest place. All other maps are as they were.
+- With the interface at 130 or 150 %, the War Academy's panel, the build menu and the title's menu stuck out of the
+  screen. They shrink or move now until all of them is in view.
+- Many Arrow or Splash Towers that shoot at once no longer take the voices from the other sounds: the shortest
+  time between two shots was kept under the sounds' old names.

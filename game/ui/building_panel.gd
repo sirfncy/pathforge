@@ -44,6 +44,7 @@ func setup(world: SimWorld, thumbs: Thumbnails, hud: GameHud) -> void:
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	custom_minimum_size = SIZE
+	pivot_offset_ratio = Vector2(0.5, 1.0)
 	visible = false
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 12)
@@ -114,6 +115,8 @@ func show_building(selected: Variant) -> void:
 				_box.move_child(pad, at)
 	if _figures.is_valid():
 		_figures.call()
+	# With a large interface on a low screen it shrinks until its top is in view.
+	scale = Vector2.ONE * minf(1.0, (get_viewport_rect().size.y + offset_bottom - 8.0) / maxf(get_combined_minimum_size().y, 1.0))
 
 
 func _fill(cell: Vector2i) -> void:

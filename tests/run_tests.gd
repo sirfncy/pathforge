@@ -87,6 +87,10 @@ func _init() -> void:
 	_test_splitter_leaves_the_road_open()
 	_test_what_was_paid_comes_back()
 	_test_a_save_keeps_bursts_and_boosts()
+	_test_the_last_life_is_the_last()
+	_test_waves_are_named()
+	_test_every_node_can_be_reached()
+	_test_sounds_have_their_names()
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
@@ -1872,6 +1876,51 @@ func _test_what_was_paid_comes_back() -> void:
 		w.queue_command({"type": "remove", "cell": Vector2i(x, 5)})
 	w.step()
 	_check(w.reserve == had, "all that was paid comes back, and no more")
+
+
+## The Tree of Life gives a life for a beaten wave, but not in the moment when the last one is lost.
+func _test_the_last_life_is_the_last() -> void:
+	for left in [1, 2]:
+		var w := _w(40, 30, [{"name": "One", "hp": 100, "speed": 200, "count": 1, "interval": 10}, TEST_WAVE])
+		w.tier = 6
+		w.auto_waves = false
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.LIFE_TREE, "cell": Vector2i(10, 3)})
+		w.queue_command({"type": "next_wave_now"})
+		w.step()
+		w.life_tree().points = 1 << 20
+		w.lives = left
+		while w.wave_running() and w.tick < 3000 and w.result == SimWorld.Result.PLAYING:
+			w.step()
+		_check((w.result == SimWorld.Result.LOST) == (left == 1) and w.lives == (0 if left == 1 else 2), "with %d left, the one who gets through ends the game: %s" % [left, left == 1])
+
+
+## On these maps rock and water shut a node in, so that no belt could lead out of it.
+func _test_every_node_can_be_reached() -> void:
+	for map in [475141, 598897, 741439, 3302224]:
+		var w := SimWorld.new(38, 56, SimWaves.default_waves(), map)
+		var open := {}
+		SimTerrain._spread(w.grid, w.exit_cell, open)
+		var shut := 0
+		for y in w.grid.height:
+			for x in w.grid.width:
+				if w.grid.get_resource(Vector2i(x, y)) != SimGrid.Ore.NONE and not open.has(Vector2i(x, y)):
+					shut += 1
+		_check(shut == 0, "every node on map %d can be reached (%d tiles can not)" % [map, shut])
+
+
+func _test_sounds_have_their_names() -> void:
+	var names := {}
+	for f in ResourceLoader.list_directory(GameAudio.SFX_DIR):
+		var base := f.get_basename()
+		names[base] = true
+		names[base.rsplit("_", true, 1)[0]] = true
+	for sound: String in GameAudio.MIN_GAP.keys() + GameAudio.VOLUME.keys():
+		_check(names.has(sound), "there is a sound that is called %s" % sound)
+
+
+func _test_waves_are_named() -> void:
+	_check(WavePanel.plural({"name": "Ravager II", "count": 24}) == "Ravagers II" and WavePanel.plural({"name": "Colossus II", "count": 9}) == "Colossus II" \
+		and WavePanel.plural({"name": "Crawler", "count": 12}) == "Crawlers" and WavePanel.plural({"name": "Warlord II", "count": 1}) == "Warlord II", "several of a kind, also when they come round again")
 
 
 func _test_a_save_keeps_bursts_and_boosts() -> void:

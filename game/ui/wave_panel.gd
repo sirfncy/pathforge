@@ -238,8 +238,10 @@ func _wave_tip(box: VBoxContainer, wave: int) -> void:
 		box.add_child(symbol("gates", "From both rifts", true, 1.0))
 
 
+## "Ravagers", and when they come round again "Ravagers II".
 static func plural(wv: Dictionary) -> String:
-	return wv.name if wv.count == 1 or wv.name.ends_with("s") else wv.name + "s"
+	var kind: String = wv.name.get_slice(" ", 0)
+	return wv.name if wv.count == 1 or kind.ends_with("s") else kind + "s" + wv.name.trim_prefix(kind)
 
 
 static func _line() -> ColorRect:

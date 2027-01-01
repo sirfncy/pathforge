@@ -68,6 +68,10 @@ func _ready() -> void:
 	menu.add_child(load_btn)
 	menu.add_child(_menu_button("SETTINGS", _open_settings))
 	menu.add_child(_menu_button("QUIT", func(): get_tree().quit()))
+	# With a large interface on a low screen the column moves up, so that all of it is in view.
+	var lift := func() -> void: col.position.y = clampf(get_viewport_rect().size.y - col.get_combined_minimum_size().y - 44.0, 8.0, 150.0)
+	get_viewport().size_changed.connect(lift)
+	lift.call_deferred()
 
 	var ver := Ui.text("%s – early build" % Versions.label(), UiTheme.TEXT_DIM, 13)
 	ver.anchor_top = 1.0
