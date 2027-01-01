@@ -2,7 +2,7 @@
 """The sounds the game makes itself, out of nothing but noise and sines (no recordings, so nobody's
 licence to mind): the Water Cannon's jet, the Portal closing and opening, two Twinstones that are linked,
 a monster that bursts and one that heals the others, a boss that draws breath and roars, and the shell
-that closes round it and breaks. Writes assets/audio/sfx/*.wav.
+that closes round it and breaks; and what the Slow and Storm Towers and their upgrades strike with. Writes assets/audio/sfx/*.wav.
 
     python3 tools/sounds.py
 """
@@ -356,6 +356,109 @@ def ward_broken(seed):
     return room(out, 0.3, 1.0)
 
 
+def chill(seed):
+    """The Slow Tower's pulse: cold air breathes out, and frost rings faintly in it."""
+    rng = random.Random(seed)
+    seconds = 1.0
+    air, low = Band(1.1), Band(1.0)
+    turn = wander(rng, seconds, 11)
+    tones = [(hz * rng.uniform(0.996, 1.004), size, life, rng.uniform(0.0, 6.0))
+        for hz, size, life in ((174.6, 1.0, 0.24), (261.6, 0.7, 0.2), (349.2, 0.5, 0.16), (523.3, 0.22, 0.12), (784.0, 0.08, 0.08))]
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        swell = ramp(t, 0.0, 0.07) * math.exp(-max(t - 0.07, 0.0) / 0.17)
+        y = 1.1 * air.run(x, 380.0 + 700.0 * math.exp(-t / 0.14) + 60.0 * turn(t)) * swell + 0.9 * low.run(x, 150.0) * swell
+        for hz, size, life, own in tones:  # they sink a little as they fade
+            y += 0.24 * size * math.sin(2.0 * math.pi * hz * (t - 0.1 * t * t) + own) * ramp(t, 0.0, 0.025) * math.exp(-t / life)
+        out.append(y)
+    for _ in range(7):
+        shard(out, rng, rng.uniform(0.04, 0.4), rng.uniform(1100.0, 2400.0), rng.uniform(0.015, 0.04), 0.012)
+    return room(out, 0.28, 0.8)
+
+
+def quake(seed):
+    """The Tremor Tower: a blow into the ground, and the earth that rolls away from it."""
+    rng = random.Random(seed)
+    seconds = 1.0
+    earth, grit = Band(0.9), Band(1.2)
+    shake = wander(rng, seconds, 27)
+    deep = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        deep += 2.0 * math.pi * (44.0 + 62.0 * math.exp(-t / 0.04)) / RATE
+        y = 1.3 * math.sin(deep) * ramp(t, 0.0, 0.004) * math.exp(-t / 0.13)
+        y += 2.6 * earth.run(x, 135.0 + 30.0 * shake(t)) * (0.6 + 0.4 * shake(t)) * ramp(t, 0.0, 0.03) * math.exp(-t / 0.22)
+        y += 0.5 * grit.run(x, 620.0 + 200.0 * shake(t)) * (math.exp(-t / 0.03) + max(shake(t), 0.0) * math.exp(-t / 0.2))
+        out.append(y * ramp(t, 0.0, 0.002))
+    return room(out, 0.16, 0.5)
+
+
+def whirl(seed):
+    """The Storm Tower: a tornado tears loose and howls away."""
+    rng = random.Random(seed)
+    seconds = 1.6
+    howl, body, low = Band(3.2), Band(1.0), Band(1.0)
+    turn = wander(rng, seconds, 9)
+    spin = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        spin += 2.0 * math.pi * (5.0 + 5.0 * ramp(t, 0.0, 0.5)) / RATE  # it goes round and round
+        loud = ramp(t, 0.0, 0.16) * (1.0 - ramp(t, 0.45, 1.5)) * (0.78 + 0.22 * math.sin(spin))
+        rise = ramp(t, 0.0, 0.35) - 0.5 * ramp(t, 0.5, 1.5)
+        y = 1.1 * howl.run(x, 300.0 + 360.0 * rise + 70.0 * math.sin(spin) + 50.0 * turn(t))
+        y += 1.2 * body.run(x, 460.0 + 240.0 * rise) + 1.5 * low.run(x, 140.0)
+        out.append(y * loud)
+    return room(out, 0.2, 0.7)
+
+
+def beam(seed):
+    """The Laser: it catches with a snap, and hums as it burns."""
+    rng = random.Random(seed)
+    seconds = 0.75
+    air = Band(1.3)
+    jitter = wander(rng, seconds, 60)
+    phase = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        phase += 2.0 * math.pi * (138.6 + 260.0 * math.exp(-t / 0.03) + 3.0 * jitter(t)) / RATE
+        hum = sum(math.sin(k * phase) / k ** 1.25 for k in (1, 2, 3, 4, 6))
+        loud = ramp(t, 0.0, 0.006) * (0.55 + 0.45 * math.exp(-t / 0.05)) * (1.0 - ramp(t, 0.16, 0.55))
+        y = 0.42 * hum * loud * (0.85 + 0.15 * jitter(t))
+        y += 0.9 * air.run(x, 1500.0 + 1300.0 * math.exp(-t / 0.05)) * loud * (0.35 + 0.65 * max(jitter(t), 0.0))
+        out.append(y)
+    return room(out, 0.18, 0.5)
+
+
+def thunder(seed):
+    """The Thunder Spire: the air cracks open, and the clap rolls off."""
+    rng = random.Random(seed)
+    seconds = 1.7
+    crack, clap, roll = Band(0.6), Band(0.8), Band(0.8)
+    drift = wander(rng, seconds, 13)
+    strokes = [0.0] + sorted(rng.uniform(0.015, 0.17) for _ in range(5))
+    deep = 0.0
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = rng.uniform(-1.0, 1.0)
+        snap = sum((1.0 if k == 0 else 0.5) * math.exp(-(t - at) / 0.011) for k, at in enumerate(strokes) if t >= at)
+        deep += 2.0 * math.pi * (41.0 + 50.0 * math.exp(-t / 0.05)) / RATE
+        y = 0.9 * crack.run(x, 1900.0 * math.exp(-t / 0.15) + 500.0) * snap
+        y += 1.0 * clap.run(x, 420.0) * ramp(t, 0.0, 0.01) * math.exp(-t / 0.1)
+        y += 2.4 * roll.run(x, 105.0 + 25.0 * drift(t)) * (0.6 + 0.4 * drift(t)) * ramp(t, 0.02, 0.1) * math.exp(-t / 0.4)
+        y += 0.7 * math.sin(deep) * ramp(t, 0.0, 0.006) * math.exp(-t / 0.15)
+        out.append(y * ramp(t, 0.0, 0.0015))
+    return room(out, 0.26, 1.1)
+
+
 def save(name, sound):
     end = len(sound) - 1
     fade = int(0.06 * RATE)
@@ -385,3 +488,6 @@ if __name__ == "__main__":
     save("ward", ward(107))
     for n in (1, 2):
         save("shatter_%d" % n, ward_broken(110 + n))
+    for name, made in (("slow", chill), ("tremor", quake), ("storm", whirl), ("tempest", beam), ("thunder", thunder)):
+        for n in (1, 2):
+            save("shot_%s_%d" % (name, n), made(120 + n))

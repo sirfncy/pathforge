@@ -922,3 +922,12 @@ Random commands were given to the world, and random clicks, drags, keys and butt
   screen. They shrink or move now until all of them is in view.
 - Many Arrow or Splash Towers that shoot at once no longer take the voices from the other sounds: the shortest
   time between two shots was kept under the sounds' old names.
+
+## 0.9.7: every tower can be heard
+
+- The Slow and Storm Towers and their upgrades fired without a sound: no file had their name. Each has its own now
+  (`tools/sounds.py`), as do the Storm Shiv's lightning, the Frost Wave, the Meteor Core and the Plague Flask.
+  `_test_sounds_have_their_names` finds a tower without one.
+- Burn stops healing, as the game says. It only took on monsters with Regen, and the waves with Healers
+  (17, 24 and 29) have none.
+- A new sound takes a voice that is free. Before, many shots could cut a boss's roar short.

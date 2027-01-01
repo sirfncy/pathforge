@@ -7,11 +7,15 @@ extends Node
 const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC_DIR := "res://assets/audio/music/"
 const VOICES := 12           ## simultaneous sound effects
-const MIN_GAP := {"shot_arrow": 0.06, "shot_splash": 0.12, "hit": 0.05, "death": 0.05, "shot_water": 0.2, "portal": 0.15, "split": 0.08, "mend": 1.1}
+const MIN_GAP := {"shot_arrow": 0.06, "shot_splash": 0.12, "hit": 0.05, "death": 0.05, "shot_water": 0.2, "shot_slow": 0.3, "shot_tremor": 0.25,
+	"shot_storm": 0.35, "shot_tempest": 0.15, "shot_thunder": 0.3, "portal": 0.15, "split": 0.08, "mend": 1.1}
 const VOLUME := {"hit": -12.0, "explosion": -5.0,
 	"death": -8.0, "leak": -2.0, "build": -6.0, "demolish": -6.0, "click": -8.0, "error": -6.0,
 	"wave": -2.0, "shot_water": -15.0, "portal": -9.0, "portal_open": -13.0, "link": -11.0, "split": -9.0, "mend": -19.0,
-	"breath": -15.0, "roar": -7.0, "ward": -13.0, "shatter": -9.0}
+	"breath": -15.0, "roar": -7.0, "ward": -13.0, "shatter": -9.0, "shot_slow": -19.0, "shot_tremor": -15.0, "shot_storm": -16.0,
+	"shot_tempest": -18.0, "shot_thunder": -12.0}
+## Towers that do not sound like the one they are built from: [sound, pitch].
+const SHOTS := {"frost": ["shot_slow", 0.82], "tremor": ["shot_tremor", 1.0], "tempest": ["shot_tempest", 1.0], "thunder": ["shot_thunder", 1.0]}
 
 var muted := false
 var _sounds := {}     # name -> Array[AudioStream]
@@ -76,6 +80,11 @@ func play(name: String, pitch := 1.0) -> void:
 		return
 	_last_played[name] = now
 	var list: Array = _sounds[name]
+	# A voice that is free, so that many shots do not cut a long sound short; else the one that has sounded longest.
+	for i in _players.size():
+		if not _players[_next].playing:
+			break
+		_next = (_next + 1) % _players.size()
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stream = list[randi() % list.size()]
@@ -87,7 +96,16 @@ func play(name: String, pitch := 1.0) -> void:
 func play_events(events: Array[Dictionary]) -> void:
 	for e in events:
 		match e.type:
-			"shot": play("shot_" + str(SimTowerTypes.TYPES.get(e.get("tower", "arrow"), {}).get("base", "arrow")))
+			"shot":
+				var type: String = e.get("tower", "arrow")
+				var own: Array = SHOTS.get(type, ["shot_" + str(SimTowerTypes.TYPES.get(type, {}).get("base", "arrow")), 1.0])
+				play(own[0], own[1])
+			"zap":
+				if e.get("item", false):  # a Storm Shiv's; a tower's own is its shot
+					play("shot_thunder", 1.35)
+			"frostwave": play("shot_slow", 0.65)
+			"meteor_hit": play("explosion", 0.7)
+			"plague": play("split", 0.75)
 			"hit": play("hit")
 			"splash": play("explosion")
 			"kill": play("death")

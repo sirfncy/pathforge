@@ -2261,7 +2261,7 @@ func _fire_towers() -> void:
 				shot.spread = v  # the boulders of a volley land a little apart
 				projectiles.append(shot)
 		if t.item == "storm" and t.attacks % SimItems.STORM_EVERY == 0:
-			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id)
+			_zap(origin, targets[0], SimItems.STORM_TARGETS, maxi(t.shot_damage() * 2, 120), t.id, true)
 
 
 const HUNGER_EVERY := 6  ## ticks between two looks at a tower without ammo
@@ -2458,7 +2458,7 @@ func _nearest_monster(at: Vector2i, within: int, skip: Dictionary) -> SimMonster
 
 
 ## Chain lightning: hits the first monster, then jumps to the nearest one not yet hit, n in all.
-func _zap(origin: Vector2i, first: SimMonster, n: int, dmg: int, source_id: int) -> void:
+func _zap(origin: Vector2i, first: SimMonster, n: int, dmg: int, source_id: int, by_item := false) -> void:
 	var points: Array[Vector2i] = [origin]
 	var hit := {}
 	var m := first
@@ -2467,7 +2467,7 @@ func _zap(origin: Vector2i, first: SimMonster, n: int, dmg: int, source_id: int)
 		points.append(m.pos)
 		_damage(m, dmg, source_id)
 		m = _nearest_monster(m.pos, SimItems.CHAIN_RANGE, hit)
-	events.append({"type": "zap", "pos": origin, "points": points, "id": source_id})
+	events.append({"type": "zap", "pos": origin, "points": points, "id": source_id, "item": by_item})
 
 
 ## A deterministic dice roll 0..99 for a tower's shot (the same on every machine).
@@ -2479,13 +2479,13 @@ func _roll(tower_id: int, salt: int) -> int:
 func _damage(m: SimMonster, amount: int, source_id: int) -> void:
 	if m.hp <= 0:
 		return
+	var src := _tower_by_id(source_id)
+	var type := src.type if src != null else ""
+	if SimTraits.tower_has(type, "burn"):  # all of them: what burns can not be healed by others either
+		m.burn_ticks = SimTraits.BURN_TICKS
 	if not m.traits.is_empty():
-		var src := _tower_by_id(source_id)
-		var type := src.type if src != null else ""
 		if m.traits.has("armored") and not SimTraits.tower_has(type, "pierce"):
 			amount = maxi(amount * (100 - SimTraits.ARMOR_PCT) / 100, 1)
-		if m.traits.has("regen") and SimTraits.tower_has(type, "burn"):
-			m.burn_ticks = SimTraits.BURN_TICKS
 	if m.ward > 0:
 		m.ward -= 1
 		if m.ward == 0:

@@ -1916,6 +1916,10 @@ func _test_sounds_have_their_names() -> void:
 		names[base.rsplit("_", true, 1)[0]] = true
 	for sound: String in GameAudio.MIN_GAP.keys() + GameAudio.VOLUME.keys():
 		_check(names.has(sound), "there is a sound that is called %s" % sound)
+	for type: String in SimTowerTypes.TYPES:
+		if type != "aura":
+			var shot: String = GameAudio.SHOTS[type][0] if GameAudio.SHOTS.has(type) else "shot_" + SimTowerTypes.TYPES[type].base
+			_check(names.has(shot), "the %s can be heard when it fires" % SimTowerTypes.TYPES[type].name)
 
 
 func _test_waves_are_named() -> void:
@@ -3583,6 +3587,17 @@ func _test_some_heal() -> void:
 		w._mend()
 		w.tick += 1
 	_check(near.hp == 500 + 10 * SimTraits.MEND_PCT, "a stunned one heals nobody")
+	# What a Burn tower strikes burns, also in a wave without Regen; another tower's hit does not do that.
+	var fire := SimTower.new(9001, Vector2i(3, 1), 0, "tremor")
+	var bow := SimTower.new(9002, Vector2i(4, 1), 0, "arrow")
+	w.towers.append_array([fire, bow])
+	burning.burn_ticks = 0
+	w._damage(burning, 1, bow.id)
+	_check(burning.burn_ticks == 0, "a plain arrow does not burn")
+	w._damage(burning, 1, fire.id)
+	_check(burning.burn_ticks > 0, "a Burn tower stops the healing of any monster")
+	w.towers.erase(fire)
+	w.towers.erase(bow)
 	# A tower can be told to shoot them first.
 	w.queue_command({"type": "place_tower", "cell": Vector2i(1, 4)})
 	w.step()
