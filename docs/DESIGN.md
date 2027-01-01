@@ -896,3 +896,16 @@ New rules, so for new games only.
 - A tower's level and kills stand beside its priority: the panel is as wide for every tower.
 - The announcement of a wave lies under open panels. When the game is over the bars to build with are gone, and LOAD can
   be pressed only if there is a save.
+
+## 0.9.5: faults found by playing at random
+
+Random commands were given to the world, and random clicks, drags, keys and buttons to the whole game.
+
+- **A splitter put on a belt could close the monsters' only way**: they walk over belts, not over splitters. `can_build`
+  now checks it as it checks a wall, and the road is found anew.
+- **What was paid comes back.** A Mk2 or Mk3 belt (or a Wall hole) that a splitter takes the place of is paid back. A Wall
+  hole that runs as fast as its line gives back only what was paid (`SimBelt.paid`): before, it gave aether for nothing.
+- A Wall hole made in a wall that already stands takes the speed of its line at once.
+- A save keeps a burst that has begun and the boost of Aura Towers. Saves from 0.9 are read as before.
+- A wall on a belt before Tier 3 is refused for the right reason. A Water Pump can be demolished by its wheel, and no
+  bridge can be built over the wheel.

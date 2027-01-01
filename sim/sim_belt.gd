@@ -12,6 +12,7 @@ var item: int = Item.NONE
 var progress: int = 0  ## 0 = just entered, UNIT = at the exit
 var flow := SimFlow.new()  ## what it hands on
 var tier := 1  ## 1 wood, 2 stone and wood, 3 iron: each tier runs faster
+var paid := 1  ## the tier that was paid for: a Wall hole runs as fast as its line, for nothing
 var elevated := false  ## a raised belt (bridge) standing over a ground belt; see SimWorld.bridges
 
 

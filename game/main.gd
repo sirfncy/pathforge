@@ -748,6 +748,11 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		_audio.play("build")
 		return true
 	if e.kind == SimGrid.Cell.SPLITTER and world.building_at(c) is SimBelt:
+		if not world.can_build(c, e.kind, dir):
+			if not quiet:
+				_hud.show_toast("A splitter here would block the monsters' path.")
+				_audio.play("error")
+			return false
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
 		return true
@@ -765,7 +770,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 	if e.kind in [SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE] and world.building_at(c) is SimBelt:
 		if not world.can_build(c, SimGrid.Cell.WALL_HOLE):
 			if not quiet:
-				_hud.show_toast("A wall here would block the monsters' path.")
+				_hud.show_toast("Wall holes require Tier 3 – upgrade your Town Hall." if world.tier < 3 \
+					else "A wall here would block the monsters' path.")
 				_audio.play("error")
 			return false
 		if not world.can_afford(SimGrid.Cell.WALL_HOLE):
@@ -872,7 +878,7 @@ func _hole_turns(c: Vector2i, dir: int) -> bool:
 
 
 func _demolish(c: Vector2i) -> void:
-	if world.bridges.has(c) or (world.grid.in_bounds(c) and world.grid.get_cell(c) != SimGrid.Cell.EMPTY and not world.grid.is_terrain(c)):
+	if world.bridges.has(c) or world.building_at(c) != null or world.grid.get_cell(c) == SimGrid.Cell.FENCE:
 		world.queue_command({"type": "remove", "cell": c})
 		_audio.play("demolish")
 

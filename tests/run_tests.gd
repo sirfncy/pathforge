@@ -84,6 +84,9 @@ func _init() -> void:
 	_test_goods_get_on_only_where_they_belong()
 	_test_raised_line_turns_over_another()
 	_test_bridge_over_a_splitter()
+	_test_splitter_leaves_the_road_open()
+	_test_what_was_paid_comes_back()
+	_test_a_save_keeps_bursts_and_boosts()
 	_test_bridges_keep_lines_apart()
 	_test_bridges_turn_and_stand_anywhere()
 	_test_clear_belt()
@@ -1828,6 +1831,62 @@ func _test_raised_line_turns_over_another() -> void:
 
 
 ## A bridge over a splitter: what is on it passes, and the splitter shares out its own as before.
+## Monsters walk over a belt but not over a splitter: where the belt is the only way through it stays.
+func _test_splitter_leaves_the_road_open() -> void:
+	var w := _w()
+	w.instant_build = true
+	w.free_towers = true
+	for y in w.grid.height:
+		if y != 5:
+			w.grid.set_cell(Vector2i(10, y), SimGrid.Cell.ROCK)
+	for x in [10, 15]:
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.BELT, "cell": Vector2i(x, 5), "dir": 0})
+		w.step()
+		w.queue_command({"type": "build", "kind": SimGrid.Cell.SPLITTER, "cell": Vector2i(x, 5), "dir": 0})
+		w.step()
+	_check(w.building_at(Vector2i(10, 5)) is SimBelt and w.road_length() > 0, "a splitter never closes the monsters' only way")
+	_check(w.building_at(Vector2i(15, 5)) is SimSplitter and not w.road().has(Vector2i(15, 5)), "elsewhere it takes the belt's place, and the road goes round it")
+
+
+## A belt is worth what was paid for it, whatever takes its place and however fast its line runs.
+func _test_what_was_paid_comes_back() -> void:
+	var w := _w()
+	w.instant_build = true
+	w.tier = 6
+	w.free_towers = false
+	for item in SimBuilding.Item.values():
+		w.reserve[item] = 1000
+	var had := w.reserve.duplicate()
+	var build := func(kind: int, x: int, what: String) -> void:
+		w.queue_command({"type": "build", "kind": kind, "cell": Vector2i(x, 5), "dir": 0, "tower": what})
+		w.step()
+	build.call(SimGrid.Cell.BELT, 5, "t3")
+	build.call(SimGrid.Cell.FENCE, 6, "")
+	build.call(SimGrid.Cell.WALL_HOLE, 6, "")  # it runs as fast as the line, for nothing
+	build.call(SimGrid.Cell.BELT, 8, "t2")
+	build.call(SimGrid.Cell.SPLITTER, 8, "")
+	build.call(SimGrid.Cell.BELT, 11, "t3")
+	build.call(SimGrid.Cell.WALL_HOLE, 11, "")
+	_check((w.buildings[Vector2i(6, 5)] as SimBelt).tier == 3, "the Wall hole follows its line")
+	for x in [5, 6, 8, 11]:
+		w.queue_command({"type": "remove", "cell": Vector2i(x, 5)})
+	w.step()
+	_check(w.reserve == had, "all that was paid comes back, and no more")
+
+
+func _test_a_save_keeps_bursts_and_boosts() -> void:
+	var w := _w()
+	w.instant_build = true
+	w.free_towers = true
+	w.queue_command({"type": "place_tower", "cell": Vector2i(5, 5)})
+	w.step()
+	w.towers[0].burst_left = 1
+	w.towers[0].boost = {"damage": 25}
+	w.towers[0].recompute()
+	var t := SimSave.from_dict(str_to_var(var_to_str(SimSave.to_dict(w)))).towers[0]
+	_check(t.burst_left == 1 and t.damage == w.towers[0].damage, "a loaded tower goes on where it was, with the boost it had")
+
+
 func _test_bridge_over_a_splitter() -> void:
 	var C := SimGrid.Cell
 	var I := SimBuilding.Item

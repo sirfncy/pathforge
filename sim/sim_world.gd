@@ -528,9 +528,9 @@ func _pay(cost: Dictionary) -> void:
 
 ## Demolishing gives back everything the building cost: its build cost and any upgrades.
 func _refund_building(c: Vector2i) -> void:
-	if not grid.in_bounds(c) or grid.is_terrain(c):
-		return
 	var b := building_at(c)
+	if not grid.in_bounds(c) or (b == null and grid.is_terrain(c)):  # (a pump's wheel stands in water)
+		return
 	var refund := {}
 	if b is SimTower:
 		var base: String = SimTowerTypes.TYPES[b.type].get("base", b.type)
@@ -552,9 +552,7 @@ func _refund_building(c: Vector2i) -> void:
 	elif b is SimSmelter:
 		_add_cost(refund, cost_of(SimGrid.Cell.SMELTER))
 	elif b is SimBelt:
-		_add_cost(refund, cost_of(SimGrid.Cell.BELT, "t%d" % b.tier))
-		if b.walled:
-			_add_cost(refund, cost_of(SimGrid.Cell.WALL_HOLE))
+		_add_cost(refund, _belt_worth(b))
 	elif b is SimFactory and not (b is SimArmory) and not (b is SimStorehouse) and not (b is SimSmelter):
 		_add_cost(refund, cost_of(SimGrid.Cell.FACTORY))
 	elif b is SimAcademy or b is SimTownHall:
@@ -977,7 +975,7 @@ var _testing_hole := false  ## can_build is checking a wall on a belt as if the 
 func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> bool:
 	# A Wall hole (or a wall) on a ground belt: the belt stays and the wall goes round it.
 	# The tile then blocks the monsters, so it is checked as if a wall stood there.
-	if kind == SimGrid.Cell.WALL_HOLE and tier < 3:
+	if tier < 3 and (kind == SimGrid.Cell.WALL_HOLE or (kind == SimGrid.Cell.FENCE and not _testing_hole and buildings.get(c) is SimBelt)):
 		return false  # Wall holes come with Town Hall tier 3
 	if not _testing_hole and kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and grid.in_bounds(c) and buildings.get(c) is SimBelt:
 		var on: SimBelt = buildings[c]
@@ -989,12 +987,22 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		_testing_hole = false
 		grid.set_cell(c, SimGrid.Cell.BELT)
 		return ok
+	# A splitter takes a belt's place. Monsters walk over the belt, but not over the splitter.
+	if kind == SimGrid.Cell.SPLITTER and grid.in_bounds(c) and buildings.get(c) is SimBelt:
+		if buildings[c].walled:
+			return true
+		grid.set_cell(c, SimGrid.Cell.EMPTY)
+		_testing_hole = true
+		var fits := can_build(c, SimGrid.Cell.FENCE)
+		_testing_hole = false
+		grid.set_cell(c, SimGrid.Cell.BELT)
+		return fits
 	if not near_revealed(c):
 		return false  # deep in the fog of war: only near the lit land can you build
 	if ground_items.has(c) and kind != SimGrid.Cell.BRIDGE:
 		return false  # an item lies there: pick it up first
 	if kind == SimGrid.Cell.BRIDGE:  # Town Hall tier 2: a raised belt over a belt, a splitter, a pipe or bare ground
-		var under: SimBuilding = buildings.get(c)
+		var under := building_at(c)
 		var bare: bool = under == null and grid.in_bounds(c) and not _is_end(c) \
 			and grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.FENCE, SimGrid.Cell.WATER]
 		return tier >= 2 and (under is SimBelt or under is SimPipe or under is SimSplitter or bare) and not bridges.has(c)
@@ -1006,7 +1014,7 @@ func can_build(c: Vector2i, kind: int = SimGrid.Cell.FENCE, dir: int = 0) -> boo
 		return tier >= 6 and portal() == null and grid.get_cell(c) == SimGrid.Cell.EMPTY and on_road(c)
 	if kind == SimGrid.Cell.PUMP:  # Town Hall tier 4: the pump house on the shore, its wheel in the water
 		var wheel: Vector2i = SimPump.footprint_at(c, dir)[1]
-		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and _can_build_area([c] as Array[Vector2i])
+		return tier >= 4 and grid.get_cell(wheel) == SimGrid.Cell.WATER and building_at(wheel) == null and not bridges.has(wheel) and _can_build_area([c] as Array[Vector2i])
 	if kind == SimGrid.Cell.LIFE_TREE:  # Town Hall tier 3, 2×2 tiles: only one
 		return tier >= 3 and life_tree() == null and _can_build_area(SimArmory.footprint_at(c, dir))
 	if kind == SimGrid.Cell.WORKSHOP:  # Town Hall tier 3, 2×2 tiles
@@ -1242,9 +1250,12 @@ func _apply(cmd: Dictionary) -> void:
 			push_warning("Unknown command: %s" % cmd)
 
 
-## The slower belt that a faster one replaces is paid back.
-func _add_refund_belt(old_tier: int) -> void:
-	_deposit(cost_of(SimGrid.Cell.BELT, "t%d" % old_tier))
+## What was paid for a belt, and for the gap in the wall that it runs through.
+func _belt_worth(b: SimBelt) -> Dictionary:
+	var worth := cost_of(SimGrid.Cell.BELT, "t%d" % b.paid).duplicate()
+	if b.walled:
+		_add_cost(worth, cost_of(SimGrid.Cell.WALL_HOLE))
+	return worth
 
 
 ## Does the belt start at src (a mine or a splitter, which hand items to any side)? Only
@@ -1478,7 +1489,10 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		return
 	# A splitter can go straight onto a belt: it takes the belt's place, direction and item.
 	if kind == SimGrid.Cell.SPLITTER and buildings.get(c) is SimBelt:
+		if not can_build(c, kind, dir):
+			return
 		var old: SimBelt = buildings[c]
+		_deposit(_belt_worth(old))
 		var sp := SimSplitter.new(_new_id(), c, posmod(dir, 4))  # the player may have turned it
 		sp.item = old.item
 		sp.from_side = (old.dir + 2) % 4
@@ -1491,6 +1505,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		buildings[c] = sp
 		grid.set_cell(c, kind)
 		_start_construction(sp, kind)
+		_recompute_flow()
 		return
 	# A Wall hole built on a wall: the wall gets an opening with a belt through it. The tile
 	# blocks the monsters as before; the wall's stone comes back.
@@ -1505,6 +1520,7 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		buildings[c] = wh
 		_register_footprint(wh)
 		_start_construction(wh, kind)
+		_match_line_tiers(c)
 		return
 	# A wall (or a Wall hole) built on a belt makes that belt a Wall hole.
 	if kind in [SimGrid.Cell.WALL_HOLE, SimGrid.Cell.FENCE] and buildings.get(c) is SimBelt:
@@ -1525,8 +1541,9 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 		if not can_afford(kind, tower_type):
 			return
 		_pay(cost_of(kind, tower_type))
-		_add_refund_belt(old_belt.tier)
+		_deposit(cost_of(kind, "t%d" % old_belt.paid))  # the slower one is paid back
 		old_belt.tier = belt_tier
+		old_belt.paid = belt_tier
 		old_belt.dir = posmod(dir, 4)
 		_match_line_tiers(c)
 		return
@@ -1554,7 +1571,8 @@ func _build(c: Vector2i, kind: int, dir: int = 0, tower_type: String = "arrow") 
 			b = t
 		SimGrid.Cell.BELT:
 			var bl := SimBelt.new(_new_id(), c, dir)
-			bl.tier = clampi(int(tower_type.substr(1)), 1, 3) if tower_type.begins_with("t") else 1
+			bl.tier = belt_tier
+			bl.paid = belt_tier
 			b = bl
 		SimGrid.Cell.WALL_HOLE:  # a wooden belt through a gap in a wall
 			var wh := SimBelt.new(_new_id(), c, dir)

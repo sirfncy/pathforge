@@ -26,9 +26,9 @@ static func to_dict(w: SimWorld) -> Dictionary:
 		var e := {"id": b.id, "cell": b.cell, "dir": b.dir, "construction": b.construction, "construction_total": b.construction_total}
 		if b is SimTower:
 			e.merge({"kind": "tower", "type": b.type, "cooldown": b.cooldown, "ammo": b.ammo, "kills": b.kills, "special": b.special_ammo, "credit": b.credit, "special_credit": b.special_credit,
-				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry, "fought": b.fought, "silent": b.silent})
+				"aether": b.aether_ammo, "aether_credit": b.aether_credit, "item": b.item, "attacks": b.attacks, "spell_cd": b.spell_cd, "aura_focus": b.aura_focus, "aim_choice": b.aim_choice, "ammo_pick": b.ammo_pick, "hungry": b.hungry, "fought": b.fought, "silent": b.silent, "burst_left": b.burst_left, "boost": b.boost.duplicate()})
 		elif b is SimBelt:
-			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "walled": b.walled})
+			e.merge({"kind": "belt", "item": b.item, "progress": b.progress, "tier": b.tier, "paid": b.paid, "walled": b.walled})
 		elif b is SimMiner:
 			e.merge({"kind": "harvester" if b is SimHarvester else "miner", "item": b.item, "buffer": b.buffer, "timer": b.timer, "next_side": b.next_side, "level": b.level})
 		elif b is SimAcademy:
@@ -170,6 +170,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				t.hungry = e.get("hungry", 0)
 				t.fought = e.get("fought", 0)
 				t.silent = e.get("silent", 0)
+				t.burst_left = e.get("burst_left", 0)
+				t.boost = e.get("boost", {}).duplicate()
 				t.boons = w.boons
 				t.recompute()
 				w.towers.append(t)
@@ -180,6 +182,7 @@ static func from_dict(d: Dictionary) -> SimWorld:
 				belt.progress = e.progress
 				belt.tier = e.get("tier", 1)
 				belt.walled = e.get("walled", false)
+				belt.paid = e.get("paid", 1 if belt.walled else belt.tier)
 				b = belt
 			"miner", "harvester":
 				var m: SimMiner = SimHarvester.new(e.id, e.cell, e.dir) if e.kind == "harvester" else SimMiner.new(e.id, e.cell, e.dir)

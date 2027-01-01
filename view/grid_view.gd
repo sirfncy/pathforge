@@ -649,7 +649,8 @@ func _show_hover(c: Variant) -> void:
 	_show_min_ring(cell_to_world(rc), min_u)
 	# Water is open ground for this check: building there shows the ghost, red where it cannot go.
 	var empty: bool = _world.grid.get_cell(c) in [SimGrid.Cell.EMPTY, SimGrid.Cell.WATER]
-	if _build_kind == SimGrid.Cell.BRIDGE:  # on open ground, a belt or a pipe: the world decides
+	if _build_kind == SimGrid.Cell.BRIDGE or (_build_kind in [SimGrid.Cell.SPLITTER, SimGrid.Cell.FENCE, SimGrid.Cell.WALL_HOLE] \
+			and _world.building_at(c) is SimBelt):  # what goes over or into a belt: the world decides
 		empty = true
 	# The check looks at the monsters' way over the whole map: not again in every frame.
 	var asked := [c, _build_kind, _build_dir, _build_tower, _world.tick / 6, _seen]
