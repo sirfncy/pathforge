@@ -1,4 +1,7 @@
 {
+	"0.9.12": {"date": "2027-01-02", "notes": [
+		"Towers can aim at the monster with the lowest health."
+	]},
 	"0.9.11": {"date": "2027-01-02", "notes": [
 		"Behemoths have a fifth less health, and so heal less too."
 	]},

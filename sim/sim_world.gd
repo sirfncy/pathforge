@@ -2501,6 +2501,7 @@ const BEFORE_ALL := 1 << 40  ## healers come so far ahead of the rest, with a to
 func _turn_of(m: SimMonster, aim: String, d2: int) -> int:
 	match aim:
 		"strongest": return -m.hp
+		"weakest": return m.hp
 		"nearest": return d2
 		"healers": return remaining_distance(m) - (BEFORE_ALL if m.healer else 0)
 	return remaining_distance(m)

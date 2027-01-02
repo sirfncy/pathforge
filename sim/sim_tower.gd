@@ -16,9 +16,9 @@ const CHARGE := 12 * PARTS
 const LEVEL_DAMAGE_PCT := 20  ## extra damage per level above 1 ...
 const LEVEL_SPEED_EVERY := 5  ## ... and at every fifth level it shoots faster too ...
 const LEVEL_SPEED_PCT := 10   ## ... by this much
-## Which monster it shoots: the one furthest along the road, the one with the most hit points, the one
-## closest to the tower, or healers before all others.
-const AIMS: Array[String] = ["first", "strongest", "nearest", "healers"]
+## Which monster it shoots: the one furthest along the road, the one with the most hit points left or
+## with the fewest, the one closest to the tower, or healers before all others.
+const AIMS: Array[String] = ["first", "strongest", "weakest", "nearest", "healers"]
 const LEVEL_KILLS := 5   ## kills for level L: LEVEL_KILLS·L·(L−1) → 10, 30, 60, 100, …
 
 var type: String = "arrow"

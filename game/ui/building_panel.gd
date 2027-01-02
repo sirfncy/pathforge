@@ -623,7 +623,7 @@ func _aim_row(cell: Vector2i) -> Dictionary:
 	row.add_child(Ui.caption("PRIORITY"))
 	var btns := {}
 	for opt in [["first", "Furthest along the road", "aim_first"], ["strongest", "Most health", "aim_strongest"],
-			["nearest", "Nearest to the tower", "aim_nearest"], ["healers", "Healers first", "mend"]]:
+			["weakest", "Lowest health", "aim_weakest"], ["nearest", "Nearest to the tower", "aim_nearest"], ["healers", "Healers first", "mend"]]:
 		var ab := Ui.glyph_button(opt[2], Vector2(34, 28), 15)
 		_hud.tip(ab, func(box: VBoxContainer): box.add_child(Ui.text(opt[1], UiTheme.TEXT)))
 		ab.pressed.connect(func(): _world.queue_command({"type": "set_aim", "cell": cell, "aim": opt[0]}))

@@ -2353,6 +2353,10 @@ func _test_two_upgrades_each() -> void:
 	w.monsters = [weak, tough]
 	var picked := w._targets_in_range(o, 7500, 1, "strongest")
 	_check(picked.size() == 1 and picked[0] == tough, "a tower aiming at the strongest picks the toughest monster")
+	picked = w._targets_in_range(o, 7500, 2, "weakest")
+	_check(picked == [weak, tough], "and one aiming at the lowest health the weakest, then the next")
+	tough.hp = 50
+	_check(w._targets_in_range(o, 7500, 1, "weakest") == [tough], "it goes by the health that is left")
 	_check(w._targets_in_range(o, 8000, 1, "first", 2500).is_empty(), "a siege tower cannot hit monsters in its blind spot")
 	# Difficulty: Hard gives the monsters 20 % more hit points, Brutal 40 %; an eighth of it in the first wave.
 	var hard := _w()
@@ -2544,6 +2548,10 @@ func _test_two_upgrades_each() -> void:
 	pw2.queue_command({"type": "set_aim", "cell": Vector2i(10, 10), "aim": "nearest"})
 	pw2.step()
 	_check((pw2.buildings[Vector2i(10, 10)] as SimTower).aim == "nearest", "a tower's priority can be set")
+	for aim: String in SimTower.AIMS:
+		pw2.queue_command({"type": "set_aim", "cell": Vector2i(10, 10), "aim": aim})
+		pw2.step()
+		_check((pw2.buildings[Vector2i(10, 10)] as SimTower).aim == aim, "priority %s" % aim)
 	var vt := SimTower.new(1, Vector2i(1, 1), 0, "volley")
 	var rt := SimTower.new(2, Vector2i(1, 1), 0, "ranger")
 	_check(vt.dps() * 2 > rt.dps() and vt.dps() < rt.dps(), "the Volley beats the Ranger against two monsters, not against one (%.0f vs %.0f)" % [vt.dps(), rt.dps()])

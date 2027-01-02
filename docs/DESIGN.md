@@ -394,7 +394,7 @@ Mac first. Single player now, multiplayer later.
 - **Endless:** real games never run out of waves; the game ends only in defeat. How the waves past
   30 grow: "Balance and mazes".
 - **Priority:** each tower can aim at the monster furthest along the road (default), the one
-  with most health, or the one nearest to it – three icon buttons in the tower panel.
+  with most health or with the lowest, the one nearest to it, or healers first – icon buttons in the tower panel.
 - **Water:** besides +50 % speed, the finest items (Assassin's Mark, Storm Shiv) can only be
   forged by an Item Forger next to a pipe with water.
 - Cheats in the chat box (Enter): givemeeverything, greedisgood, killall, unlocktier2–5.
@@ -974,3 +974,7 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 ## 0.9.11
 
 - **Behemoth** (wave 12) 10 000 -> 8 000 hit points. It heals 2 % a second, so without Burn 160 a second instead of 200.
+
+## 0.9.12
+
+- **Priority: lowest health** (`"weakest"`), by the hit points that are left. Its symbol is the heart, all but empty.

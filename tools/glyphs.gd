@@ -222,6 +222,12 @@ func _aim_strongest() -> void:
 	_steel(_heart_of(2.92, Vector2(50, 45)), 1.0, 10.0)
 
 
+## The one with the least health: the same heart, all but empty.
+func _aim_weakest() -> void:
+	_bronze(_heart_of(1.0, Vector2(50, 47)), 0.0, 5.0)
+	_steel(Forge.with_hole(_heart_of(2.92, Vector2(50, 45)), _heart_of(1.95, Vector2(50, 46))), 1.0, 6.0)
+
+
 ## The one furthest along the road, and the way goods flow.
 func _aim_first() -> void:
 	for x: float in [14.0, 48.0]:
