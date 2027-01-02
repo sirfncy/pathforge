@@ -217,5 +217,15 @@
 			"The Warlord and the Swarm are a little weaker.",
 			"Patch notes, here and while an update loads."
 		]
+	},
+	"0.9.11": {
+		"4.7": {
+			"url": "https://github.com/sirfncy/pathforge/releases/download/v0.9.11/update.pck",
+			"size": 19716832,
+			"sha256": "3b1b3802a9f09514f065b893b708d7071f706866a0309a4de61e816b64d7a5ef"
+		},
+		"notes": [
+			"Behemoths have a fifth less health, and so heal less too."
+		]
 	}
 }
