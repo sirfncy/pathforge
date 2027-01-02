@@ -151,7 +151,7 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
 		{"name": "Warlord", "hp": 12500, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
 		{"name": "Ravager", "hp": 720, "speed": 65, "count": 22, "interval": 22, "traits": ["split"]},
-		{"name": "Behemoth", "hp": 10000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
+		{"name": "Behemoth", "hp": 8000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
 		{"name": "Phantom", "hp": 2800, "speed": 75, "count": 22, "interval": 20, "traits": ["stealth"]},
 		{"name": "Juggernaut", "hp": 13000, "speed": 40, "count": 8, "interval": 70, "traits": ["armored", "immune"]},
 		{"name": "Dread", "hp": 7500, "speed": 55, "count": 16, "interval": 40, "traits": ["regen"]},

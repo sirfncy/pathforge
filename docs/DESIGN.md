@@ -970,3 +970,7 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 - **Patch notes** live in `game/patch_notes.json`, the newest first. The title screen lists them, the corner shows those of
   the version being fetched (from `versions.json`) with a button to change to it, and `tools/release.sh` puts them on
   GitHub and the web page. A version without notes is not released.
+
+## 0.9.11
+
+- **Behemoth** (wave 12) 10 000 -> 8 000 hit points. It heals 2 % a second, so without Burn 160 a second instead of 200.

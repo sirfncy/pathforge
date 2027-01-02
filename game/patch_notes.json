@@ -1,4 +1,7 @@
 {
+	"0.9.11": {"date": "2027-01-02", "notes": [
+		"Behemoths have a fifth less health, and so heal less too."
+	]},
 	"0.9.10": {"date": "2027-01-02", "notes": [
 		"A splitter keeps feeding the belt under a bridge.",
 		"Belt Bridges turn in the air: click one beside the last, draw on from it, or press R.",
