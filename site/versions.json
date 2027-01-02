@@ -201,5 +201,21 @@
 			"size": 19704468,
 			"sha256": "1fa996df7f836a4d24cc4866c9236b6745b275feb847734c5b57f87ac91461fa"
 		}
+	},
+	"0.9.10": {
+		"4.7": {
+			"url": "https://github.com/sirfncy/pathforge/releases/download/v0.9.10/update.pck",
+			"size": 19716720,
+			"sha256": "b06ba7adb6bec32d6aa26d59f37e31a7dff16f2d2ebb4d475f7ccae542c83459"
+		},
+		"notes": [
+			"A splitter keeps feeding the belt under a bridge.",
+			"Belt Bridges turn in the air: click one beside the last, draw on from it, or press R.",
+			"Town Hall tier 2 costs 50 wood and 50 stone, and needs wave 4.",
+			"With Auto on, the next wave comes 10 seconds after the last is beaten.",
+			"A clear warning two waves before Stealth, with the towers that see it.",
+			"The Warlord and the Swarm are a little weaker.",
+			"Patch notes, here and while an update loads."
+		]
 	}
 }
