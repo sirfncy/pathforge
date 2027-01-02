@@ -3,7 +3,7 @@ extends Node
 ## Fetches versions of the game while you do something else: the newest by itself, and an older one
 ## when a save needs it. What there is to fetch stands in versions.json on the web page, which
 ## tools/release.sh writes:
-##   {"0.4.0": {"4.7": {"url": …, "size": …, "sha256": …}}}
+##   {"0.4.0": {"4.7": {"url": …, "size": …, "sha256": …}, "notes": ["What is new.", …]}}
 ## (the version, and the kind of shell its pack is made for; Mac and Windows share it). It lives beside
 ## the scenes, so a download goes on when a game starts. How far it has come: UpdateCorner on the
 ## title screen.
@@ -88,6 +88,11 @@ func go_on(save: Dictionary) -> void:
 	if not await Versions.play(get_tree(), save):
 		trouble = "FAILED"
 		_tell(State.FAILED, which)
+
+
+## What is new in a version, as far as the list tells.
+func notes_of(which: String) -> Array:
+	return _list.get(which, {}).get("notes", [])
 
 
 ## The newest version in the list: the one that `fits` this kind of shell, and `any`.

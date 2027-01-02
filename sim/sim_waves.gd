@@ -1,8 +1,8 @@
 class_name SimWaves
 extends RefCounted
 ## Wave data and schedule. Waves arrive on a timer regardless of what the player does:
-## wave i starts at (first wave) + i * WAVE_GAP_TICKS, and can therefore overlap
-## the previous wave if it has not been cleared.
+## a wave starts WAVE_GAP_TICKS after the one before it, and can therefore overlap it if that
+## has not been cleared; once it has, the next one comes after BREATH_TICKS.
 ##
 ## Each wave: {name, hp, speed (units/tick), count, interval (ticks between monsters)},
 ## optionally "traits" (SimTraits.MONSTER). A trait first shows up only after the tower that
@@ -15,7 +15,8 @@ const COUNTDOWN_TICKS := 5 * 30  ## "5, 4, 3, 2, 1" before the first wave once i
 ## The first wave is also triggered early once the player is clearly ready:
 const FENCES_TO_START := 10
 const BELTS_TO_START := 20
-const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s)
+const WAVE_GAP_TICKS := 90 * 30  ## time between wave starts (90 s), at the most ...
+const BREATH_TICKS := 10 * 30    ## ... for when a wave is beaten the next one comes so soon after
 
 
 ## Calling the next wave early pays. For the first seconds after the last monster has
@@ -142,13 +143,13 @@ static func default_waves() -> Array[Dictionary]:
 		{"name": "Crawler", "hp": 160, "speed": 42, "count": 12, "interval": 26},
 		{"name": "Runner", "hp": 140, "speed": 68, "count": 14, "interval": 17},
 		{"name": "Shell", "hp": 285, "speed": 44, "count": 10, "interval": 50, "traits": ["armored"]},
-		{"name": "Swarm", "hp": 165, "speed": 85, "count": 18, "interval": 13},  # a little easier
+		{"name": "Swarm", "hp": 145, "speed": 85, "count": 18, "interval": 13},  # met without tier 2
 		{"name": "Beast", "hp": 850, "speed": 40, "count": 7, "interval": 70},
 		{"name": "Hunter", "hp": 235, "speed": 85, "count": 22, "interval": 16},
 		{"name": "Colossus", "hp": 1400, "speed": 36, "count": 7, "interval": 75, "traits": ["armored"]},
 		{"name": "Wraith", "hp": 290, "speed": 105, "count": 8, "interval": 30, "traits": ["stealth"]},  # the first Stealth: fewer than START_LIVES, so missing it is a lesson and not the end
 		{"name": "Titan", "hp": 3500, "speed": 40, "count": 6, "interval": 75, "traits": ["armored"]},
-		{"name": "Warlord", "hp": 14000, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
+		{"name": "Warlord", "hp": 12500, "speed": 28, "count": 1, "interval": 30, "boss": true, "lives": 5, "traits": ["armored", "roar"]},
 		{"name": "Ravager", "hp": 720, "speed": 65, "count": 22, "interval": 22, "traits": ["split"]},
 		{"name": "Behemoth", "hp": 10000, "speed": 35, "count": 6, "interval": 90, "traits": ["regen"]},
 		{"name": "Phantom", "hp": 2800, "speed": 75, "count": 22, "interval": 20, "traits": ["stealth"]},

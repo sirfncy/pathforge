@@ -18,14 +18,14 @@ var wants := {}
 
 ## Cost to reach a tier, delivered to the hall by belts.
 const TIER_COSTS := {
-	2: {SimBuilding.Item.WOOD: 100, SimBuilding.Item.STONE: 100},
+	2: {SimBuilding.Item.WOOD: 50, SimBuilding.Item.STONE: 50},
 	3: {SimBuilding.Item.MINERAL: 200},
 	4: {SimBuilding.Item.MINERAL: 300, SimBuilding.Item.IRON: 120},
 	5: {SimBuilding.Item.AETHER: 150, SimBuilding.Item.MINERAL: 400},
 	6: {SimBuilding.Item.AETHER: 250, SimBuilding.Item.STEEL: 120, SimBuilding.Item.MINERAL: 400},
 }
 ## Quest games: the wave that must be beaten before the hall can reach a tier.
-const TIER_WAVES := {2: 3, 3: 9, 4: 14, 5: 18, 6: 24}
+const TIER_WAVES := {2: 4, 3: 9, 4: 14, 5: 18, 6: 24}
 
 
 static func footprint_at(c: Vector2i) -> Array[Vector2i]:

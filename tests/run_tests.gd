@@ -26,6 +26,8 @@ func _init() -> void:
 	_test_tower_kills_monster()
 	_test_tower_targets_closest_to_exit()
 	_test_monster_traits()
+	_test_auto_goes_on_at_once()
+	_test_patch_notes()
 	_test_projectile_fizzles_without_target()
 	_test_remove_tower()
 	_test_determinism_with_towers()
@@ -84,6 +86,7 @@ func _init() -> void:
 	_test_goods_get_on_only_where_they_belong()
 	_test_raised_line_turns_over_another()
 	_test_bridge_over_a_splitter()
+	_test_splitter_feeds_the_line_under_a_bridge()
 	_test_splitter_leaves_the_road_open()
 	_test_what_was_paid_comes_back()
 	_test_a_save_keeps_bursts_and_boosts()
@@ -395,6 +398,37 @@ func _test_tower_targets_closest_to_exit() -> void:
 	w._fire_towers()
 	_check(w.projectiles.size() == 1, "one shot should be fired")
 	_check(w.projectiles[0].target_id == 501, "the tower should target the monster closest to the exit")
+
+
+## With Auto on nobody waits long for the next wave once one is beaten.
+func _test_auto_goes_on_at_once() -> void:
+	var easy := {"name": "S", "hp": 10, "speed": 5, "count": 1, "interval": 10}
+	var w := _w(40, 30, [easy, easy, easy.merged({"traits": ["stealth"]}), easy])
+	w.step()
+	_check(w.stealth_ahead() == 2, "two waves before Stealth it is told")
+	w.monsters[0].hp = 0
+	w.step()
+	w.step()
+	_check(not w.wave_running() and w.ticks_to_next_wave() > SimWaves.BREATH_TICKS - 5 and w.ticks_to_next_wave() <= SimWaves.BREATH_TICKS,
+		"a beaten wave is followed after %d ticks" % w.ticks_to_next_wave())
+	w.auto_waves = false
+	_check(w.ticks_to_next_wave() == -1, "but not without Auto")
+	w.auto_waves = true
+	for i in SimWaves.BREATH_TICKS:
+		w.step()
+	_check(w.waves_started() == 2, "and there it is")
+	w.wave_starts.append(w.tick)
+	_check(w.stealth_ahead() == -1, "what has come is no longer ahead")
+
+
+func _test_patch_notes() -> void:
+	var notes := PatchNotes.all()
+	var before := ""
+	for v: String in notes:
+		_check(before == "" or Versions.later(before, v), "the newest version first: %s, %s" % [before, v])
+		_check(not notes[v].notes.is_empty() and notes[v].date.length() == 10, "notes for %s" % v)
+		before = v
+	_check(not Versions.later(Versions.running(), notes.keys()[0]), "there are notes for the version that is made")
 
 
 func _test_monster_traits() -> void:
@@ -1322,7 +1356,7 @@ func _test_town_hall_tiers() -> void:
 	hall.stored[SimBuilding.Item.STONE] = 150
 	w.queue_command({"type": "tier_up"})
 	w.step()
-	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 60 and hall.stock(SimBuilding.Item.STONE) == 50, "tier 2 bought with 100 wood and 100 stone delivered to the hall")
+	_check(w.tier == 2 and hall.stock(SimBuilding.Item.WOOD) == 110 and hall.stock(SimBuilding.Item.STONE) == 100, "tier 2 bought with 50 wood and 50 stone delivered to the hall")
 	_check(w.can_build(Vector2i(3, 3), C.MINER), "tier 2 unlocks the mineral mine")
 	w.queue_command({"type": "upgrade", "cell": Vector2i(8, 4), "to": "volley"})
 	w.step()
@@ -1629,6 +1663,7 @@ func _test_first_wave_waits_for_towers() -> void:
 	_check(w.quest == 2,
 		"fed towers and a longer road (%d, from %d): beat wave 3 next (quest %d)" % [w.road_length(), w.bare_road_length(), w.quest])
 	w.waves_cleared = 3
+	w.beaten_tick = w.tick
 	w.step()
 	_check(w.quest == 3, "wave 3 beaten: build the Town Hall")
 	w.queue_command({"type": "build", "kind": SimGrid.Cell.TOWN_HALL, "cell": Vector2i(6, 10)})
@@ -1639,6 +1674,10 @@ func _test_first_wave_waits_for_towers() -> void:
 		w.step()
 	_check(w.town_hall().accept(SimBuilding.Item.WOOD, Vector2i(5, 10)), "once the monsters are here the hall takes deliveries")
 	w.town_hall().stored = w.next_tier_cost().duplicate()
+	w.queue_command({"type": "tier_up"})
+	w.step()
+	_check(w.tier == 1, "tier 2 waits for wave 4")
+	w.waves_cleared = 4
 	w.queue_command({"type": "tier_up"})
 	w.step()
 	w.step()
@@ -2093,6 +2132,38 @@ func _test_bridge_over_a_splitter() -> void:
 	w.queue_command({"type": "remove", "cell": Vector2i(5, 5)})
 	w.step()
 	_check(not w.bridges.has(Vector2i(5, 5)) and w.buildings[Vector2i(5, 5)] is SimSplitter, "taking the bridge away leaves the splitter")
+
+
+## A player's picture: a splitter feeds a line from the side, and another line climbs a bridge over that very tile.
+func _test_splitter_feeds_the_line_under_a_bridge() -> void:
+	var C := SimGrid.Cell
+	var I := SimBuilding.Item
+	for feeder: int in [C.SPLITTER, C.MINER]:
+		var w := _factory_world()
+		if feeder == C.SPLITTER:
+			_build(w, C.BELT, Vector2i(3, 5), E)
+		else:
+			w.grid.set_resource(Vector2i(4, 5), SimGrid.Ore.STONE)
+		_build(w, feeder, Vector2i(4, 5), E)
+		_build(w, C.BELT, Vector2i(5, 5), S)  # round the corner, and away under the bridge
+		_build(w, C.BELT, Vector2i(5, 6), E)
+		_build(w, C.BELT, Vector2i(6, 6), E)
+		_build(w, C.BELT, Vector2i(5, 3), S)
+		_build(w, C.BELT, Vector2i(5, 4), S)
+		_build(w, C.BRIDGE, Vector2i(5, 5), S)
+		_build(w, C.BRIDGE, Vector2i(5, 6), S)
+		_build(w, C.BELT, Vector2i(5, 7), S)
+		for i in 60:
+			w.step()
+		_check(w.belt_starts_at(w.buildings[Vector2i(5, 5)], Vector2i(4, 5)), "the belt under a bridge still starts at the splitter or the mine beside it")
+		_check(BeltShapes.shape_of(w, w.buildings[Vector2i(5, 5)]) != BeltShapes.STRAIGHT, "and is drawn round that corner")
+		if feeder == C.SPLITTER:
+			(w.buildings[Vector2i(3, 5)] as SimBelt).item = I.STONE
+		(w.buildings[Vector2i(5, 3)] as SimBelt).item = I.MINERAL
+		for i in 400:
+			w.step()
+		_check((w.buildings[Vector2i(6, 6)] as SimBelt).item == I.STONE and (w.buildings[Vector2i(5, 7)] as SimBelt).item == I.MINERAL,
+			"its goods go on under the bridge, and the other line's over it")
 
 
 ## Raised belts go round corners, and stand over walls and water as over bare ground.

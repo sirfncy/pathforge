@@ -645,7 +645,8 @@ func next_wave_due() -> int:
 	if n >= waves.size() or not auto_waves:
 		return -1
 	if n > 0:
-		return wave_starts[n - 1] + wave_gap_ticks
+		var due: int = wave_starts[n - 1] + wave_gap_ticks
+		return due if wave_running() else mini(due, beaten_tick + SimWaves.BREATH_TICKS)
 	if waves_begin_tick >= 0:
 		return waves_begin_tick
 	return -1 if quests else prep_ticks
@@ -1384,7 +1385,17 @@ func _feeds_belt(from: Vector2i, into: Vector2i) -> bool:
 		return false
 	if b is SimMiner or b is SimSplitter:
 		return true
-	return gives_out(b) if b is SimTwinstone else b.front() == into
+	return gives_out(b) if b is SimTwinstone else b.front() == into and not climbs(b)
+
+
+## Does a belt on the ground lead up onto a bridge, and not to what is under that?
+func climbs(b: SimBuilding) -> bool:
+	return b is SimBelt and not b.elevated and bridges.has(b.front()) and _lead(b) == bridges[b.front()]
+
+
+## Does a raised belt end in the air, with nothing before it?
+func ends_in_air(br: SimBelt) -> bool:
+	return br != null and not bridges.has(br.front()) and building_at(br.front()) == null
 
 
 ## What a belt hands its goods to, or null. Lines that cross never mix:
@@ -2622,15 +2633,29 @@ func _can_slow(m: SimMonster, source_id: int) -> bool:
 	return src != null and SimTraits.tower_has(src.type, "arcane")
 
 
+## The towers that can see Stealth right now.
+func watchers() -> Array[SimTower]:
+	var out: Array[SimTower] = []
+	for t in towers:
+		if t.construction <= 0 and (infinite_ammo or t.has_ammo() or t.cooldown > 0) and SimTraits.tower_has(t.type, "detect"):
+			out.append(t)
+	return out
+
+
+## The wave with Stealth to get ready for (from 0): the next one or the one after it, else -1.
+func stealth_ahead() -> int:
+	var n := wave_starts.size()
+	for i in range(n, mini(n + 2, waves.size())):
+		if "stealth" in waves[i].get("traits", []):
+			return i
+	return -1
+
+
 ## Stealth: a monster can be aimed at only while inside the range of a Detect tower that is
 ## supplied: loaded, or still in the cooldown of an attack it has paid for (so it does not
 ## flicker between two rounds).
 func _reveal_stealth() -> void:
-	var detectors: Array[SimTower] = []
-	for t in towers:
-		if t.construction <= 0 and t.silent <= 0 and (infinite_ammo or t.has_ammo() or t.cooldown > 0) \
-				and SimTraits.tower_has(t.type, "detect"):
-			detectors.append(t)
+	var detectors := watchers().filter(func(t: SimTower) -> bool: return t.silent <= 0)
 	for m in monsters:
 		if not m.traits.has("stealth"):
 			continue

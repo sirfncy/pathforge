@@ -579,8 +579,9 @@ func _select(c: Variant) -> void:
 
 
 func _rotate(step: int) -> void:
-	if _mode != "build" or (_build_id.begins_with("belt") and not _dragging and _hover_cell != null \
-			and (world.building_at(_hover_cell) is SimBelt or world.bridges.has(_hover_cell))):
+	if _mode != "build" or (not _dragging and _hover_cell != null \
+			and ((_build_id.begins_with("belt") and world.building_at(_hover_cell) is SimBelt) \
+			or ((_build_id.begins_with("belt") or _build_id == "bridge") and world.bridges.has(_hover_cell)))):  # a belt or a bridge in hand
 		# R turns the belt under the mouse (or the selected one) a quarter turn.
 		var c: Variant = _hover_cell if _hover_cell != null and (world.building_at(_hover_cell) is SimBelt or world.bridges.has(_hover_cell)) else _selected
 		if c != null and world.grid.in_bounds(c):
@@ -789,6 +790,7 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 				_hud.show_toast(why)
 				_audio.play("error")
 			return false
+		_turn_bridge_to(c)
 		world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir})
 		_audio.play("build")
 		return true
@@ -891,6 +893,8 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 		return false
 	if e.kind == SimGrid.Cell.BELT and world.belt_faces_belt(c, dir):  # a Wall hole that turns to take the line
 		world.queue_command({"type": "rotate", "cell": c + SimBuilding.DIRS[dir], "dir": dir})
+	if e.kind == SimGrid.Cell.BELT:
+		_turn_bridge_to(c)
 	var lone := world.lone_twinstone()  # the one that a new Twinstone is paired with
 	world.queue_command({"type": "build", "kind": e.kind, "cell": c, "dir": dir, "tower": e.tower})
 	for what: String in _copied:
@@ -916,6 +920,25 @@ func _try_build(c: Vector2i, dir: int, quiet := false) -> bool:
 			world.queue_command({"type": "rotate", "cell": prev.cell, "dir": dir})
 	_audio.play("build")
 	return true
+
+
+## The way from a raised belt that ends in the air beside c, to c: -1 if there is none, or if something
+## comes to c already.
+func _bridge_end_beside(c: Vector2i) -> int:
+	if _source_feeds(c, c):
+		return -1
+	for d in 4:
+		var end: SimBelt = world.bridges.get(c - SimBuilding.DIRS[d])
+		if world.ends_in_air(end) and end.dir != (d + 2) % 4:
+			return d
+	return -1
+
+
+## A line that begins beside a raised belt that ends in the air goes on from it: that one turns.
+func _turn_bridge_to(c: Vector2i) -> void:
+	var d := _bridge_end_beside(c) if _drag_cells.is_empty() else -1
+	if d >= 0:
+		world.queue_command({"type": "rotate", "cell": c - SimBuilding.DIRS[d], "dir": d, "bridge": true})
 
 
 ## Is what a belt at c would face a Wall hole that nothing feeds yet? Then it can as well lead the other way.
@@ -1326,7 +1349,7 @@ func _is_fed(b: SimBuilding) -> bool:
 		var n: SimBuilding = world.building_at(b.cell + SimBuilding.DIRS[d])
 		if n == null or n is SimTower:
 			continue
-		if n.front() == b.cell or _gives_to(n, b.cell):
+		if (n.front() == b.cell and not world.climbs(n)) or _gives_to(n, b.cell):
 			return true
 	return false
 
@@ -1362,6 +1385,8 @@ func _auto_bridge_dir(c: Vector2i) -> int:
 		var n := world.building_at(from) as SimBelt
 		if (world.bridges.has(from) and world.bridges[from].dir == d) or (under == null and n != null and n.dir == d):
 			return d
+	if _bridge_end_beside(c) >= 0:
+		return _bridge_end_beside(c)
 	if under == null:
 		return -1
 	for d in 4:
@@ -1515,6 +1540,14 @@ func _on_left_click() -> void:
 				_dragging = true
 				_drag_last = c
 				_drag_cells = {c: "hole"}
+				_drag_head = c
+				_drag_reverse = -1
+				return
+			# A raised line goes on from any bridge, also round a corner.
+			if _build_id == "bridge" and world.bridges.has(c):
+				_dragging = true
+				_drag_last = c
+				_drag_cells = {c: "bridge"}
 				_drag_head = c
 				_drag_reverse = -1
 				return

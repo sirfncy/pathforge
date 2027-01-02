@@ -75,7 +75,7 @@ static func _feeds(world: SimWorld, from: Vector2i, into: Vector2i) -> bool:
 	if b is SimSplitter:
 		var t: SimBuilding = world.building_at(into)
 		return t != null and t.front() != from  # splitters feed every side that leads away
-	return b != null and not (b is SimTower) and b.front() == into
+	return b != null and not (b is SimTower) and b.front() == into and not world.climbs(b)
 
 
 ## Point on the belt's centre line at t in 0..1 (local x, z).

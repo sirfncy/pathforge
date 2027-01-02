@@ -95,6 +95,8 @@ static func from_dict(d: Dictionary) -> SimWorld:
 		var def: Dictionary = base[waves.size() % base.size()]
 		if not wave.has("traits") and def.has("traits") and str(wave.name).begins_with(def.name):
 			wave.traits = def.traits
+		if waves.size() >= d.wave_starts.size() and waves.size() < base.size() and wave.name == def.name:
+			wave = wave.merged({"hp": def.hp}, true)  # what has not come yet is as strong as it is now
 		waves.append(wave)
 	var w := SimWorld.new(d.width, d.height, waves)
 	w.grid._cells = d.cells

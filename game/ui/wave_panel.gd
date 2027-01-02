@@ -53,7 +53,7 @@ func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callab
 	figures.add_child(_of)
 	count.add_child(figures)
 	row.add_child(count)
-	row.add_child(_line())
+	row.add_child(line())
 
 	# Who comes, and how many are left.
 	_portrait = Medallion.new(46)
@@ -78,7 +78,7 @@ func setup(world: SimWorld, thumbs: Thumbnails, tip: Callable, trait_tip: Callab
 	_fight.add_child(_left)
 	who.add_child(_fight)
 	row.add_child(who)
-	row.add_child(_line())
+	row.add_child(line())
 
 	# The next wave, or the button that calls it.
 	_next = Ui.row(8)
@@ -118,7 +118,7 @@ func refresh() -> void:
 	var due := _world.ticks_to_next_wave()
 	var clock := 0.0
 	if due >= 0:
-		var span := _world.wave_gap_ticks if started > 0 else SimWaves.START_COUNTDOWN_TICKS
+		var span := SimWaves.START_COUNTDOWN_TICKS if started == 0 else _world.wave_gap_ticks if running else SimWaves.BREATH_TICKS
 		clock = clampf(1.0 - float(due) / maxf(span, 1.0), 0.0, 1.0)
 	_portrait.clock = 0.0 if running else clock
 	_next_portrait.clock = clock
@@ -244,7 +244,7 @@ static func plural(wv: Dictionary) -> String:
 	return wv.name if wv.count == 1 or kind.ends_with("s") else kind + "s" + wv.name.trim_prefix(kind)
 
 
-static func _line() -> ColorRect:
+static func line() -> ColorRect:
 	var c := ColorRect.new()
 	c.color = Color(UiTheme.BRONZE, 0.4)
 	c.custom_minimum_size = Vector2(1, 36)

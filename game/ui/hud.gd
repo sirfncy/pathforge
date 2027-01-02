@@ -60,6 +60,7 @@ var _wave_banner: WaveBanner
 var _count_label: Label     ## big "5, 4, 3, 2, 1" before the first wave
 var _last_wave := 0
 var _gates_known := 1
+var _beaten := 0  ## so many waves were beaten when it was last looked at
 var _end_panel: PanelContainer
 var _end_title: Label
 var _end_sub: Label
@@ -211,6 +212,7 @@ func setup(world: SimWorld, thumbs: Thumbnails) -> void:
 	_thumbs = thumbs
 	_shown_tier = world.tier
 	_gates_known = world.gates_known()
+	_beaten = world.waves_cleared
 	theme = UiTheme.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -367,6 +369,7 @@ func _build_top_bar() -> void:
 	add_child(_wave_notes)
 	_wave_notes.setup(_world, self)
 	_wave_notes.chosen.connect(func(cell: Vector2i): place_chosen.emit(cell))
+	_wave_notes.wanted.connect(func(id: String): build_chosen.emit(id))
 	for box: Control in [self, _top_bar, _wave_panel]:
 		box.resized.connect(_place_wave_panel)
 
@@ -1211,6 +1214,11 @@ func refresh(state: Dictionary, delta: float) -> void:
 	if _world.gates_known() > _gates_known:  # the ground begins to give way
 		_gates_known = _world.gates_known()
 		_wave_banner.tell("WAVE %d" % SimWaves.GATE_OPENS, "SECOND RIFT")
+	if _world.waves_cleared != _beaten:  # two waves before Stealth, and again just before it, while nothing sees it
+		_beaten = _world.waves_cleared
+		var unseen := _world.stealth_ahead()
+		if unseen >= 0 and not _world.wave_running() and _world.watchers().is_empty():
+			_wave_banner.tell("NEXT WAVE" if unseen == started else "WAVE %d" % (unseen + 1), "STEALTH", {}, "Build a tower with Detect")
 	if _build_window.visible or _cards_layer.visible:
 		_wave_banner.dismiss()
 	_update_end(delta)

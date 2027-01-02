@@ -73,20 +73,16 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(lift)
 	lift.call_deferred()
 
-	var ver := Ui.text("%s – early build" % Versions.label(), UiTheme.TEXT_DIM, 13)
-	ver.anchor_top = 1.0
-	ver.anchor_bottom = 1.0
-	ver.offset_left = 20
-	ver.offset_right = 420
-	ver.offset_top = -36
+	var ver := Ui.row(12)
+	ver.add_child(Ui.text("%s – early build" % Versions.label(), UiTheme.TEXT_DIM, 13))
+	ver.add_child(Ui.word_button("PATCH NOTES", _clicked(_open_notes), Vector2(104, 28), 15, "bare"))
 	add_child(ver)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	_updater = Updater.of(get_tree())
 	var corner := UpdateCorner.new(_updater)
 	add_child(corner)
-	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 26)
-	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_updater.look()
 	# A moment later, when the copy of the game that this one took over from has gone for sure.
 	create_tween().tween_callback(Versions.tidy).set_delay(3.0)
@@ -105,6 +101,15 @@ func _clicked(then: Callable) -> Callable:
 	return func() -> void:
 		_audio.play("click")
 		then.call()
+
+
+func _open_notes() -> void:
+	var col := _window("PATCH NOTES", 560)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 400
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	scroll.add_child(PatchNotes.list(540))
 
 
 func _open_settings() -> void:

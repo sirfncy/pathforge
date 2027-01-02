@@ -33,7 +33,7 @@ func announce(wave: int, info: Dictionary) -> void:
 	tell("WAVE %d  –  BOSS" % (wave + 1) if info.get("boss", false) else "WAVE %d" % (wave + 1), WavePanel.plural(info).to_upper(), info)
 
 
-func tell(when: String, what: String, info := {}) -> void:
+func tell(when: String, what: String, info := {}, need := "") -> void:
 	_number.text = when
 	_name.text = what
 	for c in _traits.get_children():
@@ -42,6 +42,8 @@ func tell(when: String, what: String, info := {}) -> void:
 	for tr in SimTraits.MONSTER_ORDER:
 		if info.get("traits", []).has(tr):
 			_traits.add_child(WavePanel.mark(tr, true, 1.5))
+	if need != "":
+		_traits.add_child(Ui.heading(need, 24, UiTheme.BAD))
 	_age = 0.0
 	set_process(true)
 

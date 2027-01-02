@@ -797,9 +797,9 @@ show their own still picture until a newer one has taken over.
   known developer, so players get a warning the first time (see README.txt in the zip).
   `tools/exe_icon.py` mends the name of the icon in the Windows program, which Godot 4.7.2 exports wrong:
   without it the taskbar may show a blank icon.
-- `tools/release.sh 0.5.0 "What is new."` builds them, tries the pack in the oldest app that players may have,
+- `tools/release.sh 0.5.0` takes what is new from `game/patch_notes.json`, builds them, tries the pack in the oldest app that players may have,
   publishes all three as a release on GitHub and writes the version, the sizes and the pack on the web page.
-  To try the builds first: `tools/release.sh 0.5.0 --build`, then `BUILT=1 tools/release.sh 0.5.0 "What is new."`
+  To try the builds first: `tools/release.sh 0.5.0 --build`, then `BUILT=1 tools/release.sh 0.5.0`
   publishes the very same files. `site/` is that page; every push that changes it puts it on
   https://sirfncy.github.io/pathforge/, and with it `versions.json`: then the games out there update themselves.
 - `tools/test_builds.sh` lets GitHub build what is pushed and play it on a Mac and a Windows PC, with real
@@ -952,3 +952,21 @@ Random commands were given to the world, and random clicks, drags, keys and butt
 - **Road**: darker earth and small stones show where the sand has been walked away.
 - **Water**: the wind ruffles it in patches that drift, and from far off its small waves run together, so that the
   picture they are made of is not seen to repeat.
+
+## 0.9.10: a player's list
+
+- **Town Hall tier 2** costs 50 wood and 50 stone (was 100 each) and waits for wave 4 (was 3). So wave 4 is met without
+  tier 2, and its Swarm has 145 hit points instead of 165 (measured with `tests/balance.sh`).
+- **Auto**: once a wave is beaten the next one comes after `SimWaves.BREATH_TICKS` (10 s). While one is still alive the
+  90 seconds between two starts hold as before.
+- **Warlord** 14 000 -> 12 500 hit points. Waves that have not come yet in a saved game take the new numbers.
+- **Stealth is told of two waves ahead** (`SimWorld.stealth_ahead`): a note under the wave's panel, red with the towers that
+  see it until one with Detect stands loaded, then how many do. A click on a tower there chooses it. While nothing sees
+  it, a banner says so too when a wave is beaten.
+- **Bridges turn in the air** however they are built: a raised belt that ends in the air turns to a bridge or belt begun
+  beside it, a raised line can be drawn on from any bridge, and R turns the bridge under the mouse.
+- **A belt that climbs a bridge does not feed what is under it** (`SimWorld.climbs`). It counted as the source of the belt
+  below, so a splitter beside that one gave it nothing.
+- **Patch notes** live in `game/patch_notes.json`, the newest first. The title screen lists them, the corner shows those of
+  the version being fetched (from `versions.json`) with a button to change to it, and `tools/release.sh` puts them on
+  GitHub and the web page. A version without notes is not released.
