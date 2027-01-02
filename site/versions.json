@@ -227,5 +227,15 @@
 		"notes": [
 			"Behemoths have a fifth less health, and so heal less too."
 		]
+	},
+	"0.9.12": {
+		"4.7": {
+			"url": "https://github.com/sirfncy/pathforge/releases/download/v0.9.12/update.pck",
+			"size": 19733504,
+			"sha256": "9754424d14cee24ab458f62b03ad757e77cd0cfcc88b3b68f5539729edf52dd3"
+		},
+		"notes": [
+			"Towers can aim at the monster with the lowest health."
+		]
 	}
 }
